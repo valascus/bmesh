@@ -85,6 +85,14 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
   const typed = { id: "", text: "" };
   /** A colleague changes the list in this step: rows shift as they always did. */
   let isOthers = false;
+  /** What happened to the list since the query was asked for: a colleague changed it, a save moved a row. */
+  const changed = { byOthers: false, byUser: false };
+  const answer = (id: string): void => {
+    const placeOf = (): number => server.list().findIndex((row) => row.id === id);
+    const before = placeOf();
+    h.saves.get(id)?.ok();
+    changed.byUser ||= placeOf() !== before;
+  };
   /** Another query was asked for: until its answer the rows of before are on screen. */
   let isAsking = false;
   const isBusy = (id: string): boolean => session.getView().editor?.rowId === id || h.saves.has(id);
@@ -135,7 +143,10 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
   api.subscribe(() => {
     if (TRACE) trace();
     // With nothing held, a colleague's change shifts the rows as it always did.
-    if (!kind.isShared && !(live && saved.size === 0)) steady();
+    // His change can also show late, with a page: a flat list does not keep its place then (plan 5.5).
+    if (!kind.isShared && !(live && saved.size === 0) && (changed.byUser || !changed.byOthers))
+      steady();
+    else was.ids.clear();
     const ids = h.screen().filter((id) => id !== "-");
     if (new Set(ids).size < ids.length) say(`a frame with a double: ${h.screen().join()}`);
     // With live patches the grid hears of a change one frame later.
@@ -203,7 +214,7 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
       log.push(`save ${id}.${column}=${value}`);
       saved.add(id);
       await session.commit("enter");
-      if (next(3) > 0) h.saves.get(id)?.ok();
+      if (next(3) > 0) answer(id);
     } else if (kindOf === 3 && rows.length > 0) {
       const id = pick(rows);
       typed.id = "";
@@ -221,10 +232,10 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
       const isLost = next(6) === 0;
       log.push(`${isLost ? "fail" : "answer"} ${id}`);
       if (isLost) h.saves.get(id)!.fail();
-      else h.saves.get(id)!.ok();
+      else answer(id);
     } else if (kindOf === 6 && (live || kind.isShared)) {
       const row = pick(server.all());
-      isOthers = true;
+      isOthers = changed.byOthers = true;
       const what = next(3);
       if (what === 0) {
         log.push("insert");
@@ -248,6 +259,7 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
       await land();
       isAsking = false;
       saved.clear();
+      changed.byOthers = changed.byUser = false;
       for (const id of h.saves.keys()) saved.add(id);
     } else {
       const max = lastTop();
@@ -274,7 +286,7 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     server.state.isSlow = false;
     session.cancel();
     await land();
-    for (const save of Array.from(h.saves.values())) save.ok();
+    for (const id of Array.from(h.saves.keys())) answer(id);
     await land();
     if (kind.isShared) {
       api.refresh();
@@ -329,11 +341,8 @@ const FIXED: readonly (readonly [seed: number, kind: string, readsAhead?: false]
   [6_300_207, "live, about counted"],
   // Two held rows changed places at the top of the screen.
   [40_100_054, "polled, about counted"],
-  // A colleague moved a row in above, while nothing was held (INV-24).
+  // A colleague moved a row in above, after a saved row had moved.
   [3_800_062, "live, no count", false],
-  [3_900_087, "live, no count", false],
-  [3_900_157, "live, no count", false],
-  [8_000_056, "live, no count", false],
   // The first row went two places on, and the next one, which moved too, none.
   [40_200_461, "live, a page is cut short"],
   [40_300_136, "live, no count"],

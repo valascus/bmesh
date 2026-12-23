@@ -153,8 +153,6 @@ export interface ChildRows<TRow> {
   topIds?(): readonly string[];
   /** The block with this row stays loaded (INV-8). */
   retains?(rowId: string): boolean;
-  /** False for a row that goes elsewhere with the next publication: the view does not follow it. */
-  anchors?(rowId?: string): boolean;
   /** A live value for a row on top; the changed row. */
   patch?(rowId: string, change: (row: TRow) => TRow): TRow | undefined;
   /**

@@ -142,8 +142,11 @@ const create = <TRow>(
   const unsure = new Set<string>();
   let going: ReadonlySet<string> = new Set();
   let isLanding = false;
-  /** The rows that change their place with the next publication: the view does not follow them. */
-  let leaving: ReadonlySet<string> = new Set();
+  /** Rows went since the query changed: from then on the first row on screen keeps its place. */
+  let hasGone = false;
+  let isGoing = false;
+  /** While the list is shown again: where the rows that go were. */
+  const goneFrom = new Map<string, { readonly index: number; readonly row: RenderRow<TRow> }>();
   const pages = new Set<Page>();
   /** A view whose blocks are gone is read anew when it comes back: nothing of before is in its rows. */
   const forget = (): void => {
@@ -222,6 +225,8 @@ const create = <TRow>(
   };
   const setApart: HeldRows<TRow>["setApart"] = (rowIds) => {
     const own = new Set(rowIds);
+    // Also for one that is not loaded: it changes its place, and the first row on screen keeps its own.
+    if (own.size > 0) hasGone = true;
     const isMoving = pending();
     // By their index: across rows that are not loaded, nobody is a neighbour.
     const ids: string[] = [];
@@ -254,8 +259,20 @@ const create = <TRow>(
 
   // ── Reading the list again ──
 
-  const show = (): void => {
-    deps.projection().republish();
+  /** Where these rows are drawn, before they change their place: the view must not follow them. */
+  const noteGoing = (rowIds: Iterable<string>): void => {
+    const projection = deps.projection();
+    for (const rowId of rowIds) {
+      const [index, row] = [projection.indexOf(rowId), projection.renderRow(rowId)];
+      if (index !== undefined && row !== undefined) goneFrom.set(rowId, { index, row });
+    }
+  };
+  /** Shows the list with the first row on screen in its place, whatever went above it. */
+  const show = (change: () => void): void => {
+    hasGone = isGoing = true;
+    change();
+    isGoing = false;
+    goneFrom.clear();
     owner.left();
   };
   const byOf = (block: Block<TRow>): number => {
@@ -409,8 +426,7 @@ const create = <TRow>(
       for (const [rowId, at] of own) if (at <= since) own.delete(rowId);
     }
     version += 1;
-    leaving = new Set([...crossing, ...apart.keys()]);
-    show();
+    show(() => deps.projection().republish());
   };
   /** What is edited or saved is drawn where it is, whatever is read. */
   const stay = (): void => setApart([...pending()].filter((rowId) => owner.isBusy(rowId)));
@@ -426,8 +442,8 @@ const create = <TRow>(
     if (all.length === 0 || all.some(({ answer }) => answer === undefined)) return;
     pages.clear();
     const { since, asked, keepsBusy } = reading!;
-    const newer = moved.get(query.rowKey())?.values() ?? [];
-    if (asked > 1 && [...newer].some((at) => at > since)) {
+    const newer = moved.get(query.rowKey()) ?? new Map<string, number>();
+    if (asked > 1 && [...newer.values()].some((at) => at > since)) {
       // A save ended in between: the pages are from before it and after it.
       for (const page of all) page.done!(cancelled());
       reading = undefined; // what landed of it is not shown: `isLanding` stays until the next one is here
@@ -438,6 +454,9 @@ const create = <TRow>(
     isLanding = failed === undefined;
     // An editor may have been opened in one since they were asked for.
     if (isLanding && keepsBusy) stay();
+    if (isLanding && goneFrom.size === 0) {
+      noteGoing([...going, ...saving(), ...newer.keys(), ...apart.keys()]);
+    }
     for (const page of all) page.done!(failed ?? page.answer!);
     void (async () => {
       // The grid takes them in, in its own promises; nothing is painted in between.
@@ -460,7 +479,6 @@ const create = <TRow>(
     owner.leaving();
     const rows = pending();
     const over = new Set([...apart.keys()].filter((rowId) => !owner.isBusy(rowId)));
-    leaving = new Set([...rows, ...over]);
     for (const rowId of over) apart.delete(rowId);
     takeOut(over);
     // A cursor names a row and not a place: nothing can be drawn apart there.
@@ -469,12 +487,12 @@ const create = <TRow>(
     if (kept.length > 0) {
       const steps = kept.map(asSaved);
       kept = [];
-      push(steps);
-      owner.left();
+      noteGoing([...rows, ...apart.keys()]);
+      show(() => push(steps));
     } else if (rows.size > 0) {
       readAgain(isPaged);
       return true;
-    } else show();
+    } else show(() => deps.projection().republish());
     return false;
   };
   /** The indices of the rows on screen. */
@@ -649,7 +667,7 @@ const create = <TRow>(
   const model: ChildRows<TRow> = {
     ...under,
     version: () => version + under.version(),
-    active: () => apart.size > 0 || under.active(),
+    active: () => hasGone || apart.size > 0 || under.active(),
     place(all, start) {
       if (apart.size === 0) return under.place(all, start);
       const slots = [...apart].flatMap(([rowId, { row }]) => {
@@ -674,8 +692,9 @@ const create = <TRow>(
     },
     row: (rowId) => apart.get(rowId)?.row.row ?? under.row(rowId),
     top(rowId) {
+      const gone = isGoing ? goneFrom.get(rowId) : undefined;
       const slot = slotOf(rowId);
-      if (slot === undefined) return under.top?.(rowId);
+      if (gone || slot === undefined) return gone ?? under.top?.(rowId);
       const beside = deps.projection().indexOf(slot.rowId);
       const drawn = apart.get(rowId)?.drawn ?? [];
       const at = drawn.findIndex((each) => each.rowId === rowId);
@@ -716,9 +735,8 @@ const create = <TRow>(
     retains: (rowId) =>
       [...apart.keys()].some((own) => slotOf(own)?.rowId === rowId) ||
       under.retains?.(rowId) === true,
-    anchors: (rowId) => !leaving.has(rowId ?? ""),
     published() {
-      leaving = new Set();
+      goneFrom.clear(); // the rows are where they went now: the view goes by that from here on
       under.published();
       // Over, and out of view: they go without a request, for the blocks have them where they are.
       const isOver = [...apart.keys()].filter((rowId) => !owner.isBusy(rowId));
@@ -740,6 +758,7 @@ const create = <TRow>(
     },
     halt() {
       under.halt();
+      goneFrom.clear();
       reading = undefined;
       isLanding = false;
     },
@@ -748,6 +767,7 @@ const create = <TRow>(
       going = pending();
       if (going.size + apart.size === 0 || query.isGrouped()) return void (kept = []);
       hook();
+      if (!isLanding) goneFrom.clear(); // of a read that was given up
       const landed = Math.max(0, ...blocks().map((block) => block.landed));
       clock += 1;
       // Their steps will not be applied. That they moved is known until the list was read: a stop can come first.
@@ -770,9 +790,9 @@ const create = <TRow>(
       apart.clear();
       kept = [];
       offsets.clear();
-      leaving = new Set();
+      goneFrom.clear();
       reading = undefined;
-      isLanding = false;
+      isLanding = hasGone = false;
       if (kind !== "query") moved.clear();
       forget();
       version += 1;

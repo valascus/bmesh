@@ -150,7 +150,6 @@ No request for a re-render, a resize, a column move or a selection; no duplicate
 - With cursor pages a row that is being edited goes when rows load; with deferred live data it goes with the apply.
 - A Shift range or a copy across a row that is being edited can leave it out.
 - Without live patches, a saved row whose real place is in rows that were read before is missing there until those are read again: nobody says where it is (decided on 2026-12-23).
-- The view follows a first row that goes elsewhere by itself when that is by one or two places: then nobody can tell which of the rows went.
 
 ### 5.2 A second hunt for size in the editing sessions
 
@@ -218,12 +217,13 @@ T-ED-28 (exact decimals to 10 places, dates without a time zone) exists for cell
 
 The owner wants these fixed before the rest of 5.4 (2026-12-23).
 
-| What                                                                                                   | How to see it                                                                                    |
-| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| Deferred live data with cursor pages: after a sort that was undone, live patches contradict each other | `SOAK_SEEDS=96015-96015 bunx vitest run packages/core/src/live/in-memory-soak.test.ts -t cursor` |
-| The same mode: a scroll while one change waits puts a row two places off                               | `SOAK_SEEDS=96110-96110`, same command                                                           |
-| In a flat list a row that gets a new id still shows the old id                                         | no test yet                                                                                      |
-| A range whose rows move to another group                                                               | not tested                                                                                       |
+| What                                                                                                                                                                                                                                                                                                                                                                            | How to see it                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Deferred live data with cursor pages: after a sort that was undone, live patches contradict each other                                                                                                                                                                                                                                                                          | `SOAK_SEEDS=96015-96015 bunx vitest run packages/core/src/live/in-memory-soak.test.ts -t cursor` |
+| The same mode: a scroll while one change waits puts a row two places off                                                                                                                                                                                                                                                                                                        | `SOAK_SEEDS=96110-96110`, same command                                                           |
+| A flat live list shifts by one when a colleague inserts a row above the screen, or moves one in (INV-24). The first design is on the branch `work/flat-place` with its tests; it failed at the end of the list and followed rows that had gone. The next one takes the most common shift of the rows on screen, and writes the scroll position when the list has its new height | T-VZ-12 on that branch                                                                           |
+| In a flat list a row that gets a new id still shows the old id                                                                                                                                                                                                                                                                                                                  | no test yet                                                                                      |
+| A range whose rows move to another group                                                                                                                                                                                                                                                                                                                                        | not tested                                                                                       |
 
 Found on 2026-12-23, also open:
 

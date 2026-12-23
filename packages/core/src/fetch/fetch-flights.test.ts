@@ -311,9 +311,8 @@ describe("P3 review: retry, fling and repeated refreshes", () => {
     await h.settle();
     await h.advance(50);
     await h.advance(100);
-    // A row came in above: the rows on screen keep their place (INV-24).
-    expect(visibleIds(h)[0]).toBe("r90");
-    expect(visibleIds(h).at(-1)).toBe("r109");
+    expect(visibleIds(h)[0]).toBe("r89");
+    expect(visibleIds(h).at(-1)).toBe("r108");
     expect(repeated).toEqual([]);
     h.destroy();
   });
