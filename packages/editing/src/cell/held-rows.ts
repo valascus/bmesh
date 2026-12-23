@@ -400,9 +400,8 @@ const create = <TRow>(
     /** The places of the first of them, and behind the last one, now. */
     let from: number | undefined;
     let next: number | undefined;
-    for (const { state, start, ids: old } of all) {
+    for (const { state, start, ids } of all) {
       if (state === "ready" || start > end) continue;
-      const ids = old.map((rowId) => renamed.get(rowId) ?? rowId);
       const last = start + ids.length;
       if (ids.includes(first)) from = start + ids.indexOf(first);
       // A row further down in a block that is not read can have come from there: only its first ones count.
@@ -848,6 +847,15 @@ const create = <TRow>(
     },
     landed(all, offset) {
       under.landed?.(all, offset);
+      if (renamed.size > 0) {
+        // A row that lands under a new id is the one of before in the old pages: they join there, and the
+        // grid takes it out of them.
+        const lands = new Map(all.map((row) => [ctx.getRowId(row), row]));
+        for (const { key, start, rows: old, ids } of blocks()) {
+          const next = old.map((row, i) => lands.get(renamed.get(ids[i]!) ?? "") ?? row);
+          if (next.some((row, i) => row !== old[i])) cache.setRows(key, start, next);
+        }
+      }
       align(all, offset);
       for (const row of all) write(ctx.getRowId(row), () => row);
     },

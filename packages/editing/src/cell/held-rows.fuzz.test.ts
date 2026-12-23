@@ -432,12 +432,16 @@ const FIXED: readonly (readonly [seed: number, kind: string, readsAhead?: false]
   [6_300_188, "live, no count"],
   [7_100_136, "live, no count"],
   [7_200_256, "live, no count"],
+  // A page failed, and the next one of its plan had the list read again, in every frame.
+  [53, "polled, a colleague, no count, reads fail"],
+  // A row with a new id was in an old page and in the new one beside it.
+  [120_100_994, "live, new ids"],
 ];
 
 describe("T-ED-35 a saved row and the rows around it, against a server of its own", () => {
   for (const [seed, name, readsAhead] of ONE ? [] : FIXED) {
     it(`stays right (seed ${seed}, ${name})`, async () => {
-      const kind = KINDS.find((each) => each.name === name)!;
+      const kind = RANDOM.find((each) => each.name === name)!;
       // As it was found.
       const grid = readsAhead === false ? { grid: { prefetchRows: 0 } } : {};
       expect(await run(seed, { ...kind, options: { ...kind.options, ...grid } })).toEqual([]);
