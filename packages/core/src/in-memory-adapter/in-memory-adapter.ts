@@ -324,7 +324,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     const byId = (rows: readonly TRow[]) => new Map(rows.map((row) => [this.#getRowId(row), row]));
     const previous = isFlat ? this.#rowsOf(query) : [];
     const previousById = byId(previous);
-    const before = byId(this.#sourceOf(query).rows);
+    const before = this.#sourceOf(query).rows;
     this.#rows = [...nextRows];
     this.#dataVersion++;
     this.#materializeCache = [];
@@ -352,10 +352,9 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     if (steps.length === 0 && next !== rows) {
       // What this view does not show, for a grid with another one: new values of the other rows, and
       // an empty push when rows came, went or moved.
-      const shown = byId(next);
-      const others = rows.filter((row) => !shown.has(this.#getRowId(row)));
-      const isMoved = !sameItems([...before.keys()], rows.map(this.#getRowId));
-      const cells = isMoved ? [] : changedCells(before, others, columns, this.#getRowId);
+      const others = rows.filter((row) => !previousById.has(this.#getRowId(row)));
+      const isMoved = !sameItems(before.map(this.#getRowId), rows.map(this.#getRowId));
+      const cells = isMoved ? [] : changedCells(byId(before), others, columns, this.#getRowId);
       if (isMoved || cells.length > 0) push(cells);
     }
 
