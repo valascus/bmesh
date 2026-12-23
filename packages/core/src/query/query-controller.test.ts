@@ -92,20 +92,24 @@ const setup = (filterDebounceMs = 150) => {
   };
 };
 
+/** A debounced change waits to commit. */
+const hasPending = (query: ReturnType<typeof setup>["query"]): boolean =>
+  query.desired() !== query.committed();
+
 describe("query controller (P1 b2)", () => {
   it("API filter setters commit immediately (§6.4(b)); only { debounce: true } waits", () => {
     const t = setup();
     expect(t.query.api.setFilter(eu).ok).toBe(true);
-    expect(t.query.hasPending()).toBe(false);
+    expect(hasPending(t.query)).toBe(false);
     expect(t.query.committed().filter).toEqual(eu);
     expect(t.reasons).toEqual([{ kind: "query-changed", facets: ["filter"] }]);
     expect(t.query.api.clearAllColumnFilters({ debounce: true }).ok).toBe(true);
     expect(t.query.api.setFilter(undefined, { debounce: true }).ok).toBe(true);
-    expect(t.query.hasPending()).toBe(true);
+    expect(hasPending(t.query)).toBe(true);
     expect(t.query.committed().filter).toEqual(eu);
     // getEffectiveFilter flushes the pending change.
     expect(t.query.api.getEffectiveFilter()).toBeUndefined();
-    expect(t.query.hasPending()).toBe(false);
+    expect(hasPending(t.query)).toBe(false);
     expect(t.demands()).toBe(2);
   });
 
@@ -116,7 +120,7 @@ describe("query controller (P1 b2)", () => {
     expect(t.query.desired().filter).toEqual(eu);
     expect(t.query.committed().filter).toBeUndefined();
     expect(t.query.rowKey()).toBe(before);
-    expect(t.query.hasPending()).toBe(true);
+    expect(hasPending(t.query)).toBe(true);
     expect(t.demands()).toBe(0);
     // getState sees the pending value; subscribers were notified once.
     expect(t.query.programmaticFilter()).toEqual(eu);
@@ -135,7 +139,7 @@ describe("query controller (P1 b2)", () => {
     const t = setup();
     t.query.api.setFilter(eu, { debounce: true });
     t.query.api.setSort([{ field: "amount", direction: "desc" }]);
-    expect(t.query.hasPending()).toBe(false);
+    expect(hasPending(t.query)).toBe(false);
     expect(t.query.committed().filter).toEqual(eu);
     expect(t.reasons).toEqual([{ kind: "query-changed", facets: ["filter", "sort"] }]);
     expect(t.demands()).toBe(1);
@@ -147,7 +151,7 @@ describe("query controller (P1 b2)", () => {
   it("flush() commits a pending change", () => {
     const t = setup();
     t.query.api.setFilter(eu, { debounce: true });
-    expect(t.query.hasPending()).toBe(true);
+    expect(hasPending(t.query)).toBe(true);
     t.query.flush();
     expect(t.query.committed().filter).toEqual(eu);
     expect(t.demands()).toBe(1);
@@ -200,7 +204,7 @@ describe("query controller (P1 b2)", () => {
     });
     expect(result.facets).toEqual(["sort"]);
     expect(result.prevKey).not.toBe(result.nextKey);
-    expect(t.query.hasPending()).toBe(false);
+    expect(hasPending(t.query)).toBe(false);
     t.scheduler.advance(150);
     expect(t.demands()).toBe(0);
     expect(t.query.toQuery({ kind: "offset", offset: 0, limit: 10 })).toEqual({

@@ -154,4 +154,49 @@ describe("ActionsCell", () => {
     });
     expect(onClick).toHaveBeenCalledTimes(1);
   });
+
+  it("closes the menu before it asks for a confirmation: the menu is above the dialog", () => {
+    const requestConfirm = vi.fn(() => new Promise<boolean>(() => {}));
+    render(
+      <ActionsCell
+        api={api}
+        row={{ id: "a" }}
+        rowId="a"
+        actions={[action("one", { requiresConfirm: true }), action("two")]}
+        displayMax={1}
+        requestConfirm={requestConfirm}
+      />,
+    );
+    const more = screen.getByRole("button", { name: /more actions/i });
+    act(() => more.click());
+    act(() => screen.getByRole("menuitem", { name: "one" }).click());
+    expect(requestConfirm).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("shows the menu in the top layer, and once more when its animation says that it left it", () => {
+    const shown = vi.fn();
+    Object.assign(HTMLElement.prototype, { showPopover: shown });
+    try {
+      render(
+        <ActionsCell
+          api={api}
+          row={{ id: "a" }}
+          rowId="a"
+          actions={[action("one"), action("two")]}
+          displayMax={1}
+        />,
+      );
+      expect(shown).not.toHaveBeenCalled();
+      act(() => screen.getByRole("button", { name: /more actions/i }).click());
+      expect(shown).toHaveBeenCalledTimes(1);
+      const menu = screen.getByRole("menu");
+      expect(menu.getAttribute("popover")).toBe("manual");
+      menu.dispatchEvent(new Event("animationstart"));
+      expect(shown).toHaveBeenCalledTimes(2);
+    } finally {
+      delete (HTMLElement.prototype as Partial<HTMLElement>).showPopover;
+    }
+  });
 });

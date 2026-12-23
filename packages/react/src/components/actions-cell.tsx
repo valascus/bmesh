@@ -30,6 +30,18 @@ export interface ActionsCellProps<TRow> {
   rowName?: string | undefined;
 }
 
+/**
+ * The `ref` of an open row menu: into the top layer, where no box clips it. The cell, its strip, the
+ * viewport and the grid all do. styles.css gives it its place. A row that changes its place takes its menu
+ * out of there, and no event says so: then styles.css starts an animation, which shows it again.
+ */
+export const showMenu = (menu: HTMLElement | null): void => {
+  if (menu)
+    (menu.onanimationstart = () => {
+      menu.showPopover?.();
+    })();
+};
+
 /** The cell of a grid: its row knows the words already, and one listener per row is one per scroll frame. */
 export const RowActions = <TRow,>({
   api,
@@ -50,10 +62,7 @@ export const RowActions = <TRow,>({
   // pending state once onClick is invoked (after confirm), so a separate guard is needed to stop a
   // second click from opening a second dialog.
   const confirmingRef = useRef<Set<string>>(new Set());
-  const runner = useMemo(
-    () => createActionRunner<TRow>({ api, onPendingChange: () => bump() }),
-    [api],
-  );
+  const runner = useMemo(() => createActionRunner<TRow>({ api, onPendingChange: bump }), [api]);
   const closeMenu = () => setOpen(false);
   const ctx: ActionContext<TRow> = { gridApi: api, refresh: () => api.refresh(), closeMenu };
   const visible = actions.filter((action) => resolveRowActionState(action, row, ctx).visible);
@@ -70,7 +79,7 @@ export const RowActions = <TRow,>({
   };
 
   /** A button of the row, or with `isItem` one of the kebab menu. */
-  const renderButton = (action: RowAction<TRow>, isItem: boolean) => {
+  const renderButton = (action: RowAction<TRow>, isItem?: boolean) => {
     const { disabled } = resolveRowActionState(action, row, ctx);
     const pending = runner.isPending(action.id);
     return (
@@ -85,7 +94,7 @@ export const RowActions = <TRow,>({
         }
         data-bmesh-action-id={action.id}
         disabled={disabled || pending}
-        aria-busy={pending ? "true" : undefined}
+        aria-busy={pending || undefined}
         aria-label={isItem || rowName === undefined ? undefined : `${action.label}: ${rowName}`}
         onClick={() => run(action)}
       >
@@ -96,9 +105,7 @@ export const RowActions = <TRow,>({
 
   if (visible.length <= displayMax) {
     return (
-      <div className="bmesh-actions-cell">
-        {visible.map((action) => renderButton(action, false))}
-      </div>
+      <div className="bmesh-actions-cell">{visible.map((action) => renderButton(action))}</div>
     );
   }
 
@@ -115,22 +122,20 @@ export const RowActions = <TRow,>({
       <button
         type="button"
         className="bmesh-actions-kebab"
-        aria-label={
-          rowName === undefined
-            ? format("bmesh.actions.more")
-            : format("bmesh.actions.moreFor", { rowName })
-        }
+        aria-label={format(rowName === undefined ? "bmesh.actions.more" : "bmesh.actions.moreFor", {
+          rowName: rowName!,
+        })}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
         &#8942;
       </button>
-      {open ? (
-        <div role="menu" className="bmesh-actions-kebab-menu">
+      {open && (
+        <div role="menu" ref={showMenu} className="bmesh-actions-kebab-menu" popover="manual">
           {visible.map((action) => renderButton(action, true))}
         </div>
-      ) : null}
+      )}
     </div>
   );
 };
