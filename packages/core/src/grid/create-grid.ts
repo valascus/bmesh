@@ -235,6 +235,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     const edit = attachedEditSeamsOf(api);
     if (edit?.getRetainedRowIds().has(rowId)) return true;
     if (edit?.getDraftSource()?.getRowIds().includes(rowId)) return true;
+    if (childRows?.retains?.(rowId)) return true;
     return appRetained?.(rowId) === true;
   };
   const fetch = createFetchScheduler<TRow>({
@@ -300,12 +301,15 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     children: () => childRows,
   });
 
-  const childRows: ChildRows<TRow> | undefined = options.childRows?.create<TRow>({
+  const childRows: ChildRows<TRow> | undefined = (
+    options.keepOnTop?.over(options.childRows) ?? options.childRows
+  )?.create<TRow>({
     ctx,
     query,
     fetch,
     groupTree,
     projection: () => projection,
+    rowReplaced,
     isDestroyed,
   });
 
@@ -369,6 +373,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   // Rows kept outside the cache (INV-8): the selected ids' and the open row's.
   const openRow = () => attachedInteractionOf(api);
   const rowsLanded = (rows: readonly TRow[], scope?: PathKey): void => {
+    childRows?.landed?.(rows);
     if (fetch.isOutdated()) return;
     selection.noteRows(rows, scope);
     openRow()?.noteRows(rows);
@@ -388,6 +393,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     notePatch(patch) {
       selection.notePatch(patch);
       openRow()?.notePatch(patch);
+      childRows?.heard?.([patch]);
     },
     store,
     updateGroup: (patch) => groupTree.update(patch),
@@ -399,8 +405,10 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       fetch.invalidate(reason, source);
     },
     countsStale: () => selection.countsStale(),
+    skipped: childRows?.heard,
     announced(patch) {
       fetch.announced(patch);
+      if (patch?.kind === "row-delete") childRows?.heard?.([patch]);
       selection.announced(patch);
     },
     demand: (reason) => fetch.demand(reason),

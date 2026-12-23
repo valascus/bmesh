@@ -130,7 +130,8 @@ const selectBodyEnv = <TRow,>(snapshot: GridSnapshot<TRow>) => ({
   rowHeight: snapshot.viewport.rowHeight,
   // Rows that are not filled yet show the columns of this width.
   containerWidth: snapshot.viewport.containerWidth,
-  pinnedTopCount: snapshot.pinnedTop.length,
+  // With the items that are being created: the rows that count before the first one of the body.
+  pinnedTopCount: snapshot.pinnedTop.length + (snapshot.drafts?.count ?? 0),
   rowFormat: snapshot.rowFormat,
   locale: snapshot.locale,
   messages: snapshot.messages,

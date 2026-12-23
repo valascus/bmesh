@@ -25,6 +25,7 @@ export interface PinnedRowView<TRow> {
   readonly rowFormat?: RowFormatConfig<TRow> | undefined;
   readonly totalCount?: number | undefined;
   readonly pinnedTop: readonly TRow[];
+  readonly drafts?: { readonly count: number } | undefined;
 }
 
 export interface PinnedRowPanelProps<TRow> {
@@ -99,12 +100,13 @@ export const PinnedRowPanel = <TRow,>({
     >
       {pinnedRows.map((row, index) => {
         const rowId = getRowId(row);
+        const first = index + 2 + (snapshot.drafts?.count ?? 0);
         const ariaRowIndex =
           position === "top"
-            ? index + 2
+            ? first
             : snapshot.totalCount === undefined
               ? undefined
-              : snapshot.pinnedTop.length + snapshot.totalCount + index + 2;
+              : snapshot.pinnedTop.length + snapshot.totalCount + first;
         const rowClasses = deriveRowClasses(snapshot.rowFormat, row, formatContext);
         const rowStyle = deriveRowStyle(snapshot.rowFormat, row, formatContext);
         return (

@@ -570,6 +570,7 @@ const selectPinnedView = <TRow,>(
   rowFormat: snapshot.rowFormat,
   totalCount: snapshot.totalCount,
   pinnedTop: snapshot.pinnedTop,
+  drafts: snapshot.drafts,
   pinnedBottom: snapshot.pinnedBottom,
 });
 

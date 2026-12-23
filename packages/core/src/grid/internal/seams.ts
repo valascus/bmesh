@@ -292,6 +292,7 @@ export interface ColumnValues<TRow> extends ApiFragment<
   | "setColumnPinning"
   | "applyColumnState"
   | "getNormalizedColumns"
+  | "_setDrafts"
   | "setLocale"
   | "setMessages"
 > {

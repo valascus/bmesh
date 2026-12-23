@@ -149,17 +149,19 @@ export const createColumnValues = <TRow>(
     now: deps.now,
   };
 
+  /** Columns that show while items are created, whatever the view says. */
+  let forced: readonly string[] = [];
   /** The last layout and what it was made of: each focus move asks for the visible columns. */
-  let known: readonly [unknown, unknown, unknown, ColumnLayoutState<TRow>] | undefined;
+  let known: readonly [unknown, unknown, unknown, ColumnLayoutState<TRow>, unknown] | undefined;
   const layoutOf = (
     state: ColumnsState<TRow> = columnsState,
     columns: readonly NormalizedColumn<TRow>[] = normalized,
   ): ColumnLayoutState<TRow> => {
     // An `"auto"` width is known later than the state that asks for it.
     const epoch = ctx.autoWidth?.epoch();
-    if (known?.[0] !== state || known[1] !== columns || known[2] !== epoch) {
-      const defaults = { defaultWidth: DEFAULT_COLUMN_WIDTH, auto: ctx.autoWidth?.width };
-      known = [state, columns, epoch, computeColumnLayout(columns, state, defaults)];
+    if (known?.[0] !== state || known[1] !== columns || known[2] !== epoch || known[4] !== forced) {
+      const defaults = { defaultWidth: DEFAULT_COLUMN_WIDTH, auto: ctx.autoWidth?.width, forced };
+      known = [state, columns, epoch, computeColumnLayout(columns, state, defaults), forced];
     }
     return known[3];
   };
@@ -262,6 +264,8 @@ export const createColumnValues = <TRow>(
       setColumnWidth: (columnId, width) =>
         writeColumns({ widths: { ...columnsState.widths, [columnId]: width } }, "user"),
       setColumnVisibility(columnId, visible) {
+        if (!visible && forced.includes(columnId))
+          return err(gridError("validation", "Shown while items are created."));
         const set = new Set(columnsState.hidden);
         if (visible) set.delete(columnId);
         else set.add(columnId);
@@ -275,6 +279,10 @@ export const createColumnValues = <TRow>(
       },
       applyColumnState: (patch, opts) => writeColumns(patch, opts?.origin ?? "api"),
       getNormalizedColumns: () => normalized,
+      _setDrafts(drafts) {
+        forced = drafts?.forcedVisibleColumns ?? [];
+        store.update((s) => ({ ...s, drafts, columnLayout: layoutOf() }));
+      },
       setMessages(next) {
         const guard = notDestroyed();
         if (guard) return guard;

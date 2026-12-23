@@ -16,7 +16,6 @@ import { useSnapshotSelector } from "../hooks/use-grid-selector";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import { gridSourceOf } from "../store/grid-source";
 import type { BMeshSlots, DetailRendererContext } from "../types/bmesh-props";
-import { Bands } from "./body/bands";
 import { BodyRows } from "./body/body-rows";
 import { useScrollXController } from "./horizontal-window";
 
@@ -206,7 +205,6 @@ export const Viewport = <TRow,>({
       tabIndex={-1}
       onScroll={handleScroll}
     >
-      <Bands />
       <div className="bmesh-viewport-spacer" style={{ height: innerHeight, width: innerWidth }}>
         <BodyRows<TRow>
           interactions={interactions}

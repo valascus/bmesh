@@ -5,12 +5,21 @@
 import type { AdapterResult } from "../adapter/errors";
 import type { Block } from "../fetch/block-cache";
 import type { FlightsDeps } from "../fetch/flights";
+import type { Query } from "../adapter/query";
 import type { GridApi } from "../grid/grid-api";
-import type { BlockCacheView, GridContext, GroupedRows, ResetKind } from "../grid/internal/seams";
+import type {
+  BlockCacheView,
+  FetchScheduler,
+  GridContext,
+  GroupedRows,
+  ResetKind,
+} from "../grid/internal/seams";
 import { refuses, warnsMissing } from "../grid/internal/missing-option";
+import type { LivePatch } from "../live/patch";
 import type { ChildRenderRow, DataRenderRow, RenderRow } from "../grid/render-row";
 import type { VisibleRange } from "../grid/viewport";
 import type { NodeStatus } from "../group-tree/group-tree";
+import type { KeepOnTopApi } from "./keep-on-top-model";
 
 export interface ChildRowsState {
   /** `unloaded`: expanded, but not on display since. `stale`: read again when on display. */
@@ -38,10 +47,11 @@ export interface ChildRowsApi {
 }
 
 export interface ChildRowsDeps<TRow> {
-  readonly ctx: Pick<GridContext<TRow>, "adapter" | "getRowId" | "isLive">;
-  readonly query: { isGrouped(): boolean };
+  readonly ctx: Pick<GridContext<TRow>, "adapter" | "diagnostics" | "getRowId" | "isLive">;
+  readonly query: { isGrouped(): boolean; committed(): Omit<Query<TRow>, "range"> };
   readonly fetch: {
-    readonly cache: Pick<BlockCacheView<TRow>, "row">;
+    readonly cache: Pick<BlockCacheView<TRow>, "row" | "blocks">;
+    readonly aux: FetchScheduler<TRow>["aux"];
     /** The request path that the blocks use (`fetch/flights.ts`). */
     readonly flightDeps: FlightsDeps<TRow>;
     /** Rows are only passing by (a fling): nothing is requested. */
@@ -60,7 +70,10 @@ export interface ChildRowsDeps<TRow> {
     /** The published window. */
     window(): readonly RenderRow<TRow>[];
     republish(): void;
+    expandedDetail(): readonly string[];
   };
+  /** A row has other values than before: notifies the cells that changed. */
+  rowReplaced(rowId: string, previous: TRow, next: TRow): void;
   isDestroyed(): boolean;
 }
 
@@ -71,15 +84,20 @@ export type BlockWalk<TRow> = (
 
 export interface ChildRows<TRow> {
   /** Also what `aria-rowcount` and the parent of a row are, now that there are child rows. */
-  readonly api: ChildRowsApi & Pick<GridApi<TRow>, "_groupedRowCount" | "_parentGroupId">;
+  readonly api: ChildRowsApi &
+    Pick<GridApi<TRow>, "_groupedRowCount" | "_parentGroupId"> &
+    Partial<KeepOnTopApi<TRow>>;
   /** Changes whenever any row under any parent does (projection memo key). */
   version(): number;
   /** True once a parent was expanded: rows can appear above the viewport. */
   active(): boolean;
   /** The render row with its `tree` part; the same object while that did not change. */
   mark(row: DataRenderRow<TRow>): DataRenderRow<TRow>;
-  /** Marks the parents and puts their lines below them (and below their detail rows). */
-  place(rows: readonly RenderRow<TRow>[]): RenderRow<TRow>[];
+  /**
+   * Marks the parents and puts their lines below them (and below their detail rows). `start`: the server
+   * offset of the block that the rows are of.
+   */
+  place(rows: readonly RenderRow<TRow>[], start: number): RenderRow<TRow>[];
   /** The lines, or the one status row, under a parent whose data row sits at `level`. */
   below(parentId: string, level: number): readonly ChildRenderRow<TRow>[];
   /** The parent of a line or status row. */
@@ -99,6 +117,26 @@ export interface ChildRows<TRow> {
   reset(kind: ResetKind): void;
   /** Stop / destroy: aborts the requests. Expanded parents stay expanded. */
   halt(): void;
+
+  // Rows on top of the list (`keepOnTop()`).
+
+  /** A row that shows above the first block, or the detail row or a line of one. */
+  top?(rowId: string): { readonly index: number; readonly row: RenderRow<TRow> } | undefined;
+  /** The block with this row stays loaded (INV-8). */
+  retains?(rowId: string): boolean;
+  /** A live value for a row on top; the changed row. */
+  patch?(rowId: string, change: (row: TRow) => TRow): TRow | undefined;
+  /**
+   * What the server says of rows, when it says so: a patch can still be dropped, or cancelled by another
+   * one, before the frame that applies it. The same patch may come twice.
+   */
+  heard?(
+    patches: readonly (LivePatch<TRow> | { readonly kind: "row-delete"; readonly rowId: string })[],
+  ): void;
+  /** Flat rows are about to be loaded. */
+  landed?(rows: readonly TRow[]): void;
+  /** `refresh()` that keeps the rows until the new ones land. */
+  refreshed?(): void;
 }
 
 /** The child rows of a grid; made by `childRows()`. */

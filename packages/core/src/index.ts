@@ -287,6 +287,7 @@ export type {
 } from "./grid/grid-state";
 export { migrateGridState } from "./grid/grid-state";
 export type {
+  DraftsState,
   GridSnapshot,
   PendingFocusRequest,
   PendingScrollRequest,
@@ -599,6 +600,8 @@ export type {
   QuerySurfaceModel,
 } from "./query/query-surface-model";
 export { childRows } from "./rows/child-rows";
+export { keepOnTop } from "./rows/keep-on-top";
+export type { KeepOnTopApi, KeepOnTopModel } from "./rows/keep-on-top-model";
 /** Live changes that wait until the app shows them, for `createGrid({ live: deferredLive() })`. */
 export { deferredLive } from "./live/deferred-live";
 export type {
