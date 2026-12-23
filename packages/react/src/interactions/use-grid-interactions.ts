@@ -234,12 +234,16 @@ export const createGridInteractions = <TRow>(
   let pending: PendingPointerRange | undefined;
   let detach: (() => void) | undefined;
 
+  /** The next publication only says where the DOM focus already is: nothing to restore after it. */
+  let isRecording = false;
   /** `hasFocus`: the DOM focus is on the cell, so the grid need not ask for it. */
   const recordFocus = (rowId: string, columnId: string, hasFocus: boolean): void => {
     const focused = api.getSnapshot().focusedCell;
     if (focused?.rowId === rowId && focused.columnId === columnId) return;
+    isRecording = hasFocus;
     if (hasFocus) api.focusCell(rowId, columnId, true);
     else api.focusCell(rowId, columnId);
+    isRecording = false;
   };
 
   const focus = createFocusController({
@@ -695,10 +699,7 @@ export const createGridInteractions = <TRow>(
       element !== cellElement &&
       cellElement.contains(element) &&
       element.closest(GROUP_TOGGLE) === null;
-    const column =
-      columnId === undefined || typeof api.getNormalizedColumns !== "function"
-        ? undefined
-        : api.getNormalizedColumns().find((candidate) => candidate.id === columnId);
+    // What only some keys ask for is read when they do: an arrow key asks for next to none of it.
     const command = resolveKey(
       {
         rowKind,
@@ -712,35 +713,51 @@ export const createGridInteractions = <TRow>(
         editorOpen: editState?.phase === "editing",
         menuOpen: false,
         widgetMode,
-        selectionColumn:
-          cellElement?.getAttribute("data-bmesh-column-type") === "selection" ||
-          (rowKind === "header" && cellElement?.querySelector('input[type="checkbox"]') != null),
-        sortable:
-          rowKind === "header" &&
-          column !== undefined &&
-          (column.kind !== "schema" ||
-            (column.column as { sortable?: boolean }).sortable !== false),
-        editable:
-          target.kind === "cell" && rowKind === "data" && edit?.hasController() === true
-            ? edit.canEdit(target.rowId, target.columnId)
-            : false,
-        innerControls: cellElement?.querySelectorAll(WIDGET_CONTROL).length ?? 0,
+        get selectionColumn() {
+          return (
+            cellElement?.getAttribute("data-bmesh-column-type") === "selection" ||
+            (rowKind === "header" && cellElement?.querySelector('input[type="checkbox"]') != null)
+          );
+        },
+        get sortable() {
+          const column = api.getNormalizedColumns?.().find(({ id }) => id === columnId);
+          return (
+            column !== undefined &&
+            (column.kind !== "schema" ||
+              (column.column as { sortable?: boolean }).sortable !== false)
+          );
+        },
+        get editable() {
+          return (
+            target.kind === "cell" &&
+            rowKind === "data" &&
+            edit?.hasController() === true &&
+            edit.canEdit(target.rowId, target.columnId)
+          );
+        },
+        get innerControls() {
+          return cellElement?.querySelectorAll(WIDGET_CONTROL).length ?? 0;
+        },
         treeToggle: cellElement?.querySelector("[data-bmesh-tree-toggle]") != null,
-        expanded:
-          renderRow?.kind === "data" && renderRow.tree !== undefined
+        get expanded() {
+          return renderRow?.kind === "data" && renderRow.tree !== undefined
             ? renderRow.tree.expanded
             : renderRow?.kind === "group"
               ? renderRow.expanded
-              : target.kind === "cell"
-                ? isDetailExpanded(api, target.rowId)
-                : false,
+              : target.kind === "cell" && isDetailExpanded(api, target.rowId);
+        },
         hasDetail: optionsRef.current.hasDetailRows === true,
-        hasParentGroup:
-          (rowKind === "child" && cellElement?.closest(".bmesh-tree-cell") != null) ||
-          (rowKind === "group" &&
-            target.kind === "cell" &&
-            api._parentGroupId(target.rowId) !== undefined),
-        escape: policy().escape,
+        get hasParentGroup() {
+          return (
+            (rowKind === "child" && cellElement?.closest(".bmesh-tree-cell") != null) ||
+            (rowKind === "group" &&
+              target.kind === "cell" &&
+              api._parentGroupId(target.rowId) !== undefined)
+          );
+        },
+        get escape() {
+          return policy().escape;
+        },
         composing: event.isComposing === true,
       },
       chordOf(event),
@@ -998,7 +1015,11 @@ export const createGridInteractions = <TRow>(
         }, 0);
       },
     });
-    const unsubscribe = api.subscribe(scheduleRestore);
+    const unsubscribe = api.subscribe(() => {
+      // One publication only: a listener of the app may publish something else from inside it.
+      if (isRecording) isRecording = false;
+      else scheduleRestore();
+    });
     // Rows mount after the publication (React commits, the row pool's frame): sweep each added
     // subtree so a nested control never becomes a second tab stop (INV-12).
     const observer =
