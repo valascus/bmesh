@@ -162,6 +162,8 @@ const create = <TRow>(
   const goneFrom = new Map<string, { readonly index: number; readonly row: RenderRow<TRow> }>();
   /** For the next read of the list, which the grid can let wait for the one before. */
   let wanted: Wanted | undefined;
+  /** While pages that landed are not shown: the rows of before, which are on screen and not loaded any more. */
+  const onScreen = new Map<string, TRow>();
   const pages = new Set<Page>();
   /** A view whose blocks are gone is read anew when it comes back: nothing of before is in its rows. */
   const forget = (): void => {
@@ -263,8 +265,10 @@ const create = <TRow>(
     });
   };
   const write = (rowId: string, change: (row: TRow) => TRow): TRow | undefined => {
+    const waits = onScreen.get(rowId);
+    if (waits !== undefined) onScreen.set(rowId, change(waits));
     const own = apart.get(rowId);
-    if (own === undefined) return undefined;
+    if (own === undefined) return onScreen.get(rowId);
     const row = change(own.row.row);
     own.row = { ...own.row, row };
     version += 1;
@@ -476,6 +480,13 @@ const create = <TRow>(
     // Rows load, so those go that are not edited or saved any more.
     if (isLanding && (isDue || all.some((page) => page.isNeeded()))) {
       for (const rowId of apart.keys()) if (!owner.isBusy(rowId)) apart.delete(rowId);
+    }
+    if (isLanding && onScreen.size === 0) {
+      const projection = deps.projection();
+      for (const { rowId = "" } of projection.window()) {
+        const row = projection.api.getRow(rowId);
+        if (row !== undefined) onScreen.set(rowId, row);
+      }
     }
     for (const page of all) page.done!(failed ?? page.answer!);
     void (async () => {
@@ -710,7 +721,7 @@ const create = <TRow>(
       }
       return placed;
     },
-    row: (rowId) => apart.get(rowId)?.row.row ?? under.row(rowId),
+    row: (rowId) => apart.get(rowId)?.row.row ?? under.row(rowId) ?? onScreen.get(rowId),
     top(rowId) {
       const gone = isGoing ? goneFrom.get(rowId) : undefined;
       const slot = slotOf(rowId);
@@ -756,6 +767,7 @@ const create = <TRow>(
       [...apart.keys()].some((own) => slotOf(own)?.rowId === rowId) ||
       under.retains?.(rowId) === true,
     published() {
+      onScreen.clear();
       goneFrom.clear(); // the rows are where they went now: the view goes by that from here on
       under.published();
       // Over, and out of view: they go without a request, for the blocks have them where they are.
@@ -811,6 +823,7 @@ const create = <TRow>(
         if (kept.length > 0)
           older.set(block, { landed: block.landed, by: byOf(block) + kept.length });
       }
+      onScreen.clear();
       apart.clear();
       kept = [];
       offsets.clear();

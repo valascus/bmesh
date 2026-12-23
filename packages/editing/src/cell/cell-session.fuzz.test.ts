@@ -718,8 +718,8 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
           groupBy.length === 0 &&
           wanted !== null &&
           row!.status !== wanted.value &&
-          // Not one that is only being checked: nothing of it was sent.
-          COLUMNS.some((column) => entered.get(keyOf(id, column))?.sent !== undefined)
+          // Not one that is only being checked, for nothing of it was sent, or whose save has failed.
+          COLUMNS.some((column) => entered.get(keyOf(id, column))?.sent?.failed === false)
         );
       };
       const arrives = (): void => {
