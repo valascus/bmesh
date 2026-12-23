@@ -464,19 +464,13 @@ export const createDraftSession = <TRow>(
       isCreating: desk.flight !== undefined,
     };
   };
-  let viewLayout: unknown;
-  let viewWords: readonly unknown[] = [];
-  const wordsNow = (): readonly unknown[] => {
-    const { locale, messages } = api.getSnapshot();
-    return [locale, messages];
+  const getView = (): DraftView<TRow> => (view ??= readView());
+  /** What the columns and the texts were made with. */
+  const looksNow = (): readonly unknown[] => {
+    const { columnLayout, locale, messages } = api.getSnapshot();
+    return [columnLayout, locale, messages];
   };
-  const getView = (): DraftView<TRow> => {
-    if (view === undefined) {
-      view = readView();
-      viewLayout = api.getSnapshot().columnLayout;
-    }
-    return view;
-  };
+  let looks: readonly unknown[] = [];
 
   /** Errors of fields that have no column on display, in words. */
   const hiddenErrors = (draftId: string): string[] => {
@@ -576,10 +570,9 @@ export const createDraftSession = <TRow>(
     allChanged(); // their numbers
   };
   const apiChanged = (): void => {
-    const words = wordsNow();
-    const isSameLayout = viewLayout === api.getSnapshot().columnLayout;
-    if (isSameLayout && words.every((each, i) => each === viewWords[i])) return;
-    viewWords = words;
+    const next = looksNow();
+    if (next.every((each, i) => each === looks[i])) return;
+    looks = next;
     syncGrid(); // another adapter can have other required columns
     viewChanged();
     allChanged();
@@ -1003,7 +996,7 @@ export const createDraftSession = <TRow>(
         }
       };
       detach = off;
-      viewWords = wordsNow();
+      looks = looksNow();
       shownIds = source.getRowIds();
       syncGrid();
       // What changed while nobody listened.
