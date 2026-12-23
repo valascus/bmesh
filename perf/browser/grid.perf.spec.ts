@@ -21,7 +21,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test, type CDPSession, type Page } from "@playwright/test";
-import { frameStats, median, percentile, scriptPerFrame, startTrace, type TraceEvent } from "./cdp";
+import { frameStats, median, percentile, scriptPerFrame, startTrace } from "./cdp";
 
 const THROTTLE = Number(process.env.PERF_CPU_THROTTLE ?? 4);
 const HOSTS = (process.env.PERF_HOSTS ?? "bmesh,othergrid").split(",");
@@ -227,27 +227,40 @@ for (const host of HOSTS) {
     };
     const mount = (options: unknown) => perf(page, (api, o) => api.mount(o), options);
 
-    // --- PF-PATCH: a stream of cell patches, one view after the other ---
+    // --- PF-PATCH: a stream of cell patches ---
+    // Each view in a page of its own, as scroll-trace.mjs does: the sections here mount a million rows
+    // and send bursts, and what they leave behind (garbage, compiled code) is not the cost of a patch.
     const patchStreams = async (): Promise<Record<string, unknown>> => {
       const views: Record<string, unknown> = {};
       for (const [label, options] of PATCH_VIEWS) {
         views[label] = await attempt(`patch stream ${label}`, async () => {
-          const stop = await startTrace(cdp, ["blink.user_timing"]);
-          const run = await streamPatches(page, options).finally(async () => {
-            traced = await stop();
-          });
-          const script = scriptPerFrame(
-            traced,
-            "bmesh:patches:start",
-            "bmesh:patches:end",
-            THROTTLE,
-          );
-          return run && { ...run, script };
+          const own = await page.context().newPage();
+          try {
+            await own.goto(`/${host}.html`);
+            await own.waitForFunction(() => "__perf" in window);
+            const ownCdp = await own.context().newCDPSession(own);
+            await ownCdp.send("Emulation.setCPUThrottlingRate", { rate: THROTTLE });
+            const stop = await startTrace(ownCdp, ["blink.user_timing"]);
+            const run = await streamPatches(own, options);
+            const events = await stop();
+            return (
+              run && {
+                ...run,
+                script: scriptPerFrame(
+                  events,
+                  "bmesh:patches:start",
+                  "bmesh:patches:end",
+                  THROTTLE,
+                ),
+              }
+            );
+          } finally {
+            await own.close();
+          }
         });
       }
       return views;
     };
-    let traced: TraceEvent[] = [];
     if (ONLY === "patches") {
       out.patchStream = await patchStreams();
       write("-patches", out);

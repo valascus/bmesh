@@ -57,7 +57,8 @@ bun perf/compare-perf.ts --quiet
 ## PF-PATCH
 
 The page sends 1,000 cell patches a second by the clock, one push per frame, through the adapter's `subscribe`: rows in
-the viewport in turn, number columns in turn, so nearly every patch of a frame is for another row. After 1 s to warm up,
+the viewport in turn, number columns in turn, so nearly every patch of a frame is for another row. Each view has a page of its
+own, as PF-SCROLL has: late in the long session of the other scenarios the same stream costs more. After 1 s to warm up,
 4 s are traced. `flushMsPerFrame` is the p95 over the frames of all script of the page: the flush, the queue, the flashes,
 and the page making the patches. Layout and paint are not in it. The CPU is throttled 4x, as for every timing budget:
 that is the reference machine of §10.1. A frame that comes late has more patches to flush, so a busy computer
