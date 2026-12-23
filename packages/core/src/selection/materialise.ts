@@ -64,9 +64,7 @@ export const materialiseSelection = async <TRow>(
     : undefined;
   for (const read of [
     () =>
-      described?.kind === "expr"
-        ? matching(host, reader, { ...described, params: selection.scope.params })
-        : ok(new Map<string, TRow>()),
+      described?.kind === "expr" ? matching(host, reader, described) : ok(new Map<string, TRow>()),
     () => reader.byId(selection.include.keys(), gone),
   ]) {
     const part = await read();

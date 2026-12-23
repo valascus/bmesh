@@ -152,9 +152,11 @@ const inScope = (w: World, row: Row): boolean => {
 const computeInScope = (w: World, row: Row): boolean => {
   const filter = FILTERS[w.filter];
   if (filter && !evaluateFilter(filter, row, ctx)) return false;
+  return isFound(w, row);
+};
+const isFound = (w: World, row: Row): boolean => {
   const search = SEARCHES[w.search];
-  if (!search) return true;
-  return search.fields.some((f) => String(row[f as keyof Row]).includes(search.text));
+  return !search || search.fields.some((f) => String(row[f as keyof Row]).includes(search.text));
 };
 
 const pick = <T>(rand: () => number, items: readonly T[]): T =>
@@ -166,11 +168,19 @@ const check = (
   step: string,
   unknownToggled: ReadonlySet<string>,
 ): void => {
-  const filter = Sel.toFilter(s);
+  // A search and params are reserved: refused, and never left out without a word. The rest of the filter is
+  // compared all the same.
+  const isReserved = Sel.needsMaterialisation(s) && !!(s.scope.search ?? s.scope.params);
+  if (isReserved) expect(() => Sel.toFilter(s), step).toThrow("search or params");
+  const { search: _search, params: _params, ...plain } = s.scope;
+  const filter = Sel.toFilter(isReserved ? { ...s, scope: plain } : s);
   const scoped = rows.filter((row) => inScope(w, row));
   let actual = 0;
   for (const row of rows) {
-    const viaFilter = filter.kind === "expr" && evaluateFilter(filter.expr, row, ctx);
+    const viaFilter =
+      filter.kind === "expr" &&
+      evaluateFilter(filter.expr, row, ctx) &&
+      (!isReserved || s.include.has(row.id) || isFound(w, row));
     const expected = inScope(w, row)
       ? Sel.isSelected(s, row.id, pathOf(w, row))
       : s.include.has(row.id);

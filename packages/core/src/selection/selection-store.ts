@@ -43,6 +43,7 @@ import {
   count as countOf,
   empty,
   fromIds,
+  isReserved,
   isSelected,
   library,
   needsMaterialisation,
@@ -249,8 +250,8 @@ const createSelectionStore = <TRow>(
   const recorded = (id: string, { include, exclude } = get()): PathKey | null =>
     include.get(id) ?? exclude.get(id) ?? null;
   /**
-   * The rows that a select-all stands for. A search of the adapter's own and params belong here too:
-   * until they do, `deps.scopeError` refuses.
+   * The rows that a select-all stands for. A search of the adapter's own and params have a reserved
+   * place in it: until they are sent, `deps.scopeError` refuses.
    */
   const scopeNow = (): QueryScope<TRow> => {
     const { filter, groupBy = [], computedColumns = [] } = query.committed();
@@ -751,7 +752,9 @@ const createSelectionStore = <TRow>(
           dropped,
           ...(isOther
             ? { reason: "other-source" as const }
-            : undescribed && { reason: "search-or-params" as const }),
+            : (undescribed || (saved && isReserved(saved))) && {
+                reason: "search-or-params" as const,
+              }),
         }
       : undefined;
     const scoped =

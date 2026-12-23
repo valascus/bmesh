@@ -29,9 +29,12 @@ import { canonicalFilterKey } from "../query/canonical-key";
 export interface QueryScope<TRow> {
   /** AND of all non-transient and transient filter slots except "search". */
   readonly filter?: FilterExpr<TRow>;
-  /** Quick search, kept separable (master plan §7.11). `toFilter` lowers it to `contains` predicates. */
+  /**
+   * Reserved. The grid does not set it, and only a list of ids can be selected with it: what a server
+   * calls a search is no filter that the grid could write down (`Sel.toFilter` refuses it).
+   */
   readonly search?: SearchSpec;
-  /** Query-shaping parameters. Not expressible in a `FilterExpr`: send them with the filter. */
+  /** Reserved, like `search`. */
   readonly params?: Readonly<Record<string, JsonValue>>;
   /** Computed columns the scope filter may reference (master plan D-17). */
   readonly computedColumns?: readonly ComputedColumnRequest[];
@@ -210,7 +213,6 @@ export type SelectionUnion<TRow> =
       readonly kind: "filter";
       readonly expr: FilterExpr<TRow>;
       readonly computedColumns: readonly ComputedColumnRequest[];
-      readonly params: Readonly<Record<string, JsonValue>>;
     }
   | { readonly kind: "ids"; readonly ids: readonly string[] }
   | { readonly kind: "requires-materialisation" };
@@ -314,23 +316,14 @@ const notX = <TRow>(part: Expr<TRow>): Expr<TRow> =>
 const toFilterExpr = <TRow>(part: Expr<TRow>): FilterExpr<TRow> =>
   part === true ? { kind: "and", children: [] } : part === false ? { kind: "false" } : part;
 
-const predicate = <TRow>(
-  field: string,
-  op: "eq" | "contains",
-  value: unknown,
-): FilterExpr<TRow> => ({
+const predicate = <TRow>(field: string, op: "eq", value: unknown): FilterExpr<TRow> => ({
   kind: "predicate",
   predicate: { field: field as Field<TRow>, op, value },
 });
 
-/**
- * Lowers a quick search to `or(contains(field, text))` over its fields, as the grid lowers the
- * "search" filter slot (master plan §7.11). An empty text means no search; no fields with a text
- * matches nothing.
- */
-const lowerSearch = <TRow>(search: SearchSpec | undefined): Expr<TRow> =>
-  !search?.text ||
-  orX<TRow>(search.fields.map((field) => predicate<TRow>(field, "contains", search.text)));
+/** Whole groups or a select-all under a search or params: which rows those are cannot be said yet. */
+export const isReserved = <TRow>(s: Selection<TRow>): boolean =>
+  needsMaterialisation(s) && !!(s.scope.search ?? s.scope.params);
 
 const facetMode = (policy: SelectionPolicy, facet: SelectionPolicyFacet): SelectionQueryMode =>
   typeof policy.onQueryChange === "string"
@@ -614,11 +607,12 @@ export const count = <TRow>(
  *   sel = (S(scope) ∧ E(base, top(rules)) ∧ ¬ id∈exclude) ∨ id∈include
  *   E(m, R) = m==="all" ? ¬⋁_{r∈R}(P_r ∧ ¬E(r.mode, children(r))) : ⋁_{r∈R}(P_r ∧ E(r.mode, children(r)))
  * P_r = `eq` predicates on the keys r adds below its nearest ruled ancestor (`eq null` for null
- * keys). S(scope) = `scope.filter` ∧ lowered `scope.search`. Ids and rules are emitted in sorted
- * order, so equal selections give equal filters. Empty → `{ kind: "false" }`; "everything" is the
- * empty `and`. `params` are not part of the expression: send `scope.params` with it.
+ * keys). S(scope) = `scope.filter`. Ids and rules are emitted in sorted order, so equal selections give
+ * equal filters. Empty → `{ kind: "false" }`; "everything" is the empty `and`. Throws for a select-all or
+ * a group under `scope.search` or `scope.params`: they are reserved.
  */
 export const toFilter = <TRow>(s: Selection<TRow>): SelectionFilter<TRow> => {
+  if (isReserved(s)) throw new TypeError("A selection cannot carry a search or params yet.");
   // Sorted, a group is followed by everything under it.
   const keys = sortedKeys(s.rules);
   let next = 0;
@@ -638,7 +632,6 @@ export const toFilter = <TRow>(s: Selection<TRow>): SelectionFilter<TRow> => {
   const includeIds = sortedKeys(s.include);
   const described = andX<TRow>([
     s.scope.filter ?? true,
-    lowerSearch<TRow>(s.scope.search),
     describe(s.base, ROOT_PATH_KEY, 0),
     excludeIds.length > 0 ? { kind: "not", child: { kind: "id-in", ids: excludeIds } } : true,
   ]);
@@ -810,13 +803,17 @@ export const serialize = <TRow>(s: Selection<TRow>): SerializedSelection => {
 const byId = ([a]: readonly [string, unknown], [b]: readonly [string, unknown]): number =>
   a < b ? -1 : 1;
 
-/** The same query: under it, a select-all and whole groups are the same rows. */
+/**
+ * The same query: under it, a select-all and whole groups are the same rows. Never with a search or params:
+ * what they are is not settled.
+ */
 export const sameScope = <TRow>(
-  { filter: a, ...restA }: QueryScope<TRow>,
+  { filter: a, search, params, ...restA }: QueryScope<TRow>,
   { filter: b, ...restB }: QueryScope<TRow>,
 ): boolean => {
   const [left, right] = [canonicalFilterKey(a), canonicalFilterKey(b)];
   return (
+    !(search ?? params) &&
     left.ok &&
     right.ok &&
     left.value === right.value &&
@@ -975,7 +972,7 @@ export const Sel = {
 /**
  * App-level union of two selections (master plan §7.1, §8.4.9). Empty selections never
  * contribute. Two ids-only selections union their ids. Two filter-described selections union to
- * `or(A, B)` when their `params` are equal (else `requires-materialisation`); computed columns
+ * `or(A, B)`, not under a search or params (those `requires-materialisation`); computed columns
  * are unioned by id (a same-id column with a different definition → `requires-materialisation`).
  * A filter-described side with an ids-only side → `requires-materialisation` (E-59).
  */
@@ -985,6 +982,7 @@ export const unionSelections = <TRow>(
 ): SelectionUnion<TRow> => {
   const sides = [a, b].filter((s) => !isEmptySelection(s));
   if (sides.length === 0) return { kind: "empty" };
+  if (sides.some(isReserved)) return { kind: "requires-materialisation" };
   const asIds = (s: Selection<TRow>): readonly string[] => sortedKeys(s.include);
   const asFilter = (s: Selection<TRow>): FilterExpr<TRow> => {
     const f = toFilter(s);
@@ -997,7 +995,6 @@ export const unionSelections = <TRow>(
       kind: "filter",
       expr: asFilter(only),
       computedColumns: only.scope.computedColumns ?? [],
-      params: only.scope.params ?? {},
     };
   }
   const describedA = needsMaterialisation(a);
@@ -1006,9 +1003,6 @@ export const unionSelections = <TRow>(
     return { kind: "ids", ids: [...new Set([...asIds(a), ...asIds(b)])].sort() };
   }
   if (describedA !== describedB) return { kind: "requires-materialisation" };
-  if (canonicalRepr(a.scope.params ?? {}) !== canonicalRepr(b.scope.params ?? {})) {
-    return { kind: "requires-materialisation" };
-  }
   const columns = new Map<string, ComputedColumnRequest>();
   for (const column of [...(a.scope.computedColumns ?? []), ...(b.scope.computedColumns ?? [])]) {
     const seen = columns.get(column.id);
@@ -1022,6 +1016,5 @@ export const unionSelections = <TRow>(
     computedColumns: [...columns.keys()]
       .sort()
       .map((id) => columns.get(id) as ComputedColumnRequest),
-    params: a.scope.params ?? {},
   };
 };
