@@ -6,7 +6,12 @@
  */
 import { changedFields } from "../grid/internal/equality";
 import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
-import { getColumnValue, type ColumnDef } from "../columns/column-def";
+import {
+  getColumnValue,
+  type ColumnDef,
+  type CustomColumnDef,
+  type Field,
+} from "../columns/column-def";
 import {
   computeColumnLayout,
   defaultColumnsState,
@@ -295,6 +300,14 @@ export const createColumnValues = <TRow>(
       },
       applyColumnState: (patch, opts) => writeColumns(patch, opts?.origin ?? "api"),
       getNormalizedColumns: () => normalized,
+      _sortField(columnId) {
+        const { capabilities, local } = ctx.adapter();
+        const own = normalizedById.get(columnId);
+        if (own?.kind !== "schema" || !capabilities.sorting.enabled) return undefined;
+        const { id, field, sortValue, serverKey } = own.column as CustomColumnDef<TRow>;
+        // Values in memory are read by the callback, those of a server by the key that it knows.
+        return field ?? ((local ? sortValue && id : serverKey) as Field<TRow> | undefined);
+      },
       _setDrafts(drafts) {
         const next = drafts?.forcedVisibleColumns ?? [];
         if (next !== forced) known = undefined;

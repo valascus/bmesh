@@ -44,6 +44,12 @@ export const extractStateRefs = <TRow>(state?: PersistedGridState<TRow>): Extrac
   return { sortIds, filterIds, groupIds, aggIds };
 };
 
-/** What a sort, group or filter may name: a column by its id or its field. */
+/** What a sort, group or filter may name: a column by its id, its field or its server key. */
 export const queryNames = <TRow>(columns: readonly ColumnDef<TRow>[]): ReadonlySet<string> =>
-  new Set(columns.flatMap((column) => [column.id, (column as { field?: string }).field ?? ""]));
+  new Set(
+    columns.flatMap((column) => [
+      column.id,
+      (column as { field?: string }).field ?? "",
+      column.serverKey ?? "",
+    ]),
+  );

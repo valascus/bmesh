@@ -121,7 +121,10 @@ const createViewStateController = <TRow>(
   const idOf = (name: string): string => {
     const isNamed = (c: NormalizedColumn<TRow>): boolean => fieldOf(c) === name;
     const own = columns.byId(name);
-    return own && isNamed(own) ? name : (columns.columns().find(isNamed)?.id ?? name);
+    const sorts = (c: NormalizedColumn<TRow>): boolean => deps.api()._sortField(c.id) === name;
+    return own && isNamed(own)
+      ? name
+      : ((columns.columns().find(isNamed) ?? columns.columns().find(sorts))?.id ?? name);
   };
 
   // ─── Reading ──────────────────────────────────────────────────────────────────
@@ -345,7 +348,7 @@ const createViewStateController = <TRow>(
         return column !== undefined && isSystemColumn(column);
       },
       isLocked: (id) => defOf(id)?.lockVisible === true && !hiddenFirst.includes(id),
-      canSort: (id) => defOf(id) !== undefined,
+      canSort: (id) => deps.api()._sortField(id) !== undefined,
       canGroup: (id, level) =>
         grouping.enabled &&
         level < (grouping.maxDepth ?? Infinity) &&
@@ -399,7 +402,7 @@ const createViewStateController = <TRow>(
             inState,
             columns.columnsState(),
             allIds,
-            (id) => (fieldOf(columns.byId(id)) ?? id) as Field<TRow>,
+            (id) => deps.api()._sortField(id) ?? ((fieldOf(columns.byId(id)) ?? id) as Field<TRow>),
           ),
           {
             partial: true,

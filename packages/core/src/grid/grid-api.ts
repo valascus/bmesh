@@ -12,7 +12,7 @@ import type { TotalsApi, TotalsModel } from "../totals/totals-model";
 import type { AdapterCapabilities, ExportFormat } from "../adapter/capabilities";
 import type { AdapterResult } from "../adapter/errors";
 import type { ExportDataResult } from "../adapter/export-request";
-import type { ColumnDef } from "../columns/column-def";
+import type { ColumnDef, Field } from "../columns/column-def";
 import type { CsvBuilderOptions } from "../export/build-csv";
 import type { OutputType } from "../export/cell-text";
 import type { CopyCellsOptions, CopyCellsResult } from "../export/copy-model";
@@ -539,6 +539,8 @@ export interface GridApi<TRow>
   /** @internal The id of the group a loaded group or row sits in. */
   _parentGroupId(rowId: string): string | undefined;
   /** @internal What `FormatContext.now()` returns. */ _now(): number;
+  /** @internal What a sort by this column names; undefined when the adapter cannot sort by it. */
+  _sortField(columnId: string): Field<TRow> | undefined;
   /** @internal With the `totals` option: the subtotal of a column it sums, as text. */
   _totalText?(columnId: string, value: AggregateValue): string | undefined;
   /** @internal */ _emitWarning(event: GridWarningEvent): void;

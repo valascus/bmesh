@@ -38,12 +38,31 @@ The example `?example=columns` of the examples app shows them together.
 | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `hidden: true`                       | Starts hidden. The initial state, a view and the user come first; "Reset columns" and `resetViewState` hide it again. The overlay (`ColumnOverlay.hidden`) goes before the definition, also with `false`. |
 | `lockVisible: true`                  | Cannot be hidden: `setColumnVisibility` returns a `validation` error, and menu and chooser say "(always shown)". One that starts hidden can be shown.                                                     |
+| `usesClock: true`                    | What it shows depends on today. Its cells are written again when the day changes in `clock.timeZone` (the browser's without one).                                                                         |
 | `system: true`, or `type: "actions"` | Not in the chooser, no menu and no "+".                                                                                                                                                                   |
 | `pinned: "start"` in the definition  | Can be pinned to the other side, but not unpinned: the menu says "(always pinned)". Leave `pinned` out and set it in the initial state if users may.                                                      |
 
 `hidden` is a default, like `width` and `pinned`: `getState().columns.hidden` lists the column. A saved view or
 state that does not name it, because the column is newer, leaves it hidden, and so does an adapter that brings
 it later (`setAdapter`). Changing `hidden` of a column that the grid has already changes only what Reset does.
+
+For `usesClock` the grid looks at the date each quarter of an hour, while such a column shows. It asks for
+nothing and does not render: it repaints the rows on screen, and draws what a `renderCell` of the column returned
+anew. A row that sorts by today stays where it is until the next refresh.
+
+### Which columns can be sorted
+
+| The adapter                                                       | Sorts by                                                                             |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `InMemoryAdapter`, and any that says `local`                      | a column with a `field`, or with a `sortValue`                                       |
+| any other                                                         | a column with a `field`, or with a `serverKey`: the name that the server is asked by |
+| one with `capabilities.sorting.enabled: false`, whatever the rest | nothing                                                                              |
+
+Header, keyboard, column menu (`ColumnHeaderSlotContext.canSort`), toolbar and saved views follow this one rule.
+The header of another column has no `aria-sort` and a click does nothing; a view that sorts by it reports the
+sort in `dropped`. A `sortValue` runs in the browser, so on a server it needs a `serverKey` beside it. In a
+query, `SortClause.field` is the `field`; else it is the id of the column in memory and its `serverKey` on a
+server. Do not give a column without a `field` the id that is the field of another one: the query means that one.
 
 The last visible column cannot be hidden either. System columns do not count.
 

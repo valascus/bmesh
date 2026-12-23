@@ -172,7 +172,7 @@ export const HeaderCell = <TRow,>({
     <div
       role="columnheader"
       aria-colindex={ariaColIndex}
-      aria-sort={computeAriaSort(sortDirection)}
+      aria-sort={onSortCycle || sortDirection ? computeAriaSort(sortDirection) : undefined}
       aria-describedby={sortIndex !== undefined ? `bmesh-sort-index-${column.id}` : undefined}
       ref={rootRef}
       className={className}

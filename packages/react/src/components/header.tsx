@@ -21,7 +21,7 @@ import {
   type ColumnReorderTarget,
   type ColumnReorderZone,
 } from "../column-ui/reorder";
-import { columnHeaderOf, columnOrderOf, visibleColumnsOf } from "../columns/column-facts";
+import { columnHeaderOf, columnOrderOf, fieldOf, visibleColumnsOf } from "../columns/column-facts";
 import { overlayOf } from "./body/custom-cell";
 import { handleHeaderContextMenu } from "../interactions/context-menu-events";
 import { cssEscape } from "../interactions/css-escape";
@@ -50,11 +50,6 @@ export interface HeaderProps<TRow> {
     | undefined;
   onAnnounce?: ((message: string) => void) | undefined;
 }
-
-const fieldForSort = <TRow,>(column: NormalizedColumn<TRow>): string | undefined => {
-  if (column.kind === "schema" && "field" in column.column) return column.column.field;
-  return undefined;
-};
 
 const isHeaderControlTarget = (target: EventTarget | null): boolean =>
   target instanceof Element && target.closest("[data-bmesh-header-control]") !== null;
@@ -116,13 +111,15 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
   const makeActions = (
     column: NormalizedColumn<TRow>,
   ): ColumnHeaderSlotContext<TRow>["actions"] => {
-    const field = fieldForSort(column) as Field<TRow> | undefined;
-    const onField = (run: (field: Field<TRow>) => AdapterResult<void>) =>
-      field ? announceResult(run(field)) : undefined;
+    const by =
+      (field: Field<TRow> | undefined) => (run: (field: Field<TRow>) => AdapterResult<void>) =>
+        field ? announceResult(run(field)) : undefined;
+    const onField = by(fieldOf(column));
+    const onSort = by(api._sortField(column.id));
     return {
-      cycleSort: (multi) => onField((f) => cycleColumnSort(api, f, { multi })),
-      setSort: (direction) => onField((f) => setColumnSortDirection(api, f, direction)),
-      clearSort: () => onField((f) => clearColumnSort(api, f)),
+      cycleSort: (multi) => onSort((f) => cycleColumnSort(api, f, { multi })),
+      setSort: (direction) => onSort((f) => setColumnSortDirection(api, f, direction)),
+      clearSort: () => onSort((f) => clearColumnSort(api, f)),
       clearAllSorts: () => announceResult(clearAllSorts(api)),
       groupBy: () => onField((f) => groupColumn(api, f)),
       ungroup: () => onField((f) => ungroupColumn(api, f)),
@@ -243,9 +240,9 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     }
     const label = columnHeaderOf(column);
     const actions = makeActions(column);
-    const field = fieldForSort(column);
-    const sortIndex =
-      field === undefined ? -1 : (sort?.findIndex((clause) => clause.field === field) ?? -1);
+    const field = fieldOf(column);
+    const sortField = api._sortField(column.id);
+    const sortIndex = sort?.findIndex((clause) => clause.field === sortField) ?? -1;
     const groupBy = api.getState().groupBy ?? [];
     const grouped = field !== undefined && groupBy.some((clause) => clause.field === field);
     const groupingCapabilities = api.getCapabilities().grouping;
@@ -263,7 +260,7 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
       portalContainer,
       sortDirection: sort?.[sortIndex]?.direction,
       sortIndex: sortIndex < 0 ? undefined : sortIndex,
-      canSort: field !== undefined,
+      canSort: sortField !== undefined,
       canGroup,
       grouped,
       width,
@@ -300,7 +297,7 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
         style={style}
         controls={controls}
         filterControl={filterControl}
-        onSortCycle={actions.cycleSort}
+        onSortCycle={sortField && actions.cycleSort}
         onWidthChange={actions.setWidth}
         onAutosize={actions.autosize}
         shouldSuppressSortClick={() => {
