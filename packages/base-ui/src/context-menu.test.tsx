@@ -2,7 +2,7 @@
 import { cleanup, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InMemoryAdapter, type GridApi, type RowAction } from "@bmesh/core";
-import { useGridApi, type OpenContextMenu } from "@bmesh/react";
+import { unlessRowLocked, useGridApi, type OpenContextMenu } from "@bmesh/react";
 import { BMeshContextMenu } from "./context-menu";
 
 interface Row {
@@ -51,6 +51,47 @@ describe("BMeshContextMenu", () => {
     // A row without actions gets no empty menu.
     show(() => []);
     expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("says why a locked row refuses an action, and leaves the one that reads", () => {
+    const { result } = renderHook(() =>
+      useGridApi<Row>({
+        adapter: new InMemoryAdapter<Row>({
+          rows: [],
+          columns: [{ id: "id", field: "id", type: "string" }],
+          getRowId: (r) => r.id,
+        }),
+        getRowId: (r) => r.id,
+        interaction: { isRowLocked: (row) => row.id === "a" },
+      }),
+    );
+    vi.spyOn(result.current, "getRow").mockReturnValue({ id: "a" });
+    const onSplit = vi.fn();
+    const onOpen = vi.fn();
+    const actions: RowAction<Row>[] = [
+      { id: "open", label: "Open", scope: "row", onClick: onOpen },
+      unlessRowLocked<Row>(
+        { id: "split", label: "Split", scope: "row", onClick: onSplit },
+        "A closed item cannot be split",
+      ),
+    ];
+    render(
+      <BMeshContextMenu
+        api={result.current}
+        menu={menu}
+        close={vi.fn()}
+        resolveRowActions={() => actions}
+      />,
+    );
+    const split = screen.getByRole("menuitem", { name: "Split" });
+    expect(split.getAttribute("aria-disabled")).toBe("true");
+    expect(split.title).toBe("A closed item cannot be split");
+    split.click();
+    expect(onSplit).not.toHaveBeenCalled();
+    const open = screen.getByRole("menuitem", { name: "Open" });
+    expect(open.title).toBe("");
+    open.click();
+    expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
   it("opens in the container of the grid's popups, where its theme is", () => {

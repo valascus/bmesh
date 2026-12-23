@@ -12,7 +12,44 @@ phase's docs DoD.
 A bulk action gets the saved rows. With [cell editing](../editing/), check `session.getEditing()` before it
 starts: a value that is typed, on its way or refused is not in them.
 
+## Locked rows
+
+`interaction.isRowLocked` says which rows nobody can change now. An action says itself whether that concerns it:
+
+```tsx
+import { renderRowActions, unlessRowLocked, useGridApi } from "@bmesh/react";
+
+const actions: RowAction<Row>[] = [
+  { id: "open", label: "Open", scope: "row", onClick: openRow },
+  unlessRowLocked(
+    { id: "split", label: "Split", scope: "row", onClick: splitRow },
+    "A closed item cannot be split",
+  ),
+];
+const columns = [{ id: "actions", type: "actions", actions, renderCell: renderRowActions }];
+
+const api = useGridApi<Row>({
+  adapter,
+  getRowId,
+  columns,
+  interaction: { isRowLocked: (row) => row.status === "closed" },
+});
+```
+
+- `unlessRowLocked(action, reason)` returns the action, disabled for a locked row. Its own `disabled` and
+  `disabledReason` hold as before. It asks again when the action runs: when the row was locked meanwhile, for example
+  while a confirm dialog was open, the action does not run and the grid emits the warning `action-failed`.
+- `disabledReason: (row, ctx) => string | undefined` of a `RowAction` says why it is disabled, for any other cause too.
+- `renderRowActions` as `renderCell` of the column draws the same buttons and row menu, and says the reason as the
+  tooltip and the description of the button. That one is `aria-disabled`, so it can be focused. Enter on the cell goes
+  to its first control, the arrow keys to the next one, Escape back to the cell.
+- Without `renderRowActions` the button is only `disabled`, without a reason.
+- `BMeshContextMenu` says the reason by itself.
+
 ## Bulk actions
+
+A bulk action does not ask `isRowLocked`: a select-all or a ticked group holds rows that the grid never read, so it
+cannot say how many of them are locked. Let the server refuse those, and say what it answered.
 
 `BMeshBulkToolbar` shows how many rows are selected and a button for each `BulkAction`. An action that cannot
 run says why with a `DisabledState`; a boolean works too, without a reason.

@@ -5,7 +5,7 @@ import {
   type MessageParams,
   type RowAction,
 } from "@bmesh/core";
-import { useContext, useState, type ReactNode } from "react";
+import { useContext, useState, type KeyboardEvent, type ReactNode } from "react";
 import { gridOptionsOf } from "../hooks/grid-options";
 import { readMessage } from "../i18n/read-message";
 import type { CellRendererProps } from "../types/react-column-overlay";
@@ -13,11 +13,29 @@ import { RowActions } from "./actions-cell";
 import { actionsOf } from "./body/custom-cell";
 import { BodyContext, type BodyContextValue } from "./body/virtual-row";
 
+/** The arrow keys go round the actions of the cell; the grid gives them to the focused control. */
+const moveFocus = (event: KeyboardEvent<HTMLElement>): void => {
+  const button = event.currentTarget;
+  const forward = getComputedStyle(button).direction === "rtl" ? "ArrowLeft" : "ArrowRight";
+  const isNext = event.key === "ArrowDown" || event.key === forward;
+  if (!isNext && !/^Arrow(Up|Left|Right)$/.test(event.key)) return;
+  event.preventDefault();
+  const all = Array.from(
+    button.closest(".bmesh-actions-cell")!.querySelectorAll<HTMLElement>("button:not([disabled])"),
+  );
+  all.at((all.indexOf(button) + (isNext ? 1 : -1)) % all.length)!.focus();
+};
+
 const ActionsWithReasons = <TRow,>({ row, rowId, column, ctx }: CellRendererProps<TRow>) => {
   const { gridApi, messages, locale } = ctx;
   const body = useContext(BodyContext) as BodyContextValue<TRow> | null;
   const [open, setOpen] = useState(false);
   const closeMenu = () => setOpen(false);
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
+    if (event.key === "Escape")
+      closeMenu(); // the grid takes the focus back to the cell
+    else moveFocus(event);
+  };
   const requestConfirm = body?.requestConfirm;
   const format = (key: GridMessageKey, params?: MessageParams) =>
     formatGridMessage(messages, key, locale, params);
@@ -54,6 +72,7 @@ const ActionsWithReasons = <TRow,>({ row, rowId, column, ctx }: CellRendererProp
           aria-busy={isBusy || undefined}
           aria-label={isMenu ? undefined : `${action.label}: ${rowName}`}
           title={reason}
+          onKeyDown={onKeyDown}
           onClick={() => {
             if (disabled) return;
             closeMenu();
@@ -73,6 +92,7 @@ const ActionsWithReasons = <TRow,>({ row, rowId, column, ctx }: CellRendererProp
           aria-label={format("bmesh.actions.moreFor", { rowName })}
           aria-haspopup="menu"
           aria-expanded={open}
+          onKeyDown={onKeyDown}
           onClick={() => setOpen(!open)}
         >
           &#8942;
@@ -103,7 +123,7 @@ const ActionsWithReasons = <TRow,>({ row, rowId, column, ctx }: CellRendererProp
 
 /**
  * `renderCell` of an actions column: the same buttons and row menu, and one that is not available says
- * why (`RowAction.disabledReason`). It can be focused, and does nothing.
+ * why (`RowAction.disabledReason`). It can be focused, and does nothing. The arrow keys move between them.
  */
 export const renderRowActions = <TRow,>(props: CellRendererProps<TRow>): ReactNode => (
   <ActionsWithReasons {...props} />

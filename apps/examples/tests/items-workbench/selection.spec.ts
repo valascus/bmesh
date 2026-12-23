@@ -289,10 +289,15 @@ test("T-PX-14 R-PRO-14: the actions of a row by pointer and keyboard; a line has
   )!;
   await cell(page, matched, "reference").click();
   await page.keyboard.press("Shift+F10");
-  await expect(menu.getByRole("menuitem", { name: "Split" })).toHaveAttribute(
-    "aria-disabled",
-    "true",
-  );
+  const refused = menu.getByRole("menuitem", { name: "Split" });
+  await expect(refused).toHaveAttribute("aria-disabled", "true");
+  await expect(refused).toHaveAccessibleDescription("A matched item cannot be split");
+  // The arrow keys reach it, so it is read out; Enter does nothing there.
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(refused).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(refused).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
 
@@ -305,6 +310,43 @@ test("T-PX-14 R-PRO-14: the actions of a row by pointer and keyboard; a line has
   await expect(line.getByRole("checkbox")).toHaveCount(0);
   await line.locator('[data-bmesh-column-id="reference"]').click({ button: "right" });
   await expect(menu.getByRole("menuitem")).toHaveCount(0);
+});
+
+test("T-PX-10 R-PRO-10: the row menu of a matched item says why it cannot be split, by keyboard", async ({
+  page,
+}) => {
+  await open(page);
+  const all = await items(page);
+  const matched = (await drawnIds(page, 15)).find(
+    (id) => all.find((i) => i.id === id)!.status === "matched",
+  )!;
+  const actions = cell(page, matched, "actions");
+  await cell(page, matched, "reference").click();
+  await page.keyboard.press("End");
+  await expect(actions).toBeFocused();
+  await page.keyboard.press("Enter");
+  const more = actions.getByRole("button", { name: /^More actions/ });
+  await expect(more).toBeFocused();
+  await page.keyboard.press("Enter");
+  const split = actions.getByRole("menuitem", { name: "Split" });
+  await expect(split).toHaveAttribute("aria-disabled", "true");
+  await expect(split).toHaveAccessibleDescription("A matched item cannot be split");
+  const before = (await items(page)).length;
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(split).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(split).toBeVisible();
+  expect((await items(page)).length).toBe(before);
+  await page.keyboard.press("Escape");
+  await expect(split).toHaveCount(0);
+  await expect(actions).toBeFocused();
+  // To read it is allowed.
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(panel(page)).toBeVisible();
 });
 
 test("T-PX-29 R-PRO-29: the bulk bar joins the selections of the lists on the screen", async ({

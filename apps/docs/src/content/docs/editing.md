@@ -57,8 +57,13 @@ or opens another editor, a live lock, an unmount), or when its cell is not on sc
 stays as a draft of that cell: marked, never sent, and there to go on with, save or discard.
 
 One editor is open at a time. The gate is the one of the [edit seams](../edit-seams/): column
-`editable`, not locked (pass `isRowLocked` as in the interaction options), a data row, and
-`isEditable` of the session. F2 or a double click on a locked cell emits `editRejected`.
+`editable`, not locked, a data row, and `isEditable` of the session. F2 or a double click on a locked cell emits `editRejected`.
+
+`useCellEditing` asks [`interaction.isRowLocked`](../interaction/#locked-rows) of the grid. Its own option
+`isRowLocked` is for a lock that concerns the cells alone: with both, a row is locked when **one of them** says so.
+`createEditSession` without the hook knows only its own option. When a live patch locks the row of an open editor,
+the editor closes, the text stays as a draft of the cell, nothing is sent, and "This item can no longer be edited"
+is announced.
 
 ### Editors and values
 

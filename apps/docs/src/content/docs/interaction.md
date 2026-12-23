@@ -48,6 +48,24 @@ select-all, a ticked group and a range over it still take it, because the server
 are; filter the query to keep such rows out. The checkboxes are a column of their own, see
 [Checkbox column](../selection-v2/#checkbox-column).
 
+### Locked rows
+
+`isRowLocked: (row) => true` says that nobody can change this row now. Say it once, here:
+
+- **Cells.** With `useCellEditing` of [`@bmesh/editing/react`](../editing/) no editor opens in such a row, and
+  `editRejected` has the reason `"row-locked"`. An editor that is open closes when a live patch locks its row.
+- **Row actions and the row menu.** An action wrapped in `unlessRowLocked` is not available, and says why. An
+  action that only reads, such as "Open", goes without it. See
+  [Locked rows](../actions-context-menu/#locked-rows).
+- **Bulk actions do not ask it.** A selection can hold rows that the grid never read, so it cannot count the
+  locked ones. The server decides.
+- **Selection does not change.** `isRowSelectable` is the option for that.
+
+The function is asked when it is needed, with the row as it is now, and the newest one counts: a new function on
+each render reads nothing and draws nothing again. So let it depend on the row. When its answer changes for another
+reason, a button that is on the screen shows that with its next render, and an act or a save asks again before it
+runs. `isRowLocked(api, row)` of `@bmesh/react` gives the same answer to your own controls.
+
 ## Keyboard map
 
 The Grid element is **one tab stop**. Exactly one element inside it has `tabIndex=0`: the active

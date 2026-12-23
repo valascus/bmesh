@@ -11,6 +11,7 @@ export type UseCellEditingOptions<TRow> = Omit<CreateEditSessionOptions<TRow>, "
 /**
  * One edit session for the grid's lifetime. The options may change on every render: the session
  * reads the newest ones, and only another `api` or `channel` makes a new session.
+ *
  * A row is locked when `interaction.isRowLocked` of the grid says so, or `isRowLocked` here.
  */
 export const useCellEditing = <TRow>(options: UseCellEditingOptions<TRow>): EditSession<TRow> => {
