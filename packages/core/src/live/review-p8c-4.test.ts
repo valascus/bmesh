@@ -59,8 +59,7 @@ describe("R4-2 a wrapper that adds its own filter and passes `subscribe` on", ()
         capabilities: inner.capabilities,
         columns: inner.columns,
         subscribe: (o) => inner.subscribe(o),
-        getRows: (query, ctx) =>
-          inner.getRows(filtered ? { ...query, filter: own } : query, ctx),
+        getRows: (query, ctx) => inner.getRows(filtered ? { ...query, filter: own } : query, ctx),
       }));
       await g.clock.run(1_000);
       const before = g.requests();
@@ -74,24 +73,12 @@ describe("R4-2 a wrapper that adds its own filter and passes `subscribe` on", ()
     });
 });
 
-describe("probe", () => {
-  const say = (x: unknown) =>
-    void (globalThis as any).process.stderr.write(`${JSON.stringify(x)}\n`);
-  it("two grids on one adapter", async () => {
+describe("R4-2 two grids with other sorts on one InMemoryAdapter", () => {
+  it("20 value changes of a loaded row ask for nothing", async () => {
     const g = make((inner) => inner);
     await g.clock.run(1_000);
-    let more = 0;
     const second = createGrid<Row>({
-      adapter: {
-        capabilities: g.inner.capabilities,
-        columns: g.inner.columns,
-        subscribe: (o) => g.inner.subscribe(o),
-        getRows: async (q, ctx) => {
-          more += 1;
-          await new Promise<void>((r) => g.clock.scheduleAfter(20, r));
-          return g.inner.getRows(q, ctx);
-        },
-      },
+      adapter: g.inner,
       getRowId: (r) => r.id,
       scheduler: g.clock,
       rowHeight: ROW,
@@ -99,43 +86,25 @@ describe("probe", () => {
     });
     second.setSort([{ field: "n", direction: "desc" }]);
     await g.clock.run(1_000);
-    const a = g.requests();
-    const b = more;
+    const before = g.requests();
     for (let i = 1; i <= 20; i += 1) {
       g.tick(i);
       await g.clock.run(100);
     }
-    say(["shared adapter, 20 pushes: requests", g.requests() - a, more - b, g.grid.getCellValue("r3", "v")]);
+    expect(g.grid.getCellValue("r3", "v")).toBe(20);
+    expect(g.requests() - before).toBe(0);
     g.grid.destroy();
     second.destroy();
   });
-  it("getRowIds, then a push", async () => {
-    const g = make((inner) => inner);
-    await g.clock.run(1_000);
-    const a = g.requests();
-    await g.inner.getRowIds({
-      query: { range: { kind: "offset", offset: 0, limit: 5 }, sort: [{ field: "n", direction: "desc" }] },
-      range: { kind: "offset", offset: 0, limit: 5 },
-      signal: new AbortController().signal,
-    });
-    for (let i = 1; i <= 5; i += 1) {
-      g.tick(i);
-      await g.clock.run(100);
-    }
-    say(["after getRowIds of another query, 5 pushes", g.requests() - a]);
-    g.grid.destroy();
-  });
-  it("clearHighlight as a callback", async () => {
+});
+
+describe("R4-4 clearHighlight has a second parameter that its type does not name", () => {
+  it("works as the callback of forEach", async () => {
     const g = make((inner) => inner);
     await g.clock.run(1_000);
     g.grid.highlight(["r1"], "x");
-    g.grid.highlight(["r1"], "y");
-    try {
-      ["x", "y"].forEach(g.grid.clearHighlight as never);
-      say(["clearHighlight callback ok", g.grid.getSnapshot().highlights.size]);
-    } catch (e) {
-      say(["clearHighlight callback", String(e)]);
-    }
+    ["x"].forEach(g.grid.clearHighlight);
+    expect(g.grid.getSnapshot().highlights?.size ?? 0).toBe(0);
     g.grid.destroy();
   });
 });
