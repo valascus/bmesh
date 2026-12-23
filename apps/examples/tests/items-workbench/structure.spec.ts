@@ -376,11 +376,16 @@ test("T-PX-28 R-PRO-28: a split item shows its lines, which add up to it", async
   await open(page);
   const all = await items(page);
   const parent = all.find((i) => i.childCount === 3 && i.side === "Bank")!;
+  await expect(total(page)).toContainText(/\d/);
+  const unsearched = (await total(page).textContent())!;
   await toolbar(page).getByRole("searchbox").fill(parent.reference);
   const chevron = row(page, parent.id).locator("[data-bmesh-tree-toggle]");
   await expect(chevron).toHaveAccessibleName(`Show the 3 lines of ${parent.reference}`);
-  const count = await total(page).textContent();
+  // The totals come after the rows.
+  await expect(total(page)).not.toHaveText(unsearched);
+  await expect(total(page)).not.toHaveAttribute("data-bmesh-stale");
   await settle(page);
+  const count = await total(page).textContent();
   await forget(page);
   await chevron.click();
   const lines = viewport(page).locator('[data-bmesh-row-id^="child:"]');

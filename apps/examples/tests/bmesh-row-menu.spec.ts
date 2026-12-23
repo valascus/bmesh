@@ -56,12 +56,19 @@ const hiddenCorners = (page: Page): Promise<string[]> =>
 const expectWhole = async (page: Page, button: Locator): Promise<void> => {
   await expect(menu(page).getByRole("menuitem")).not.toHaveCount(0);
   await expect.poll(() => hiddenCorners(page)).toEqual([]);
-  const at = (await button.boundingBox())!;
-  const box = (await menu(page).boundingBox())!;
-  const gap = Math.max(box.y - (at.y + at.height), at.y - (box.y + box.height));
-  expect(Math.abs(gap)).toBeLessThanOrEqual(4);
-  expect(box.x).toBeLessThan(at.x + at.width);
-  expect(box.x + box.width).toBeGreaterThan(at.x);
+  // Both places in one step: a scroll between two questions would put them apart.
+  await expect
+    .poll(() =>
+      button.evaluate((element) => {
+        const at = element.getBoundingClientRect();
+        const box = document.querySelector(".bmesh-actions-kebab-menu")!.getBoundingClientRect();
+        const gap = Math.max(box.top - at.bottom, at.top - box.bottom);
+        return Math.abs(gap) <= 4 && box.left < at.right && box.right > at.left
+          ? "at its button"
+          : `button ${JSON.stringify(at)}, menu ${JSON.stringify(box)}`;
+      }),
+    )
+    .toBe("at its button");
 };
 
 /** The first and the last button that is drawn as a whole. */
