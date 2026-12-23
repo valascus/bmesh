@@ -9,9 +9,10 @@ Measured with `bun perf/consumer-bundle.ts --editing`: `a-typical` with cell edi
 | --------------------------- | ------ | --------- | ------ |
 | Before (`2c6d2c9c`)         | 22,268 | 19,499    | 34,861 |
 | With the place of held rows | 25,092 | 19,593    | 37,606 |
-| Now                         | 22,650 | 17,612    | 35,784 |
+| After the savings below     | 22,650 | 17,612    | 35,784 |
+| Held rows built anew        | 24,508 | 17,534    | 37,663 |
 
-`b-core-only` (56,357) and `a-typical` (111,893) are the same to the byte.
+Up to the third row `b-core-only` (56,357) and `a-typical` (111,893) are the same to the byte. The fourth is on another tree, with 56,569 and 112,546: 1 and 16 bytes over what the council allows (56,568 and 112,530).
 The 15.9 KB for creating alone that r9 had is not from these scenarios: here `DraftBand`, `useDraftSession` and what they take of core are in.
 
 ## By module (minified bytes)
@@ -59,4 +60,6 @@ A cap for both modes together says little, because hardly a page has more than i
 | `u-editing-items` | 17,612 | 18,140   |
 | `u-editing-both`  | 35,784 | reported |
 
-The council decides. Until then the cap of 14 KB stands and is not met.
+Council r10 (Z3) set 23,330 B for cells and 18,140 B for new items as provisional ceilings; `PF-BUNDLE-EDITING` holds them, and holds the minified size to 3% over 66,538 and 47,768 B.
+
+**Cells are 1,178 B over their ceiling.** An independent review showed that the first build of the held rows lost rows without live patches. The new one is larger: `held-rows` has about 8,900 minified bytes and `edit-channel` 2,300, where both had 5,166. The table by module above is from before that.

@@ -1,6 +1,6 @@
 # Editing: seams in the core, everything else in `@bmesh/editing`
 
-Status: Accepted (2026-12-23). Amends ADR-0007 (editing was deferred there). Source: master plan `the v2 plan` D-18, OD-6, §7.16, §8.11, §8.12; deviations DV-12-1 to DV-12-63 in the phase plan of P12.
+Status: Accepted (2026-12-23). Amends ADR-0007 (editing was deferred there). Source: master plan `the v2 plan` D-18, OD-6, §7.16, §8.11, §8.12; deviations DV-12-1 to DV-12-67 in the phase plan of P12.
 
 The users change amounts, dates and names in the list itself, and create items in rows above it, by typing or by pasting from a sheet. The main pain with other grids is a list that refreshes without a cause, and a value that is gone or wrong after a slow or lost answer. So the rule for all of editing is: **what is on screen is what the server has, or it is marked; and nothing that was typed goes without an act of the user or a word.**
 
@@ -27,13 +27,15 @@ The users change amounts, dates and names in the list itself, and create items i
 
 ## Where a held row goes, and what is read
 
-While a row is held there are two lists: the one on screen and the one of the server. Without the held rows they are the same. `held-rows.ts` keeps the difference, and the wrapped adapter (`EditChannel`) uses it for each request for rows of the list. The core has no part in it, but for one thing: a `row-move` with `origin: "save"` is applied at once.
+The loaded blocks are always the server's list, asked for in whole blocks. What is held is only how that list is shown. `held-rows.ts` stands between the list and the renderer, on the seam that child rows and the rows on top use, and the wrapped adapter (`EditChannel`) brings it. The first version (2026-12-23) shifted offsets and cut pages to fit the list on screen; a review showed that it lost rows without live patches.
 
-- **It goes right before the request** that a scroll makes. The grid then drops that request before it leaves, and asks for the new rows together with those that have shifted.
-  Where nobody says where it went, it waits for the answer right beside what is on screen. So nothing on screen shifts early, and a place that is not known yet loads; no row is too few.
-- **Which loaded blocks are read again.** With live patches the server said where the row went: the blocks from its old place to its new one, for each of them begins or ends one row further on. Without them nobody says it: all loaded blocks. Only those on screen are read at once, the others when they come on screen. Nothing is read for a row that cannot have moved, because the query names none of the fields that changed.
-- **A row that is being edited or saved does not go.** Until that is over, a page is made of the server's list as the list on screen has it: the held row is left out of the answer and put where the user has it. With live patches the place of each page is known. Without them the page is asked for with one row more on each side, and a row that is loaded already tells where it is.
-- **The focus** goes with the row, or else to the row that is in its place now (INV-12). The grid does not scroll to it.
+- **It goes when a place on screen has no row**, and the request for that place is what sends it. A prefetch never moves a row on screen: while a held row is in view none is sent. When all held rows are out of view, they go with the prefetch.
+- **With live patches** the server's own steps for the held rows are kept in order and applied before the page that is needed, or before another row's insert, delete or move. A `row-delete` of a row whose saved values do not match the filter is its exit and not a deletion: the row stays held, and its editor open.
+- **Without them** nobody says where a row went. All loaded blocks in the window are read again with the new ones and land together, all or none, so no frame shows half of it. Blocks outside the window are read when they come on screen; where an old block and a new one meet, a place that is not sure loads. The held places are forgotten when the rows have landed, not when they are asked for.
+- **A row that is being edited or saved does not go.** It is drawn beside the neighbours that it had, and left out at its own place, until that is over and rows load again.
+- **The view stays.** When a row leaves from above the window, the scroll offset takes in its height, as after a refresh (INV-24).
+- **The focus** goes with the row, or else to the row that is in its place now (INV-12). The grid does not scroll to it, and a screen reader hears that the row went.
+- **Nothing is read** for a row that cannot have moved, because the query names none of the fields that changed and has no computed column.
 - **Not held:** in a grouped view, whose groups are read again after a save (DV-12-8), and while live changes wait, where the move waits with them (ADR-0024).
 
 ## Draft mode
@@ -72,9 +74,9 @@ While a row is held there are two lists: the one on screen and the one of the se
 
 ## Consequences
 
-- It costs 22.1 KB gzip on a typical grid for cells, 17.2 for new items and 34.9 for both. The cap of ADR-0028 (14 KB) is not met; the parts and a proposal are in `docs/benchmarks/2026-12-23-editing-size.md`.
+- On a typical grid cells cost 23.9 KB gzip, new items 17.1 and both 36.8. Council r10 (Z3) set provisional ceilings of 23,330 B for cells and 18,140 B for new items (`PF-BUNDLE-EDITING`). **Cells are 1,178 B over theirs**, since held rows were built anew. The parts are in `docs/benchmarks/2026-12-23-editing-size.md`.
 - An app that edits cells has to wrap its adapter, and a server should remember the `key` of a draft and refuse a save with an old `token`.
 - Without live patches, a change of a colleague shows with the next read, and the count and the totals have a created row only then.
 - The server's own patch about a created row counts as a waiting change with `deferredLive()` (ADR-0024).
-- While a held row is being edited or saved, `getRows` gets offsets that are no multiple of the block size.
+- `getRows` gets whole blocks only, also while rows are held. A Shift range or a copy across a held row may ask for a few rows more than the range.
 - A read of a row must reach the server. An answer from a cache in between can settle a doubt with an old value.

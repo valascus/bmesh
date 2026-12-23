@@ -176,31 +176,33 @@ action exactly the rows that match.
 moves while the user works on what is loaded, and when they scroll further no row is missing and none
 shows twice. A sort, a filter, a search or a refresh puts it in its place too.
 
+- Rows that are only loaded ahead never move a row that is on screen. They are not asked for while a saved row
+  is in view that has to go.
 - Several saved rows go together. One that is being edited or saved stays until that is over, and goes when
-  rows load after that; the rows around it are right all the same.
+  rows load after that.
+- With live patches a saved row that left the filter stays too, with an editor that is open in it. A row that
+  still matches the filter and is deleted is gone at once.
 - The focus goes with the row. When its real place is not loaded, the row that is in its old place now gets the
-  focus (the event `focus-moved` of a session without `CellEditing`). What is not saved in the row goes along, or is
-  listed when the row is not on screen.
-- The scroll position stays. When a row leaves from above what is on screen, the rows below it move up by one.
+  focus (the event `focus-moved` of a session without `CellEditing`), and a screen reader hears "{row} went to its
+  place in the list". What is not saved in the row goes along, or is listed when the row is not on screen.
+- What is on screen stays where it is. When a row leaves from above it, the scroll position changes by the
+  height of that row.
 - A colleague's insert, delete or move does not end it.
 
-What the server gets for it:
+What the server gets for it, always in whole blocks:
 
-| The saved row                                | With live patches                                                                              | Without                                                                                            |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| The query does not name a field that changed | Nothing.                                                                                       | Nothing.                                                                                           |
-| It went somewhere else                       | The loaded blocks from its old place to its new one are read again, each when it is on screen. | All loaded blocks are read again, each when it is on screen: nobody says where the row went.       |
-| It is being edited or saved while rows load  | The rows that are asked for, at the place where the server has them.                           | The same, with one row more on each side and one for each saved row, which show where the page is. |
-
-The blocks on screen are read in the same request as the new rows, as far as they are next to each other.
-While a saved row is being edited or saved, `getRows` can get an `offset` that is no multiple of the block
-size.
+| The saved row                                | With live patches                                                   | Without                                                                                                               |
+| -------------------------------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| The query does not name a field that changed | Nothing.                                                            | Nothing.                                                                                                              |
+| It went somewhere else                       | The loaded blocks that its move changed, each when it is on screen. | All loaded blocks, each when it is on screen: nobody says where the row went. Those on screen come with the new rows. |
+| It is being edited or saved while rows load  | The rows that are needed.                                           | The same as above. The list is read again when the answer of a save comes after the rows.                             |
 
 Limits:
 
 - With cursor pages a row that is being edited goes to its place too when rows load, with its editor.
-- With `deferredLive()` the row goes with the apply, or without live patches with the next refresh or query. After
-  a jump far down, a page can then turn out not to fit the list on screen; the list says that it is out of date.
+- With `deferredLive()` and live patches the row goes with the apply.
+- A Shift range or a copy across a row that is being edited can leave that row out, after the rows around it were
+  read again.
 
 Every other live insert, delete and move happens at once, also under an open editor, which goes along with
 its row.
