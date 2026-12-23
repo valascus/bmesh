@@ -786,7 +786,8 @@ const create = <TRow>(
     outdate() {
       under.outdate();
       going = pending();
-      const next = wanted ?? { keepsBusy: false, isDue: false };
+      // Whoever has the list read: the held rows go, but for those that are edited or saved.
+      const next = wanted ?? { keepsBusy: !isByCursor(), isDue: true };
       wanted = undefined;
       if (going.size + apart.size === 0 || query.isGrouped()) return void (kept = []);
       hook();
