@@ -4,7 +4,7 @@
  * element must stay in place then too (INV-20): a move ends a composition and closes an open select.
  */
 import { act, cleanup, render } from "@testing-library/react";
-import { createGrid, InMemoryAdapter } from "@bmesh/core";
+import { createGrid, InMemoryAdapter, keepOnTop } from "@bmesh/core";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { BMesh } from "../bmesh";
 
@@ -62,5 +62,42 @@ it.each([
   observer.disconnect();
   expect(api._displayRows().indexOf(`r${from}`)).toBe(to);
   expect(document.activeElement).toBe(active);
+  expect(moves).toBe(0);
+});
+
+it("a focused row that is kept on top stays in place in every scroll, and the rows are in order", async () => {
+  const adapter = new InMemoryAdapter<Row>({
+    rows: Array.from({ length: 300 }, (_unused, i) => ({ id: `r${i}`, name: `name ${i}` })),
+    columns: [{ id: "name", field: "name", type: "string" }],
+    getRowId: (row) => row.id,
+  });
+  const api = createGrid<Row>({ adapter, getRowId: (row) => row.id, keepOnTop: keepOnTop() });
+  const { container } = render(<BMesh api={api} />);
+  await settle();
+  act(() => void api.keepOnTop!(["r2", "r120"]));
+  await settle();
+  const row = container.querySelector("[data-bmesh-row-id='r120']")!;
+  act(() => row.querySelector<HTMLElement>("[data-bmesh-column-id]")!.focus());
+  await settle();
+  const active = document.activeElement;
+  expect(row.contains(active)).toBe(true);
+  let moves = 0;
+  const count = (records: MutationRecord[]): void => {
+    for (const { removedNodes } of records)
+      for (const node of removedNodes) if (node.contains(row)) moves += 1;
+  };
+  const observer = new MutationObserver(count);
+  observer.observe(container, { childList: true, subtree: true });
+  for (const top of [5, 10, 20, 60, 110, 120, 200, 0, 119, 0]) {
+    act(() => void api.setViewport({ scrollTop: 32 * top }));
+    await settle(20);
+    expect(document.activeElement, `at ${top}`).toBe(active);
+    const order = [...container.querySelectorAll(".bmesh-viewport [aria-rowindex]")].map((each) =>
+      Number(each.getAttribute("aria-rowindex")),
+    );
+    expect(order, `at ${top}`).toEqual([...new Set(order)].sort((a, b) => a - b));
+  }
+  count(observer.takeRecords());
+  observer.disconnect();
   expect(moves).toBe(0);
 });
