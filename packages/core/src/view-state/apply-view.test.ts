@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FilterExpr } from "../adapter/query";
 import { deferredLive } from "../live/deferred-live";
-import { querySurface } from "../query/query-surface";
 import { Sel } from "../selection/sel";
 import { scopedSelection } from "../selection/selection-store";
 import { densityOf } from "../view/density";

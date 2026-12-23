@@ -14,3 +14,6 @@ Views are complete, and applied in one step.
 - `ViewStateChange.origin` can be `"link"`. A linked grid takes the columns of a view as one change.
 - New in `@bmesh/react`: `createLocalStorageViewStorage(key)` and `usePersistedViewState(storage, value)`. With `viewState({ initial: storage.load })` the grid opens with the stored view, and its first request has it.
 - Fixed: `applyState` refused a sort by a column whose id is not its field.
+- Everything that a view loses is in `dropped`, a filter always with `widensResult: true`: also a value that does not fit its column, an empty one, and keys that no view has (`facet: "unknown"`). Sizes and the number of filter values have limits.
+- `ViewStateChange.origin` can also be `"columns"`: the grid got other columns, and nobody changed the view. `usePersistedViewState` stores only what the user made; `viewToStore(view)` says the same to code that stores views in another way.
+- In-memory data: a sort names a field first, then a column id. The wrong column was sorted when the id of one is the field of another.

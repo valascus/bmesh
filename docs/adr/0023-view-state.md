@@ -66,3 +66,17 @@ Stream (a) of phase P8. This replaces the "first, strict subset" above.
   because everything added since is optional.
 - **Storage.** `createLocalStorageViewStorage` and `usePersistedViewState` are imports of their own in `@bmesh/react`. `initial`
   may be a function, so `viewState({ initial: storage.load })` reads once for each grid and before its first request.
+
+## Amendment 2026-12-23, second: what the review found
+
+- **Whatever a view loses is reported**, a filter always with `widensResult: true`: also keys that no view has, values that do not
+  fit the type of their column, empty values, and sizes or lists beyond a limit.
+- **A query is checked before anything is written.** `QueryController.prepare` makes its key, so a query without one is refused
+  there, for `applyState`, `setAdapter` and the setters alike.
+- **One rule for the selection.** Every commit gives the selection the same `QueryCommit`, whoever made it.
+- **What is stored is what the user made.** Core knows for each view that came about without the user which one to store instead
+  (`viewToStore`): after a view that lost a part, and after the columns of another adapter (`origin: "columns"`). A view that the app
+  applies whole is stored, since choosing a view is an act of the user.
+- **`"auto"` widths have an epoch.** The layout is remembered until the epoch is another one, so a grid with views computes no more
+  layouts than one without.
+- **A sort names a field first**, then a column id, as a filter does.
