@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { act, renderHook } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InMemoryAdapter, createGrid, serializeState, type GridApi } from "@bmesh/core";
 import { useGridApi } from "./use-grid-api";
@@ -321,6 +322,104 @@ describe("useUrlState says the whole of what it writes", () => {
     settle();
     expect(api.getState().sort).toEqual(byAmount);
     expect(window.location.hash).toMatch(/^#other=1&grid=/);
+  });
+
+  describe("beside a router", () => {
+    /** The page of the grid with a filter in the URL, and the queries that the server got since. */
+    const onPage = async (url: string) => {
+      vi.useRealTimers();
+      window.history.replaceState(null, "", url);
+      const adapter = makeAdapter();
+      const getRows = vi.spyOn(adapter, "getRows");
+      const { result, unmount } = renderHook(() => {
+        const api = useGridApi<Row>({ adapter, getRowId });
+        useUrlState<Row>(api, { debounceMs: 0 });
+        return api;
+      });
+      const wait = () => act(() => new Promise<void>((resolve) => void setTimeout(resolve, 20)));
+      const api = result.current;
+      act(() => {
+        api.start();
+        api.setFilter(over5);
+      });
+      await wait();
+      expect(window.location.hash).toContain("grid=");
+      getRows.mockClear();
+      return { api, getRows, unmount, wait };
+    };
+
+    it("INV-1 reads nothing for a page of a hash router that the user leaves", async () => {
+      const { getRows, unmount, wait } = await onPage("/#/items");
+      // The router keeps the page until the loader of the next one is done, as most do.
+      const route = () => void setTimeout(unmount, 10);
+      window.addEventListener("hashchange", route);
+      act(() => {
+        window.history.pushState(null, "", "#/customers");
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      });
+      await wait();
+      window.removeEventListener("hashchange", route);
+      expect(getRows).not.toHaveBeenCalled();
+    });
+
+    it("INV-1 reads nothing when Back leaves the page of the grid", async () => {
+      const { getRows, unmount, wait } = await onPage("/items");
+      const route = () => void setTimeout(unmount, 10);
+      window.addEventListener("popstate", route);
+      act(() => {
+        window.history.replaceState(null, "", "/customers");
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      });
+      await wait();
+      window.removeEventListener("popstate", route);
+      expect(getRows).not.toHaveBeenCalled();
+    });
+
+    it("keeps the filter of a list that stays while the router opens an item beside it", async () => {
+      const { api, wait } = await onPage("/#/items");
+      act(() => {
+        window.history.pushState(null, "", "#/items/5");
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      });
+      await wait();
+      expect(api.getState().filter).toEqual(over5);
+    });
+  });
+
+  it("two grids on a page: Back of one leaves the other and what it still has to write", () => {
+    const [left, right] = [mount({ namespace: "left" }), mount({ namespace: "right" })];
+    act(() => {
+      left.setSort(byAmount);
+      right.setSort(byAmount);
+    });
+    settle();
+    const both = window.location.hash;
+    act(() => void left.setFilter(over5));
+    settle();
+    act(() => void right.setFilter(over5));
+    travel(both);
+    expect(left.getState().filter).toBeUndefined();
+    expect(right.getState().filter).toEqual(over5);
+    settle();
+    expect(new URLSearchParams(window.location.hash.slice(1)).get("right")).toBe(
+      written({ ...right.getState() }),
+    );
+  });
+
+  it("StrictMode applies the entry once, and Back to no entry still gives the start", () => {
+    window.history.replaceState(null, "", `#grid=${written({ filter: over5 })}`);
+    const adapter = makeAdapter();
+    const { result } = renderHook(
+      () => {
+        const api = useGridApi<Row>({ adapter, getRowId });
+        useUrlState<Row>(api);
+        return api;
+      },
+      { wrapper: StrictMode },
+    );
+    expect(result.current.getState().filter).toEqual(over5);
+    travel("");
+    expect(result.current.getState().filter).toBeUndefined();
   });
 
   it("applies the entry to a grid that is built again", () => {
