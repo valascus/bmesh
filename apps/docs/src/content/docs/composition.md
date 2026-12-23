@@ -52,6 +52,48 @@ const api = useGridApi({ adapter, getRowId, density: { rowHeight: 32 } });
 The one-piece `<BMesh>` accepts the same slots plus `toolbar`, `footer` and `overlay`
 (`BMeshChromeProps`).
 
+## Your own cells and rows
+
+`<BMesh>` takes `BMeshProps`: either an `api` of your own, or the options of `useGridApi` (`adapter`, `getRowId`
+and so on), and in both cases the props of `BMeshChromeProps`. These include the slots (`BMeshSlots`).
+
+A column draws its own content with `renderCell`. A column of `type: "custom"` can instead name a `subtype`,
+and `customRenderers` (`CustomRendererRegistry`) says how to draw each one.
+
+```tsx
+import { BMesh, useGridApi, type CustomRendererRegistry } from "@bmesh/react";
+
+// For the column { id: "badge", type: "custom", subtype: "badge", field: "status" }.
+const customRenderers: CustomRendererRegistry<Row> = {
+  badge: ({ value, ctx }) => <span data-selected={ctx.isSelected}>{String(value)}</span>,
+};
+
+const Items = () => {
+  const api = useGridApi<Row>({ adapter, getRowId });
+  return <BMesh api={api} aria-label="Items" customRenderers={customRenderers} />;
+};
+```
+
+Both get `CellRendererProps`: `value`, `row`, `rowId`, `column` (a `NormalizedColumn`) and `ctx`, a
+`RenderContext`: the `FormatContext`, `gridApi`, `isFocused`, `isSelected`, `isInRangeSelection` and, after a
+live change, `lastChange` (`LastChange`: `previousValue`, `value` and a `PatchChangeDirection`, `"up"`, `"down"`
+or `"neutral"`).
+
+`renderDetail` draws the part under an opened row. It gets a `DetailRendererContext`: `api`, `row`, `rowId` and
+`expanded`.
+
+`useCellValue(rowId, columnId)` reads one cell in a component inside the grid and renders it again when that
+cell changes. Outside, pass the api first: `useCellValue(api, rowId, columnId)`.
+
+```tsx
+import { useCellValue } from "@bmesh/react";
+
+const Amount = ({ rowId }: { rowId: string }) => <>{String(useCellValue(api, rowId, "amount"))}</>;
+```
+
+`api.getRenderRow(rowId)` returns a `RenderRow`. Look at its `kind`: a `DataRenderRow` has the `row`, a
+`GroupRenderRow` the `group` and `expanded`, a `DetailRenderRow` the `parentRowId`.
+
 ## Geometry
 
 Geometry lives on a host attached to the api: `geometryOf(api)` from `@bmesh/core` returns a
