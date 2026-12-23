@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import type { AdapterResult, ColumnLayoutState, Field, NormalizedColumn } from "@bmesh/core";
+import type { AdapterResult, Field, NormalizedColumn } from "@bmesh/core";
 import { autosizeColumn } from "../column-ui/autosize";
 import {
   clearAllSorts,
@@ -16,13 +16,12 @@ import {
 } from "../column-ui/column-actions";
 import {
   commitColumnReorder,
-  crossZoneDropAnnouncement,
   getColumnReorderDrop,
   type ColumnReorderDrop,
   type ColumnReorderTarget,
   type ColumnReorderZone,
 } from "../column-ui/reorder";
-import { columnHeaderOf } from "../columns/column-facts";
+import { columnHeaderOf, columnOrderOf } from "../columns/column-facts";
 import { handleHeaderContextMenu } from "../interactions/context-menu-events";
 import { cssEscape } from "../interactions/css-escape";
 import { readMessage } from "../i18n/read-message";
@@ -58,12 +57,6 @@ const fieldForSort = <TRow,>(column: NormalizedColumn<TRow>): string | undefined
 
 const isHeaderControlTarget = (target: EventTarget | null): boolean =>
   target instanceof Element && target.closest("[data-bmesh-header-control]") !== null;
-
-const layoutIds = <TRow,>(columnLayout: ColumnLayoutState<TRow>) => ({
-  visibleStart: columnLayout.visibleStart.map((column) => column.id),
-  visibleMain: columnLayout.visibleMain.map((column) => column.id),
-  visibleEnd: columnLayout.visibleEnd.map((column) => column.id),
-});
 
 export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: HeaderProps<TRow>) => {
   const api = useGridApiContext<TRow>();
@@ -230,13 +223,11 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     suppressNextSortClickRef.current = true;
     const result = commitColumnReorder({
       api,
-      layout: layoutIds(api.getSnapshot().columnLayout),
+      order: columnOrderOf(api),
       draggedColumnId: drag.columnId,
       drop: drag.drop,
     });
-    if (!result.committed && result.announcement === crossZoneDropAnnouncement) {
-      onAnnounce?.(result.announcement);
-    }
+    if (!result.committed) onAnnounce?.(result.announcement);
   };
 
   const renderCell = (

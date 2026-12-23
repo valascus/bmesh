@@ -489,6 +489,11 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
     "consumer-bundle.json (scenario p-product-page, and what it loses without each part)",
   );
   add(
+    "PF-BUNDLE-COLUMNS",
+    { productColumnsGzipBytes: consumerGzip("s-product-columns") },
+    "consumer-bundle.json (scenario s-product-columns)",
+  );
+  add(
     "PF-BUNDLE-CANARY",
     {
       canaryReactGzipBytes: consumerGzip("e-canary-react"),

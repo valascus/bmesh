@@ -38,6 +38,7 @@ import type { ExportDataResult } from "../adapter/export-request";
 import { createBreath, type Breath } from "./breath";
 import { EMPTY, quoteField } from "./build-csv";
 import { cellText } from "./cell-text";
+import { addExporter } from "./export-formats";
 import { sanitizeFormula } from "./sanitize-formula";
 import { columnWriter, outputTypeOf, outputValue } from "./column-text";
 import { inGroupOrder, mergeSorted } from "./order-rows";
@@ -351,6 +352,7 @@ const exportBlocks = async <TRow>(
 export const blockExport = ({ blockSize = 1_000 }: BlockExportOptions = {}): ApiExtension => ({
   extend<TRow>(api: GridApi<TRow>): void {
     const { exportData } = api;
+    addExporter(api);
     api.exportData = async (opts) => {
       const host = peekSelectionHost(api);
       if (!host) return opts.scope === "loaded" ? exportData(opts) : err(noSelectionError());

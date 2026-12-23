@@ -1,11 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { crossZoneDropAnnouncement, commitColumnReorder, getColumnReorderDrop } from "./reorder";
 
-const layout = {
-  visibleStart: ["select", "id"],
-  visibleMain: ["name", "amount", "status"],
-  visibleEnd: ["actions"],
-} as const;
+const order = ["select", "id", "name", "secret", "amount", "status", "actions"];
 
 const targets = [
   { columnId: "select", zone: "visibleStart", left: 0, right: 40 },
@@ -46,7 +42,7 @@ describe("column reorder helpers", () => {
     });
   });
 
-  it("commits the full column order through the api when dropping inside a zone", () => {
+  it("T-CP-14 commits the full column order; a hidden column keeps its place", () => {
     const api = { setColumnOrder: vi.fn() };
     const drop = getColumnReorderDrop({
       draggedColumnId: "amount",
@@ -55,15 +51,16 @@ describe("column reorder helpers", () => {
       targets,
     });
 
-    expect(commitColumnReorder({ api, layout, draggedColumnId: "amount", drop })).toEqual({
+    expect(commitColumnReorder({ api, order, draggedColumnId: "amount", drop })).toEqual({
       committed: true,
-      order: ["select", "id", "amount", "name", "status", "actions"],
+      order: ["select", "id", "amount", "name", "secret", "status", "actions"],
     });
     expect(api.setColumnOrder).toHaveBeenCalledWith([
       "select",
       "id",
       "amount",
       "name",
+      "secret",
       "status",
       "actions",
     ]);
@@ -75,7 +72,7 @@ describe("column reorder helpers", () => {
     expect(
       commitColumnReorder({
         api,
-        layout,
+        order,
         draggedColumnId: "id",
         drop: {
           kind: "valid",
@@ -86,12 +83,12 @@ describe("column reorder helpers", () => {
       }),
     ).toMatchObject({
       committed: true,
-      order: ["id", "select", "name", "amount", "status", "actions"],
+      order: ["id", "select", "name", "secret", "amount", "status", "actions"],
     });
     expect(
       commitColumnReorder({
         api,
-        layout,
+        order,
         draggedColumnId: "actions",
         drop: {
           kind: "valid",
@@ -102,7 +99,7 @@ describe("column reorder helpers", () => {
       }),
     ).toMatchObject({
       committed: true,
-      order: ["select", "id", "name", "amount", "status", "actions"],
+      order: ["select", "id", "name", "secret", "amount", "status", "actions"],
     });
   });
 
@@ -122,7 +119,7 @@ describe("column reorder helpers", () => {
     expect(crossZoneDropAnnouncement).toBe(
       "Cannot drop here. Use the column menu to change pinning.",
     );
-    expect(commitColumnReorder({ api, layout, draggedColumnId: "amount", drop })).toEqual({
+    expect(commitColumnReorder({ api, order, draggedColumnId: "amount", drop })).toEqual({
       committed: false,
       announcement: crossZoneDropAnnouncement,
     });

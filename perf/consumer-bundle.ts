@@ -30,6 +30,10 @@
  *                  together with the checkbox column: council r8 (Z3) gives one ceiling for both
  *   q-product-ui   p with the filter, chip, bulk and select-all parts of base-ui; `@base-ui/react` is
  *                  left out (report only)
+ *   s-product-columns p with everything of P8-d: column menu, "+", chooser and toolbar parts of base-ui
+ *                  with their models; `@base-ui/react` is left out (a gate of its own, council r8, Z3)
+ *   t-columns-model p with `useColumnChooser` and `useToolbarModel` alone, for an app with its own
+ *                  design system (report only)
  *   d-canary       `import { useGridApi } from "@bmesh/react"` alone, core bundled in (report only: it can
  *                  never be smaller than createGrid)
  *   e-canary-react the same import with `@bmesh/core` external (PF-BUNDLE-CANARY: React tree-shaking)
@@ -173,6 +177,21 @@ globalThis.__grid = createGrid({ adapter, getRowId, ...options });
     `import { BMeshBulkToolbar, BMeshColumnHeaderControls, BMeshSelectAllBanner, DefaultFilterChipBar } from "@bmesh/base-ui";`,
     `...[BMeshBulkToolbar, BMeshColumnHeaderControls, BMeshSelectAllBanner, DefaultFilterChipBar].map((part) => createElement(part, { key: part.name, api })), `,
   ),
+  "s-product-columns": productPage(
+    `import { BMeshColumnChooser, BMeshColumnHeaderControls, BMeshToolbarCustomise, BMeshToolbarFilters, BMeshToolbarGroups, BMeshToolbarSearch, BMeshToolbarSort } from "@bmesh/base-ui"; import { useToolbarModel } from "@bmesh/react";
+const parts = [BMeshColumnChooser, BMeshToolbarCustomise, BMeshToolbarFilters, BMeshToolbarGroups, BMeshToolbarSearch, BMeshToolbarSort];
+const Toolbar = ({ api }) => { const model = useToolbarModel(api); return parts.map((part) => createElement(part, { key: part.name, api, model })); };`,
+    `createElement(Toolbar, { api }), `,
+    undefined,
+    {
+      props: `renderColumnHeaderControls: (context) => createElement(BMeshColumnHeaderControls, { context, insert: true })`,
+    },
+  ),
+  "t-columns-model": productPage(
+    `import { useColumnChooser, useToolbarModel } from "@bmesh/react";
+const Models = ({ api }) => { globalThis.__models = [useColumnChooser(api), useToolbarModel(api)]; return null; };`,
+    `createElement(Models, { api }), `,
+  ),
   "d-canary": `
 import { useGridApi } from "@bmesh/react";
 globalThis.__canary = useGridApi;
@@ -194,6 +213,7 @@ const EXTERNAL = ["react", "react-dom", "react/*", "react-dom/*"];
 const EXTRA_EXTERNAL: Readonly<Record<string, readonly string[]>> = {
   "e-canary-react": ["@bmesh/core"],
   "q-product-ui": ["@base-ui/react", "@base-ui/react/*"],
+  "s-product-columns": ["@base-ui/react", "@base-ui/react/*"],
 };
 
 const compress = (text: string, scenario: string, minBytes: number): ScenarioSize => ({
