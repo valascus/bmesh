@@ -13,19 +13,12 @@ const makeApi = (overrides: Partial<GridApi<{ id: string; amount: number }>> = {
     ...overrides,
   }) as unknown as GridApi<{ id: string; amount: number }>;
 
-const Harness = ({
-  api,
-  highlights,
-}: {
-  api: GridApi<{ id: string; amount: number }>;
-  highlights: ReadonlyMap<string, ReadonlySet<string>>;
-}) => {
+const Harness = ({ api }: { api: GridApi<{ id: string; amount: number }> }) => {
   const ref = useRowFormatComposer({
     api,
     rowId: "a",
     locale: "en-US",
     messages: {},
-    highlights,
     rowFormat: {
       rowClassName: "bmesh-row-tone-neutral",
       rowClassRules: { "bmesh-row-tone-danger": (r) => r.amount < 0 },
@@ -35,17 +28,11 @@ const Harness = ({
 };
 
 describe("useRowFormatComposer", () => {
-  it("applies derived row classes and highlight classes to the public box", () => {
-    const { getByTestId } = render(
-      <Harness
-        api={makeApi()}
-        highlights={new Map([["a", new Set(["bmesh-paired-highlight"])]])}
-      />,
-    );
+  it("applies derived row classes to the public box", () => {
+    const { getByTestId } = render(<Harness api={makeApi()} />);
     const el = getByTestId("row");
     expect(el.classList.contains("bmesh-row-tone-neutral")).toBe(true);
     expect(el.classList.contains("bmesh-row-tone-danger")).toBe(true);
-    expect(el.classList.contains("bmesh-paired-highlight")).toBe(true);
   });
 
   it("re-derives on a subscribeRow tick", () => {
@@ -58,25 +45,12 @@ describe("useRowFormatComposer", () => {
         return () => {};
       },
     });
-    const { getByTestId } = render(<Harness api={api} highlights={new Map()} />);
+    const { getByTestId } = render(<Harness api={api} />);
     const el = getByTestId("row");
     expect(el.classList.contains("bmesh-row-tone-danger")).toBe(true);
     amount = 5;
     fire?.();
     expect(el.classList.contains("bmesh-row-tone-danger")).toBe(false);
-  });
-
-  it("removes a highlight class when it leaves the snapshot on re-render", () => {
-    const api = makeApi();
-    const { getByTestId, rerender } = render(
-      <Harness api={api} highlights={new Map([["a", new Set(["bmesh-paired-highlight"])]])} />,
-    );
-    const el = getByTestId("row");
-    expect(el.classList.contains("bmesh-paired-highlight")).toBe(true);
-    rerender(<Harness api={api} highlights={new Map()} />);
-    expect(el.classList.contains("bmesh-paired-highlight")).toBe(false);
-    // The row's own tone classes survive — only the departed highlight is cleared.
-    expect(el.classList.contains("bmesh-row-tone-neutral")).toBe(true);
   });
 
   it("re-derives and re-binds the tick subscription when rowId changes (pool reuse)", () => {
@@ -98,7 +72,6 @@ describe("useRowFormatComposer", () => {
         rowId,
         locale: "en-US",
         messages: {},
-        highlights: new Map(),
         rowFormat: { rowClassRules: { "bmesh-row-tone-danger": (r) => r.amount < 0 } },
       });
       return <div ref={ref} className="bmesh-row" data-testid="row" />;

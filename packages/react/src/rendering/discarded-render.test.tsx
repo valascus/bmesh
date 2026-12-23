@@ -14,7 +14,6 @@ interface Row {
 }
 
 const NEVER = new Promise<never>(() => {});
-const NO_HIGHLIGHTS = new Map<string, ReadonlySet<string>>();
 
 /** Shows `children("old")`, then starts a render with "next" that suspends and never commits. */
 const Discarded = ({ children }: { children: (phase: "old" | "next") => ReactNode }) => {
@@ -88,7 +87,6 @@ describe("a render that React discards changes nothing on the screen (R-NFR-05)"
         rowId: "a",
         locale: undefined,
         messages: undefined,
-        highlights: NO_HIGHLIGHTS,
         rowFormat: formats[phase],
       });
       return <div ref={ref} className="row" data-testid="box" />;
