@@ -604,11 +604,6 @@ export const createDraftSession = <TRow>(
     }
     return errors;
   };
-  const without = (errors: FieldErrors | undefined, field: string): FieldErrors | undefined => {
-    if (errors === undefined || !(field in errors)) return errors;
-    const { [field]: _gone, ...rest } = errors;
-    return rest;
-  };
   const write = (
     draftId: string,
     columnId: string,
@@ -619,8 +614,8 @@ export const createDraftSession = <TRow>(
       return false;
     }
     const { field, rules } = editable;
-    const refused = without(desk.refused.get(draftId), field);
-    if (refused !== undefined) desk.refused.set(draftId, refused);
+    const { [field]: _over, ...refused } = desk.refused.get(draftId) ?? NO_ERRORS;
+    desk.refused.set(draftId, refused);
     isWriting = true;
     try {
       run(field, rules);
