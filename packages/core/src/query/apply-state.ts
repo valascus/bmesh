@@ -39,6 +39,7 @@ import type { ScopedSelectionStore } from "../selection/selection-store";
 import { startQueryState } from "../store/grid-store";
 import type { ColumnValuesModule } from "../values/column-values";
 import type { GridQueryController } from "./query-controller";
+import type { SurfaceState } from "./query-surface-model";
 import { extractStateRefs, programmaticFilterFieldIds } from "./state-refs";
 
 export interface ApplyStateDeps<TRow> {
@@ -75,6 +76,12 @@ export const createApplyState = <TRow>(
   const { ctx, columns, query, groupTree, projection, selection, store } = deps;
   const events = ctx.events;
 
+  /** What a sort, group or filter may name: a column by its id or its field. */
+  const queryNames = (): ReadonlySet<string> =>
+    new Set(
+      ctx.schema().flatMap((column) => [column.id, (column as { field?: string }).field ?? ""]),
+    );
+
   const validateApplyState = (state: SavedGridState<TRow>): AdapterResult<void> => {
     const groupValidation = validateGroupBy(
       state.groupBy,
@@ -96,21 +103,17 @@ export const createApplyState = <TRow>(
     const verify = columns.normalizeFor(ctx.schema(), refs);
     if (!verify.ok) return err(verify.error);
     const known = columns.knownIds();
-    const unknown = (id: string): AdapterResult<void> =>
-      err(gridError("validation", `Saved state references unknown column "${id}".`));
-    const unknownSort = refs.sortIds.find((id) => !known.has(id));
-    if (unknownSort !== undefined) return unknown(unknownSort);
-    const unknownFilter = programmaticFilterFieldIds(state.filter).find((id) => !known.has(id));
-    if (unknownFilter !== undefined) return unknown(unknownFilter);
+    const names = queryNames();
     // ADR-0011 / T0.1: at the applyState/initialState RESTORE ingress, an unknown columnFilter
     // ref rejects the WHOLE apply — no sub-predicate surgery — under both 'error' and 'drop',
     // because silently dropping a predicate broadens a financial dataset. (Live/runtime
     // column-schema drift OUTSIDE applyState still drops-with-warning via processColumnFilters.)
-    const unknownColumnFilter = Object.keys(state.columnFilters ?? {}).find((id) => !known.has(id));
-    if (unknownColumnFilter !== undefined) return unknown(unknownColumnFilter);
-    const visible = columns.validateVisible(state.columns);
-    if (!visible.ok) return visible;
-    return ok(undefined);
+    const unknown =
+      [...refs.sortIds, ...programmaticFilterFieldIds(state.filter)].find((id) => !names.has(id)) ??
+      Object.keys(state.columnFilters ?? {}).find((id) => !known.has(id));
+    return unknown === undefined
+      ? columns.validateVisible(state.columns)
+      : err(gridError("validation", `Saved state references unknown column "${unknown}".`));
   };
 
   const mergePatch = (
@@ -192,30 +195,24 @@ export const createApplyState = <TRow>(
         ? mergePatch(state as ClearableGridStatePatch<TRow>, getState())
         : migrateGridState(state as PersistedGridState<TRow>);
     if (opts?.onUnknownRef === "drop") {
-      const known = columns.knownIds();
-      if (effectiveState.sort) {
-        effectiveState.sort = effectiveState.sort.filter((c) =>
-          known.has(c.field as unknown as string),
-        );
-      }
-      if (effectiveState.groupBy) {
-        effectiveState.groupBy = effectiveState.groupBy.filter((c) =>
-          known.has(c.field as unknown as string),
-        );
-      }
-      if (effectiveState.aggregations) {
-        effectiveState.aggregations = effectiveState.aggregations.filter((c) =>
-          c.field === undefined ? true : known.has(c.field as unknown as string),
-        );
-      }
+      const names = queryNames();
+      const known = <T extends { field?: string }>(clauses: readonly T[]): readonly T[] =>
+        clauses.filter(({ field }) => field === undefined || names.has(field));
+      const { sort, groupBy, aggregations } = effectiveState;
+      if (sort) effectiveState.sort = known(sort);
+      if (groupBy) effectiveState.groupBy = known(groupBy);
+      if (aggregations) effectiveState.aggregations = known(aggregations);
     }
     const v = validateApplyState(effectiveState);
     if (!v.ok) return v;
-    // The slots, search and params are not part of a state: they stay as they are.
+    // The slots, search and params are not part of a state: they stay as they are, but for a view.
     const prepared = query.prepare(
       { programmaticFilter: effectiveState.filter, columnFilters: effectiveState.columnFilters },
       viewFacets(effectiveState),
-      { hidden: effectiveState.columns.hidden },
+      {
+        hidden: effectiveState.columns.hidden,
+        state: opts?.surface as SurfaceState<TRow> | undefined,
+      },
     );
     if (!prepared.ok) return prepared;
     // A patch without `selection` is a query change like any other: the policy decides.

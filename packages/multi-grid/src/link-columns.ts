@@ -1,4 +1,4 @@
-import type { ColumnsChangeEvent, GridApi, GridState, NormalizedColumn } from "@bmesh/core";
+import type { GridApi, GridState, NormalizedColumn } from "@bmesh/core";
 import type { LinkedGrids } from "./types";
 
 export type LinkColumnsKey = "order" | "hidden" | "pinned" | "widths";
@@ -23,8 +23,33 @@ type ColumnsPatch = { -readonly [K in keyof Columns]?: Columns[K] };
 
 const ALL_KEYS: readonly LinkColumnsKey[] = ["order", "hidden", "pinned", "widths"];
 
-const keyOf = (kind: ColumnsChangeEvent["kind"]): LinkColumnsKey =>
-  kind === "width" ? "widths" : kind;
+/** The columns that changed, by facet. */
+type Changes = { [K in LinkColumnsKey]?: readonly string[] };
+
+const changesOf = (before: Columns, after: Columns, keys: readonly LinkColumnsKey[]): Changes => {
+  const changes: Changes = {};
+  const valueIn = {
+    order: (columns: Columns, id: string) => columns.order.indexOf(id),
+    widths: (columns: Columns, id: string) => columns.widths[id],
+    hidden: (columns: Columns, id: string) => columns.hidden.includes(id),
+    pinned: (columns: Columns, id: string) => columns.pinned[id],
+  };
+  const ids = [
+    ...new Set(
+      [before, after].flatMap(({ order, widths, hidden, pinned }) => [
+        ...order,
+        ...hidden,
+        ...Object.keys(widths),
+        ...Object.keys(pinned),
+      ]),
+    ),
+  ];
+  for (const key of keys) {
+    const changed = ids.filter((id) => valueIn[key](before, id) !== valueIn[key](after, id));
+    if (changed.length > 0) changes[key] = changed;
+  }
+  return changes;
+};
 
 const isSystem = (column: NormalizedColumn<unknown>): boolean =>
   column.kind === "schema" ? column.column.system === true : column.overlay.type === "actions";
@@ -90,7 +115,8 @@ const placeShared = (
 /**
  * Links the column layout of N grids. A committed column change (`columnsChange` with origin
  * `user` or `api`) of a shared column is copied to the other grids with origin `link`; a `link`
- * change is never copied again, so there is no echo. The last editor wins.
+ * change is never copied again, so there is no echo. A change of several facets (`applyViewState`) is
+ * copied as one. The last editor wins.
  *
  * Sort, filters, search, groupBy, selection, expansion, density and vertical scroll are never
  * linked, and nothing here fetches. Returns `unlink()`; the grids keep their state and diverge.
@@ -114,17 +140,21 @@ export const linkColumns = <TRows extends readonly unknown[]>(
     return new Set(candidates.filter((id) => known.every((ids) => ids.has(id))));
   };
 
-  /** Copies `facets` from one grid to the others; per column, only for the `changed` ones. */
-  const spread = (
-    source: AnyGrid,
-    facets: readonly LinkColumnsKey[],
-    changed?: readonly string[],
-  ): void => {
+  /** The columns of each grid as of the last copy. */
+  const seen = new Map<AnyGrid, Columns>();
+  const look = (): void => {
+    for (const api of grids) seen.set(api, api.getState().columns);
+  };
+
+  /** Copies from one grid to the others: all of `keys`, or only the columns that changed. */
+  const spread = (source: AnyGrid, changes?: Changes): void => {
     const shared = sharedIds();
     if (shared.size === 0) return;
     const from = source.getState().columns;
     const sharedOrder = orderOf(source, from).filter((id) => shared.has(id));
-    const ids = changed === undefined ? sharedOrder : changed.filter((id) => shared.has(id));
+    const facets = changes ? keys.filter((key) => changes[key]) : keys;
+    const idsFor = (key: LinkColumnsKey): readonly string[] =>
+      changes?.[key]?.filter((id) => shared.has(id)) ?? sharedOrder;
 
     for (const target of grids) {
       const to = target.getState().columns;
@@ -137,15 +167,16 @@ export const linkColumns = <TRows extends readonly unknown[]>(
       }
       if (target !== source) {
         if (facets.includes("widths")) {
-          const widths = mergeRecord(to.widths, from.widths, ids);
+          const widths = mergeRecord(to.widths, from.widths, idsFor("widths"));
           if (widths !== to.widths) patch.widths = widths;
         }
         if (facets.includes("pinned")) {
-          const pinned = mergeRecord(to.pinned, from.pinned, ids);
+          const pinned = mergeRecord(to.pinned, from.pinned, idsFor("pinned"));
           if (pinned !== to.pinned) patch.pinned = pinned;
         }
         if (facets.includes("hidden")) {
           const locked = idsOf(target, isLockedVisible);
+          const ids = idsFor("hidden");
           const show = ids.filter((id) => !from.hidden.includes(id) && to.hidden.includes(id));
           const hide = ids.filter(
             (id) => from.hidden.includes(id) && !to.hidden.includes(id) && !locked.includes(id),
@@ -165,11 +196,19 @@ export const linkColumns = <TRows extends readonly unknown[]>(
     }
   };
 
-  spread(winner, keys);
+  spread(winner);
+  look();
   const unsubscribes = grids.map((api) =>
-    api.events.columnsChange.subscribe(({ kind, columnIds, origin }) => {
-      const key = keyOf(kind);
-      if (origin !== "link" && keys.includes(key)) spread(api, [key], columnIds);
+    api.events.columnsChange.subscribe(({ origin }) => {
+      const before = seen.get(api)!;
+      const after = api.getState().columns;
+      seen.set(api, after);
+      // One event for each facet, but the state has them all with the first.
+      if (origin === "link" || before === after) return;
+      const changes = changesOf(before, after, keys);
+      if (Object.keys(changes).length === 0) return;
+      spread(api, changes);
+      look();
     }),
   );
   return () => {

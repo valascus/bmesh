@@ -90,8 +90,10 @@ interface QueryState<TRow> extends ResolvedQuery<TRow> {
   readonly key: string;
 }
 
-/** A whole query but for its surface state: made by `prepare`, input of `assign`. */
-export interface QueryAssignInput<TRow> extends ResolvedQuery<TRow>, FilterInputs<TRow> {}
+/** A whole query: made by `prepare`, input of `assign`. */
+export interface QueryAssignInput<TRow> extends ResolvedQuery<TRow>, FilterInputs<TRow> {
+  readonly surface: SurfaceState<TRow> | undefined;
+}
 
 export interface FilterInputs<TRow> {
   readonly programmaticFilter: FilterExpr<TRow> | undefined;
@@ -249,20 +251,16 @@ export const createQueryController = <TRow>(
     });
     if (!processed.ok) return processed;
     const { filter, columnFilters, warnings } = processed.value;
+    const state = target.state ?? desiredState?.surface;
     const viewQuery = viewFacets({ ...facets, filter });
     // Without a query surface the query is what it is given.
     const resolved: AdapterResult<ResolvedQuery<TRow>> =
-      surface?.resolve(
-        viewQuery,
-        target.state ?? desiredState.surface!,
-        committedState?.viewQuery,
-        {
-          hidden: columns.columnsState().hidden,
-          ...target,
-        },
-      ) ?? ok({ viewQuery });
+      surface?.resolve(viewQuery, state!, committedState?.viewQuery, {
+        hidden: columns.columnsState().hidden,
+        ...target,
+      }) ?? ok({ viewQuery });
     return resolved.ok
-      ? ok({ programmaticFilter, columnFilters, warnings, ...resolved.value })
+      ? ok({ programmaticFilter, columnFilters, warnings, surface: state, ...resolved.value })
       : resolved;
   };
   const initialQuery = valueOrThrow(
@@ -278,7 +276,6 @@ export const createQueryController = <TRow>(
   let pendingInitialWarnings = initialQuery.warnings;
   committedState = {
     ...initialQuery,
-    surface: surface?.initial,
     key: keyOrThrow(initialQuery.viewQuery),
   };
   desiredState = committedState;
@@ -363,7 +360,6 @@ export const createQueryController = <TRow>(
   ): AdapterResult<void> => {
     if (deps.isDestroyed()) return destroyedErr();
     const base = desiredState;
-    const nextSurface = input.surface ?? base.surface;
     const prepared = prepare(
       {
         programmaticFilter: input.hasProgrammaticFilter
@@ -376,7 +372,7 @@ export const createQueryController = <TRow>(
         groupBy: input.hasGroupBy ? input.groupBy : base.viewQuery.groupBy,
         aggregations: input.hasAggregations ? input.aggregations : base.viewQuery.aggregations,
       }),
-      { state: nextSurface },
+      { state: input.surface },
     );
     if (!prepared.ok) return prepared;
     const next = prepared.value;
@@ -397,7 +393,7 @@ export const createQueryController = <TRow>(
     ) {
       ctx.diagnostics.warn({ kind: "no-op-query-change", queryKey: nextKey.value });
     }
-    desiredState = { ...next, surface: nextSurface, key: nextKey.value };
+    desiredState = { ...next, key: nextKey.value };
     emitColumnFilterWarnings(next.warnings);
     if (columnFiltersChanged) publishColumnFilters(next.columnFilters);
 
@@ -422,7 +418,7 @@ export const createQueryController = <TRow>(
     cancelPending();
     const prev = committedState;
     const key = keyOrThrow(next.viewQuery);
-    committedState = { ...next, surface: desiredState.surface, key };
+    committedState = { ...next, key };
     desiredState = committedState;
     return {
       prevKey: prev.key,

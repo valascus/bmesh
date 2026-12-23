@@ -153,9 +153,10 @@ export const createColumnValues = <TRow>(
     state: ColumnsState<TRow> = columnsState,
     columns: readonly NormalizedColumn<TRow>[] = normalized,
   ): ColumnLayoutState<TRow> => {
-    if (known?.[0] !== state || known[1] !== columns) {
-      const layout = computeColumnLayout(columns, state, { defaultWidth: DEFAULT_COLUMN_WIDTH });
-      known = [state, columns, layout];
+    // An `"auto"` width is known later than the state that asks for it.
+    if (ctx.autoWidth || known?.[0] !== state || known[1] !== columns) {
+      const defaults = { defaultWidth: DEFAULT_COLUMN_WIDTH, auto: ctx.autoWidth };
+      known = [state, columns, computeColumnLayout(columns, state, defaults)];
     }
     return known[2];
   };

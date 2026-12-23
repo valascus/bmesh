@@ -74,7 +74,7 @@ const replacer = (_key: string, value: unknown): unknown => {
 
 // JSON.stringify calls toJSON on Date before the replacer sees it, so tag Dates
 // by walking the value first.
-const tagSpecialValues = (value: unknown): unknown => {
+export const tagSpecialValues = (value: unknown): unknown => {
   if (value instanceof Date) {
     return { [DATE_TAG]: value.toISOString() };
   }
@@ -85,11 +85,7 @@ const tagSpecialValues = (value: unknown): unknown => {
     return value.map(tagSpecialValues);
   }
   if (value !== null && typeof value === "object") {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) {
-      out[k] = tagSpecialValues(v);
-    }
-    return out;
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, tagSpecialValues(v)]));
   }
   return value;
 };
@@ -98,11 +94,11 @@ const tagSpecialValues = (value: unknown): unknown => {
 // EXACTLY ONE own key equal to the tag — otherwise a user value such as
 // `{ $bmeshDate: "x", label: 1 }` would be silently corrupted. May throw (e.g.
 // `BigInt("not-a-number")`); callers run it inside a try/catch.
-const reviveSpecialValues = (value: unknown): unknown => {
+export const reviveSpecialValues = (value: unknown): unknown => {
   if (Array.isArray(value)) {
     return value.map(reviveSpecialValues);
   }
-  if (value !== null && typeof value === "object") {
+  if (value !== null && typeof value === "object" && !(value instanceof Date)) {
     const record = value as Record<string, unknown>;
     const keys = Object.keys(record);
     if (keys.length === 1) {
@@ -113,11 +109,7 @@ const reviveSpecialValues = (value: unknown): unknown => {
         return BigInt(record[BIGINT_TAG]);
       }
     }
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(record)) {
-      out[k] = reviveSpecialValues(v);
-    }
-    return out;
+    return Object.fromEntries(Object.entries(record).map(([k, v]) => [k, reviveSpecialValues(v)]));
   }
   return value;
 };

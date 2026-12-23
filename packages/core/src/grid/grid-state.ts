@@ -4,10 +4,13 @@ import type { ExpansionDefault } from "../group-tree/group-tree";
 import type { SerializedSelection } from "../selection/sel";
 import type { GridStateSelection } from "../selection/selection";
 
+/** A column width in px, or `"auto"`: measured once by the `viewState` option (master plan §7.13). */
+export type ColumnWidth = number | "auto";
+
 interface GridStateBase<TRow> {
   columns: {
     order: readonly string[];
-    widths: Record<string, number>;
+    widths: Record<string, ColumnWidth>;
     hidden: readonly string[];
     pinned: Record<string, "start" | "end">;
   };

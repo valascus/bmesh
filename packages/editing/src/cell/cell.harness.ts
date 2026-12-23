@@ -13,6 +13,7 @@ import {
   InMemoryAdapter,
   ok,
   scopedSelection,
+  viewState,
   type Adapter,
   type AdapterResult,
   type ColumnDef,
@@ -138,6 +139,8 @@ export interface HarnessOptions extends Partial<
   readonly frozen?: boolean;
   /** Live changes wait until `api.applyPending()`. */
   readonly deferred?: boolean;
+  /** The grid reads and applies views. */
+  readonly view?: boolean;
   /** The field that a column writes, when it is not the one with its name. */
   readonly sources?: Readonly<Record<string, keyof Item>>;
 }
@@ -161,6 +164,7 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     attach = true,
     frozen = false,
     deferred = false,
+    view = false,
     sources = {},
     ...rest
   } = options;
@@ -282,6 +286,7 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     locale: "en-GB",
     selection: scopedSelection(),
     ...(deferred ? { live: deferredLive() } : {}),
+    ...(view ? { viewState: viewState() } : {}),
   });
   const emit = (patches: readonly LivePatch<Item>[]): void => {
     if (harness.delayed !== null) harness.delayed.push(patches);

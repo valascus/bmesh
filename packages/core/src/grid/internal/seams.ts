@@ -85,6 +85,8 @@ export interface GridContext<TRow> {
   isLive(): boolean;
   /** The deferred live mode, with the `live` option. */
   deferred?: DeferredLive<TRow> | undefined;
+  /** The measured width of an `"auto"` column, with the `viewState` option. */
+  autoWidth?: ((columnId: string) => number | undefined) | undefined;
 }
 
 export interface ApiFragment<TRow, K extends keyof GridApi<TRow>> {
@@ -103,6 +105,8 @@ export interface GridStore<TRow> extends Omit<SubscriptionsStore<GridSnapshot<TR
    */
   updateOwed(updater: (prev: GridSnapshot<TRow>) => GridSnapshot<TRow>): void;
   flushOwed(): void;
+  /** Runs `run`; however often it updates the store, listeners hear about it once, at its end. */
+  batch<T>(run: () => T): T;
   readonly queryState: {
     dispatch(e: StateEvent<TRow>): void;
   };

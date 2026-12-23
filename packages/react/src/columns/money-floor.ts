@@ -11,38 +11,14 @@
  * (the same layout object while no floor binds, so identity-based memoisation keeps working).
  * Floors only grow for the session.
  */
-import type { ColumnLayoutState, GridApi, GridSnapshot } from "@bmesh/core";
+import { measureText, type ColumnLayoutState, type GridApi, type GridSnapshot } from "@bmesh/core";
 import { columnTypeOf, visibleColumnsOf } from "./column-facts";
 
 /** Horizontal cell padding that the autosize adds to the measured text (px). */
 const CELL_PADDING = 16;
 const SAFETY = 2;
-/** Fallback average glyph width when no canvas is available (px at 13px tabular figures). */
-const FALLBACK_GLYPH = 7.5;
 
 export type MeasureText = (text: string) => number;
-
-interface MeasureContext {
-  font: string;
-  measureText(t: string): { width: number };
-}
-let canvasContext: MeasureContext | null | undefined;
-const defaultMeasure: MeasureText = (text) => {
-  if (canvasContext === undefined) {
-    try {
-      const context =
-        typeof document === "undefined"
-          ? null
-          : (document.createElement("canvas").getContext("2d") as MeasureContext | null);
-      canvasContext = context ?? null;
-      if (canvasContext !== null) canvasContext.font = "13px system-ui, sans-serif";
-    } catch {
-      canvasContext = null;
-    }
-  }
-  const measured = canvasContext?.measureText(text).width;
-  return measured !== undefined && measured > 0 ? measured : text.length * FALLBACK_GLYPH;
-};
 
 /**
  * The rendered width of a column: the view width, raised to the observed floor (never lowered).
@@ -78,7 +54,7 @@ const stateOf = (api: object): FloorState => {
       floors: new Map(),
       seen: new WeakMap(),
       version: 0,
-      measure: defaultMeasure,
+      measure: measureText,
       lastRows: undefined,
       lastLayout: undefined,
       memo: undefined,
@@ -90,7 +66,7 @@ const stateOf = (api: object): FloorState => {
 
 /** Replaces the text measurer (tests; apps with a custom font). Clears nothing already observed. */
 export const setMoneyFloorMeasure = (api: object, measure: MeasureText | undefined): void => {
-  stateOf(api).measure = measure ?? defaultMeasure;
+  stateOf(api).measure = measure ?? measureText;
 };
 
 /** The observed floor of a column (px), if any. */

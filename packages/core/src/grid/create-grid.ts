@@ -471,9 +471,14 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     isDestroyed,
   });
   const viewStateApi = options.viewState?.create<TRow>({
+    ctx,
     columns,
     query,
     store,
+    surface,
+    groupTree,
+    loadedRows: projection.api.getLoadedRows,
+    api: () => api,
     applyState: (state, o) => api.applyState(state, o),
     isDestroyed,
   });

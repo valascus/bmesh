@@ -46,77 +46,51 @@ export type StateEvent<TRow> =
   | { kind: "invalidate"; lastGood?: LastGoodSnapshot<TRow> }
   | { kind: "destroyed" };
 
-const currentViewQueryKey = <TRow>(state: GridQueryState<TRow>): string | undefined => {
-  if (state.kind === "idle") return undefined;
-  return state.viewQueryKey;
-};
+const withLastGood = <TRow>(
+  state: GridQueryState<TRow>,
+  lastGood: LastGoodSnapshot<TRow> | undefined,
+): GridQueryState<TRow> => (lastGood ? ({ ...state, lastGood } as GridQueryState<TRow>) : state);
 
 export const reduceQueryState = <TRow>(
   state: GridQueryState<TRow>,
   event: StateEvent<TRow>,
 ): GridQueryState<TRow> => {
   if (event.kind === "destroyed") return { kind: "idle" };
-
-  if (event.kind === "start-query") {
-    if (state.kind === "idle") return { kind: "loading", viewQueryKey: event.viewQueryKey };
-    // Already running queries: transition to refreshing.
-    const next: GridQueryState<TRow> = {
-      kind: "refreshing",
-      viewQueryKey: event.viewQueryKey,
-    };
-    const prevKey = currentViewQueryKey(state);
-    if (prevKey !== undefined && prevKey !== event.viewQueryKey) {
-      (next as { previousViewQueryKey?: string }).previousViewQueryKey = prevKey;
-    }
-    if (event.lastGood !== undefined) {
-      (next as { lastGood?: LastGoodSnapshot<TRow> }).lastGood = event.lastGood;
-    }
-    return next;
+  if (state.kind === "idle") {
+    return event.kind === "start-query"
+      ? { kind: "loading", viewQueryKey: event.viewQueryKey }
+      : state;
   }
-
+  const previousViewQueryKey = state.viewQueryKey;
   if (event.kind === "invalidate") {
-    const prevKey = currentViewQueryKey(state);
-    if (prevKey === undefined) return state;
-    const next: GridQueryState<TRow> = { kind: "refreshing", viewQueryKey: prevKey };
-    if (event.lastGood !== undefined) {
-      (next as { lastGood?: LastGoodSnapshot<TRow> }).lastGood = event.lastGood;
-    }
-    return next;
+    return withLastGood({ kind: "refreshing", viewQueryKey: previousViewQueryKey }, event.lastGood);
   }
-
-  if (event.kind === "block-error") {
-    if (state.kind !== "success" && state.kind !== "refreshing") return state;
-    if (state.viewQueryKey !== event.viewQueryKey) return state;
-    if (state.blockError === event.error) return state;
-    if (event.error === undefined || event.error.kind === "aborted") {
-      if (state.blockError === undefined) return state;
-      const { blockError: _dropped, ...rest } = state;
-      return rest as GridQueryState<TRow>;
-    }
-    return { ...state, blockError: event.error };
+  const { viewQueryKey } = event;
+  const isSameQuery = viewQueryKey === previousViewQueryKey;
+  if (event.kind === "start-query") {
+    // Already running queries: transition to refreshing.
+    return withLastGood(
+      { kind: "refreshing", viewQueryKey, ...(!isSameQuery && { previousViewQueryKey }) },
+      event.lastGood,
+    );
   }
-
-  // Cache events — ignore if view-query key doesn't match.
-  if (event.kind === "visible-range-success" || event.kind === "visible-range-error") {
-    const stateKey = currentViewQueryKey(state);
-    if (stateKey !== event.viewQueryKey) return state;
-    if (event.kind === "visible-range-success") {
-      return { kind: "success", viewQueryKey: event.viewQueryKey, fetchedAt: event.fetchedAt };
-    }
-    // visible-range-error
-    if (event.error.kind === "aborted") return state;
-    const errState: GridQueryState<TRow> = {
-      kind: "error",
-      viewQueryKey: event.viewQueryKey,
-      error: event.error,
-    };
-    if (state.kind === "refreshing" && state.lastGood !== undefined) {
-      (errState as { lastGood?: LastGoodSnapshot<TRow> }).lastGood = state.lastGood;
-    } else if (state.kind === "error" && state.lastGood !== undefined) {
-      (errState as { lastGood?: LastGoodSnapshot<TRow> }).lastGood = state.lastGood;
-    }
-    return errState;
+  // An answer to another query says nothing about this one.
+  if (!isSameQuery) return state;
+  if (event.kind === "visible-range-success") {
+    return { kind: "success", viewQueryKey, fetchedAt: event.fetchedAt };
   }
-
-  return state;
+  const { error } = event;
+  const isAborted = error?.kind === "aborted";
+  if (event.kind === "visible-range-error") {
+    if (isAborted) return state;
+    return withLastGood(
+      { kind: "error", viewQueryKey, error: event.error },
+      "lastGood" in state ? state.lastGood : undefined,
+    );
+  }
+  if (state.kind !== "success" && state.kind !== "refreshing") return state;
+  const { blockError, ...rest } = state;
+  if (blockError === error) return state;
+  if (error && !isAborted) return { ...state, blockError: error };
+  return blockError ? rest : state;
 };

@@ -43,3 +43,26 @@ option of `useGridApi`; `initialViewState` is gone. A grid without the option do
 - `useGridApi` reads the option once per `gridKey` and compares `initial` by content: an inline `viewState({ initial })` costs
   nothing, and a view that changes later is ignored with the development warning `option-ignored:viewState`.
 - It does not make a page that uses views smaller. The size of such a page is measured on its own (`p-product-page`).
+
+## Amendment 2026-12-23: the whole view, in one step
+
+Stream (a) of phase P8. This replaces the "first, strict subset" above.
+
+- **Facets.** `expansionDefaults`, `filterSlots` (`user` and `quick:*`, but for slots set with `persist: false`),
+  `computedColumns` and `density` are read and applied. `labels` stays app data: the `columns` option is the only writer of a
+  header, so the facet is listed in `ignored`.
+- **A facet that is left out** is as the grid was created. `getViewState` leaves it out then, and `applyViewState` gives it its
+  default back, so a view does not depend on the one before it.
+- **One step.** Everything is checked first. Computed columns are put in the schema, because the sort and filters of the view may
+  name them, and are taken back when the view is refused. Then one `applyState` inside one store batch (`GridStore.batch`) writes
+  the rest: at most one request and one publication.
+- **The result** is `{ applied, dropped, ignored }`, also as the event `viewApplied`. The event belongs to the option, so a grid
+  without views has no channel for it. A filter that is dropped, for whatever reason, has `widensResult: true` (INV-5).
+- **The dirty marker** compares with `applied`. `diffViewState` compares filter values as text and ticked values without order.
+- **`"auto"` widths** are kept in `GridState`. The option measures them (`GridContext.autoWidth`), once, from text. A grid
+  without the option shows its default width.
+- **System columns** are no part of a view, by the rule of `linkColumns`, and stay where they are when a view is applied.
+- **Versions.** `decodeViewState` migrates step by step. Version 0 is the view part of a saved `GridState`; the current one stays 1,
+  because everything added since is optional.
+- **Storage.** `createLocalStorageViewStorage` and `usePersistedViewState` are imports of their own in `@bmesh/react`. `initial`
+  may be a function, so `viewState({ initial: storage.load })` reads once for each grid and before its first request.

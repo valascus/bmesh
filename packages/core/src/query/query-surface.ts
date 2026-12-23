@@ -96,6 +96,13 @@ const definitionOf = <TRow>({ id, type, header, source }: ColumnDef<TRow>): read
   source?.expression ?? null,
 ];
 
+const partsOf = ({ id, expression, dataType, header }: ComputedColumnDef): readonly unknown[] => [
+  id,
+  expression,
+  dataType,
+  header ?? null,
+];
+
 const equal = (a: unknown, b: unknown): boolean =>
   a === b || canonicalRepr(a ?? null) === canonicalRepr(b ?? null);
 
@@ -117,20 +124,24 @@ const createQuerySurface = <TRow>(
         schema: readonly ColumnDef<TRow>[];
       }
     | undefined;
+  /** `quick:*` slots that no view keeps. */
+  const passing = new Set<string>();
+  const inViews = (name: string): boolean =>
+    name === "user" || (name.startsWith("quick:") && !passing.has(name));
   /** The last search made: an equal one is the same object. */
   let spec: SearchSpec | undefined;
 
   // ─── Computed columns ─────────────────────────────────────────────────────────
-  const merge = ({
-    columns,
-    capabilities,
-  }: Adapter<TRow>): AdapterResult<readonly ColumnDef<TRow>[]> => {
-    if (catalogue === undefined) return ok(columns);
-    if (catalogue.length > 0 && capabilities.computedColumns !== true) {
+  const merge = (
+    { columns, capabilities }: Adapter<TRow>,
+    wanted = catalogue,
+  ): AdapterResult<readonly ColumnDef<TRow>[]> => {
+    if (wanted === undefined) return ok(columns);
+    if (wanted.length > 0 && capabilities.computedColumns !== true) {
       return invalid("This adapter does not support computed columns.");
     }
-    const defs = new Map(catalogue.map((def) => [def.id, def]));
-    if (defs.size < catalogue.length) return invalid("Two computed columns have the same id.");
+    const defs = new Map(wanted.map((def) => [def.id, def]));
+    if (defs.size < wanted.length) return invalid("Two computed columns have the same id.");
     const schema: ColumnDef<TRow>[] = [];
     for (const column of columns) {
       const def = defs.get(column.id);
@@ -341,6 +352,42 @@ const createQuerySurface = <TRow>(
     resolve,
     changed,
     matchesOther,
+    view: {
+      slots: ({ slots }) =>
+        Object.fromEntries(Object.entries(slots).filter(([name]) => inViews(name))),
+      withSlots: (state, slots) => ({
+        ...state,
+        slots: {
+          ...Object.fromEntries(Object.entries(state.slots).filter(([name]) => !inViews(name))),
+          ...slots,
+        },
+      }),
+      computed: () => catalogue,
+      stage(defs) {
+        const { columns } = host();
+        const previous = { catalogue, merged, normalized: columns.columns() };
+        const undo = (): void => {
+          ({ catalogue, merged } = previous);
+          columns.commit(previous.normalized);
+        };
+        const dropped: string[] = [];
+        const fit: ComputedColumnDef[] = [];
+        for (const def of defs ?? []) {
+          if (merge(ctx.adapter(), [...fit, def]).ok) fit.push({ ...def });
+          else dropped.push(def.id);
+        }
+        const same = equal(catalogue?.map(partsOf), defs && fit.map(partsOf));
+        if (same) return { dropped, undo() {} };
+        catalogue = defs && fit;
+        const normalized = columns.normalizeFor(schema());
+        if (!normalized.ok) {
+          undo();
+          return { dropped: (defs ?? []).map(({ id }) => id), undo() {} };
+        }
+        columns.commit(normalized.value);
+        return { dropped, undo };
+      },
+    },
     api: {
       setSearch(input) {
         const text = input.trim();
@@ -363,9 +410,18 @@ const createQuerySurface = <TRow>(
           const setter = name === "view" ? "setColumnFilter" : "setSearch";
           return invalid(`Use ${setter} for the "${name}" slot.`);
         }
+        const kept = inViews(name);
+        if (o?.persist === false) passing.add(name);
+        else passing.delete(name);
         const { [name]: previous, ...others } = surfaceState().slots;
         const [before, key] = [canonicalFilterKey(previous), canonicalFilterKey(filter)];
-        if (key.ok && before.ok && before.value === key.value && !isDestroyed()) {
+        if (
+          key.ok &&
+          before.ok &&
+          before.value === key.value &&
+          kept === inViews(name) &&
+          !isDestroyed()
+        ) {
           return ok(undefined);
         }
         const slots = filter === undefined ? others : { ...others, [name]: filter };
