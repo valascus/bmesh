@@ -162,7 +162,10 @@ export const normalizeFilter = <TRow>(
     return ok({ kind: "not", child: child.value });
   }
 
-  // and / or
+  // A kind of a later version is refused: without it the query has other rows.
+  if (filter.kind !== "and" && filter.kind !== "or") {
+    return err(gridError("validation", "Unknown kind of filter."));
+  }
   if (filter.children.length === 0) {
     return err(gridError("validation", "and/or must have children"));
   }

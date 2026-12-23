@@ -5,7 +5,12 @@
  * against the bare `Adapter` contract and an in-process HTTP fixture without
  * reaching into `@bmesh/core` internals. Never imported by the runtime entry.
  */
-export { adapterContract, contractColumns, contractRows } from "@bmesh/core/testing";
+export {
+  adapterContract,
+  contractColumns,
+  contractRows,
+  untoldGroupChange,
+} from "@bmesh/core/testing";
 export type { AdapterContractOptions, ContractRow } from "@bmesh/core/testing";
 export { createContractServer } from "@bmesh/core/testing";
 export type {
