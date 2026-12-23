@@ -17,7 +17,13 @@ starts: a value that is typed, on its way or refused is not in them.
 `interaction.isRowLocked` says which rows nobody can change now. An action says itself whether that concerns it:
 
 ```tsx
-import { renderRowActions, unlessRowLocked, useGridApi } from "@bmesh/react";
+import type { RowAction } from "@bmesh/core";
+import {
+  renderRowActions,
+  unlessRowLocked,
+  useGridApi,
+  type ReactColumnOverlay,
+} from "@bmesh/react";
 
 const actions: RowAction<Row>[] = [
   { id: "open", label: "Open", scope: "row", onClick: openRow },
@@ -26,7 +32,9 @@ const actions: RowAction<Row>[] = [
     "A closed item cannot be split",
   ),
 ];
-const columns = [{ id: "actions", type: "actions", actions, renderCell: renderRowActions }];
+const columns: ReactColumnOverlay<Row>[] = [
+  { id: "actions", type: "actions", actions, renderCell: renderRowActions },
+];
 
 const api = useGridApi<Row>({
   adapter,
