@@ -237,6 +237,24 @@ describe("block-aligned fetch policy (P3 stream a2)", () => {
     expect(counters.staleDropped).toBeGreaterThanOrEqual(1);
     // Only the new key's rows are shown.
     expect(h.grid.getSnapshot().rows[0]).toMatchObject({ kind: "data" });
+    // The first rows of the new key (n desc) are 999, 998, ...; the old key's would be around 600.
+    expect(h.grid.getLoadedRows().every((r) => r.n > 800)).toBe(true);
+    h.destroy();
+  });
+
+  it("T-BC-05 the same where the scroll position is kept", async () => {
+    const h = await mount(
+      1_000,
+      { latencyMs: 100, ignoreAbort: true },
+      { scrollOnQueryChange: "keep" },
+    );
+    h.adapter.resetCalls();
+    await scrollToRow(h, 600);
+    h.grid.setSort([{ field: "n", direction: "desc" }]);
+    await h.settle();
+    await h.advance(100);
+    await h.advance(100);
+    expect(h.grid.diagnostics.getCounters().staleDropped).toBeGreaterThanOrEqual(1);
     // Rows 550..699 under the new key (n desc) are 449..300; the old key's would be >= 550.
     expect(h.grid.getLoadedRows().every((r) => r.n < 500)).toBe(true);
     h.destroy();

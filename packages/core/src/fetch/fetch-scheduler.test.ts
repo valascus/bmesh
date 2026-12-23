@@ -80,6 +80,7 @@ const setup = () => {
       withLive: (s: GridSnapshot<Row>) => s,
       planRange: () => visible,
       publishPending: () => {},
+      toTop: () => {},
     } as unknown as ViewportController<Row>,
     projection: {
       scrollExtent: () => 1_000,
