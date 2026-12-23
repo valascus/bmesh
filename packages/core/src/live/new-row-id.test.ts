@@ -507,18 +507,17 @@ describe("the read for a new id", () => {
     g.grid.destroy();
   });
 
-  it("many rows get new ids in a second: one read at a time, and all of them land", async () => {
+  it("many rows get new ids in a second: the first one is read at once, the rest a second later", async () => {
     const g = await start();
     const sent = g.log.length;
     for (let i = 0; i < 20; i += 1) {
       g.server.emit([change(g, `r${i}`, { id: `x${i}` })]);
       await g.clock.run(50);
     }
-    const during = g.shown().slice(0, 12);
+    expect(g.shown()).toContain("x0");
     await g.clock.run(3_000);
-    // One after the other, as fast as this server answers: ten answers fit into the second.
-    expect(rowIdReads(g, sent).length).toBeLessThanOrEqual(11);
-    expect(during).toContain("x5");
+    // Once a second at most, as in a grouped view, and not as fast as this server answers.
+    expect(rowIdReads(g, sent).length).toBeLessThanOrEqual(3);
     expect(g.shown().slice(0, 3)).toEqual(["x0", "x1", "x2"]);
     g.grid.destroy();
   });

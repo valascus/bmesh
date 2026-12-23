@@ -165,7 +165,7 @@ export const createLiveController = <TRow>(
     const row = isValue ? applyValue(patch) : undefined;
     if (positionsLost) return;
     // The user's own save does not wait for the reads of a stream.
-    const paced = isGrouped && !isSaved(patch);
+    const paced = !isSaved(patch);
     if (reason) deps.invalidate(reason, "grouped-row-move", paced);
     else if (row !== undefined && ctx.getRowId(row) !== patch.rowId) {
       // Another row is there now: a change of the list, and no new value. Its editor stays until the user
