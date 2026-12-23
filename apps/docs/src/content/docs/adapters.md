@@ -5,9 +5,92 @@ group: features
 order: 16
 ---
 
-Adapters (the `Adapter` contract, `@bmesh/adapter-kit`, `@bmesh/adapter-rest`, and
-`@bmesh/adapter-devextreme-datasource-loader`) are documented in Phases 16-17. This section is
-filled in by those phases' docs DoD.
+An adapter connects a grid to your data. It has `columns`, `capabilities` and `getRows(query, context)`. The
+grid builds the `query` (range, filter, sort, grouping) and passes a `signal` in the context. `getRows` returns
+a result and not a bare value: `ok` with a response, or an error with a `GridError`. A response is
+`{ kind: "flat", rows }` or `{ kind: "grouped", groups }`, with `totalCount` when you know it.
+
+`capabilities` says what the server can do. The grid offers no control for what is not there, and sends no query
+that needs it.
+
+| Adapter                         | Package                                       | For                                    |
+| ------------------------------- | --------------------------------------------- | -------------------------------------- |
+| `InMemoryAdapter`               | `@bmesh/core`                                 | Rows that the browser holds            |
+| `createCallbackAdapter`         | `@bmesh/adapter-kit`                          | Any source, one function per operation |
+| `createRestAdapter`             | `@bmesh/adapter-rest`                         | A JSON endpoint                        |
+| `createDataSourceLoaderAdapter` | `@bmesh/adapter-devextreme-datasource-loader` | DevExtreme DataSourceLoader over HTTP  |
+
+Make the adapter outside of your component, or in a `useState` initialiser: a new adapter object is a new
+source, and the grid reads it again.
+
+## A function of your own
+
+```ts
+import { createCallbackAdapter } from "@bmesh/adapter-kit";
+import { ok, type ColumnDef } from "@bmesh/core";
+
+const columns: ColumnDef<Row>[] = [{ id: "amount", field: "amount", type: "number" }];
+
+const adapter = createCallbackAdapter<Row>({
+  columns,
+  capabilities: { totalCount: "exact", sorting: { enabled: true, multi: false } },
+  getRows: async (query, { signal }) => {
+    const page = await fetchPage(query.range, query.sort, signal);
+    return ok({ kind: "flat", rows: page.rows, totalCount: page.total });
+  },
+});
+```
+
+Its config (`CallbackAdapterConfig`) takes `columns`, `capabilities`, `getRows` and, if the source has them,
+`exportRows` and `subscribe` for live patches. Capabilities that you leave out are off: no filtering, no sorting,
+no grouping, no count, offset pages (`CallbackCapabilitiesInput`, filled in by `resolveCapabilities`).
+
+## REST
+
+```ts
+import { createRestAdapter } from "@bmesh/adapter-rest";
+import type { ColumnDef } from "@bmesh/core";
+
+const columns: ColumnDef<Row>[] = [{ id: "amount", field: "amount", type: "number" }];
+
+const adapter = createRestAdapter<Row>({
+  url: "/api/items",
+  columns,
+  capabilities: { totalCount: "exact", sorting: { enabled: true, multi: true } },
+  headers: () => ({ authorization: `Bearer ${readToken()}` }),
+});
+```
+
+- A page without filter, grouping and sums is a `GET` with `skip`, `take` and `sort` (JSON) in the URL.
+  Anything else is a `POST` with a JSON body: `skip` and `take` (or `range` for cursors), `filter`, `sort`,
+  `groupBy` and `aggregations`. The search and `params` of a query are not sent.
+- The answer is `{ rows, totalCount? }`, or `{ groups, groupCount?, totalCount? }` for a grouped query, with
+  `nextCursor` and `prevCursor` for cursor pages (`mode: "cursor"`).
+- `RestAdapterConfig` can replace each step: `planRequest`, `encodeFilter`, `mapResponse`, `fetch`. It also takes
+  `timeoutMs`.
+- A status that is not a success and a failed request are errors of the result.
+
+## DevExtreme DataSourceLoader
+
+```ts
+import {
+  createDataSourceLoaderAdapter,
+  createHttpDataSourceLoaderStore,
+} from "@bmesh/adapter-devextreme-datasource-loader";
+import type { ColumnDef } from "@bmesh/core";
+
+const columns: ColumnDef<Row>[] = [{ id: "amount", field: "amount", type: "number" }];
+
+const adapter = createDataSourceLoaderAdapter<Row>({
+  store: createHttpDataSourceLoaderStore({ url: "/api/items/load" }),
+  columns,
+  capabilities: { totalCount: "exact", sorting: { enabled: true, multi: true } },
+});
+```
+
+The query becomes `LoadOptions`; the store posts them as JSON and reads the `LoadResultObject`. A
+`DataSourceLoaderStore` of your own replaces the HTTP one. A filter that cannot be said in this form is a
+`validation` error, never left out.
 
 ## Paging groups
 
@@ -19,8 +102,8 @@ ones. An adapter answers those requests in one of two ways.
 - **`getGroupChildren(req)`** (optional). It receives a `GroupChildrenRequest`: the grid's full
   `query`, the group's `path`, a `range` among its direct children, `signal` and `reason`. Return a
   `grouped` response with `groupCount` above the last level, and a `flat` one with `totalCount` for
-  rows. Server and in-memory adapters implement it. A wrapper that only forwards `getRows` still
-  works, through the filter form.
+  rows. `InMemoryAdapter` implements it; the REST and DevExtreme adapters do
+  not. A wrapper that only forwards `getRows` still works, through the filter form.
 
 ```ts
 import type { GroupChildrenRequest } from "@bmesh/core";
@@ -60,8 +143,8 @@ telemetry live there, and `send` never throws (it resolves to a `GridTransportRe
 `createFetchTransport(options)` builds one from a caller-supplied `execute`. Its
 `CreateFetchTransportOptions` are `execute`, `defaultTimeoutMs`, `retry`, `normalizeError` and
 `onFailure`. A custom `normalizeError` receives a `FetchTransportNormalizeContext`
-(`callerAborted`, `timedOut`). `mapServerHttpError(status, body)` is the default mapping from an
-Server HTTP status (and ABP error body) to a `GridError`: 401 `auth`, 403 `forbidden`, 404
+(`callerAborted`, `timedOut`). `mapServerHttpError(status, body)` is the default mapping from a
+server's HTTP status (and ABP error body) to a `GridError`: 401 `auth`, 403 `forbidden`, 404
 `not-found`, 422 `validation`, 5xx `network` (retryable), other 4xx `adapter`.
 
 ```ts
@@ -74,7 +157,7 @@ const transport = createFetchTransport({
     const res = await fetch(req.url, {
       method: req.method,
       headers: { "content-type": "application/json", ...req.headers },
-      body: req.body === undefined ? undefined : JSON.stringify(req.body),
+      ...(req.body === undefined ? {} : { body: JSON.stringify(req.body) }),
       signal,
     });
     return { status: res.status, data: await res.json().catch(() => undefined) };
@@ -91,7 +174,7 @@ mapServerHttpError(403, { error: { code: "Denied", message: "No access" } }); //
 Every request of one read is sent at the data version of the read's first response, so scrolling
 and group expansion see one consistent version. `createVersionPinnedAdapter(config)` takes a
 `VersionPinnedAdapterConfig` whose `getRows` is a `VersionedGetRows`: it receives the pinned
-`version` (or `undefined`) and returns `{ response, version }`. When the source refuses the pinned
+`version` (or `undefined`) and returns a result with `{ response, version }`. When the source refuses the pinned
 version, return an error whose cause is a `StaleVersionCause`; `isStaleVersionError(error)`
 recognises it. The resulting `VersionPinnedAdapter` adds `getPinState()` (a `VersionPinState`:
 `version`, `stale`), `subscribePin`, `reset()` and `bindGrid(grid)`, where the grid is any

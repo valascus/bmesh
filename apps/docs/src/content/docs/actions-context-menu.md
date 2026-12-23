@@ -5,12 +5,87 @@ group: features
 order: 11
 ---
 
-Row actions, the context menu, and the selection-driven bulk toolbar are documented in Phase 11.
-The full guide lives at `docs/guides/actions-context-menu-bulk-toolbar.md` and is owned by that
-phase's docs DoD.
+A row action is a button or a menu item for one row. A bulk action works on the selection. Both are objects
+with `id`, `label`, `scope` and `onClick`, and optionally `tone`, `requiresConfirm`, `visible` and `disabled`.
+The grid works without `@bmesh/base-ui`; that package has the context menu, the confirm dialog and the bar.
 
-A bulk action gets the saved rows. With [cell editing](../editing/), check `session.getEditing()` before it
-starts: a value that is typed, on its way or refused is not in them.
+## Row actions, menu and confirm
+
+```tsx
+import { BMeshBulkToolbar, BMeshConfirmDialog, BMeshContextMenu } from "@bmesh/base-ui";
+import type { BulkAction, RowAction } from "@bmesh/core";
+import {
+  BMesh,
+  BMeshToolbar,
+  renderRowActions,
+  useConfirmDialogState,
+  useContextMenuState,
+  useGridApi,
+  type ReactColumnOverlay,
+} from "@bmesh/react";
+
+const rowActions: RowAction<Row>[] = [
+  { id: "open", label: "Open", scope: "row", onClick: openRow },
+  {
+    id: "delete",
+    label: "Delete",
+    scope: "row",
+    tone: "danger",
+    requiresConfirm: true,
+    onClick: deleteRow,
+  },
+];
+const bulkActions: BulkAction<Row>[] = [
+  { id: "send", label: "Send", scope: "bulk", onClick: sendSelected },
+];
+const columns: ReactColumnOverlay<Row>[] = [
+  { id: "actions", type: "actions", actions: rowActions, renderCell: renderRowActions },
+];
+
+const Items = () => {
+  const api = useGridApi<Row>({ adapter, getRowId, columns });
+  const confirm = useConfirmDialogState(api);
+  const context = useContextMenuState(api);
+  return (
+    <>
+      <BMeshToolbar
+        api={api}
+        bulkActions={bulkActions}
+        renderStart={(toolbar) => <BMeshBulkToolbar context={toolbar} />}
+      />
+      <BMesh api={api} aria-label="Items" requestConfirm={confirm.request} />
+      {context.menu ? (
+        <BMeshContextMenu
+          api={api}
+          menu={context.menu}
+          close={context.close}
+          resolveRowActions={() => rowActions}
+          requestConfirm={confirm.request}
+        />
+      ) : null}
+      <BMeshConfirmDialog state={confirm} />
+    </>
+  );
+};
+```
+
+- A column of `type: "actions"` shows the `actions` that `visible` leaves. Up to `actionsDisplayMax` (a prop of
+  `BMesh`, default 2) they are buttons; with more they are behind one button that opens them.
+- `onClick` of a row action gets the row and an `ActionContext`: `gridApi`, `refresh()`, which reads the loaded
+  rows again, and `closeMenu()`.
+- While the promise of `onClick` runs, its button is busy and does not run it again. A rejected promise gives the
+  warning `action-failed`.
+- **Confirm.** A row action with `requiresConfirm` waits for `requestConfirm`. Pass it to `BMesh` and to
+  `BMeshContextMenu`: **without it the action runs at once**. `useConfirmDialogState(api)` gives the request,
+  and drops it with the warning `action-confirm-dismissed` when its row is removed meanwhile.
+- **Context menu.** A right-click, the ContextMenu key and Shift+F10 emit `cellContextMenu`, `rowContextMenu`,
+  `groupContextMenu` or `headerContextMenu` of `api.events`, with the place (`anchor`). `useContextMenuState`
+  keeps the one that is open. `BMeshContextMenu` draws a menu for rows, cells and group rows; a header keeps the
+  menu of the browser. Whether a right-click selects the row is
+  [an interaction option](./interaction).
+
+`resolveRowActionState` and `resolveBulkActionState` of `@bmesh/core` say whether an action is visible and
+disabled, for controls of your own.
 
 ## Locked rows
 
@@ -58,6 +133,16 @@ const api = useGridApi<Row>({
 
 ## Bulk actions
 
+`onClick` of a bulk action gets the `Selection`, which describes the rows without listing them; see
+[Selection](./selection-v2/). `materialiseSelection` reads the rows when an action needs them. A bulk action works
+on the saved rows. With [cell editing](../editing/), check `session.getEditing()` before it starts: a value that is
+typed, on its way or refused is not in them.
+
+`BMeshToolbar` gives its slots a context with the `selection` (`count`, `precision`, `isAllMatching`,
+`resolving`, `clear()`), `runBulkAction` and `isBulkActionPending`, for a bar of your own. With `onAnnounce` it
+says for a screen reader that an action ran; a failed one gives `action-failed` instead. **At present
+`requiresConfirm` of a bulk action is not acted on:** ask in `onClick`.
+
 A bulk action does not ask `isRowLocked`: a select-all or a ticked group holds rows that the grid never read, so it
 cannot say how many of them are locked. Let the server refuse those, and say what it answered.
 
@@ -65,6 +150,8 @@ cannot say how many of them are locked. Let the server refuse those, and say wha
 run says why with a `DisabledState`; a boolean works too, without a reason.
 
 ```tsx
+import type { BulkAction } from "@bmesh/core";
+
 const close: BulkAction<Row> = {
   id: "close",
   label: "Close",
