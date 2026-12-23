@@ -34,11 +34,16 @@ The example `?example=columns` of the examples app shows them together.
 
 ## What a column says
 
-| Column definition                    | Effect                                                                                                                                                |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lockVisible: true`                  | Cannot be hidden: `setColumnVisibility` returns a `validation` error, and menu and chooser say "(always shown)". One that starts hidden can be shown. |
-| `system: true`, or `type: "actions"` | Not in the chooser, no menu and no "+".                                                                                                               |
-| `pinned: "start"` in the definition  | Can be pinned to the other side, but not unpinned: the menu says "(always pinned)". Leave `pinned` out and set it in the initial state if users may.  |
+| Column definition                    | Effect                                                                                                                                                                                                    |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hidden: true`                       | Starts hidden. The initial state, a view and the user come first; "Reset columns" and `resetViewState` hide it again. The overlay (`ColumnOverlay.hidden`) goes before the definition, also with `false`. |
+| `lockVisible: true`                  | Cannot be hidden: `setColumnVisibility` returns a `validation` error, and menu and chooser say "(always shown)". One that starts hidden can be shown.                                                     |
+| `system: true`, or `type: "actions"` | Not in the chooser, no menu and no "+".                                                                                                                                                                   |
+| `pinned: "start"` in the definition  | Can be pinned to the other side, but not unpinned: the menu says "(always pinned)". Leave `pinned` out and set it in the initial state if users may.                                                      |
+
+`hidden` is a default, like `width` and `pinned`: `getState().columns.hidden` lists the column. A saved view or
+state that does not name it, because the column is newer, leaves it hidden, and so does an adapter that brings
+it later (`setAdapter`). Changing `hidden` of a column that the grid has already changes only what Reset does.
 
 The last visible column cannot be hidden either. System columns do not count.
 
@@ -76,7 +81,7 @@ columns change.
 import { useColumnChooser } from "@bmesh/react";
 
 const Chooser = ({ api }) => {
-  const chooser = useColumnChooser(api, { defaults: { hidden: ["segment"] } });
+  const chooser = useColumnChooser(api, { defaults: { widths: { amount: 160 } } });
   return (
     <>
       <input value={chooser.search} onChange={(e) => chooser.setSearch(e.target.value)} />
@@ -115,7 +120,8 @@ const Chooser = ({ api }) => {
   hidden column stands where it would appear.
 - `move` goes one place within the zone, `moveTo(id, targetId, "before" | "after")` is a drop.
 - `reset()` puts order, visibility, pins and widths back, as one change: to the grid's defaults, with
-  `defaults` (`ColumnDefaults`) on top. If the grid starts with hidden columns, name them there.
+  `defaults` (`ColumnDefaults`) on top. A column whose definition says `hidden` needs no mention; one that only
+  the initial state hides does.
 - `alwaysShown` is true for a visible column that cannot be hidden: disable its checkbox. With `shownForItems` the
   reason is that [new items](../editing/#create-items) need it.
 - A refusal (`{ ok: false }`) has the words of the grid's messages, and `announcement` says it.

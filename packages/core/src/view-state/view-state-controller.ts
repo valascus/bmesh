@@ -18,6 +18,7 @@ import { typedOperand } from "../filtering/typed-operand";
 import { createChannel } from "../grid/events";
 import type { ApplyStateOptions, GridApi } from "../grid/grid-api";
 import type { ClearableGridStatePatch } from "../grid/grid-state";
+import { defaultColumnsState, withHiddenDefaults } from "../grid/column-layout";
 import type { NormalizedColumn } from "../grid/column-overlay";
 import type { GridContext, GridStore } from "../grid/internal/seams";
 import { sameItems } from "../grid/internal/equality";
@@ -167,7 +168,7 @@ const createViewStateController = <TRow>(
   // grid has are not the user's, nor are the filters, which another adapter normalises again.
   const given = (): readonly unknown[] => [columns.columns(), query.columnFilters()];
   const chosen = (): readonly unknown[] => [
-    columns.columnsState(),
+    columns.chosenState(),
     query.desired().sort,
     query.desired().groupBy,
     groupTree.expansion(),
@@ -237,7 +238,9 @@ const createViewStateController = <TRow>(
             // Computed columns that were added since are no part of it.
             order: userIds().filter((id) => !has(computed, id) || has(firstComputed, id)),
             widths: {},
-            hidden: [],
+            hidden: defaultColumnsState(columns.columns()).hidden.filter((id) =>
+              userIds().includes(id),
+            ),
             pinned: {},
           },
           sort: [],
@@ -264,7 +267,7 @@ const createViewStateController = <TRow>(
     if (next === lastNotified) return;
     const facets = diffViewState(lastNotified, next);
     // Column changes are published first; the `columnsChange` that follows says whose they are.
-    const columnsNow = columns.columnsState();
+    const columnsNow = columns.chosenState();
     if (published && columnsNow !== lastColumns && facets.some((f) => COLUMN_FACETS.includes(f))) {
       return;
     }
@@ -280,7 +283,7 @@ const createViewStateController = <TRow>(
 
   const listen = (): void => {
     lastNotified = getViewState();
-    lastColumns = columns.columnsState();
+    lastColumns = columns.chosenState();
     const stops = [
       store.subscribe(() => notify("user", true)),
       ctx.events.columnsChange.observable.subscribe(({ origin }) =>
@@ -333,12 +336,15 @@ const createViewStateController = <TRow>(
     };
     const noComputed = surface ? staged!.dropped : (wanted.computedColumns ?? []).map((c) => c.id);
     const { grouping } = ctx.capabilities();
-    const resolved = resolveViewStateRefs(wanted, userIds(), {
+    // A column that the view was saved without is as it is defined.
+    const asDefined = withHiddenDefaults(wanted.columns, columns.columns());
+    const hiddenFirst = defaultColumnsState(columns.columns()).hidden;
+    const resolved = resolveViewStateRefs({ ...wanted, columns: asDefined }, userIds(), {
       isSystem(id) {
         const column = columns.byId(id);
         return column !== undefined && isSystemColumn(column);
       },
-      isLocked: (id) => defOf(id)?.lockVisible === true,
+      isLocked: (id) => defOf(id)?.lockVisible === true && !hiddenFirst.includes(id),
       canSort: (id) => defOf(id) !== undefined,
       canGroup: (id, level) =>
         grouping.enabled &&

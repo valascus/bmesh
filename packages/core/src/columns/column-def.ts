@@ -61,6 +61,7 @@ export interface ColumnBase<TRow> extends ColumnValueModel<TRow> {
   id: string;
   header?: string;
   width?: number;
+  /** Hidden at first: until the state, a view or the user shows it. Reset hides it again. */
   hidden?: boolean;
   pinned?: "start" | "end";
   valueGetter?: ValueGetter<TRow>;

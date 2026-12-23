@@ -7,7 +7,7 @@
 import type { Adapter } from "../adapter/adapter";
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import type { ColumnDef } from "../columns/column-def";
-import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
+import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
 import {
   createGroupTreeController,
   type GroupTreeController,
@@ -39,7 +39,7 @@ import {
   type QuerySurface,
   type QuerySurfaceApi,
 } from "../query/query-surface-model";
-import { extractStateRefs } from "../query/state-refs";
+import { extractStateRefs, queryNames } from "../query/state-refs";
 import { createColumnValues } from "../values/column-values";
 import { createLiveController } from "../live/live-controller";
 import { noLiveApi } from "../live/live-model";
@@ -493,7 +493,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     // Group rows take the focus, and a placeholder does: it moves to the row that lands there (E-45).
     hasRow: (rowId) =>
       projection.hasRow(rowId) || (projection.renderRow(rowId)?.kind ?? "detail") !== "detail",
-    visibleColumns: () => columns.visibleColumns(),
+    columnLayout: () => columns.layout(),
   });
 
   ctx.deferred = options.live?.create<TRow>({
@@ -569,31 +569,24 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         nextSchema,
         nextCapabilities.grouping,
       );
-      if (!groupValidation.ok) return err(groupValidation.error);
+      if (!groupValidation.ok) return groupValidation;
       const aggValidation = validateAggregations(
         committed.aggregations,
         nextSchema,
         nextCapabilities.aggregations,
       );
-      if (!aggValidation.ok) return err(aggValidation.error);
+      if (!aggValidation.ok) return aggValidation;
       const renormalized = columns.normalizeFor(nextSchema);
-      if (!renormalized.ok) return err(renormalized.error);
+      if (!renormalized.ok) return renormalized;
       const nextNormalized = renormalized.value;
       // Every query reference (sort/filter/group/aggregation) must resolve in the new schema.
-      const nextIds = new Set<string>(nextNormalized.map((column) => column.id));
-      for (const column of nextSchema) {
-        if ("field" in column && typeof column.field === "string") nextIds.add(column.field);
-      }
-      const refs = extractStateRefs(api.getState());
-      const missing = [...refs.sortIds, ...refs.filterIds, ...refs.groupIds, ...refs.aggIds].find(
-        (id) => !nextIds.has(id),
-      );
+      const names = queryNames(nextSchema);
+      const refs = Object.values(extractStateRefs(api.getState())).flat();
+      const missing = refs.find((id) => !names.has(id));
       if (missing !== undefined) {
-        return err(
-          gridError("validation", `setAdapter: the new schema has no column "${missing}".`),
-        );
+        return invalid(`setAdapter: the new schema has no column "${missing}".`);
       }
-      const visible = columns.validateVisible(columns.columnsState(), nextNormalized);
+      const visible = columns.validateVisible(nextNormalized);
       if (!visible.ok) return visible;
       const nextQuery = query.prepare(
         { programmaticFilter: query.programmaticFilter(), columnFilters: query.columnFilters() },

@@ -1,5 +1,6 @@
 /** Column references of a grid state (phase v2-01 §1 `query/state-refs.ts`). Pure. */
 import type { FilterExpr } from "../adapter/query";
+import type { ColumnDef } from "../columns/column-def";
 import type { PersistedGridState } from "../grid/grid-state";
 
 export interface ExtractedStateRefs {
@@ -42,3 +43,7 @@ export const extractStateRefs = <TRow>(state?: PersistedGridState<TRow>): Extrac
     .map((field) => field as unknown as string);
   return { sortIds, filterIds, groupIds, aggIds };
 };
+
+/** What a sort, group or filter may name: a column by its id or its field. */
+export const queryNames = <TRow>(columns: readonly ColumnDef<TRow>[]): ReadonlySet<string> =>
+  new Set(columns.flatMap((column) => [column.id, (column as { field?: string }).field ?? ""]));

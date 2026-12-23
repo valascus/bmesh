@@ -1,5 +1,6 @@
-import { type AdapterResult, err, gridError, ok } from "../adapter/errors";
+import { type AdapterResult, err, gridError, invalid, ok } from "../adapter/errors";
 import { EMPTY_SELECTION_STATE } from "../selection/sel";
+import { defaultColumnsState } from "./column-layout";
 import type { NormalizedColumn } from "./column-overlay";
 import type { GridState, PersistedGridState } from "./grid-state";
 import { validateSerializableValue } from "./query-key";
@@ -152,7 +153,7 @@ export const deserializeState = <TRow>(
   serialized: string,
 ): AdapterResult<PersistedGridState<TRow>> => {
   if (serialized.length > MAX_SERIALIZED_STATE_LENGTH) {
-    return err(gridError("validation", "Serialized state exceeds maximum length."));
+    return invalid("Serialized state exceeds maximum length.");
   }
   const decoded = fromBase64Url(serialized);
   if (!decoded.ok) return decoded;
@@ -171,7 +172,7 @@ export const deserializeState = <TRow>(
     return err(gridError("validation", "Serialized state has a malformed value envelope.", cause));
   }
   if (revived.version !== 1 && revived.version !== 2 && revived.version !== 3) {
-    return err(gridError("validation", "Serialized state has an unknown version."));
+    return invalid("Serialized state has an unknown version.");
   }
   return ok(revived as PersistedGridState<TRow>);
 };
@@ -180,12 +181,7 @@ export const getDefaultState = <TRow>(
   columns: readonly NormalizedColumn<TRow>[],
 ): GridState<TRow> => ({
   version: 3,
-  columns: {
-    order: columns.map((c) => c.id),
-    widths: {},
-    hidden: [],
-    pinned: {},
-  },
+  columns: defaultColumnsState(columns),
   sort: [],
   expandedGroups: [],
   expandedDetail: [],

@@ -39,6 +39,9 @@ Without the option (its type is `ViewStateModel`) `getViewState`, `getDefaultVie
 
 ## ViewState
 
+A column that a view does not name, in `order` or `hidden`, is as its definition says: at the end, and hidden
+with `ColumnDef.hidden`. `getDefaultViewState()` hides those too.
+
 A facet that is still as the grid was created is left out, and `applyViewState` gives a facet that a view
 leaves out its default back.
 
@@ -86,7 +89,8 @@ reads it back as an `AdapterResult<{ state, dropped }>`; its second argument is 
 `err`. Unknown columns are dropped and listed in `dropped` (one `DroppedRef` each, so
 `dropped.length` is the count), a `lockVisible` column is never hidden, a width below `minWidth`
 is ignored (both are reported in `dropped`), and columns the token omits are appended in schema
-order.
+order. Name the columns that are defined as `hidden` in the optional `hidden` of the context: a token that
+does not know one then leaves it hidden.
 
 ```ts
 import { decodeViewToken, encodeViewToken } from "@bmesh/core";

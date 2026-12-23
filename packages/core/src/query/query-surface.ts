@@ -8,7 +8,7 @@
  */
 import type { Adapter } from "../adapter/adapter";
 import type { AdapterCapabilities } from "../adapter/capabilities";
-import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
+import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { FilterExpr, SearchSpec } from "../adapter/query";
 import { isFieldBackedColumn, type ColumnDef, type Field } from "../columns/column-def";
 import type { QueryFacet } from "../diagnostics/fetch-reason";
@@ -51,8 +51,6 @@ export interface QuerySurfaceOptions<TRow> {
 }
 
 const REMOTE_SEARCH_DEBOUNCE_MS = 250;
-
-const invalid = (message: string): AdapterResult<never> => err(gridError("validation", message));
 
 const isComputed = <TRow>(column: ColumnDef<TRow>): boolean => column.source?.kind === "computed";
 
@@ -480,7 +478,7 @@ const createQuerySurface = <TRow>(
       validateFilter: (filter) => checkFilter(filter, schema(), capabilitiesNow()),
       setParams(params) {
         const valid = validateSerializableValue(params);
-        if (!valid.ok) return err(gridError("validation", `params: ${valid.error.message}`));
+        if (!valid.ok) return invalid(`params: ${valid.error.message}`);
         const next = copyParams(params);
         const same = equal(next, surfaceState().params) && !isDestroyed();
         return same ? ok(undefined) : change({ params: next });
@@ -510,7 +508,7 @@ const createQuerySurface = <TRow>(
           if (missing !== undefined) return invalid(`Column "${missing}" is in use.`);
           const normalized = columns.normalizeFor(next.value);
           if (!normalized.ok) return normalized;
-          const visible = columns.validateVisible(columns.columnsState(), normalized.value);
+          const visible = columns.validateVisible(normalized.value);
           if (!visible.ok) return visible;
           // A filter that its column can no longer answer would be dropped, and show more rows.
           const { capabilities } = adapter;
