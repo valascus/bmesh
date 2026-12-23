@@ -1,5 +1,6 @@
 import { err, gridError, ok, type AdapterResult } from "@bmesh/core";
 import { editingMessage, type EditingMessageOptions } from "./messages";
+import { positiveInt } from "./paste";
 import type { DraftSource, PasteGridResult } from "./types";
 
 export const DEFAULT_MAX_DRAFTS = 500;
@@ -78,11 +79,7 @@ const isBlank = (value: unknown): boolean => value === null || value === undefin
 export function createDraftStore<TRow extends object = Record<string, unknown>>(
   options: DraftStoreOptions<TRow> = {},
 ): DraftStore<TRow> {
-  const requested = options.maxDrafts;
-  const maxDrafts =
-    typeof requested === "number" && Number.isFinite(requested) && requested >= 0
-      ? Math.floor(requested)
-      : DEFAULT_MAX_DRAFTS;
+  const maxDrafts = positiveInt(options.maxDrafts, DEFAULT_MAX_DRAFTS);
   const makeEmpty = options.empty ?? ((): TRow => ({}) as TRow);
 
   const records = new Map<string, Record_<TRow>>();
@@ -159,13 +156,14 @@ export function createDraftStore<TRow extends object = Record<string, unknown>>(
   const fieldKeys = (record: Record_<TRow>): Set<string> =>
     new Set([...Object.keys(record.row), ...Object.keys(makeEmpty())]);
 
-  const create = (id: string, row: TRow, index: number, start?: TRow): void => {
+  const create = (row: TRow, index: number, start?: TRow): string => {
+    const id = `draft-${nextId++}`;
     records.set(id, fresh(row, start));
     const next = [...order];
     next.splice(index, 0, id);
     order = next;
+    return id;
   };
-  const newId = (): string => `draft-${nextId++}`;
 
   const store: DraftStore<TRow> = {
     limits: { max: maxDrafts },
@@ -186,24 +184,21 @@ export function createDraftStore<TRow extends object = Record<string, unknown>>(
           ),
         );
       }
-      const id = newId();
       const row = { ...makeEmpty(), ...seed };
-      create(id, row, order.length, row);
+      const id = create(row, order.length, row);
       commit([id]);
       return ok(id);
     },
     insert: (index, row) => {
       if (order.length >= maxDrafts) return "";
-      const id = newId();
-      create(id, row, Math.min(Math.max(0, Math.trunc(index) || 0), order.length));
+      const id = create(row, Math.max(0, index)); // `splice` takes care of the rest
       commit([id]);
       return id;
     },
     duplicate: (draftId) => {
       const source = records.get(draftId);
       if (!source || order.length >= maxDrafts) return "";
-      const id = newId();
-      create(id, { ...source.row }, order.indexOf(draftId) + 1, source.start);
+      const id = create({ ...source.row }, order.indexOf(draftId) + 1, source.start);
       commit([id]);
       return id;
     },
@@ -214,13 +209,7 @@ export function createDraftStore<TRow extends object = Record<string, unknown>>(
       order = order.filter((id) => records.has(id));
       commit(gone);
     },
-    discard: () => {
-      if (order.length === 0) return;
-      const gone = order;
-      records.clear();
-      order = [];
-      commit(gone);
-    },
+    discard: () => store.removeAll(order),
 
     setField: (draftId, columnId, value) => {
       const record = records.get(draftId);
@@ -300,8 +289,7 @@ export function createDraftStore<TRow extends object = Record<string, unknown>>(
             truncated = true;
             break;
           }
-          id = newId();
-          create(id, makeEmpty(), order.length);
+          id = create(makeEmpty(), order.length);
           isNew = true;
         }
         const record = records.get(id) as Record_<TRow>;

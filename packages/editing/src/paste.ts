@@ -36,7 +36,8 @@ const exceedsBytes = (text: string, maxBytes: number): boolean => {
   return new TextEncoder().encode(text).length > maxBytes;
 };
 
-const positiveInt = (value: number | undefined, fallback: number): number =>
+/** A limit that the app gave, when it is one. */
+export const positiveInt = (value: number | undefined, fallback: number): number =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.floor(value) : fallback;
 
 const refused = (error: PasteError): PasteGridResult => ({

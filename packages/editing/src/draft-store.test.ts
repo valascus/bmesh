@@ -48,6 +48,15 @@ describe("createDraftStore", () => {
     expect(store.insert?.(0, empty())).toBe("");
   });
 
+  it("insert takes any index: before the first, after the last, and none at all", () => {
+    const store = createDraftStore<Row>({ empty });
+    const at = (index: number): number => {
+      const id = store.insert(index, empty());
+      return store.getRowIds().indexOf(id);
+    };
+    expect([0, 9, -3, 1.7, NaN, Infinity].map(at)).toEqual([0, 1, 0, 1, 0, 5]);
+  });
+
   it("subscribeRow notifies only that row; get returns a new object per change", () => {
     const store = createDraftStore<Row>({ empty });
     const a = store.add();
