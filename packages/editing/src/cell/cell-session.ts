@@ -28,7 +28,6 @@ import {
   type GridError,
   type AdapterResult,
   type EditController,
-  type EditorBinding,
   type EditTrigger,
   type Field,
   type GridApi,
@@ -1469,20 +1468,6 @@ export const createEditSession = <TRow>(
         if (editor) focusCell(editor);
       }
       return true;
-    },
-    bind(rowId, columnId): EditorBinding<TRow> {
-      const editor = open?.rowId === rowId && open.columnId === columnId ? open : undefined;
-      const row = editor?.row ?? (api.getRow(rowId) as TRow);
-      return {
-        row,
-        value: editor?.draft,
-        error: editor?.error,
-        disabled: editor === undefined,
-        setValue: (value) => void (open === editor && session.setDraft(value)),
-        setField: () => {}, // cell mode writes one cell; draft mode has siblings
-        commit: () => void (open === editor && session.commit()),
-        cancel: () => void (open === editor && session.cancel()),
-      };
     },
   };
 

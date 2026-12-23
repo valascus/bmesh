@@ -580,7 +580,6 @@ export type {
   CellEditState,
   DraftSource,
   EditController,
-  EditorBinding,
   EditPhase,
   EditRejectReason,
   EditSeams,

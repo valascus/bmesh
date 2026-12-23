@@ -40,9 +40,6 @@ const setup = async () => {
 const controller = (overrides: Partial<EditController<Row>> = {}): EditController<Row> => ({
   canEdit: () => true,
   activate: () => true,
-  bind: () => {
-    throw new Error("not used");
-  },
   ...overrides,
 });
 

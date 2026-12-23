@@ -415,7 +415,6 @@ describe("block-aligned fetch policy (P3 stream a2)", () => {
       edit.attachEditController({
         canEdit: () => true,
         activate: () => true,
-        bind: () => ({}) as never,
       }).ok,
     ).toBe(true);
     edit.setCellEditState("r110", "n", { mode: "editing" } as never);

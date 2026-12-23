@@ -217,7 +217,7 @@ describe("T-EX-01 copying cells", () => {
   it("copies the saved value of a cell that is not saved, and says so", async () => {
     const { api, select, press, written, results, said } = await mount();
     const seams = editSeamsOf(api);
-    seams.attachEditController({ canEdit: () => true, activate: () => false, bind: vi.fn() });
+    seams.attachEditController({ canEdit: () => true, activate: () => false });
     seams.setCellEditState("r1", "payee", { phase: "error", draft: "New", token: 1 });
     select(["r1", "payee"], ["r2", "payee"]);
     await press();
