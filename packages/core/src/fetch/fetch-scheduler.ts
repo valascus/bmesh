@@ -1012,7 +1012,8 @@ export const createFetchScheduler = <TRow>(
       const settles = last + 1 >= view.guess!;
       const blocks = blocksForWindow({
         first,
-        last: settles ? Math.min(view.guess!, (view.empty ?? Infinity) - 1) : last,
+        // A list without a count goes on behind its last row.
+        last: settles ? Math.min(view.guess!, (view.empty ?? Infinity) - 1) : last + +grows(),
         overscanRows: 0,
         blockSize: bs,
         totalCount: settles ? undefined : total,
