@@ -21,6 +21,8 @@ export interface GridError {
   code?: string;
   /** Whether retrying the same request may succeed; retries happen only in the transport (master plan §5 D-28). */
   retryable?: boolean;
+  /** How long the server asked to wait before the next try, in ms (`Retry-After`). */
+  retryAfterMs?: number;
 }
 
 export const gridError = (kind: GridErrorKind, message: string, cause?: unknown): GridError => {

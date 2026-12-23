@@ -83,8 +83,9 @@ To change a step of the REST adapter and keep the rest, call the default from yo
 `RestResponseEnvelope` (`rows` or `groups`, the counts and cursors, and `aggregates`: the sums over all rows).
 
 `flattenFilterParams(filter)` turns a filter into parameters such as `filter.status.eq=open`, for a server that reads
-no body. It takes one condition, or an `and` of them, and joins a list with commas. For anything else it throws an
-`UnsupportedQueryError`: `or`, `not`, `false`, `id-in`, `null` as a value, a comma within a list, and two conditions
+no body. It takes one condition, or an `and` of them, and joins a list with commas; `eq null` is sent as
+`isNull`. For anything else it throws an
+`UnsupportedQueryError`: `or`, `not`, `false`, `id-in`, `null` in a comparison such as `gt`, a comma within a list, and two conditions
 with the same field and operator. Thrown in a `planRequest` or `encodeFilter`, it is the `validation` error of the
 answer, and nothing is requested.
 
@@ -317,6 +318,11 @@ One mapping from an HTTP status to a `GridError` is used by the transport, `mapH
 The error has the `status`. With a body `{ error: { code, message } }` it has that `code`, and its `message` is what
 the user reads. A `validation` error without a `status` is of the adapter: it could not send the query.
 
+`execute` throws for a status that is not a success, with the `status`, the parsed `body` and the `headers` on what it
+throws. From the headers the transport reads `Retry-After`, in seconds or as a date, and waits at least that long
+before it repeats the request. Above `retry.maxRetryAfterMs` (default 60,000) it does not repeat it, and the message of
+the error says how long the server asks to wait. The error has it as `retryAfterMs`.
+
 ```ts
 import { createFetchTransport, mapServerHttpError } from "@bmesh/adapter-kit";
 
@@ -330,7 +336,13 @@ const transport = createFetchTransport({
       ...(req.body === undefined ? {} : { body: JSON.stringify(req.body) }),
       signal,
     });
-    return { status: res.status, data: await res.json().catch(() => undefined) };
+    if (!res.ok) {
+      // `fetch` does not throw for a status: without this a 403 would count as an answer.
+      const body: unknown = await res.json().catch(() => undefined);
+      const { status, headers } = res;
+      throw Object.assign(new Error(`HTTP ${status}`), { status, headers, body });
+    }
+    return { status: res.status, data: await res.json() };
   },
 });
 

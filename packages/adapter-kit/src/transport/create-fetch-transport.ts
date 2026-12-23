@@ -9,7 +9,11 @@ export interface FetchTransportNormalizeContext {
 }
 
 export interface CreateFetchTransportOptions {
-  /** Performs one HTTP attempt. Resolves with a 2xx result; throws (or rejects) on failure. */
+  /**
+   * Performs one HTTP attempt. Resolves with a 2xx result; throws (or rejects) on failure, with the `status`,
+   * the parsed `body` and the `headers` of the response on what it throws. `fetch` itself does not throw for
+   * a status.
+   */
   readonly execute: (
     req: GridTransportRequest,
     signal: AbortSignal,
@@ -22,6 +26,11 @@ export interface CreateFetchTransportOptions {
     readonly baseDelayMs: number;
     /** `attempt` is the 1-based number of the attempt that just failed. Default: `e.retryable === true`. */
     readonly shouldRetry?: (e: GridError, attempt: number) => boolean;
+    /**
+     * The longest `Retry-After` of a server that is waited for, in ms. Default 60000. When it asks for more,
+     * the request is not repeated, and the error says how long.
+     */
+    readonly maxRetryAfterMs?: number;
   };
   readonly normalizeError?: (cause: unknown, ctx: FetchTransportNormalizeContext) => GridError;
   /** Telemetry, called once per final failure. Never called for caller aborts. */
@@ -46,6 +55,19 @@ const defaultNormalizeError = (cause: unknown, ctx: FetchTransportNormalizeConte
   if (isRecord(cause) && cause["name"] === "SyntaxError") return mapRequestError(cause);
   const words = cause instanceof Error ? shortText(cause.message) : "";
   return errorOf("network", words || "Network request failed.", cause, { retryable: true });
+};
+
+/** The `Retry-After` of what was thrown, in ms: seconds or a date, from `Headers` or a plain object. */
+const readRetryAfter = (cause: unknown): number | undefined => {
+  const headers = isRecord(cause) ? cause["headers"] : undefined;
+  if (!isRecord(headers)) return undefined;
+  const value =
+    typeof headers["get"] === "function"
+      ? (headers as unknown as Headers).get("retry-after")
+      : Object.entries(headers).find(([name]) => name.toLowerCase() === "retry-after")?.[1];
+  const text = String(value ?? "").trim();
+  const ms = /^\d+$/.test(text) ? Number(text) * 1000 : Date.parse(text) - Date.now();
+  return Number.isNaN(ms) ? undefined : Math.max(0, ms);
 };
 
 /** Resolves after `ms`, or early (false) when `signal` aborts. Always clears its timer. */
@@ -97,10 +119,12 @@ export const createFetchTransport = (opts: CreateFetchTransportOptions): GridTra
     } catch (cause) {
       const callerAborted = req.signal.aborted;
       const ctx = { callerAborted, timedOut: !callerAborted && timedOut };
+      const retryAfterMs = readRetryAfter(cause);
+      const known = retryAfterMs === undefined ? {} : { retryAfterMs };
       try {
-        return { ok: false, error: normalize(cause, ctx) };
+        return { ok: false, error: { ...normalize(cause, ctx), ...known } };
       } catch {
-        return { ok: false, error: defaultNormalizeError(cause, ctx) };
+        return { ok: false, error: { ...defaultNormalizeError(cause, ctx), ...known } };
       }
     } finally {
       if (timer !== undefined) clearTimeout(timer);
@@ -114,6 +138,7 @@ export const createFetchTransport = (opts: CreateFetchTransportOptions): GridTra
     // A non-idempotent request (e.g. an export-job POST) is never retried: a retry could duplicate it.
     const maxRetries = req.idempotent === false ? 0 : Math.max(0, opts.retry?.maxRetries ?? 0);
     const base = opts.retry?.baseDelayMs ?? 0;
+    const longest = opts.retry?.maxRetryAfterMs ?? 60_000;
     const shouldRetry = opts.retry?.shouldRetry ?? ((e: GridError) => e.retryable === true);
     let attempt = 0;
     for (;;) {
@@ -127,23 +152,31 @@ export const createFetchTransport = (opts: CreateFetchTransportOptions): GridTra
         return { ok: false, error };
       }
       const retries = attempt - 1;
+      const { retryAfterMs = 0 } = r.error;
       let retry = false;
       try {
         retry = retries < maxRetries && shouldRetry(r.error, attempt);
       } catch {
         retry = false;
       }
-      if (retry) {
-        const proceed = await wait(base * 2 ** retries, req.signal);
+      if (retry && retryAfterMs <= longest) {
+        const proceed = await wait(Math.max(retryAfterMs, base * 2 ** retries), req.signal);
         if (proceed) continue;
         return { ok: false, error: abortedError(req.signal.reason) };
       }
+      const error =
+        retryAfterMs > longest
+          ? {
+              ...r.error,
+              message: `${r.error.message} The server asks to wait ${Math.ceil(retryAfterMs / 1000)} seconds.`,
+            }
+          : r.error;
       try {
-        opts.onFailure?.(r.error, req);
+        opts.onFailure?.(error, req);
       } catch {
         // Telemetry must never break the transport.
       }
-      return { ok: false, error: r.error };
+      return { ok: false, error };
     }
   };
 
