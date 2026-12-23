@@ -38,7 +38,7 @@ import {
   visibleColumnRange,
 } from "../horizontal-window";
 import { isComponentColumn } from "./custom-cell";
-import { offsetOutside, useRetainedRow } from "./retained-rows";
+import { canRetain, offsetOutside, useRetainedRow } from "./retained-rows";
 import { rowTemplatesOf } from "./row-cells";
 import {
   BodyContext,
@@ -242,7 +242,7 @@ const BodyRowsImpl = <TRow,>({
       map.set(row.rowId, aria);
     };
     rows.forEach((row, index) => add(row, firstIndex + index));
-    if (retained !== undefined) add(retained.row, retained.index);
+    if (retained) add(retained.row, retained.index);
     return map;
   }, [rows, retained, firstIndex, firstAriaRow, isTreegrid, detailParents, knownAria]);
 
@@ -370,6 +370,8 @@ const BodyRowsImpl = <TRow,>({
   const resting = useRef(false);
   const armFill = useRef<() => void>(undefined);
   const [clock] = useState(() => createFillClock(() => void (resting.current = false)));
+  /** On which side of the window rows the retained row stands in the document. */
+  const side = useRef<"unshift" | "push">(undefined);
   /** Since when rows wait for the fill at this scroll position. */
   const waiting = useRef<{ readonly top: number; readonly since: number }>(undefined);
   const viewport = api.getSnapshot().viewport;
@@ -408,13 +410,12 @@ const BodyRowsImpl = <TRow,>({
     seen.set(focusedId, { cold: false, filled: seen.get(focusedId)?.filled === true });
   }
   let entering = 0;
+  /** The window has none of the rows of the last one. */
+  let isJump = true;
   for (const row of rows) {
-    if (
-      (row.kind === "data" || row.kind === "group" || row.kind === "child") &&
-      row.rowId !== undefined &&
-      !seen.has(row.rowId)
-    )
-      entering += 1;
+    if (!canRetain(row) || row.rowId === undefined) continue;
+    if (seen.has(row.rowId)) isJump = false;
+    else entering += 1;
   }
   const cold = entering > COLD_ROWS;
   if (cold) coldCommits.current += 1;
@@ -634,18 +635,18 @@ const BodyRowsImpl = <TRow,>({
       );
     });
   }, [scrollX, fillRows]);
-  if (retained !== undefined) {
+  if (!retained || isJump) side.current = undefined;
+  if (retained) {
     const { row, index } = retained;
     const { totalHeight } = rowMetrics;
+    const local = index - firstIndex;
     // In the order of the list. Then what two windows share never changes its order, and React moves no
     // element: a move takes the focus away for a moment, which ends a composition and closes a select.
-    const place = index < firstIndex ? "unshift" : "push";
-    const top = offsetOutside(
-      index,
-      { first: firstIndex, count: rows.length, start: startOffset, height: totalHeight },
-      rowHeight,
-    );
-    items[place](
+    // A live change can send it to the other side of the same rows: it stays where it is in the document
+    // until it comes into the window or the window has other rows. `aria-rowindex` says its place.
+    side.current ??= local < 0 ? "unshift" : "push";
+    const top = offsetOutside(local, rows.length, startOffset, totalHeight, rowHeight);
+    items[side.current](
       row.kind === "group"
         ? groupRow(row, index, top, rowHeight, api._displayRows().rowAt(index + 1))
         : row.kind === "child" && row.status !== undefined

@@ -408,7 +408,7 @@ export const createGridInteractions = <TRow>(
     const height = metrics?.totalHeight ?? rows.length * rowHeight;
     const top =
       inside === undefined
-        ? offsetOutside(index, { first, count: rows.length, start, height }, rowHeight)
+        ? offsetOutside(index - first, rows.length, start, height, rowHeight)
         : start + inside;
     const visible = scroller.clientHeight || containerHeight;
     const y = top - scroller.scrollTop;

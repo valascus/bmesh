@@ -1,8 +1,13 @@
 import type { GridApi, RenderRow } from "@bmesh/core";
 import { useGridSelector } from "../../hooks/use-grid-selector";
 
+type RetainableRow<TRow> = Extract<RenderRow<TRow>, { kind: "data" | "group" | "child" }>;
+
+export const canRetain = <TRow,>(row: RenderRow<TRow> | undefined): row is RetainableRow<TRow> =>
+  row?.kind === "data" || row?.kind === "group" || row?.kind === "child";
+
 export interface RetainedRow<TRow = unknown> {
-  readonly row: Extract<RenderRow<TRow>, { kind: "data" | "group" | "child" }>;
+  readonly row: RetainableRow<TRow>;
   /** Absolute display index. */
   readonly index: number;
 }
@@ -33,27 +38,21 @@ export const useRetainedRow = <TRow,>(
       const rowId = focusedCell?.rowId;
       if (rowId === undefined || windowRowIds.includes(rowId)) return undefined;
       const index = api._displayRows().indexOf(rowId);
-      if (index === undefined) return undefined;
       const row = api.getRenderRow(rowId);
-      return row?.kind === "data" || row?.kind === "group" || row?.kind === "child"
-        ? { row, index }
-        : undefined;
+      return index !== undefined && canRetain(row) ? { row, index } : undefined;
     },
     sameRetained,
   );
 
 /**
- * Offset of the row at `index` outside the rows `[first, first + count)`, which start at `start` and
- * are `height` px tall. Measured from that window, so tall detail rows in it are counted.
+ * Offset of a row outside the `count` rows of the window, which start at `start` and are `height` px tall.
+ * `local`: its index, counted from the first of them. Measured from that window, so tall detail rows in it
+ * are counted.
  */
 export const offsetOutside = (
-  index: number,
-  window: { first: number; count: number; start: number; height: number },
+  local: number,
+  count: number,
+  start: number,
+  height: number,
   rowHeight: number,
-): number => {
-  const local = index - window.first;
-  return (
-    window.start +
-    (local < 0 ? local * rowHeight : window.height + (local - window.count) * rowHeight)
-  );
-};
+): number => start + (local < 0 ? local * rowHeight : height + (local - count) * rowHeight);
