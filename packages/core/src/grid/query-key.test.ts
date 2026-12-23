@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import {
-  canonicalizeQuery,
-  canonicalizeRange,
-  canonicalizeViewQuery,
-  validateSerializableValue,
-} from "./query-key";
+import { validateSerializableValue } from "./query-key";
+import type { Query } from "../adapter/query";
 import { Operator } from "../filtering/operators";
+import { canonicalQueryKey } from "../query/canonical-key";
+
+/** The key of a grouped view: it has every part. */
+const keyOf = <TRow>(query: Omit<Query<TRow>, "range"> & Partial<Pick<Query<TRow>, "range">>) =>
+  canonicalQueryKey(query, { for: "groups" });
 
 describe("validateSerializableValue", () => {
   it.each([null, 1, "x", true, false, new Date("2026-01-01T00:00:00Z")])("accepts %s", (v) =>
@@ -36,20 +37,7 @@ describe("validateSerializableValue", () => {
   });
 });
 
-describe("canonicalizeRange", () => {
-  it("offset range hashes deterministically", () => {
-    const a = canonicalizeRange({ kind: "offset", offset: 0, limit: 100 });
-    const b = canonicalizeRange({ kind: "offset", offset: 0, limit: 100 });
-    expect(a.ok && b.ok && a.value === b.value).toBe(true);
-  });
-  it("cursor range hashes deterministically", () => {
-    const a = canonicalizeRange({ kind: "cursor", cursor: "abc", direction: "next", limit: 50 });
-    const b = canonicalizeRange({ kind: "cursor", cursor: "abc", direction: "next", limit: 50 });
-    expect(a.ok && b.ok && a.value === b.value).toBe(true);
-  });
-});
-
-describe("canonicalizeViewQuery", () => {
+describe("the key of a query", () => {
   it("includes filter, sort, groupBy, aggregations; excludes range", () => {
     const q1 = {
       range: { kind: "offset", offset: 0, limit: 10 } as const,
@@ -59,17 +47,17 @@ describe("canonicalizeViewQuery", () => {
       range: { kind: "offset", offset: 100, limit: 10 } as const,
       sort: [{ field: "amount", direction: "asc" }] as const,
     };
-    const a = canonicalizeViewQuery(q1);
-    const b = canonicalizeViewQuery(q2);
+    const a = keyOf(q1);
+    const b = keyOf(q2);
     expect(a.ok && b.ok && a.value === b.value).toBe(true);
   });
 
   it("preserves groupBy order", () => {
-    const a = canonicalizeViewQuery({
+    const a = keyOf({
       range: { kind: "offset", offset: 0, limit: 1 },
       groupBy: [{ field: "region" }, { field: "product" }],
     });
-    const b = canonicalizeViewQuery({
+    const b = keyOf({
       range: { kind: "offset", offset: 0, limit: 1 },
       groupBy: [{ field: "product" }, { field: "region" }],
     });
@@ -77,14 +65,14 @@ describe("canonicalizeViewQuery", () => {
   });
 
   it("normalizes aggregations by (function, field ?? '', as)", () => {
-    const a = canonicalizeViewQuery({
+    const a = keyOf({
       range: { kind: "offset", offset: 0, limit: 1 },
       aggregations: [
         { function: "sum", field: "amount", as: "amountSum" },
         { function: "avg", field: "amount", as: "amountAvg" },
       ],
     });
-    const b = canonicalizeViewQuery({
+    const b = keyOf({
       range: { kind: "offset", offset: 0, limit: 1 },
       aggregations: [
         { function: "avg", field: "amount", as: "amountAvg" },
@@ -95,13 +83,13 @@ describe("canonicalizeViewQuery", () => {
   });
 
   it("distinguishes aggregation aliases and undefined fields", () => {
-    const a = canonicalizeViewQuery({
+    const a = keyOf({
       aggregations: [
         { function: "count", as: "n" },
         { function: "sum", field: "amount", as: "total" },
       ],
     });
-    const b = canonicalizeViewQuery({
+    const b = keyOf({
       aggregations: [
         { function: "sum", field: "amount", as: "otherTotal" },
         { function: "count", as: "n" },
@@ -111,7 +99,7 @@ describe("canonicalizeViewQuery", () => {
   });
 
   it("light-flattens nested same-kind and/or", () => {
-    const a = canonicalizeViewQuery({
+    const a = keyOf({
       range: { kind: "offset", offset: 0, limit: 1 },
       filter: {
         kind: "and",
@@ -127,7 +115,7 @@ describe("canonicalizeViewQuery", () => {
         ],
       },
     });
-    const b = canonicalizeViewQuery({
+    const b = keyOf({
       range: { kind: "offset", offset: 0, limit: 1 },
       filter: {
         kind: "and",
@@ -142,14 +130,14 @@ describe("canonicalizeViewQuery", () => {
   });
 
   it("sorts and dedupes `in` value arrays (set semantics)", () => {
-    const a = canonicalizeViewQuery({
+    const a = keyOf({
       range: { kind: "offset", offset: 0, limit: 1 },
       filter: {
         kind: "predicate",
         predicate: { field: "s", op: Operator.In, value: [3, 1, 2, 1] },
       },
     });
-    const b = canonicalizeViewQuery({
+    const b = keyOf({
       range: { kind: "offset", offset: 0, limit: 1 },
       filter: {
         kind: "predicate",
@@ -160,14 +148,14 @@ describe("canonicalizeViewQuery", () => {
   });
 
   it("preserves order of `between` value arrays (positional)", () => {
-    const a = canonicalizeViewQuery({
+    const a = keyOf({
       range: { kind: "offset", offset: 0, limit: 1 },
       filter: {
         kind: "predicate",
         predicate: { field: "n", op: Operator.Between, value: [10, 20] },
       },
     });
-    const b = canonicalizeViewQuery({
+    const b = keyOf({
       range: { kind: "offset", offset: 0, limit: 1 },
       filter: {
         kind: "predicate",
@@ -179,11 +167,11 @@ describe("canonicalizeViewQuery", () => {
 
   it("encodes Date predicates stably", () => {
     const d = new Date("2026-01-01T00:00:00.000Z");
-    const a = canonicalizeViewQuery({
+    const a = keyOf({
       range: { kind: "offset", offset: 0, limit: 1 },
       filter: { kind: "predicate", predicate: { field: "ts", op: Operator.Eq, value: d } },
     });
-    const b = canonicalizeViewQuery({
+    const b = keyOf({
       range: { kind: "offset", offset: 0, limit: 1 },
       filter: {
         kind: "predicate",
@@ -194,7 +182,7 @@ describe("canonicalizeViewQuery", () => {
   });
 
   it("encodes null, booleans, infinities, NaN, and plain objects stably", () => {
-    const a = canonicalizeViewQuery({
+    const a = keyOf({
       filter: {
         kind: "predicate",
         predicate: {
@@ -204,7 +192,7 @@ describe("canonicalizeViewQuery", () => {
         },
       },
     });
-    const b = canonicalizeViewQuery({
+    const b = keyOf({
       filter: {
         kind: "predicate",
         predicate: {
@@ -218,7 +206,7 @@ describe("canonicalizeViewQuery", () => {
   });
 
   it("encodes not and is-null predicates", () => {
-    const r = canonicalizeViewQuery({
+    const r = keyOf({
       filter: {
         kind: "not",
         child: {
@@ -233,7 +221,7 @@ describe("canonicalizeViewQuery", () => {
 
   it("rejects invalid in and between predicate values", () => {
     expect(
-      canonicalizeViewQuery({
+      keyOf({
         filter: {
           kind: "predicate",
           predicate: { field: "status", op: Operator.In, value: "open" },
@@ -241,7 +229,7 @@ describe("canonicalizeViewQuery", () => {
       }).ok,
     ).toBe(false);
     expect(
-      canonicalizeViewQuery({
+      keyOf({
         filter: {
           kind: "predicate",
           predicate: { field: "amount", op: Operator.Between, value: 10 },
@@ -251,7 +239,7 @@ describe("canonicalizeViewQuery", () => {
   });
 
   it("rejects predicates that require a missing value", () => {
-    const r = canonicalizeViewQuery({
+    const r = keyOf({
       filter: {
         kind: "predicate",
         predicate: { field: "amount", op: Operator.Eq },
@@ -261,7 +249,7 @@ describe("canonicalizeViewQuery", () => {
   });
 
   it("rejects empty and/or as a validation error", () => {
-    const r = canonicalizeViewQuery({
+    const r = keyOf({
       range: { kind: "offset", offset: 0, limit: 1 },
       filter: { kind: "and", children: [] },
     });
@@ -269,7 +257,7 @@ describe("canonicalizeViewQuery", () => {
   });
 
   it("rejects functions in predicate values", () => {
-    const r = canonicalizeViewQuery({
+    const r = keyOf({
       range: { kind: "offset", offset: 0, limit: 1 },
       filter: {
         kind: "predicate",
@@ -280,30 +268,20 @@ describe("canonicalizeViewQuery", () => {
   });
 });
 
-describe("canonicalizeQuery", () => {
-  it("differs when range differs but view-query is identical", () => {
-    const v = { kind: "offset", offset: 0, limit: 10 } as const;
-    const w = { kind: "offset", offset: 100, limit: 10 } as const;
-    const a = canonicalizeQuery({ range: v });
-    const b = canonicalizeQuery({ range: w });
-    expect(a.ok && b.ok && a.value !== b.value).toBe(true);
-  });
-});
-
-describe("canonicalizeViewQuery selection nodes (master plan §7.1)", () => {
+describe("the key of selection nodes (master plan §7.1)", () => {
   type Row = { id: string };
 
   it("keys id-in independently of id order and duplicates", () => {
-    const a = canonicalizeViewQuery<Row>({ filter: { kind: "id-in", ids: ["b", "a", "b"] } });
-    const b = canonicalizeViewQuery<Row>({ filter: { kind: "id-in", ids: ["a", "b"] } });
+    const a = keyOf<Row>({ filter: { kind: "id-in", ids: ["b", "a", "b"] } });
+    const b = keyOf<Row>({ filter: { kind: "id-in", ids: ["a", "b"] } });
     expect(a.ok && b.ok && a.value === b.value).toBe(true);
   });
 
   it("distinguishes false, id-in and not(id-in)", () => {
     const keys = [
-      canonicalizeViewQuery<Row>({ filter: { kind: "false" } }),
-      canonicalizeViewQuery<Row>({ filter: { kind: "id-in", ids: ["a"] } }),
-      canonicalizeViewQuery<Row>({
+      keyOf<Row>({ filter: { kind: "false" } }),
+      keyOf<Row>({ filter: { kind: "id-in", ids: ["a"] } }),
+      keyOf<Row>({
         filter: { kind: "not", child: { kind: "id-in", ids: ["a"] } },
       }),
     ].map((key) => (key.ok ? key.value : "error"));

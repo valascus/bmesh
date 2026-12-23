@@ -299,12 +299,7 @@ export type {
 export type { GridQueryState, LastGoodSnapshot } from "./grid/grid-state-machine";
 export { buildGroupScopeFilter, remainingGroupClauses } from "./grid/group-scope";
 export { validateAggregations, validateGroupBy } from "./grid/group-validation";
-export {
-  canonicalizeQuery,
-  canonicalizeRange,
-  canonicalizeViewQuery,
-  validateSerializableValue,
-} from "./grid/query-key";
+export { validateSerializableValue } from "./grid/query-key";
 export {
   canonicalQueryKey,
   rowBlockKey,
