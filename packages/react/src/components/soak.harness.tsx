@@ -132,8 +132,8 @@ export const mountView = async (config: ViewConfig, server: Server, log: Req[] =
       await clock.run(ms);
     });
   };
-  /** Also lets the column fill (120 ms on the real clock) happen. */
-  const rest = async (): Promise<void> => {
+  /** Also lets the column fill (120 ms on the real clock) happen, and a key that scrolls to its cell again. */
+  const rest = async (again = 5): Promise<void> => {
     let idle = 0;
     for (let i = 0; i < 40; i += 1) {
       const sent = log.length;
@@ -142,8 +142,10 @@ export const mountView = async (config: ViewConfig, server: Server, log: Req[] =
       // The last read for live patches of a grouped view comes up to a second after them (ADR-0003).
       if (idle > (api.getState().groupBy?.length ? 3 : 0)) break;
     }
+    const sent = log.length;
     await act(() => wait(140));
     await run(50);
+    if (sent !== log.length && again > 0) await rest(again - 1);
   };
   await rest();
   return { api, clock, server, log, run, rest, ...view };

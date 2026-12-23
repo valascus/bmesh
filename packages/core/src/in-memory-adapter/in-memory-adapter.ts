@@ -303,26 +303,31 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
 
   setData(nextRows: readonly TRow[]): readonly Patch<TRow>[] {
     const last = this.#lastQuery;
+    const isGrouped = !!last?.groupBy?.length;
+    // The rows of a grouped view in their order: what its groups are made of.
+    const rowsOf = last && isGrouped ? { ...last, groupBy: [], aggregations: [] } : last;
     const query =
-      last && this.#computer
-        ? this.#computer.live(this.#values, last, this.#observers.size > 1)
-        : last;
-    // Grouped views are not patched row by row.
-    const isFlat = !last || (query !== undefined && !query.groupBy?.length);
-    const previous = isFlat ? this.#rowsOf(query) : [];
+      rowsOf && this.#computer
+        ? this.#computer.live(this.#values, rowsOf, this.#observers.size > 1)
+        : rowsOf;
+    // A cursor of a list of groups cannot follow a row to another group.
+    const canTell =
+      (!last || query !== undefined) && !(isGrouped && this.capabilities.pagination === "cursor");
+    const previous = canTell ? this.#rowsOf(query) : [];
     const previousById = new Map(previous.map((row) => [this.#getRowId(row), row]));
     const before = this.#sourceOf(query).rows;
     this.#rows = [...nextRows];
     this.#dataVersion++;
     this.#materializeCache = [];
-    const next = isFlat ? this.#rowsOf(query) : [];
+    const next = canTell ? this.#rowsOf(query) : [];
     // An id that is there twice has no place of its own.
     const steps =
-      isFlat && previousById.size === previous.length
+      canTell && previousById.size === previous.length
         ? structuralSteps(previousById, next, this.#getRowId)
         : undefined;
-    // Or most rows went to another place: the view is read again.
-    if (!steps) {
+    // Or most rows went to another place: the view is read again. So is a grouped one in which rows came,
+    // went or moved. Whether new values change its groups is for the grid to say (ADR-0003).
+    if (!steps || (isGrouped && steps.length > 0)) {
       this.#newView();
       for (const observer of this.#observers) observer.onInvalidate?.();
       return [];
