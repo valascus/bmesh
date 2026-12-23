@@ -16,6 +16,23 @@ describe("resolveStatus", () => {
     });
   });
 
+  it.each(["constructor", "toString", "__proto__", "hasOwnProperty"])(
+    "treats %s as any other unknown status",
+    (value) => {
+      expect(resolveStatus(value, values)).toEqual({
+        kind: "unknown",
+        tone: "neutral",
+        text: value,
+        ariaLabel: value,
+      });
+    },
+  );
+
+  it("knows a status that is called like an inherited property", () => {
+    const own = { constructor: { tone: "success", label: "Constructor" } } as const;
+    expect(resolveStatus("constructor", own).text).toBe("Constructor");
+  });
+
   it("treats null/undefined as empty + neutral with a no-value label", () => {
     expect(resolveStatus(null, values)).toEqual({
       kind: "empty",
