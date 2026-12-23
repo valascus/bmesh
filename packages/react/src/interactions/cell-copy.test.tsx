@@ -15,6 +15,7 @@ import {
 import { BMeshParts } from "../components/parts";
 import { initGridOptions } from "../hooks/grid-options";
 import { settleReal } from "../hooks/test-adapters";
+import { selectionColumn } from "../selection/selection-column";
 import { cellCopy, type CellCopyOptions } from "./cell-copy";
 
 interface Row {
@@ -143,6 +144,24 @@ describe("T-EX-01 copying cells", () => {
       ["copied", 10, 2],
     ]);
     expect(said.slice(-2)).toEqual(["Copied 1 cell", "Copied 10 cells"]);
+  });
+
+  it("T-EX-23 leaves the checkboxes out, with the copier and without it", async () => {
+    for (const grid of [{}, { copier: undefined }]) {
+      const { api, select, press, written } = await mount({
+        grid: { columns: [selectionColumn<Row>()], ...grid } as Partial<CreateGridOptions<Row>>,
+      });
+      const first = api.getSnapshot().columnLayout.visibleStart[0]!.id;
+      select(["r1", first], ["r2", "payee"]);
+      if ("copier" in grid) {
+        await act(async () => {
+          fireEvent.keyDown(document.activeElement!, { key: "c", ctrlKey: true });
+          await settleReal();
+        });
+      } else await press();
+      expect(written).toEqual(["r1\tPayee 1\r\nr2\tPayee 2"]);
+      cleanup();
+    }
   });
 
   it("prefers copyValue, quotes tabs and line ends, and guards text only", async () => {

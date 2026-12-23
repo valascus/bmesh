@@ -2,7 +2,7 @@ import { deferredLive, Sel } from "@bmesh/core";
 import { Profiler, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Adapter, GridApi } from "@bmesh/core";
-import { BMesh, useGridApi } from "@bmesh/react";
+import { BMesh, selectionColumn, useGridApi } from "@bmesh/react";
 import "@bmesh/react/styles.css";
 import "@bmesh/themes/tokens.css";
 import "@bmesh/themes/light.css";
@@ -26,21 +26,12 @@ const ROW_HEIGHT = 28;
 
 /**
  * The page with a pinned column, for `scroll-trace.mjs --dirs new=<build>?boxes` (council v2-budgets r8, Z4):
- * `boxes` is a column of 40 px like the checkbox column, `pinned` the first column pinned, and `end` pins
- * another one at the end, next to either. When `selectionColumn()` of @bmesh/react lands, `BOXES` becomes
- * `selectionColumn<PerfRow>()`; nothing else changes.
+ * `boxes` is the checkbox column, `pinned` the first column pinned, and `end` pins another one at the end,
+ * next to either.
  */
-const BOXES = {
-  id: "boxes",
-  type: "custom",
-  header: "Boxes",
-  valueGetter: () => "",
-  width: 40,
-  pinned: "start",
-} as const;
 const query = new URLSearchParams(location.search);
 const pinnedColumns = [
-  ...(query.has("boxes") ? [BOXES] : []),
+  ...(query.has("boxes") ? [selectionColumn<PerfRow>()] : []),
   ...(query.has("pinned") ? [{ id: "id", pinned: "start" as const }] : []),
   ...(query.has("end") ? [{ id: "status", pinned: "end" as const }] : []),
 ];

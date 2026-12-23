@@ -22,16 +22,15 @@ import {
   type InteractionOptions,
   type ResolvedInteractionOptions,
   type RowClickPolicy,
-  type SelectionColumnOptions,
 } from "@bmesh/core";
 
 const interaction: InteractionOptions<Row> = {
   rowClick: "open", // RowClickPolicy: "open" | "replace" | "toggle" | "none" (default "replace")
   contextMenuSelection: "preserve", // ContextMenuSelectionPolicy (default "preserve")
   escape: "clear-range", // EscapePolicy (default "clear-range")
-  selectionColumn: { enabled: true, header: "checkbox", pin: "start" }, // SelectionColumnOptions
   rangeLimit: 1000,
   isRowLocked: (row) => row.status === "closed",
+  isRowSelectable: (row) => row.status !== "draft",
   rowName: (row) => row.reference,
 };
 const resolved: ResolvedInteractionOptions<Row> = resolveInteractionOptions(interaction);
@@ -43,6 +42,11 @@ const resolved: ResolvedInteractionOptions<Row> = resolveInteractionOptions(inte
 | `contextMenuSelection` | `"preserve"`                   | A right-click or the ContextMenu key never changes the selection. `"select-if-unselected"` selects an unselected row first.                        |
 | `escape`               | `"clear-range"`                | Escape clears the cell range only, never the row selection. `"clear-range-then-selection"` clears rows on a second press; `"none"` ignores Escape. |
 | `interactiveSelector`  | `DEFAULT_INTERACTIVE_SELECTOR` | Targets that never trigger a row click: `button, input, a, label, select, textarea, [data-bmesh-interactive]`.                                     |
+
+`isRowSelectable: (row) => false` locks a row out: no click, no key and no checkbox changes it. A
+select-all, a ticked group and a range over it still take it, because the server decides which rows those
+are; filter the query to keep such rows out. The checkboxes are a column of their own, see
+[Checkbox column](../selection-v2/#checkbox-column).
 
 ## Keyboard map
 

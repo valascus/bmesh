@@ -68,7 +68,6 @@ export const gridMessages = {
   "bmesh.group.label": "{header}: {value}",
   "bmesh.group.empty": "(empty)",
   "totals.unknown": "not known",
-  "bmesh.group.select": "Select the {count} items in {label}",
   "bmesh.group.itemCount": { one: "{count} item", other: "{count} items" },
 
   // Header cell and row actions (react: header-cell.tsx, actions-cell.tsx).
@@ -115,6 +114,20 @@ export const copyMessages = {
   },
   "grid.copyDenied": "Copy was blocked by the browser",
   "grid.copyFailed": "The rows could not be read. Nothing was copied.",
+} as const satisfies Record<string, BMeshMessageValue>;
+
+/** The messages of the checkbox column (react: selection-column.tsx), an import of its own. */
+export const selectionMessages = {
+  "bmesh.group.select": {
+    one: "Select the {count} item in {label}",
+    other: "Select the {count} items in {label}",
+  },
+  "bmesh.group.selectUncounted": "Select the items in {label}",
+  "bmesh.selection.column": "Selection",
+  "bmesh.selection.row": "Select {rowName}",
+  "bmesh.selection.loadedRows": "Select the loaded rows",
+  "bmesh.selection.updating": "Updating selection",
+  "bmesh.selection.noGroups": "Whole groups cannot be selected during this search",
 } as const satisfies Record<string, BMeshMessageValue>;
 
 /** The messages of the packages around the grid. */
@@ -302,16 +315,19 @@ const uiMessages = {
 export const defaultMessages: typeof gridMessages &
   typeof totalsMessages &
   typeof copyMessages &
+  typeof selectionMessages &
   typeof uiMessages = /* @__PURE__ */ Object.assign(
   {},
   gridMessages,
   totalsMessages,
   copyMessages,
+  selectionMessages,
   uiMessages,
 );
 
 export type GridMessageKey = keyof typeof gridMessages;
 export type TotalsMessageKey = keyof typeof totalsMessages;
+export type SelectionMessageKey = keyof typeof selectionMessages;
 export type BMeshMessageKey = keyof typeof defaultMessages;
 
 export const BMESH_MESSAGE_KEYS = /* @__PURE__ */ Object.keys(

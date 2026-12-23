@@ -142,13 +142,15 @@ const createChannel = <TRow>(initial: GridOptionValues<TRow>): GridOptionsChanne
         return;
       }
       controlled.add(name);
+      if (values[name] === value) return;
       // Latest-ref members (interaction callbacks) are always the newest.
-      const key = structuralKey(value);
-      const changed = keys.get(name) !== key;
       values[name] = value;
-      if (!changed) return;
-      keys.set(name, key);
-      stats.setterCalls += 1;
+      const key = structuralKey(value);
+      if (keys.get(name) !== key) {
+        keys.set(name, key);
+        stats.setterCalls += 1;
+      }
+      // Also for new callbacks alone: the checkboxes show what `isRowSelectable` and `rowName` say.
       notify();
     },
     setLatest(next) {

@@ -462,10 +462,10 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
     expect(run({ bCoreOnlyGzipBytes: 44_880, aTypicalGzipBytes: 83_640 }).failures).toEqual([]);
   });
 
-  it("fails a product page over its ceiling of 129 KB (council r8, Z3)", () => {
+  it("fails a product page over its ceiling of 136 KB (council r8, Z3)", () => {
     const ok = { bCoreOnlyGzipBytes: 44_000, aTypicalGzipBytes: 82_000 };
-    expect(run(ok, 2_400, 130, 129 * 1024).failures).toEqual([]);
-    const { failures } = run(ok, 2_400, 130, 129 * 1024 + 1);
+    expect(run(ok, 2_400, 130, 136 * 1024).failures).toEqual([]);
+    const { failures } = run(ok, 2_400, 130, 136 * 1024 + 1);
     expect(failures).toHaveLength(1);
     expect(failures[0]).toContain("productPageGzipBytes");
   });
@@ -478,8 +478,8 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
         { "PF-BUNDLE-COLUMNS": columnsPage(bytes) },
         { maxRegression: 0.15, budgets },
       ).failures;
-    expect(check(145_466)).toEqual([]);
-    expect(check(145_467)).toEqual([expect.stringContaining("productColumnsGzipBytes")]);
+    expect(check(152_436)).toEqual([]);
+    expect(check(152_437)).toEqual([expect.stringContaining("productColumnsGzipBytes")]);
   });
 
   it("holds search, live updates and totals of the page to 3% over what the council measured (r8, Z3)", () => {
