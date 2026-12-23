@@ -87,8 +87,17 @@ test("R4-B4 many arrow keys without a pause, then F2: the editor is on the row t
   await load(page);
   await cell(page, 1, "priority").click();
   for (let row = 1; row < 45; row += 1) await page.keyboard.press("ArrowDown");
+  // Before F2: does the grid itself know where the keys led to?
+  const before = await page.evaluate(
+    () =>
+      document.activeElement?.closest("[data-bmesh-row-id]")?.getAttribute("data-bmesh-row-id") ??
+      "no cell",
+  );
   await page.keyboard.press("F2");
-  await expect(host(page).getByRole("radiogroup")).toHaveAccessibleName("Priority of PAY-0045");
+  await expect(
+    host(page).getByRole("radiogroup"),
+    `focus before F2: ${before}`,
+  ).toHaveAccessibleName("Priority of PAY-0045");
 });
 
 test("R4-B4b Tab over the edge of the window, without a pause: no key is lost", async ({
