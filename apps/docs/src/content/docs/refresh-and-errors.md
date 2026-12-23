@@ -22,10 +22,10 @@ const opts: RefreshOptions = { mode: "revalidate", selection: "keep" };
 api.refresh(opts);
 ```
 
-| Mode                   | What happens                                                                                                                                                                                                                                                                                |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `revalidate` (default) | Rows stay on screen. Every cached block is marked stale; the window's blocks are refetched first (reason `refresh`, `mode: "revalidate"`). Off-window blocks are refetched only when scrolled back into view (`stale-revalidate`). Expansion, focus, open row and scroll position are kept. |
-| `reset`                | The current key's cache is cleared and the grid scrolls to the top (reason `refresh`, `mode: "reset"`).                                                                                                                                                                                     |
+| Mode                   | What happens                                                                                                                                                                                                                                                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `revalidate` (default) | Rows stay on screen. Every cached block is marked stale; the window's blocks are refetched first (reason `refresh`, `mode: "revalidate"`). Off-window blocks are refetched only when scrolled back into view (`stale-revalidate`). Expansion, focus and open row are kept, and the rows on screen keep their place. |
+| `reset`                | The current key's cache is cleared and the grid scrolls to the top (reason `refresh`, `mode: "reset"`).                                                                                                                                                                                                             |
 
 `selection: "clear"` also clears the selection (finance's "hard refresh"); the default keeps it.
 Responses of requests issued before a refresh are dropped (`stale-dropped`), never displayed.

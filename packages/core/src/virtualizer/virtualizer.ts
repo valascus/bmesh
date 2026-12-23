@@ -58,8 +58,8 @@ export interface Virtualizer {
   /** Whether the scaled (paged-offset) domain is engaged. */
   scaled(): boolean;
   window(overscan: number): VirtualWindow;
-  /** First fully visible row and its delta below the viewport top; `undefined` with no rows. */
-  captureAnchor(): Anchor | undefined;
+  /** The first fully visible row, or row `i`, and its delta below the viewport top; `undefined` with no rows. */
+  captureAnchor(i?: number): Anchor | undefined;
   /** Moves the scroll position so row `newIndex` sits at `a.delta` again; returns physical px. */
   restoreAnchor(a: Anchor, newIndex: number): number;
   /** Physical scrollTop that brings row `i` into view with the given alignment. */
@@ -361,10 +361,10 @@ export const createVirtualizer = (options: CreateVirtualizerOptions): Virtualize
         scrollHeight,
       };
     },
-    captureAnchor() {
+    captureAnchor(i) {
       if (count === 0) return undefined;
-      let index = indexAt(virtualTop);
-      if (offsetOf(index) < virtualTop && index < count - 1) index += 1;
+      let index = i ?? indexAt(virtualTop);
+      if (i === undefined && offsetOf(index) < virtualTop && index < count - 1) index += 1;
       return { index, delta: offsetOf(index) - virtualTop };
     },
     restoreAnchor(a, newIndex) {

@@ -1171,7 +1171,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
         },
       };
     },
-    anchors: (rowId) => (movers.has(rowId!) ? false : mode === "defer" || undefined),
+    anchors: (rowId) => !movers.has(rowId!),
     whole: () => confirming || (taken !== undefined && !opening),
     page,
     stops,

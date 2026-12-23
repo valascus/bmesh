@@ -142,11 +142,8 @@ export interface DeferredLive<TRow> {
   extend(api: GridApi<TRow>): void;
   /** Stands between the adapter and the grid: what waits does not get through. */
   observe(observer: PatchObserver<TRow>): PatchObserver<TRow>;
-  /**
-   * True: rows on screen keep their place, and the view follows the one at its top. False for one that
-   * a change which is being applied moves.
-   */
-  anchors(rowId?: string): boolean | undefined;
+  /** False for a row that a change which is being applied moves: the view does not follow it. */
+  anchors(rowId?: string): boolean;
   /** A change waits that may have this row, or what changed is not known. */
   doubtsRow(rowId: string): boolean;
   /** A change waits that takes one of these rows away; without them, one of the rows of the query. */

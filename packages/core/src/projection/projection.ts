@@ -105,10 +105,15 @@ export interface LegacyProjection<TRow>
   /** Rows the scroll extent covers and the height overrides, for the viewport controller. */
   geometry(snap: GridSnapshot<TRow>): { count: number; overrides: ReadonlyMap<number, number> };
   /**
-   * Views with groups or child rows keep the first visible row in place when rows above it change
-   * (INV-24). Not across a query change: that orders the rows anew, and the scroll position stays.
+   * What is on screen keeps its place when rows above it change (INV-24). Not across a query change:
+   * that orders the rows anew, and the scroll position stays.
    */
   anchorsByRow(rowId?: string): boolean;
+  /**
+   * Says of a row where it is drawn now, and by how many places it, or the row that it belongs to, went in the
+   * list since the last publication: 0 in groups. Undefined when it is not loaded, or was not.
+   */
+  went(): (rowId: string) => { readonly index: number; readonly shift: number } | undefined;
   /** The rows on screen are of an earlier query. */
   isNewView(): boolean;
   /** An index range of a flat view as server offsets, when child rows sit between the rows. */
@@ -124,6 +129,12 @@ export interface LegacyProjection<TRow>
 }
 
 const DETAIL = getDetailRowId("");
+
+/** The index that a row is drawn at, and its place among the rows of the list. */
+interface Place {
+  readonly index: number;
+  readonly place: number;
+}
 
 interface EntryProjection<TRow> {
   version: number;
@@ -198,6 +209,10 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
   let focusedAt: number | undefined;
   /** The view that the rows on screen belong to. */
   let shownKey: string | undefined;
+  /** Where the loaded rows of a flat view are drawn; forgotten when a block changes. */
+  let places: ReadonlyMap<string, Place> | undefined;
+  let placesFor = "";
+  let shownPlaces: ReadonlyMap<string, Place> | undefined;
   let expandedDetail = uniqueStrings(deps.initialExpandedDetail ?? []);
   /** The grouped index space with the current detail rows placed in it. */
   const groups = (): GroupedRows<TRow> => {
@@ -252,6 +267,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     ) {
       return cached;
     }
+    places = undefined;
     const known = new Map<unknown, RenderRow<TRow>>();
     for (const row of cached?.renderRows ?? []) if (row.kind === "data") known.set(row.row, row);
     const bodyRows = block.rows.map((row, i): RenderRow<TRow> => {
@@ -337,6 +353,33 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     }
   };
 
+  const isOldCopy = (block: Block<TRow>, rowId: string): boolean => {
+    const copies = cache.locate(rowId);
+    // A row on top is not of this block, so it is no copy.
+    return copies.at(-1)?.block.key !== block.key && block.ids.includes(rowId);
+  };
+  const ownerOf = (row: RenderRow<TRow>): string =>
+    "parentRowId" in row ? row.parentRowId : getRenderRowId(row);
+  const placesNow = (): ReadonlyMap<string, Place> => {
+    let starts = "";
+    walkBlocks((_block, _rows, start) => void (starts += `${start},`));
+    if (places && starts === placesFor) return places;
+    placesFor = starts;
+    const now = new Map<string, Place>();
+    // Detail and child rows have the place of their row: opening them moves nothing in the list.
+    let below = 0;
+    walkBlocks((block, rows, start) => {
+      rows.forEach((row, i) => {
+        if (row.kind !== "data") below += 1;
+        const id = getRenderRowId(row);
+        const index = start + i;
+        if (!now.has(id) && !isOldCopy(block, ownerOf(row)))
+          now.set(id, { index, place: index - below });
+      });
+    });
+    return (places = now);
+  };
+
   // One object per slot and state, so an unchanged window keeps its row identities.
   const placeholders = new Map<string, RenderRow<TRow>>();
   const placeholderAt = (offset: number | string, state: "loading" | "error"): RenderRow<TRow> => {
@@ -369,11 +412,6 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       return { rows, rowIds };
     }
     const seen = new Set<string>();
-    const isOldCopy = (block: Block<TRow>, rowId: string): boolean => {
-      const copies = cache.locate(rowId);
-      // A row on top is not of this block, so it is no copy.
-      return copies.at(-1)?.block.key !== block.key && block.ids.includes(rowId);
-    };
     let cursor = window.firstIndex;
     walkBlocks((block, entryRows, start) => {
       const end = start + entryRows.length - 1;
@@ -400,7 +438,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       for (let i = offset; i < offset + take; i += 1) {
         let row = entryRows[i]!;
         // A row shows once: where it landed last, until the other block is read again.
-        const own = "parentRowId" in row ? row.parentRowId : getRenderRowId(row);
+        const own = ownerOf(row);
         if (seen.has(getRenderRowId(row)) || isOldCopy(block, own)) {
           const isLine = "parentRowId" in row;
           last = block.ids.indexOf(own, isLine ? last : last + 1);
@@ -480,6 +518,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     };
     if (logicalTotalCount !== undefined) next.totalCount = logicalTotalCount;
     else delete (next as { totalCount?: number }).totalCount;
+    shownPlaces = query.isGrouped() ? undefined : placesNow();
     const reused = reuseProjection(current, next);
     // The focused row stays drawn outside the window (INV-12). A far block that lands can move it, and
     // nothing else on screen changes: whoever draws it has to hear.
@@ -607,9 +646,17 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       return row;
     },
     geometry: (snap) => ({ count: scrollExtent(snap), overrides: heightOverrides() }),
-    anchorsByRow: (rowId) =>
-      !projection.isNewView() &&
-      (ctx.deferred?.anchors(rowId) ?? (query.isGrouped() || children?.active() === true)),
+    anchorsByRow: (rowId) => !projection.isNewView() && ctx.deferred?.anchors(rowId) !== false,
+    went() {
+      const now = shownPlaces && placesNow();
+      return (rowId) => {
+        const to = now?.get(rowId);
+        const from = shownPlaces?.get(rowId);
+        if (to && from) return { index: to.index, shift: to.place - from.place };
+        const index = now ? undefined : indexOf(rowId);
+        return index === undefined ? undefined : { index, shift: 0 };
+      };
+    },
     isNewView: () => shownKey !== query.rowKey(),
     serverRange: (range) => children?.serverRange(range, walkBlocks) ?? range,
     pinnedTop: mergedPinnedTop,
