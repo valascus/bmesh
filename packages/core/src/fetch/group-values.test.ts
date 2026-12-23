@@ -262,6 +262,25 @@ describe("T-LV-90 a live value and the answers on their way for the rows of a gr
     });
   }
 
+  // The test above changes another row later, which marks all inline children as old by itself.
+  for (const kind of ["cell-update", "row-update"] as const) {
+    it(`children that come with a list that was read before a ${kind}, the last one, show its value`, async () => {
+      const clock = new Clock();
+      const desk = new Desk(makeRows(9), true, true);
+      const grid = open(desk, ["region", "desk"], clock);
+      await clock.run(20);
+      const [list] = desk.pending;
+      desk.change("r0", { v: 5 }, kind);
+      desk.deliver();
+      await clock.run(20);
+      list!.answer(list!.sent);
+      await clock.run(100);
+      grid.expandAllGroups();
+      await desk.answerAll(clock);
+      expect(grid.getRow("r0")?.v).toBe(5);
+    });
+  }
+
   const [from, to] = (process.env.SOAK_SEEDS ?? "1-150").split("-").map(Number) as [number, number];
   it(`seeds ${from}-${to}: what is loaded is what the server has`, async () => {
     for (let seed = from; seed <= to; seed += 1) {
