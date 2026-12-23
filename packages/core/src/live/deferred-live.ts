@@ -1180,6 +1180,10 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     doubtsRow: (rowId) =>
       waitsFor((patch) => !patch || ("rowId" in patch && patch.rowId === rowId)),
     doubtsCount: (rows) =>
+      // A row with a new id is another one for the selection, but the count is of the list on screen.
+      [waiting, taken].some((of) =>
+        [...(of?.renamed.keys() ?? [])].some((rowId) => !rows || rows.has(rowId)),
+      ) ||
       waitsFor((patch) =>
         rows
           ? patch?.kind === "row-delete" && rows.has(patch.rowId)
