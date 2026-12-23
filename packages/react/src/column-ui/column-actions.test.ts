@@ -133,6 +133,16 @@ describe("column action helpers", () => {
     expect(api.setSort).toHaveBeenLastCalledWith([{ field: "name", direction: "desc" }]);
   });
 
+  it("INV-23 leaves one sort of two that a saved view had, where the adapter takes one", () => {
+    const state = baseState([
+      { field: "name", direction: "asc" },
+      { field: "amount", direction: "asc" },
+    ]);
+    const api = makeApi({ state, multi: false });
+    setColumnSortDirection(api, "amount", "desc");
+    expect(api.setSort).toHaveBeenLastCalledWith([{ field: "amount", direction: "desc" }]);
+  });
+
   it("clears a single column sort without disturbing other clauses", () => {
     const api = makeApi({
       state: baseState([
