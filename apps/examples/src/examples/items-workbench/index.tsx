@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRequestScheduler, type RequestScheduler } from "@bmesh/adapter-kit";
 import {
   blockExport,
@@ -103,7 +103,7 @@ const useItemsGrid = ({
   actions: readonly RowAction<Item>[];
   notify: (message: string) => void;
   initial: ViewState | undefined;
-  portalContainer: HTMLElement | null;
+  portalContainer: HTMLElement;
 }): GridApi<Item> => {
   const { density, banded, lines } = useLook();
   const [options] = useState(() => ({
@@ -278,8 +278,14 @@ export const ItemsWorkbenchExample = ({
     },
   ]);
 
-  /** Menus and dialogs open in here, so they have the theme of the page. */
-  const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
+  /**
+   * Menus and dialogs open in here, so they have the theme of the page. It is made before the first render:
+   * an element that came with a `ref` would render the whole page again before its first rows.
+   */
+  const [portalContainer] = useState(() => document.createElement("div"));
+  const popups = useRef<HTMLDivElement>(null);
+  // Once: to append it again would take the focus out of an open menu.
+  useLayoutEffect(() => popups.current?.append(portalContainer), [portalContainer]);
   const shared = { server, requestScheduler, actions, notify, portalContainer };
   const standard = useItemsGrid({
     ...shared,
@@ -560,7 +566,7 @@ export const ItemsWorkbenchExample = ({
           </button>
         </section>
       </div>
-      <div ref={setPortalContainer} className="iw-popups" data-bmesh-theme={theme} />
+      <div ref={popups} className="iw-popups" data-bmesh-theme={theme} />
     </PopupContainer>
   );
 };

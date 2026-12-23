@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Popover } from "@base-ui/react/popover";
 import {
   BMeshBulkToolbar,
@@ -214,8 +214,15 @@ export const CloseSummaryExample = () => {
     () => [selectionColumn<Account>(), ...closeOverlays(today, clock)],
     [today],
   );
-  /** Menus render in here, so that they have the theme of the page. */
-  const [container, setContainer] = useState<HTMLElement | null>(null);
+  const page = useRef<HTMLDivElement>(null);
+  /**
+   * Menus render in here, so that they have the theme of the page. It is made before the first render: an
+   * element that came with a `ref` would render the whole page again before its first rows.
+   */
+  const [container] = useState(() => document.createElement("div"));
+  const popups = useRef<HTMLDivElement>(null);
+  // Once: to append it again would take the focus out of an open menu.
+  useLayoutEffect(() => popups.current?.append(container), [container]);
   const [message, setMessage] = useState("");
   const api = useGridApi<Account>({
     adapter: server.adapter,
@@ -265,7 +272,7 @@ export const CloseSummaryExample = () => {
         // taken the row away: then the grid's tab stop has it.
         const first = chosen.rows[0];
         if (first !== undefined && !api.focusCell(getRowId(first), "name").ok) {
-          container?.querySelector<HTMLElement>('[role="grid"] [tabindex="0"]')?.focus();
+          page.current?.querySelector<HTMLElement>('[role="grid"] [tabindex="0"]')?.focus();
         }
         setMessage(`${plural(chosen.rows.length)} closed for ${PERIOD}`);
       },
@@ -274,7 +281,7 @@ export const CloseSummaryExample = () => {
 
   return (
     <ExampleShell title="bmesh — close">
-      <div ref={setContainer} className="close-page">
+      <div ref={page} className="close-page">
         <div className="close-legends">
           <MatchBarLegend />
           <span className="close-legend-separator" aria-hidden="true" />
@@ -311,6 +318,7 @@ export const CloseSummaryExample = () => {
         <p role="status" style={message === "" ? visuallyHiddenLiveStyle : undefined}>
           {message}
         </p>
+        <div ref={popups} style={{ display: "contents" }} />
       </div>
     </ExampleShell>
   );

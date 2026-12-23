@@ -338,6 +338,31 @@ describe("useGridApi option classes (§7.6)", () => {
   });
 });
 
+describe("T-LC-13 a portal container that comes with a second render", () => {
+  const warningsOf = (...containers: (HTMLElement | null)[]): number => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { adapter } = makeCountingAdapter();
+    const { rerender } = renderHook(
+      ({ portalContainer }: { portalContainer: HTMLElement | null }) =>
+        useGridApi<TestRow>({ adapter, getRowId: testGetRowId, portalContainer }),
+      { initialProps: { portalContainer: containers[0] as HTMLElement | null } },
+    );
+    for (const portalContainer of containers.slice(1)) rerender({ portalContainer });
+    return warn.mock.calls.filter(([m]) => String(m).includes("portal-container-late")).length;
+  };
+
+  it("is told in development, once", () => {
+    const element = document.createElement("div");
+    expect(warningsOf(null, element, null, element)).toBe(1);
+  });
+
+  it("is not told of one that was there from the start, or never comes", () => {
+    const element = document.createElement("div");
+    expect(warningsOf(element, element, document.createElement("div"))).toBe(0);
+    expect(warningsOf(null, null)).toBe(0);
+  });
+});
+
 describe("T-LC-12 requestScheduler and blockCache reach the core", () => {
   it("two grids on one scheduler have no more requests at once than it allows", async () => {
     const requestScheduler = createRequestScheduler({ maxConcurrent: 1 });

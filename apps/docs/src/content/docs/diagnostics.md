@@ -58,6 +58,9 @@ In development builds `subscribeWarnings` delivers a `DevWarning`: `duplicate-fe
 `option-ignored`, `adapter-churn`, `rapid-rebuild`, `no-op-query-change`, `getRowId-changed` and
 `missing-accessible-name`. In production it is a no-op.
 
+Some checks of the React layer write to the console instead, also in development only; `portal-container-late`
+is one: the page renders twice before its first rows (see [composition](../composition/)).
+
 ```ts
 api.diagnostics.subscribeWarnings((w) => {
   if (w.kind === "duplicate-fetch") console.warn("duplicate fetch", w.queryKey, w.block);
