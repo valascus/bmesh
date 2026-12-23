@@ -272,6 +272,58 @@ test("T-ED-07 an IME: the composition goes on when its row is scrolled out of si
   await expect(editor(page)).toHaveValue("日本");
 });
 
+test("T-ED-07 an IME: the composition goes on when a live change sends its row from above the window to below it", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "only Chromium can be told to compose");
+  await page.route("**/examples/editing.tsx*", async (route) => {
+    const response = await route.fetch();
+    const text = await response.text();
+    const body = text
+      .replace(
+        "const found = rows.filter(",
+        "const found = (window.moved ? [rows[0], ...rows.slice(2, 401), rows[1], ...rows.slice(401)] : rows).filter(",
+      )
+      .replace(
+        "getRows(query) {",
+        "subscribe(observer) { window.observer = observer; return () => {}; }, getRows(query) {",
+      );
+    expect(body).toContain("window.moved");
+    expect(body).toContain("window.observer");
+    await route.fulfill({ response, body });
+  });
+  await load(page);
+  const cdp = await page.context().newCDPSession(page);
+  const compose = (text: string): Promise<unknown> =>
+    cdp.send("Input.imeSetComposition", {
+      text,
+      selectionStart: text.length,
+      selectionEnd: text.length,
+    });
+  await cell(page, 2, "payee").dblclick();
+  await page.keyboard.press("ControlOrMeta+a");
+  await compose("に");
+  await scrollBy(page, times(20, 200));
+  const at = (): Promise<number> =>
+    page
+      .locator('[data-bmesh-row-id="PAY-0002"]')
+      .evaluate((row) =>
+        Number(row.closest("[aria-rowindex]")?.getAttribute("aria-rowindex") ?? Number.NaN),
+      );
+  expect(await at()).toBeLessThan(10);
+  await page.evaluate(() => {
+    Object.assign(window, { moved: true });
+    (
+      window as unknown as { observer: { onPatches(patches: readonly unknown[]): void } }
+    ).observer.onPatches([{ kind: "row-move", rowId: "PAY-0002", fromIndex: 1, toIndex: 400 }]);
+  });
+  await expect.poll(at).toBeGreaterThan(300);
+  await compose("にほん");
+  await cdp.send("Input.insertText", { text: "日本" });
+  await expect(editor(page)).toHaveValue("日本");
+});
+
 test("T-ED-07 a list of options stays open when its row is scrolled out of sight and back", async ({
   page,
   browserName,

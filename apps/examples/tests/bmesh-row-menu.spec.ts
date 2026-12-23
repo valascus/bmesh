@@ -528,3 +528,141 @@ test.describe("the default buttons, faults from before the top layer", () => {
     await expect(menu(page)).toHaveCount(0);
   });
 });
+
+// Found in the second review.
+test.describe("a touch, the page around the grid, a row that goes away", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto("/?example=items");
+    await kebabs(page).first().waitFor();
+  });
+
+  test.describe("with a finger", () => {
+    test.use({ hasTouch: true });
+    test("a tap on the button of an open menu closes it, in Firefox too", async ({ page }) => {
+      for (let i = 0; i < 5; i += 1) {
+        await kebabs(page).nth(1).tap();
+        await expect(menu(page)).toHaveCount(1);
+        await page.waitForTimeout(100);
+        await kebabs(page).nth(1).tap();
+        await page.waitForTimeout(100);
+        await expect(menu(page)).toHaveCount(0);
+      }
+    });
+  });
+
+  test("ActionsCell outside of a grid: its menu stands at its button, in Firefox too", async ({
+    page,
+  }) => {
+    await page.evaluate(async () => {
+      const load = (id: string) => import(/* @vite-ignore */ `/@id/${id}`);
+      const [{ ActionsCell }, react, dom] = await Promise.all([
+        load("@bmesh/react"),
+        load("react"),
+        load("react-dom/client"),
+      ]);
+      const card = document.createElement("div");
+      document.body.prepend(card);
+      card.id = "card";
+      const frame = document.createElement("div");
+      card.append(frame);
+      const actions = ["one", "two"].map((id) => ({ id, label: id, scope: "row", onClick() {} }));
+      (dom.createRoot ?? dom.default.createRoot)(frame).render(
+        (react.createElement ?? react.default.createElement)(ActionsCell, {
+          api: (window as unknown as { gridApi: GridApi<object> }).gridApi,
+          row: {},
+          rowId: "x",
+          actions,
+          displayMax: 1,
+        }),
+      );
+    });
+    const button = page.locator("#card .bmesh-actions-kebab");
+    await button.click();
+    await expect(menu(page)).toHaveCount(1);
+    const at = (await button.boundingBox())!;
+    const box = (await menu(page).boundingBox())!;
+    const gap = Math.max(
+      box.y - (at.y + at.height),
+      at.y - (box.y + box.height),
+      box.x - (at.x + at.width),
+      at.x - (box.x + box.width),
+    );
+    expect(gap).toBeLessThanOrEqual(8);
+  });
+
+  test("a confirm of a button in the row leaves the popover open that the grid is in, in Firefox too", async ({
+    page,
+  }) => {
+    await page.goto("/?example=actions");
+    await page.locator(".bmesh-row .bmesh-action-button").first().waitFor();
+    await page.evaluate(() => {
+      const layer = document.body.appendChild(document.createElement("div"));
+      layer.id = "layer";
+      layer.popover = "manual";
+      layer.style.cssText = "width: 1200px; height: 600px";
+      layer.append(document.querySelector(".bmesh")!.closest("body > *")!);
+      layer.showPopover();
+    });
+    await page.locator('.bmesh-row [data-bmesh-action-id="escalate"]').first().click();
+    await expect(page.locator("[data-bmesh-confirm-dialog]")).toHaveCount(1);
+    expect(await page.locator("#layer").evaluate((e) => e.matches(":popover-open"))).toBe(true);
+  });
+
+  for (const how of ["the pointer", "the keys"]) {
+    test(`opened with ${how}, its row is taken out: no menu is left and the focus is in the grid, in Firefox too`, async ({
+      page,
+    }) => {
+      await kebabs(page).nth(1).click();
+      await expect(menu(page)).toHaveCount(1);
+      if (how === "the keys") {
+        await kebabs(page).nth(1).focus();
+        await page.keyboard.press("ArrowDown");
+        await expect(menu(page).getByRole("menuitem").first()).toBeFocused();
+      }
+      await page.evaluate(() => {
+        const { gridApi } = window as unknown as { gridApi: GridApi<object> };
+        gridApi.setFilter({
+          kind: "not",
+          child: { kind: "predicate", predicate: { field: "id", op: "eq", value: "1" } },
+        } as never);
+      });
+      await expect(page.locator('[data-bmesh-row-id="1"]')).toHaveCount(0);
+      await expect(menu(page)).toHaveCount(0);
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.activeElement?.closest('[role="grid"], [role="treegrid"]') != null,
+          ),
+        )
+        .toBe(true);
+      await expect(page.locator('.bmesh [tabindex="0"]')).toHaveCount(1);
+      await kebabs(page).nth(1).click();
+      await expect(menu(page)).toHaveCount(1);
+    });
+  }
+
+  test("the arrow keys: from the cell they leave it, on a button they stay, one tab stop, in Firefox too", async ({
+    page,
+  }) => {
+    await page.goto("/?example=actions");
+    const buttons = page.locator(".bmesh-row").first().locator(".bmesh-action-button");
+    await buttons.first().waitFor();
+    const cells = page.locator('.bmesh-row [data-bmesh-column-id="actions"]');
+    await page.locator('.bmesh-row [role="gridcell"]').nth(1).click();
+    await page.keyboard.press("End");
+    await expect(cells.first()).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(cells.nth(1)).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Enter");
+    await expect(buttons.first()).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect(buttons.nth(1)).toBeFocused();
+    await expect(page.locator('.bmesh [tabindex="0"]')).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(cells.first()).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(cells.nth(1)).toBeFocused();
+  });
+});
