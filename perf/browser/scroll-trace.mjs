@@ -558,7 +558,14 @@ if (gateFile && FLOORS.includes("floor")) {
     p99: round(overRender(name, 99)),
   });
   const [grid, floor] = [of(label), of("floor")];
+  // The gate file is about the first build of --dirs. The others are compared here, each by its name.
+  for (const [name] of builds) {
+    const own = of(name);
+    const ratio = Object.keys(own).map((key) => `${key} ${round(own[key] / floor[key])}`);
+    console.log(`over the floor, ${name}${name === label ? " (gate)" : ""}: ${ratio.join("  ")}`);
+  }
   const gate = {
+    build: label,
     date: out.date,
     cpuThrottle: THROTTLE,
     rounds: ROUNDS,
