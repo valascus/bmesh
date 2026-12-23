@@ -34,8 +34,6 @@ export type { RowState } from "@bmesh/core";
  * are unchanged, so a same-window scroll or a selection change never re-renders the Body.
  */
 export interface StructureView<TRow> {
-  /** Bumped whenever a new StructureView is published. */
-  readonly version: number;
   readonly windowRowIds: readonly string[];
   readonly rows: readonly RenderRow<TRow>[];
   /** Index of `rows[0]` in the row model. */
@@ -88,7 +86,8 @@ export interface GridSource<TRow> {
   subscribeCell(rowId: string, columnId: string, cb: () => void): () => void;
   getSelectorState(): GridSelectorState<TRow>;
   subscribeChrome(cb: () => void): () => void;
-  subscribeGroup(pathKey: string, cb: () => void): () => void;
+  /** Every publication, except one that only moves the focused cell. */
+  subscribeSnapshot(cb: () => void): () => void;
   getScroll(): { readonly top: number; readonly left: number };
   subscribeScroll(cb: () => void): () => void;
 }

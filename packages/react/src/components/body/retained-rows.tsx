@@ -1,5 +1,5 @@
-import type { GridApi, GridSnapshot, RenderRow } from "@bmesh/core";
-import { useSnapshotSelector } from "../../hooks/use-grid-selector";
+import type { GridApi, RenderRow } from "@bmesh/core";
+import { useGridSelector } from "../../hooks/use-grid-selector";
 
 export interface RetainedRow<TRow = unknown> {
   readonly row: Extract<RenderRow<TRow>, { kind: "data" | "group" | "child" }>;
@@ -27,10 +27,10 @@ export const useRetainedRow = <TRow,>(
   api: GridApi<TRow>,
   windowRowIds: readonly string[],
 ): RetainedRow<TRow> | undefined =>
-  useSnapshotSelector(
+  useGridSelector(
     api,
-    (snapshot: GridSnapshot<TRow>): RetainedRow<TRow> | undefined => {
-      const rowId = snapshot.focusedCell?.rowId;
+    ({ focusedCell }): RetainedRow<TRow> | undefined => {
+      const rowId = focusedCell?.rowId;
       if (rowId === undefined || windowRowIds.includes(rowId)) return undefined;
       const index = api._displayRows().indexOf(rowId);
       if (index === undefined) return undefined;

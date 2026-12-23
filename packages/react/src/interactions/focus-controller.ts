@@ -40,9 +40,10 @@ export interface FocusControllerRuntime extends FocusController {
   afterFocus(task: () => void): void;
 }
 
+/** Controls in a cell, those with `tabIndex=-1` too. */
+const NESTED = 'a[href],button,input,select,textarea,[contenteditable="true"],[tabindex]';
 /** Focusable descendants that the roving model forces to `tabIndex=-1` (§8.20). */
-export const NESTED_FOCUSABLE =
-  'a[href],button,input,select,textarea,[tabindex]:not([tabindex="-1"]),[contenteditable="true"]';
+export const NESTED_FOCUSABLE = `${NESTED}:not([tabindex="-1"])`;
 
 const HEADER_CELL = '[role="columnheader"][data-bmesh-column-id]';
 const CONTROL_CELL = "[data-bmesh-state]:not([data-bmesh-state='loading']) [data-bmesh-state-cell]";
@@ -89,15 +90,12 @@ export const cellIn = (row: HTMLElement, columnId: string): HTMLElement | null =
 const scrollIn = (element: HTMLElement): void =>
   element.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 
-export const targetsEqual = (a: FocusTarget | undefined, b: FocusTarget | undefined): boolean => {
-  if (a === undefined || b === undefined) return a === b;
-  if (a.kind !== b.kind) return false;
-  if (a.kind === "header" && b.kind === "header") return a.columnId === b.columnId;
-  if (a.kind === "cell" && b.kind === "cell")
-    return a.rowId === b.rowId && a.columnId === b.columnId;
-  if (a.kind === "control-row" && b.kind === "control-row") return a.rowKey === b.rowKey;
-  return false;
-};
+type AnyTarget = { kind: string; rowId?: string; columnId?: string; rowKey?: string } | undefined;
+export const targetsEqual = (a: AnyTarget, b: AnyTarget): boolean =>
+  a?.kind === b?.kind &&
+  a?.rowId === b?.rowId &&
+  a?.columnId === b?.columnId &&
+  a?.rowKey === b?.rowKey;
 
 /** The focus target an element stands for (a cell, header cell or control cell), if any. */
 export const targetOfElement = (
@@ -139,6 +137,8 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
   let lastRowIndex = 0;
   let lastColumnId: string | undefined;
   let widget = false;
+  /** The cell of a running move: `current` and `stop` already say so when its focusin comes. */
+  let moving: HTMLElement | undefined;
   /** Tasks of the listeners of a running `focus()` call. */
   let held: (() => void)[] | undefined;
 
@@ -156,7 +156,11 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
         );
       case "cell": {
         // A key asks for the active cell several times: only the others are looked up.
-        if (grid.contains(stop) && targetsEqual(targetOfElement(stop!)?.target, target))
+        if (
+          targetsEqual(current, target) &&
+          grid.contains(stop) &&
+          targetsEqual(targetOfElement(stop!)?.target, target)
+        )
           return stop;
         const row = rowElementIn(grid, target.rowId);
         return row === null ? null : cellIn(row, target.columnId);
@@ -224,10 +228,12 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
       // the order of the events.
       const isOuter = held === undefined;
       const tasks = (held ??= []);
+      moving = element;
       element.focus({ preventScroll: true });
       if (isOuter) {
         held = undefined;
         for (const task of tasks) task();
+        moving = undefined;
       }
     } else setStop(element);
     if (target.kind === "cell" && targetsEqual(current, target)) {
@@ -248,11 +254,8 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
       return { kind: "cell", rowId: group, columnId };
     }
     if (current?.kind === "cell" && deps.loading?.()) return undefined;
-    if (rowIds.length > 0 && columnId !== undefined) {
-      const index = Math.min(Math.max(0, lastRowIndex), rowIds.length - 1);
-      const rowId = rowIds[index];
-      if (rowId !== undefined) return { kind: "cell", rowId, columnId };
-    }
+    const rowId = rowIds[Math.min(lastRowIndex, rowIds.length - 1)];
+    if (rowId !== undefined && columnId !== undefined) return { kind: "cell", rowId, columnId };
     const header = firstHeader();
     const headerId = header?.getAttribute("data-bmesh-column-id");
     return headerId ? { kind: "header", columnId: headerId } : undefined;
@@ -298,6 +301,7 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
     moveTo,
     elementOf,
     adopt(element) {
+      if (element === moving && element === stop) return current;
       const resolved = targetOfElement(element);
       if (resolved === undefined) return undefined;
       // Focus landed on a nested control: widget mode inside that cell.
@@ -355,11 +359,7 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
     },
     enterWidget() {
       if (stop === null) return false;
-      const control = Array.from(
-        stop.querySelectorAll<HTMLElement>(
-          NESTED_FOCUSABLE.replace(',[tabindex]:not([tabindex="-1"])', ",[tabindex]"),
-        ),
-      ).find(
+      const control = Array.from(stop.querySelectorAll<HTMLElement>(NESTED)).find(
         (element) =>
           element !== stop && !element.hasAttribute("disabled") && !element.matches(GROUP_TOGGLE),
       );

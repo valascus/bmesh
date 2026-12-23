@@ -8,6 +8,7 @@ import type {
   MessageParams,
 } from "@bmesh/core";
 import { BMeshContext } from "../hooks/use-grid-api-context";
+import { gridSourceOf } from "../store/grid-source";
 
 export type FormatGridMessage = (
   key: BMeshMessageKey,
@@ -31,7 +32,10 @@ const useFormatter = <TRow, K extends string>(
   const api = apiOverride ?? contextApi;
   const subscribe = useCallback(
     (onChange: () => void) =>
-      typeof api?.subscribe === "function" ? api.subscribe(onChange) : noopSubscribe(),
+      // Not a mere focus move: every header cell listens.
+      typeof api?.subscribe === "function"
+        ? gridSourceOf(api).subscribeSnapshot(onChange)
+        : noopSubscribe(),
     [api],
   );
   const messages = useSyncExternalStore<BMeshMessages | undefined>(
