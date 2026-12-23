@@ -45,7 +45,6 @@ export type ProjectionApiKeys =
   | "getRenderRow"
   | "getLoadedRows"
   | "getLoadedRowIds"
-  | "getRowRangeIds"
   | "_displayRows"
   | "toggleDetail"
   | "setDetailExpansion";
@@ -83,7 +82,6 @@ export interface ProjectionDeps<TRow> {
   };
   readonly detailRowsEnabled: boolean;
   readonly prefetchRows: number;
-  readonly overscanRows: number;
   readonly pinnedTop?: readonly TRow[] | undefined;
   readonly pinnedBottom?: readonly TRow[] | undefined;
   readonly initialExpandedDetail?: readonly string[] | undefined;
@@ -500,12 +498,6 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     return buildWindow(current, snap, window);
   };
 
-  /** Every loaded projected render row in absolute (detail-inclusive) index order. */
-  const all = (): readonly RenderRow<TRow>[] => {
-    if (query.isGrouped()) return groups().loaded();
-    return cache.blocks().flatMap((block) => projectBlock(block).renderRows);
-  };
-
   const republish = (): void => {
     deps.store.update((s) => project(s));
     children?.published();
@@ -534,15 +526,6 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
         : loadedFlatIds().map((rowId) => cache.row(rowId)!),
     getLoadedRowIds: () =>
       query.isGrouped() ? loadedDataRows().map((row) => row.rowId) : loadedFlatIds(),
-    getRowRangeIds(...ends) {
-      const rows = all();
-      const [start, end] = ends
-        .map((id) => rows.findIndex((row) => getRenderRowId(row) === id))
-        .sort((a, b) => a - b);
-      if (start! < 0) return undefined;
-      // Range row-selection targets data rows only; skip synthetic group/detail rows.
-      return rows.slice(start, end! + 1).flatMap((row) => (row.kind === "data" ? [row.rowId] : []));
-    },
     _displayRows: () => ({
       size: () => scrollExtent(deps.store.getSnapshot()),
       indexOf,
@@ -581,7 +564,6 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
 
   const projection: LegacyProjection<TRow> = {
     indexOf,
-    all,
     row: rowOf,
     renderRow: renderRowOf,
     setAdapterPinned(response: GetRowsResponse<TRow>) {
@@ -669,7 +651,6 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
         }
       }
     },
-    dispose() {},
     api,
   };
   return projection;

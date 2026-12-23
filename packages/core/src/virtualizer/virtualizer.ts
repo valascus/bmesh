@@ -42,8 +42,6 @@ export interface Virtualizer {
   setRowHeight(px: number): void;
   /** Replaces every height override (index → absolute px). O(n) rebuild. */
   setOverrides(o: ReadonlyMap<number, number>): void;
-  /** Point update of one override (`undefined` removes it). O(log n). */
-  setOverride(index: number, px: number | undefined): void;
   /** Height of row `i` in px (override or base row height). */
   heightOf(i: number): number;
   setViewportHeight(px: number): void;
@@ -118,7 +116,7 @@ const assertHeight = (px: number, what: string): void => {
  * the viewport or a total shrink:
  * ```ts
  * const anchor = v.captureAnchor();
- * v.setRowHeight(28);                 // or setOverride / setOverrides / setCount
+ * v.setRowHeight(28);                 // or setOverrides / setCount
  * if (anchor) el.scrollTop = v.restoreAnchor(anchor, newIndexOf(anchor.index));
  * ```
  * Without capture/restore a geometry change keeps the virtual scrollTop (clamped to the new max).
@@ -322,23 +320,6 @@ export const createVirtualizer = (options: CreateVirtualizerOptions): Virtualize
       }
       overrides = next;
       rebuild();
-      geometryChanged();
-    },
-    setOverride(index, px) {
-      if (!Number.isInteger(index) || index < 0 || index >= count) return;
-      const prev = overrides.get(index) ?? rowHeight;
-      const valid = px !== undefined && Number.isFinite(px) && px >= 0;
-      if (valid) overrides.set(index, px);
-      else overrides.delete(index);
-      const nextHeight = valid ? px : rowHeight;
-      const d = nextHeight - prev;
-      if (d === 0) return;
-      if (tree === undefined) {
-        rebuild();
-      } else {
-        for (let k = index + 1; k <= count; k += k & -k) tree[k] = (tree[k] ?? 0) + d;
-        deltaSum += d;
-      }
       geometryChanged();
     },
     heightOf,

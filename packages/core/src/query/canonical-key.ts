@@ -10,7 +10,6 @@ import type {
 } from "../adapter/query";
 import {
   canonicalRepr,
-  encodeFilter,
   type NormalizedFilter,
   normalizeFilter,
   validateSerializableValue,
@@ -39,18 +38,23 @@ const sortedUnique = (values: readonly string[]): string[] => [...new Set(values
 
 /**
  * Encodes a normalised filter with order-free `and` / `or` children: each child is encoded, then
- * the encodings are sorted and de-duplicated. Leaves reuse `encodeFilter` from `grid/query-key.ts`.
+ * the encodings are sorted and de-duplicated.
  */
-const encodeFilterOrderFree = <TRow>(filter: NormalizedFilter<TRow>): string => {
+const encodeFilter = <TRow>(filter: NormalizedFilter<TRow>): string => {
   if (filter.kind === "not") {
-    return `not(${encodeFilterOrderFree(filter.child)})`;
+    return `not(${encodeFilter(filter.child)})`;
   }
   if (filter.kind === "and" || filter.kind === "or") {
-    const children = sortedUnique(filter.children.map((child) => encodeFilterOrderFree(child)));
+    const children = sortedUnique(filter.children.map((child) => encodeFilter(child)));
     // The same filter twice is that filter once.
     return children.length === 1 ? children[0]! : `${filter.kind}(${children.join(",")})`;
   }
-  return encodeFilter(filter);
+  if (filter.kind === "false") return "false";
+  if (filter.kind === "id-in") return `id-in(${canonicalRepr(filter.ids)})`;
+  const { field, op, value } = filter.predicate;
+  const base = `p:${String(field)}:${op}`;
+  // Only `is-null` and `is-not-null` have no value (`normalizeFilter`).
+  return value === undefined ? base : `${base}:${canonicalRepr(value)}`;
 };
 
 /**
@@ -64,7 +68,7 @@ export const canonicalFilterKey = <TRow>(
   if (filter === undefined) return ok("");
   const normalized = normalizeFilter(filter);
   if (!normalized.ok) return normalized;
-  return ok(encodeFilterOrderFree(normalized.value));
+  return ok(encodeFilter(normalized.value));
 };
 
 // Sort order is semantic (first clause wins), so clauses keep their order. D-23: a missing `nulls`

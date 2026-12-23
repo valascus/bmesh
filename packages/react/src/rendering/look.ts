@@ -22,12 +22,12 @@ export const rootLookAttributes = (look: LookValue): Record<string, string> => (
 /**
  * Applies the channel's `density` / `look` values to the density host now and on every channel
  * change (structurally compared, so an unrelated option change applies nothing). Installs the
- * controlled-option guard. Returns the detach.
+ * controlled-option guard. Both live as long as the api.
  */
-export const attachDensityLook = <TRow>(api: GridApi<TRow>): (() => void) => {
+export const attachDensityLook = <TRow>(api: GridApi<TRow>): void => {
   const channel = gridOptionsOf(api);
   const host = densityOf(api);
-  const releaseGuard = host.setControlGuard((name) => channel.isControlled(name));
+  host.setControlGuard((name) => channel.isControlled(name));
   const applied = new Map<string, string>();
   const apply = <T>(name: string, value: T | undefined, set: (value: T) => void): void => {
     const key = structuralKey(value);
@@ -40,11 +40,7 @@ export const attachDensityLook = <TRow>(api: GridApi<TRow>): (() => void) => {
     apply("look", channel.get("look"), host.applyLook);
   };
   sync();
-  const unsubscribe = channel.subscribe(sync);
-  return () => {
-    unsubscribe();
-    releaseGuard();
-  };
+  channel.subscribe(sync);
 };
 
 /** Root: reactive density/look; writes the data attributes' source and the CSS variables. */

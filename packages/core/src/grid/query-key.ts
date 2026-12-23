@@ -1,15 +1,5 @@
 import { type AdapterResult, err, gridError, ok } from "../adapter/errors";
-import type {
-  AggregationClause,
-  FalseFilterExpr,
-  FilterExpr,
-  IdInFilterExpr,
-  GroupClause,
-  Predicate,
-  Query,
-  Range,
-  SortClause,
-} from "../adapter/query";
+import type { FalseFilterExpr, FilterExpr, IdInFilterExpr, Predicate } from "../adapter/query";
 import { Operator } from "../filtering/operators";
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => {
@@ -182,89 +172,4 @@ export const normalizeFilter = <TRow>(
     return err(gridError("validation", "and/or must have children"));
   }
   return ok({ kind: filter.kind, children: flattened });
-};
-
-export const encodeFilter = <TRow>(filter: NormalizedFilter<TRow>): string => {
-  if (filter.kind === "predicate") {
-    const { field, op, value } = filter.predicate;
-    const base = `p:${String(field)}:${op}`;
-    if (op === Operator.IsNull || op === Operator.IsNotNull) {
-      return base;
-    }
-    return `${base}:${canonicalRepr(value)}`;
-  }
-  if (filter.kind === "not") {
-    return `not(${encodeFilter(filter.child)})`;
-  }
-  if (filter.kind === "false") {
-    return "false";
-  }
-  if (filter.kind === "id-in") {
-    return `id-in(${canonicalRepr(filter.ids)})`;
-  }
-  return `${filter.kind}(${filter.children.map(encodeFilter).join(",")})`;
-};
-
-const encodeSort = <TRow>(clauses: readonly SortClause<TRow>[]): string =>
-  clauses.map((c) => `${String(c.field)}:${c.direction}`).join(",");
-
-const encodeGroupBy = <TRow>(clauses: readonly GroupClause<TRow>[]): string =>
-  clauses.map((c) => `${String(c.field)}:${c.direction ?? "asc"}`).join(",");
-
-const encodeAggregations = <TRow>(clauses: readonly AggregationClause<TRow>[]): string => {
-  const sorted = [...clauses].sort((a, b) => {
-    if (a.function !== b.function) {
-      return a.function < b.function ? -1 : 1;
-    }
-    const fa = a.field === undefined ? "" : String(a.field);
-    const fb = b.field === undefined ? "" : String(b.field);
-    if (fa !== fb) {
-      return fa < fb ? -1 : 1;
-    }
-    if (a.as !== b.as) {
-      return a.as < b.as ? -1 : 1;
-    }
-    return 0;
-  });
-  return sorted
-    .map((c) => `${c.function}:${c.field === undefined ? "" : String(c.field)}:${c.as}`)
-    .join(",");
-};
-
-export const canonicalizeRange = (range: Range): AdapterResult<string> => {
-  if (range.kind === "offset") {
-    return ok(`offset|${range.offset}|${range.limit}`);
-  }
-  return ok(`cursor|${range.cursor ?? ""}|${range.direction}|${range.limit}`);
-};
-
-export const canonicalizeViewQuery = <TRow>(
-  query: Omit<Query<TRow>, "range"> & { range?: Range },
-): AdapterResult<string> => {
-  let filterRepr = "";
-  if (query.filter !== undefined) {
-    const normalized = normalizeFilter(query.filter);
-    if (!normalized.ok) {
-      return normalized;
-    }
-    filterRepr = encodeFilter(normalized.value);
-  }
-
-  const sortRepr = query.sort === undefined ? "" : encodeSort(query.sort);
-  const groupByRepr = query.groupBy === undefined ? "" : encodeGroupBy(query.groupBy);
-  const aggsRepr = query.aggregations === undefined ? "" : encodeAggregations(query.aggregations);
-
-  return ok(`v1|${filterRepr}|${sortRepr}|${groupByRepr}|${aggsRepr}`);
-};
-
-export const canonicalizeQuery = <TRow>(query: Query<TRow>): AdapterResult<string> => {
-  const viewKey = canonicalizeViewQuery(query);
-  if (!viewKey.ok) {
-    return viewKey;
-  }
-  const rangeKey = canonicalizeRange(query.range);
-  if (!rangeKey.ok) {
-    return rangeKey;
-  }
-  return ok(`${viewKey.value}/${rangeKey.value}`);
 };

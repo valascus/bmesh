@@ -93,17 +93,15 @@ describe("virtualizer", () => {
     // A zero-height row is never the row at a pixel: the next row starts at the same offset.
     expect(v.indexAt(v.offsetOf(10))).toBe(11);
     expect(v.indexAt(v.offsetOf(3) + 99)).toBe(3);
-    // Point update equals a rebuild.
-    v.setOverride(3, undefined);
-    v.setOverride(70, 56);
+    // New overrides replace all of the old ones.
+    const next = new Map([
+      [10, 0],
+      [50, 200],
+      [70, 56],
+    ]);
+    v.setOverrides(next);
     const fresh = make(100);
-    fresh.setOverrides(
-      new Map([
-        [10, 0],
-        [50, 200],
-        [70, 56],
-      ]),
-    );
+    fresh.setOverrides(next);
     for (let i = 0; i <= 100; i++) expect(v.offsetOf(i)).toBe(fresh.offsetOf(i));
     // Window start sits on the first mounted row's real offset.
     v.setScrollTop(v.offsetOf(50) + 5);
@@ -120,7 +118,7 @@ describe("virtualizer", () => {
     const anchor = v.captureAnchor();
     expect(anchor).toEqual({ index: 201, delta: 15 });
     const before = screenTop(v, 201);
-    v.setOverride(5, 240); // measured: +144 px above the viewport
+    v.setOverrides(new Map([[5, 240]])); // measured: +144 px above the viewport
     const top = v.restoreAnchor(anchor!, 201);
     expect(top).toBe(v.offsetOf(201) - 15);
     expect(Math.abs(screenTop(v, 201) - before)).toBeLessThanOrEqual(1);
@@ -233,11 +231,11 @@ describe("virtualizer", () => {
       const anchor = v.captureAnchor()!;
       const before = screenTop(v, anchor.index);
       // A detail row expands above the viewport (estimate), then is measured.
-      v.setOverride(anchor.index - 10, 96);
+      v.setOverrides(overrides.set(anchor.index - 10, 96));
       let p = v.restoreAnchor(anchor, anchor.index);
       v.setScrollTop(p);
       expect(Math.abs(screenTop(v, anchor.index) - before)).toBeLessThanOrEqual(1);
-      v.setOverride(anchor.index - 10, 410);
+      v.setOverrides(overrides.set(anchor.index - 10, 410));
       p = v.restoreAnchor(anchor, anchor.index);
       v.setScrollTop(p);
       expect(Math.abs(screenTop(v, anchor.index) - before)).toBeLessThanOrEqual(1);
@@ -270,8 +268,10 @@ describe("virtualizer", () => {
         v.setOverrides(overrides);
         for (let k = 0; k < 200; k++) {
           const i = Math.floor(r() * n);
-          v.setOverride(i, r() < 0.2 ? undefined : 1 + Math.floor(r() * 300));
+          if (r() < 0.2) overrides.delete(i);
+          else overrides.set(i, 1 + Math.floor(r() * 300));
         }
+        v.setOverrides(overrides);
         let prev = -1;
         for (let i = 0; i <= n; i++) {
           const o = v.offsetOf(i);
