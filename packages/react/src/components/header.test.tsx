@@ -71,6 +71,7 @@ const makeApi = (
     getEffectiveFilterOperators: vi.fn((columnId: string) =>
       columnId === "amount" ? ["eq", "gt"] : [],
     ),
+    _sortField: (columnId: string) => columnId,
     getNormalizedColumns: () => nextSnapshot.columnLayout.visibleMain,
     setColumnFilter: vi.fn(() => ({ ok: true, value: undefined })),
     setSort: vi.fn(() => ({ ok: true, value: undefined })),

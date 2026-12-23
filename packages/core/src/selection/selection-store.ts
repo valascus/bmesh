@@ -13,7 +13,7 @@
  * clock of what it hears, and for each id when it last heard of its row and of its group. An answer
  * is taken for an id only when nothing was heard about it since; what it leaves open is asked again.
  */
-import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
+import { err, gridError, invalid, ok, type AdapterResult, type GridError } from "../adapter/errors";
 import type { ExportRequest } from "../adapter/export-request";
 import { sourceOf } from "../adapter/source-of";
 import type { FilterExpr, GroupClause } from "../adapter/query";
@@ -688,7 +688,6 @@ const createSelectionStore = <TRow>(
 
   const destroyed = (): AdapterResult<void> =>
     err(gridError("lifecycle", "Grid has been destroyed."));
-  const invalid = (message: string): AdapterResult<never> => err(gridError("validation", message));
 
   /** Under the committed scope, with the paths the grid knows, and without lines. */
   const rehome = (s: Selection<TRow>, all = regrouped(s)): Selection<TRow> => {

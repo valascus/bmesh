@@ -2,6 +2,7 @@ import type {
   AdapterResult,
   AggregateValue,
   BulkAction,
+  ResolvedActionState,
   ColumnFilterModel,
   ColumnLayoutState,
   GridApi,
@@ -106,7 +107,7 @@ export interface GridToolbarContext<TRow> {
   selection: GridToolbarSelectionContext<TRow>;
   bulkActions: readonly BulkAction<TRow>[];
   runBulkAction: (action: BulkAction<TRow>, closeMenu?: () => void) => void;
-  resolveBulkAction: (action: BulkAction<TRow>) => { visible: boolean; disabled: boolean };
+  resolveBulkAction: (action: BulkAction<TRow>) => ResolvedActionState;
   /** True while the given bulk action's onClick is in flight, for aria-busy / disabled UI. */
   isBulkActionPending: (actionId: string) => boolean;
 }

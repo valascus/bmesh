@@ -16,7 +16,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
-import { ToolbarPopover } from "./toolbar-popover";
+import { BMeshToolbarPopover } from "./toolbar-popover";
 
 export interface BMeshColumnChooserProps<TRow> extends ColumnChooserOptions {
   api: GridApi<TRow>;
@@ -252,8 +252,8 @@ export const BMeshColumnChooser = <TRow,>({
 }: BMeshColumnChooserProps<TRow>) => {
   const title = useGridMessages(api)("bmesh.columns.title");
   return (
-    <ToolbarPopover api={api} label={children ?? title} title={title}>
+    <BMeshToolbarPopover api={api} label={children ?? title} title={title}>
       <ColumnChooserPanel api={api} options={options} />
-    </ToolbarPopover>
+    </BMeshToolbarPopover>
   );
 };

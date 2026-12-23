@@ -115,7 +115,7 @@ const normalizePredicate = <TRow>(
   }
   const valid = validateSerializableValue(value);
   if (!valid.ok) {
-    return err(valid.error);
+    return valid;
   }
   if (isSet) {
     // Set semantics: the first of equal values, in canonical order.
@@ -136,7 +136,7 @@ export const normalizeFilter = <TRow>(
   if (filter.kind === "predicate") {
     const normalized = normalizePredicate(filter.predicate);
     if (!normalized.ok) {
-      return err(normalized.error);
+      return normalized;
     }
     return ok({ kind: "predicate", predicate: normalized.value });
   }
@@ -157,7 +157,7 @@ export const normalizeFilter = <TRow>(
   if (filter.kind === "not") {
     const child = normalizeFilter(filter.child);
     if (!child.ok) {
-      return err(child.error);
+      return child;
     }
     return ok({ kind: "not", child: child.value });
   }
@@ -170,7 +170,7 @@ export const normalizeFilter = <TRow>(
   for (const child of filter.children) {
     const result = normalizeFilter(child);
     if (!result.ok) {
-      return err(result.error);
+      return result;
     }
     normalizedChildren.push(result.value);
   }
@@ -245,7 +245,7 @@ export const canonicalizeViewQuery = <TRow>(
   if (query.filter !== undefined) {
     const normalized = normalizeFilter(query.filter);
     if (!normalized.ok) {
-      return err(normalized.error);
+      return normalized;
     }
     filterRepr = encodeFilter(normalized.value);
   }
@@ -260,11 +260,11 @@ export const canonicalizeViewQuery = <TRow>(
 export const canonicalizeQuery = <TRow>(query: Query<TRow>): AdapterResult<string> => {
   const viewKey = canonicalizeViewQuery(query);
   if (!viewKey.ok) {
-    return err(viewKey.error);
+    return viewKey;
   }
   const rangeKey = canonicalizeRange(query.range);
   if (!rangeKey.ok) {
-    return err(rangeKey.error);
+    return rangeKey;
   }
   return ok(`${viewKey.value}/${rangeKey.value}`);
 };

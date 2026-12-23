@@ -62,7 +62,8 @@ export type DueCellProps = OverdueInput & DueOptions;
 
 /**
  * Due cell: "dd/mm/yyyy", "Overdue · dd/mm/yyyy" in the warning tone (the word plus the colour),
- * or "–". Declare the column with `usesClock: true` so the grid's midnight timer re-renders it.
+ * or "–". Declare the column with `usesClock: true` so the grid draws it again when
+ * the day changes.
  */
 export const DueCell = ({ due, overdue, today, clock, ...options }: DueCellProps) => {
   const resolved = resolveDue({ due, overdue, today, clock }, options);

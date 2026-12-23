@@ -667,12 +667,7 @@ export const createGridInteractions = <TRow>(
         widgetMode,
         selectionColumn: rowKind === "header" && cellElement?.querySelector(CHECKBOX) != null,
         get sortable() {
-          const column = api.getNormalizedColumns?.().find(({ id }) => id === columnId);
-          return (
-            column !== undefined &&
-            (column.kind !== "schema" ||
-              (column.column as { sortable?: boolean }).sortable !== false)
-          );
+          return columnId !== undefined && api._sortField(columnId) !== undefined;
         },
         editable:
           target.kind === "cell" &&

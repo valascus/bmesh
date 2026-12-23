@@ -49,8 +49,7 @@ const setup = (filterDebounceMs = 150) => {
   };
   const columns = {
     columns: () => [],
-    byId: () => undefined,
-    knownIds: () => new Set(["amount", "region"]),
+    byId: (id: string) => (["amount", "region"].includes(id) ? {} : undefined),
     columnsState: () => ({ order: [], widths: {}, hidden: [], pinned: {} }),
     normalizeFor: () => ok([]),
   } as unknown as ColumnValuesModule<Row>;

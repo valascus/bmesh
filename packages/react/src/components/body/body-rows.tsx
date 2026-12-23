@@ -24,6 +24,7 @@ import { shallowEqual, useGridSelector, useSnapshotSelector } from "../../hooks/
 import type { GridInteractionHandlers } from "../../interactions/use-grid-interactions";
 import { useRowElementMap } from "../../intent/row-element-map";
 import { createCellFit } from "../../rendering/cell-fit";
+import { usesClock, watchDay } from "../../rendering/day-change";
 import type { RowAria } from "../../rendering/row-composer";
 import { gridSourceOf, type GridSelectorState, type StructureView } from "../../store/grid-source";
 import type { BMeshSlots, DetailRendererContext } from "../../types/bmesh-props";
@@ -191,6 +192,8 @@ const BodyRowsImpl = <TRow,>({
     resolveGridRole({ hasDetailRows: renderDetail !== undefined, grouped: tree.grouped }) ===
       "treegrid";
   const allColumns = visibleColumnsOf(layout);
+  const showsToday = allColumns.some(usesClock);
+  useEffect(() => (showsToday ? watchDay(api) : undefined), [api, showsToday]);
   const treeColumnId = childRows
     ? allColumns.find((column) => {
         const type = columnTypeOf(column);
