@@ -363,6 +363,38 @@ describe("createPatchQueue (backpressure)", () => {
   });
 });
 
+describe("createPatchQueue (the pause after too much)", () => {
+  const paused = () => {
+    const scheduler = createManualScheduler();
+    const flushed: LivePatch<Row>[] = [];
+    const onInvalidate = vi.fn();
+    const q = createPatchQueue<Row>({
+      scheduler,
+      onFlush: (p) => flushed.push(...p),
+      onInvalidate,
+      maxQueueSize: 4, // two rows that changed are too many
+    });
+    const add = (rowId: string): void =>
+      q.enqueue({ kind: "cell-update", rowId, field: "amount", value: 1, previousValue: 0 });
+    add("a");
+    add("b");
+    expect(onInvalidate).toHaveBeenCalledTimes(1);
+    add("c"); // the read that is on its way brings it
+    return { q, add, flushed, onInvalidate, scheduler };
+  };
+
+  it.each(["frame", "flushNow", "discard"] as const)("T-LV-70 ends with %s", (how) => {
+    const { q, add, flushed, onInvalidate, scheduler } = paused();
+    if (how === "frame") scheduler.tick();
+    else q[how]();
+    expect(flushed).toEqual([]);
+    add("d");
+    scheduler.tick();
+    expect(flushed.map((p) => "rowId" in p && p.rowId)).toEqual(["d"]);
+    expect(onInvalidate).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("createPatchQueue (invalidate co-emit precedence)", () => {
   it("drops all queued patches in the tick when enqueueInvalidate is called", () => {
     const scheduler = createManualScheduler();

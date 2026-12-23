@@ -61,9 +61,16 @@ export const createPatchQueue = <TRow>(opts: CreatePatchQueueOptions<TRow>): Pat
     structuralCount = 0;
   };
 
+  /**
+   * Too much came: all is read again, and until the next frame nothing is queued, since that request
+   * goes out no earlier. It ends with the frame, or with whatever takes the place of that frame.
+   */
+  let backpressured = false;
+
   const cancelFlush = (): void => {
     pendingFlushCancel?.();
     pendingFlushCancel = undefined;
+    backpressured = false;
   };
 
   const resetTick = (): void => {
@@ -74,6 +81,7 @@ export const createPatchQueue = <TRow>(opts: CreatePatchQueueOptions<TRow>): Pat
 
   const flush = (): void => {
     pendingFlushCancel = undefined;
+    backpressured = false;
     if (disposed) return;
     const reason = invalidateReason;
     const toEmit = slots.filter((p): p is LivePatch<TRow> => p !== undefined);
@@ -88,10 +96,7 @@ export const createPatchQueue = <TRow>(opts: CreatePatchQueueOptions<TRow>): Pat
     pendingFlushCancel = scheduler.scheduleFrame(flush);
   };
 
-  let backpressured = false;
-
   const checkBackpressure = (): boolean => {
-    if (backpressured) return true;
     const ageOk = tickStart === undefined || scheduler.now() - tickStart < maxQueueAge;
     const overSize =
       rawCount >= maxQueueSize ||
@@ -108,15 +113,10 @@ export const createPatchQueue = <TRow>(opts: CreatePatchQueueOptions<TRow>): Pat
       };
       onDiagnostic?.(diag);
       clearQueue();
+      cancelFlush();
+      scheduleFlush();
       backpressured = true;
       onInvalidate?.("patch-queue-overwhelmed");
-      // Schedule a tick boundary to reset the backpressure latch so future enqueues can resume.
-      cancelFlush();
-      pendingFlushCancel = scheduler.scheduleFrame(() => {
-        pendingFlushCancel = undefined;
-        backpressured = false;
-        resetTick();
-      });
       return true;
     }
     return false;
@@ -149,7 +149,7 @@ export const createPatchQueue = <TRow>(opts: CreatePatchQueueOptions<TRow>): Pat
 
   return {
     enqueue(patch) {
-      if (disposed || invalidateReason !== undefined) return;
+      if (disposed || backpressured || invalidateReason !== undefined) return;
       rawCount += 1;
 
       switch (patch.kind) {
