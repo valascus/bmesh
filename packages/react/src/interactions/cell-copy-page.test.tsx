@@ -1,4 +1,4 @@
-/** Adversarial review of P8-d1, the page side. */
+/** T-EX-14, T-EX-05: what a copy has from the page (review of P8-d1). */
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -76,7 +76,7 @@ const range = (api: GridApi<Row>, from: string, to: string) =>
     ]);
   });
 
-describe("copy, the page side", () => {
+describe("T-EX-14 copy, the page side", () => {
   it("a column with a copyValue of its own is copied", async () => {
     const { api, results } = await mount();
     range(api, "amount", "note");
@@ -96,7 +96,7 @@ describe("copy, the page side", () => {
     });
     expect(written).toEqual([]);
   });
-  it("without the option an amount on screen is another amount than the real one (is it documented?)", async () => {
+  it("without the option it is the text on screen, rounded as the screen is", async () => {
     const { api, view } = await mount(false);
     act(() => void api.focusCell("r1", "amount"));
     const cell = view.container.querySelector<HTMLElement>('[role="grid"] [tabindex="0"]')!;
@@ -104,6 +104,6 @@ describe("copy, the page side", () => {
       fireEvent.keyDown(cell, { key: "c", ctrlKey: true });
       await settleReal();
     });
-    expect(written).toEqual(["-1235.567"]); // the real amount
+    expect(written).toEqual(["-£1,235.57"]); // the real amount is -1235.567
   });
 });

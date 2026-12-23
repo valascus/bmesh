@@ -6,6 +6,7 @@ import { createServerAdapter } from "../../../adapter-server/src/create-server-a
 import type { ExportRequest } from "../adapter/export-request";
 import type { Item, Server } from "../fetch/soak.harness";
 import type { GridApi } from "../grid/grid-api";
+import { Sel } from "./sel";
 
 type Wire = readonly unknown[];
 /** A DevExtreme filter, as a server reads it. */
@@ -75,7 +76,18 @@ export const outputProblems = async (
     if (a!.join() !== b!.join())
       out.push(`${name} has ${a!.length} rows, ${b!.length} are selected`);
   };
+  const selection = grid.getSelection();
+  const isNothing = Sel.toFilter(selection).kind === "false";
   const file = await grid.exportData({ format: "csv", scope: "selection" });
+  if (isNothing) {
+    // Refused, here and for server: "no filter" would be every row.
+    const payloads = adapters.map((adapter) =>
+      adapter.buildExportPayload(grid, { format: "csv", selection } as never),
+    );
+    if ([file, ...payloads].some(({ ok }) => ok)) out.push("an export of nothing is not refused");
+    if (want.length > 0) out.push(`nothing is selected, and ${want.length} rows are`);
+    return out;
+  }
   if (!file.ok) out.push(`export: ${file.error.message}`);
   else {
     const ids = new Set(String(file.value.content).split(","));
@@ -85,9 +97,6 @@ export const outputProblems = async (
       want,
     );
   }
-  const selection = grid.getSelection();
-  // An server export of nothing is not narrowed: the app does not offer it.
-  if (selection.base === "none" && selection.rules.size + selection.include.size === 0) return out;
   const inView = new Set(view);
   for (const adapter of adapters) {
     const payload = adapter.buildExportPayload(grid, { format: "csv", selection } as never);

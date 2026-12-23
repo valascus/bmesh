@@ -38,17 +38,22 @@ else downloadBlob(result.value.content, "payments.csv", "text/csv;charset=utf-8"
 
 - **Rows.** Every row that matches, loaded or not, in the order of the view and of its groups. No group
   headers, totals or lines under a row. `scope: "selection"` has the rows that an action would get: a
-  select-all without its exceptions, whole groups, and ticked rows that the filter hides.
+  select-all without its exceptions, whole groups, and ticked rows that the filter hides. When nothing is
+  selected it is an error and nothing is asked for, as a server takes "no filter" for every row.
 - **Columns.** The visible ones in display order, pinned first, with their headers. `columns: "all"` adds the
   hidden ones, and a list of ids picks them. Checkbox, action and marker columns (`system`) are never there.
-- **Values.** `exportValue` of the column, else the label of a status (`enumLabels`), else the raw value:
-  decimal strings as they are, dates as `yyyy-mm-dd`. A date whose `dateFormat` shows a time is ISO with its
-  offset. `values: "formatted"` writes what the screen shows.
-- **Formulas.** Text that starts with `=`, `+`, `-`, `@`, a tab or a line end gets a `'` in front, so that a
-  sheet does not run it. Amounts (`number`, `currency` and `custom` columns) never get one.
+- **Values.** `exportValue` of the column, else the label of a status (`enumLabels`), else the raw value, with
+  decimal strings as they are. `values: "formatted"` writes what the screen shows.
+- **Dates.** What a `date` column has is a day: `yyyy-mm-dd`, the one that the grid shows (`dateFormat.timeZone`,
+  else the clock of the user). When its `dateFormat` shows a time, it is a moment: ISO, in UTC. Files, copies
+  and workbooks do the same.
+- **Formulas.** Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a `'` in front, so that
+  a sheet does not run it. An amount never does, in any format. In a `custom` column, which can have anything,
+  only a plain decimal string like `-12.50` is an amount.
 
 The result has `rowCount` (`-1` for a file of a server that does not say it), `columnIds`, and `missingRowIds`
-for ticked rows that the server does not have any more.
+for ticked rows that the server does not have any more. `readAt` is the time, in ms since 1970, at which the
+last answer came.
 
 ### Who makes the file
 
@@ -72,7 +77,8 @@ it hides are not in the file. The background export of server (`exportJob`) does
 
 Changes that nobody tells the grid are found when two blocks do not fit together: each block starts with the
 last row of the one before, and the server has to count the same rows each time. A value that changes without
-a word cannot be noticed. When live changes wait ([`deferredLive()`](../live-updates/)), the file has the
+a word cannot be noticed, and neither can one whose message comes after the last answer: the file has what was
+changed and told until `readAt`. Show that time with the file when it matters. When live changes wait ([`deferredLive()`](../live-updates/)), the file has the
 rows of the server and `newerThanScreen` is `true`; `api.applyPending()` first makes both the same.
 
 ### Values that are not saved
@@ -83,29 +89,38 @@ refused or being checked. An export never has it, and says nothing about it. Che
 
 ### Excel
 
-`buildContent` gets all rows at once, with `rawValues` (numbers and dates as such) and the `columns`:
+`buildContent` gets all rows at once, with `rawValues` (numbers and dates as such) and the `columnTypes`, which
+the workbook needs to tell amounts from text and days from moments:
 
 ```ts
 import { buildExcelWorkbook } from "@bmesh/export-excel";
 
-await api.exportData({
+const result = await api.exportData({
   format: "xlsx",
-  buildContent: ({ header, rawValues, columns }) =>
-    buildExcelWorkbook({ header, rows: rawValues, columnTypes: columns.map((c) => c.type) }),
+  buildContent: ({ header, rawValues, columnTypes }) =>
+    buildExcelWorkbook({ header, rows: rawValues, columnTypes }),
 });
+if (result.ok && result.value.textAmounts) warn(result.value.textAmounts);
 ```
+
+An amount that is a decimal string becomes a number cell with the same decimals, so that a sum in the sheet
+has it. A number cell keeps 15 digits: an amount with more stays text, exact, and **a sum leaves it out**.
+`textAmounts` of the result names these cells (`rowId`, `columnId`); the bytes of a builder say it by their
+places (`TextAmounts`). `columnTypes` are of `OutputType`, a `ColumnType` or `datetime`; without the `exporter`
+option pass `columns.map((column) => column.type)`.
 
 The grid works in pieces of a few milliseconds; a builder works in one.
 
 ## Copy cells
 
 With `cellCopy()` Ctrl+C (Cmd+C) copies the cell range, or the focused cell, as tab-separated text: `copyValue`
-of the column, else what an export has. Cells with a tab or a line end are quoted, as sheets do it, and
+of the column, else what an export has. The text has every column of the range as it is on screen: one without
+a value, such as the actions, is an empty cell. Cells with a tab or a line end are quoted, as sheets do it, and
 [`parsePasteGrid`](../editing/) reads the text back unchanged. Groups and details in the range are left out and
 counted (`skippedRows`).
 
 Rows of the range that are not loaded are read first. More than `limit` (`CellCopyOptions`, 5,000) rows are
-refused, never cut. `onCopy` gets a `CopyCellsResult`, and the grid says the same to screen readers:
+refused, never cut. A value that changes meanwhile is read again, and of two copies the last one wins. `onCopy` gets a `CopyCellsResult`, and the grid says the same to screen readers:
 
 | `outcome` (`CopyOutcome`) | When                                                                                                    |
 | ------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -119,15 +134,17 @@ refused, never cut. `onCopy` gets a `CopyCellsResult`, and the grid says the sam
 `api.copyCells({ signal, onProgress, announce })` (`CopyCellsOptions`) does the same from a button. Text that is
 selected on the page, and what is typed in an editor, stays with the browser.
 
-Without the option Ctrl+C copies the text on screen, as before, and only of loaded rows.
+Without the option Ctrl+C copies the text on screen, as before, and only of loaded rows. That text is **rounded
+as the screen is**: a cell that shows £1,235.57 for 1235.567 is copied as £1,235.57.
 
 ### Without React
 
 `readCells(api, range, options)` (`ReadCellsOptions`) gives the text of a range as a `ReadCellsResult`, at once
 when its rows are loaded, else as a promise. A long range drops the rows at its start from the cache: pass
-`endpointOf: rememberCorners(api)`, made when the grid is made. After you filled the clipboard, call
-`noteCopied(text)`, so that a paste on this page reads the amounts as they were (`wasCopied`). `splitCopied` and
-`pastedCell` take copied text apart. `cellText(value, type)` writes one value as a file has it. `copyMessages`
+`endpointOf: rememberCorners(api)`, made when the grid is made. When you
+fill the clipboard in a `copy` event, set `COPIED_TYPE` next to the text, as `cellCopy()` does where the browser
+lets it (Chrome and Edge): `isCopiedCells(event.clipboardData)` then tells a paste that it is the copy of a grid,
+until something else is copied. `splitCopied` and `pastedCell` take copied text apart. `cellText(value, type)` writes one value as a file has it. `copyMessages`
 are the texts that `cellCopy()` adds to the catalog.
 
 ## Print

@@ -110,8 +110,10 @@ describe("T-EX-03 the formula guard touches text, never an amount", () => {
     const rows = itemsOf(4).map((row, i) => ({ ...row, amount: amounts[i]! }));
     const { grid } = await gridOn(exportServer(rows, { columns }));
     const { table } = await fileOf(grid, { columns: ["amount", "variance"] });
-    const safe = ["-1234.50", '\'=HYPERLINK("x")', "'-1+cmd|' /C calc'!A0", "+5"];
-    expect(table).toEqual(safe.map((text) => [text, text]));
+    const safe = ["-1234.50", '\'=HYPERLINK("x")', "'-1+cmd|' /C calc'!A0"];
+    expect(table.slice(0, 3)).toEqual(safe.map((text) => [text, text]));
+    // A `custom` column can have anything: there a plus is as likely the start of a phone number.
+    expect(table[3]).toEqual(["+5", "'+5"]);
   });
 });
 
@@ -414,9 +416,21 @@ describe("T-EX-07 a selection: the rows that an action would get", () => {
     ]);
   });
 
-  it("names ticked rows that are gone, and has only the header for nothing", async () => {
+  it("T-EX-21 refuses to export nothing, before any request", async () => {
+    const { grid, server } = await setup(30, { capabilities: { exportFormats: ["csv"] } });
+    const exportRows = vi.fn();
+    const forServer = await gridOn({ adapter: { ...server.adapter, exportRows } });
+    for (const target of [grid, forServer.grid]) {
+      expect(await errorOf(target, { scope: "selection" })).toBe("validation: No row is selected.");
+    }
+    expect([server.requests.length, exportRows.mock.calls.length]).toEqual([0, 0]);
+    // An adapter that is asked by itself has no rows for it, not all of them.
+    const direct = await server.inner.exportRows({ scope: "selection", format: "csv" });
+    expect(direct.ok && direct.value.split("\r\n")).toHaveLength(1);
+  });
+
+  it("names ticked rows that are gone", async () => {
     const { grid, server } = await setup(30);
-    expect(await fileOf(grid, { scope: "selection" })).toMatchObject({ rowCount: 0, table: [] });
     grid.selectRows(["r1", "r2"]);
     server.set(server.rows().filter(({ id }) => id !== "r1"));
     const file = await fileOf(grid, { scope: "selection" });

@@ -135,13 +135,14 @@ describe("T-EX-01 copying cells", () => {
     await press();
     expect(written).toEqual([
       "-1001.50",
-      "Payee 1\t-1001.50\tTo do\t2026-01-02\r\nPayee 2\t-1002.50\tDone\t2026-01-03",
+      // The column of the actions is on screen: an empty cell, so that the others stay in their columns.
+      "Payee 1\t-1001.50\t\tTo do\t2026-01-02\r\nPayee 2\t-1002.50\t\tDone\t2026-01-03",
     ]);
     expect(results.map(({ outcome, cells, rows }) => [outcome, cells, rows])).toEqual([
       ["copied", 1, 1],
-      ["copied", 8, 2],
+      ["copied", 10, 2],
     ]);
-    expect(said.slice(-2)).toEqual(["Copied 1 cell", "Copied 8 cells"]);
+    expect(said.slice(-2)).toEqual(["Copied 1 cell", "Copied 10 cells"]);
   });
 
   it("prefers copyValue, quotes tabs and line ends, and guards text only", async () => {
@@ -398,7 +399,8 @@ describe("T-EX-07 rows that are not loaded", () => {
     hold?.();
     expect([(await older).outcome, newer.outcome]).toEqual(["aborted", "copied"]);
     await settleReal();
-    expect(written).toEqual(["r800"]);
+    // Written again once the browser is done with the older one, in case that one comes later.
+    expect(new Set(written)).toEqual(new Set(["r800"]));
   });
 
   it("is `failed` when the rows cannot be read, `aborted` when the view changes", async () => {

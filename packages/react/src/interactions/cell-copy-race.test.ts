@@ -1,4 +1,4 @@
-/** Adversarial review of P8-d1: copies that overtake each other, against a clipboard that takes a moment. */
+/** Copies that overtake each other, against a clipboard that takes a moment (review of P8-d1). */
 import { afterEach, expect, it, vi } from "vitest";
 import {
   createGrid,
@@ -16,7 +16,7 @@ const columns: ColumnDef<Row>[] = [{ id: "id", field: "id", type: "string" }];
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 afterEach(() => vi.unstubAllGlobals());
 
-it("the last copy is on the clipboard, and an older one does not say `copied`", async () => {
+it("T-EX-20 the last copy is on the clipboard, and an older one does not say `copied`", async () => {
   let clipboard = "";
   const ClipboardItem = class {
     constructor(readonly data: Record<string, Promise<Blob>>) {}

@@ -1,4 +1,4 @@
-/** Adversarial review of P8-d1: each failing test is a finding of the report. */
+/** What an export and a copy have when the server, the data or the values are difficult (review of P8-d1). */
 import { describe, expect, it } from "vitest";
 import type { Adapter } from "../adapter/adapter";
 import type { ColumnDef } from "../columns/column-def";
@@ -57,7 +57,7 @@ const file = async (
 };
 const ids = (table: string[][]) => table.map(([id]) => id);
 
-describe("order", () => {
+describe("T-EX-11 order", () => {
   it("ticked rows keep the sort of the view when the server caps its pages below the block", async () => {
     const server = exportServer(itemsOf(300), { capabilities: { maxPageSize: 100 } });
     const { grid, drain } = await gridOn(server, {}, 1_000);
@@ -74,7 +74,7 @@ describe("order", () => {
   });
 });
 
-describe("one moment", () => {
+describe("T-EX-12 one moment", () => {
   it("copy: a transfer between a loaded row and one that is not loaded", async () => {
     let grid!: GridApi<Item>;
     let armed = false;
@@ -178,7 +178,76 @@ describe("one moment", () => {
     expect((await file(grid)).rowCount).toBe(300);
   });
 
-  it("characterisation: a push that comes after the last block leaves a file of two moments", async () => {
+  it("a value that changes again while it is read again", async () => {
+    const server = exportServer(itemsOf(300), {
+      afterRead(n) {
+        // While the blocks are read, and in each of the two rounds after them.
+        if (n === 1 || n === 4 || n === 5) server.update("r1", "amount", `${n}.00`);
+      },
+    });
+    const { grid } = await gridOn(server);
+    const { table } = await file(grid);
+    expect(table[1]![2]).toBe("5.00");
+    expect(server.requests).toHaveLength(6);
+  });
+
+  it("copy: fails when a changed value cannot be read again, and reads until none changes", async () => {
+    let failing = true;
+    let changes = 0;
+    const server = exportServer(itemsOf(3_000), {
+      afterRead(_, op) {
+        if (op === "export" && (changes += 1) <= 2)
+          server.update("r1500", "amount", `${changes}.00`);
+      },
+    });
+    const adapter: Adapter<Item> = {
+      ...server.adapter,
+      async getRows(query, ctx) {
+        const answer = await server.adapter.getRows(query, ctx);
+        const isAgain =
+          changes > 1 && query.filter?.kind === "id-in" && query.filter.ids[0] === "r1500";
+        return isAgain && failing
+          ? { ok: false, error: { kind: "network", message: "Gone.", retryable: true } }
+          : answer;
+      },
+    };
+    const { grid, drain } = await gridOn({ adapter });
+    grid.setViewport({ scrollTop: 32 * 2_800 });
+    await drain();
+    const range = {
+      anchor: { rowId: "r1", columnId: "id" },
+      focus: { rowId: grid.getLoadedRowIds().at(-1)!, columnId: "amount" },
+    };
+    expect(await readCells(grid, range)).toMatchObject({
+      status: "error",
+      error: { message: "Gone." },
+    });
+    failing = false;
+    changes = 0;
+    const result = await readCells(grid, range);
+    if (result.status !== "ready") throw new Error(result.status);
+    expect(splitCopied(result.text)[1_499]![2]).toBe("2.00");
+  });
+
+  it("copy: rows of before the waiting changes are not mixed with rows of after them", async () => {
+    const server = exportServer(itemsOf(3_000));
+    const { grid, drain } = await gridOn(server, { live: deferredLive() });
+    grid.setViewport({ scrollTop: 32 * 2_800 });
+    await drain();
+    server.update("r1", "amount", "0.00");
+    server.update("r1500", "amount", "9999.00");
+    await drain();
+    const result = await readCells(grid, {
+      anchor: { rowId: "r1", columnId: "amount" },
+      focus: { rowId: grid.getLoadedRowIds().at(-1)!, columnId: "amount" },
+    });
+    if (result.status !== "ready") throw new Error(result.status);
+    const lines = result.text.split("\r\n");
+    expect([lines[0], lines[1_499], result.newerThanScreen]).toEqual(["0.00", "9999.00", true]);
+    expect(grid.getRow("r1")!.amount).toBe("-1001.01");
+  });
+
+  it("says when the last answer came: a push that comes after the last block leaves a file of two moments", async () => {
     const server = exportServer(itemsOf(300), {
       afterRead(n) {
         if (n !== 1) return;
@@ -187,12 +256,15 @@ describe("one moment", () => {
       },
     });
     const { grid } = await gridOn(server);
-    const { table } = await file(grid);
+    const from = Date.now();
+    const { table, readAt } = await file(grid);
     expect([table[1]![2], table[299]![2]]).toEqual(["-1001.01", "-2300.00"]);
+    expect(readAt).toBeGreaterThanOrEqual(from);
+    expect(readAt).toBeLessThanOrEqual(Date.now());
   });
 });
 
-describe("a server without exact counts", () => {
+describe("T-EX-13 a server without exact counts", () => {
   for (const totalCount of ["none", "estimate"] as const) {
     it(`that caps its pages without saying so (${totalCount})`, async () => {
       const server = exportServer(itemsOf(730), { capabilities: { totalCount } as never });
@@ -218,7 +290,7 @@ describe("a server without exact counts", () => {
   }
 });
 
-describe("columns", () => {
+describe("T-EX-14 columns", () => {
   it("computed", async () => {
     const inner = new InMemoryAdapter<Item>({
       rows: itemsOf(3),
@@ -251,11 +323,16 @@ describe("columns", () => {
       anchor: { rowId: "r0", columnId: "id" },
       focus: { rowId: "r0", columnId: "variance" },
     });
-    expect(copied.status === "ready" && splitCopied(copied.text)[0]!.length).toBe(7);
+    // The six columns of the items, the one of the actions as an empty cell, and this one.
+    expect(copied.status === "ready" && splitCopied(copied.text)[0]!.slice(5)).toEqual([
+      "2026-01-01",
+      "",
+      "1000.00",
+    ]);
   });
 });
 
-describe("the text of a file", () => {
+describe("T-EX-15 the text of a file", () => {
   it("has a record for each row, also when its only cell is empty", async () => {
     const rows = itemsOf(3).map((r, i) => ({ ...r, payee: ["a", "b", ""][i]! }));
     const { grid } = await gridOn(exportServer(rows));
@@ -313,6 +390,27 @@ describe("the text of a file", () => {
     const answer = await grid.exportData({ format: "csv", scope: "selection" });
     expect(answer.ok).toBe(true);
     expect(asked[0]!.params).toBeUndefined();
+  });
+
+  it("a server export is told how the file is to be written", async () => {
+    const server = exportServer(itemsOf(9), { capabilities: { exportFormats: ["csv"] } });
+    const asked: { csv?: unknown }[] = [];
+    const exportRows = async (request: never) => (
+      asked.push(request),
+      { ok: true as const, value: "" }
+    );
+    const { grid } = await gridOn({ adapter: { ...server.adapter, exportRows } as never });
+    const csv = { delimiter: ";", bom: true } as const;
+    await grid.exportData({ format: "csv", csv });
+    await grid.exportData({ format: "csv" });
+    expect(asked.map((request) => request.csv)).toEqual([csv, undefined]);
+    // The in-memory adapter does as it is told, also without the option of the grid.
+    const { grid: plain } = await gridOn(
+      { adapter: server.inner },
+      { exporter: undefined as never },
+    );
+    const answer = await plain.exportData({ format: "csv", csv: { delimiter: ";" } });
+    expect(answer.ok && String(answer.value.content).split("\r\n")[0]).toContain("Reference;Payee");
   });
 
   it("text in a custom column that a sheet reads as a sum", async () => {

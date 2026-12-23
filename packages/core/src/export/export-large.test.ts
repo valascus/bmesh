@@ -1,9 +1,9 @@
-/** Adversarial review of P8-d1: 100,000 rows, sorted, grouped, and ticked. Prints the longest pause. */
+/** T-EX-16: 100,000 rows, sorted, grouped, and ticked. `BMESH_PAUSES=1` prints the longest pause. */
 import { expect, it } from "vitest";
 import { exportServer, gridOn, itemsOf } from "./export-server.harness";
 
 it.each(["all", "grouped", "ticked"] as const)(
-  "100,000 rows: %s",
+  "T-EX-16 100,000 rows: %s",
   async (kind) => {
     const rows = itemsOf(100_000);
     const { grid, drain } = await gridOn(exportServer(rows), {}, 1_000);
@@ -31,9 +31,10 @@ it.each(["all", "grouped", "ticked"] as const)(
       count,
       count,
     ]);
-    process.stderr.write(
-      `PAUSE ${kind} ${Math.round(longest)} ms of ${Math.round(performance.now() - from)} ms\n`,
-    );
+    if (process.env.BMESH_PAUSES)
+      process.stderr.write(
+        `PAUSE ${kind} ${Math.round(longest)} ms of ${Math.round(performance.now() - from)} ms\n`,
+      );
   },
   120_000,
 );

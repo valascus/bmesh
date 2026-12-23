@@ -69,6 +69,34 @@ test.describe("copying", () => {
     );
   });
 
+  test("T-EX-17 what is pasted says that it is the copy of a grid, until something else is copied", async ({
+    page,
+  }) => {
+    const paste = async () => {
+      const seen = page.evaluate(
+        () =>
+          new Promise<[string, string]>((resolve) =>
+            document.addEventListener(
+              "paste",
+              ({ clipboardData: data }) =>
+                resolve([data!.getData("text/plain"), data!.getData("application/x-bmesh-cells")]),
+              { once: true },
+            ),
+          ),
+      );
+      await page.getByLabel("Paste here").focus();
+      await page.keyboard.press("Control+v");
+      return seen;
+    };
+    await cell(page, 2, "amount").click();
+    await page.keyboard.press("Control+c");
+    await expect(said(page)).toHaveText("Copied 1 cells");
+    expect(await paste()).toEqual(["1001.07", "1"]);
+    // The same characters from somewhere else.
+    await page.evaluate(() => navigator.clipboard.writeText("1001.07"));
+    expect(await paste()).toEqual(["1001.07", ""]);
+  });
+
   test("T-EX-07 more than 5,000 rows are refused with words", async ({ page }) => {
     await cell(page, 2, "amount").click();
     await page.keyboard.press("Control+Shift+End");
@@ -99,6 +127,7 @@ test.describe("copying", () => {
 test("T-EX-05 says when the browser refuses the clipboard", async ({ page }) => {
   await page.addInitScript(() => {
     navigator.clipboard.writeText = () => Promise.reject(new DOMException("", "NotAllowedError"));
+    document.execCommand = () => false;
   });
   await open(page);
   await cell(page, 1, "id").click();

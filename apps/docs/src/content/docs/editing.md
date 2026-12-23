@@ -284,10 +284,14 @@ column over the visible creatable columns. The `PasteGridResult` has:
   `unknown-start-column` and `no-creatable-columns`. Messages come from the core catalog
   (`editing.paste.*`).
 
-A clipboard header row is data; the app can strip it. Quoted cells may have tabs and line ends of their
-own, as a sheet and [`cellCopy()`](../export-print/) write them, and the quote that the formula guard put
-before `=`, `+`, `-` or `@` is taken off. What this page copied last is read with a point as decimal
-separator, whatever `locale` says; copied in another tab, `1.234` is read by the `locale`.
+A clipboard header row is data; the app can strip it. The quote that the formula guard put before `=`, `+`, `-`
+or `@` is taken off.
+
+Pass `copied: isCopiedCells(event.clipboardData)` for what [`cellCopy()`](../export-print/) wrote: its amounts have
+a point as decimal separator, whatever the `locale` says, and its quoted cells may have tabs and line ends. All
+other text is read by the `locale`, so `1.234` is 1234 for a German user. There a quoted cell of several lines is
+one cell only when that is certain, as in the text of Excel, or when the lines make a table no other way. In
+doubt each line stays a row.
 
 ## Normalisers
 

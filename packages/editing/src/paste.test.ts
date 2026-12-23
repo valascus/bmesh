@@ -1,4 +1,3 @@
-import { noteCopied } from "@bmesh/core";
 import { describe, expect, it, vi } from "vitest";
 import { createDraftStore } from "./draft-store";
 import { normaliseCell, normaliseDate, normaliseNumber, normaliseText } from "./normalise";
@@ -324,8 +323,8 @@ describe("T-EX-01 what the grid copied is pasted back unchanged", () => {
     { id: "booked", kind: "date" as const },
     { id: "status", kind: "select" as const, options: ["To do", "Done"] },
   ];
-  const back = (text: string, locale = "en-GB") =>
-    parsePasteGrid(text, { columns, startColumnId: "note", locale });
+  const back = (text: string, locale = "en-GB", copied = false) =>
+    parsePasteGrid(text, { columns, startColumnId: "note", locale, copied });
 
   it("reads quoted cells and takes the formula guard off again", () => {
     const text = [
@@ -334,7 +333,7 @@ describe("T-EX-01 what the grid copied is pasted back unchanged", () => {
       `"say ""x""\r\nand y"\t5\t2026-04-05\tDone`,
       `''-5\t1\t2026-04-05\tDone`,
     ].join("\r\n");
-    const { rows, errors } = back(text);
+    const { rows, errors } = back(text, "en-GB", true);
     expect(errors).toEqual([]);
     expect(rows).toEqual([
       ["=1+1", "-1234.50", "2026-04-03", "To do"],
@@ -355,15 +354,15 @@ describe("T-EX-01 what the grid copied is pasted back unchanged", () => {
   it("does not take the point of a copied amount for a thousands separator", () => {
     const text = "x\t1.234";
     expect(back(text, "de-DE").rows).toEqual([["x", "1234"]]);
-    noteCopied(text);
-    expect(back(`${text}\r\n`.trimEnd(), "de-DE").rows).toEqual([["x", "1.234"]]);
-    expect(back("y\t1.234", "de-DE").rows).toEqual([["y", "1234"]]);
+    expect(back(text, "de-DE", true).rows).toEqual([["x", "1.234"]]);
   });
 
   it("reads a megabyte of quotes in no time", () => {
     const start = performance.now();
     for (const cell of ['"a\t', '"\t', '""\t', '"""x\t', '"a""\t']) {
-      back(cell.repeat(Math.floor(1_000_000 / cell.length)));
+      for (const copied of [true, false]) {
+        back(cell.repeat(Math.floor(1_000_000 / cell.length)), "en-GB", copied);
+      }
     }
     expect(performance.now() - start).toBeLessThan(5_000);
   });

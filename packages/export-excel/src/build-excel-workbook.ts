@@ -55,7 +55,9 @@ const toCell = (value: unknown, type?: OutputType): Cell => {
   if (type === "number" || type === "currency") {
     const cell = asNumber(text);
     if (cell) return cell;
-    return { value: cellText(text, type), isTextAmount: /\d/.test(text) };
+    const written = cellText(text, type);
+    // What was guarded is a formula, or text: no amount that a sum could miss.
+    return { value: written, isTextAmount: written === text && /\d/.test(text) };
   }
   return { value: cellText(text, type) };
 };

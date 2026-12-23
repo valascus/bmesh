@@ -1,10 +1,9 @@
-/** Adversarial review of P8-d1: the way back, and saves while a file is read. */
+/** The way back of copied text, and saves while a file is read (review of P8-d1). */
 import { describe, expect, it } from "vitest";
 import {
   blockExport,
   createGrid,
   defaultInMemoryCapabilities,
-  noteCopied,
   ok,
   scopedSelection,
   type Adapter,
@@ -22,20 +21,38 @@ const context = {
   ],
   startColumnId: "name",
 };
-describe("paste", () => {
+describe("T-EX-17 paste", () => {
   it("keeps each line of a sheet a row, when a text starts and another one ends with a quote", () => {
     const text = '"Large" pipe\t1.00\n"5 inch\t2.00\nabc\t3.00\n7"\t4.00';
     const { rows, errors } = parsePasteGrid(text, { ...context, locale: "en-GB" } as never);
     expect({ rows: rows.length, errors }).toEqual({ rows: 4, errors: [] }); // 72a790e3: 4 rows
   });
   it("reads the same characters from another program by the locale", () => {
-    noteCopied("Rent\t1.234");
     const { rows } = parsePasteGrid("Rent\t1.234", { ...context, locale: "de-DE" } as never);
     expect(rows).toEqual([["Rent", "1234"]]);
   });
+
+  const read = (text: string) =>
+    parsePasteGrid(text, { ...context, locale: "en-GB" } as never).rows;
+  it("reads a cell of several lines as a sheet writes it, and leaves each line a row in doubt", () => {
+    // Excel: CR LF after each row, LF inside a cell.
+    expect(read('"one\ntwo"\r\nthree\r\n')).toEqual([["one\ntwo"], ["three"]]);
+    // Two columns only when the quoted cell is one.
+    expect(read('"one\ntwo"\t1.00\nthree\t2.00')).toEqual([
+      ["one\ntwo", "1.00"],
+      ["three", "2.00"],
+    ]);
+    // Nothing tells: as many rows as lines.
+    expect(read('"5 inch\nabc\n7"')).toEqual([['"5 inch'], ["abc"], ['7"']]);
+    expect(read('"5 inch\r\nabc\r\n7"\r\n')).toEqual([['"5 inch'], ["abc"], ['7"']]);
+    expect(read('"5 inch\t1.00\r\n7"\t2.00\r\n')).toEqual([
+      ['"5 inch', "1.00"],
+      ['7"', "2.00"],
+    ]);
+  });
 });
 
-describe("saves", () => {
+describe("T-EX-18 saves", () => {
   it("two saves on their way: the file is of before both, or after both", async () => {
     interface R {
       id: string;

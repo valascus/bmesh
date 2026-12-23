@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { FilterExpr } from "../adapter/query";
 import type { Patch } from "../live/patch";
+import { Sel } from "../selection/sel";
 import { materialiseSelection } from "../selection/materialise";
 import { splitCopied, pastedCell } from "./copied-text";
 import { CCYS, exportServer, gridOn, itemsOf, parseCsv, type Item } from "./export-server.harness";
@@ -259,7 +260,7 @@ describe("T-EX-01, T-EX-07 random ranges", () => {
           continue;
         }
         copies += 1;
-        const cells = splitCopied(result.text).map((row) => row.map(pastedCell));
+        const cells = splitCopied(result.text, true).map((row) => row.map(pastedCell));
         expect(cells.length, `seed ${seed}`).toBe(result.rows);
         if (states.length > 1) continue; // the rows of the gesture: the list has changed since
         const list = listOf(server.rows(), view);
@@ -289,6 +290,10 @@ it("T-EX-07 a selection for a file has the rows that an action gets", async () =
     await drain();
     const action = await materialiseSelection(grid, { limit: 10_000 });
     const file = await grid.exportData({ format: "csv", scope: "selection" });
+    if (Sel.toFilter(grid.getSelection()).kind === "false") {
+      expect(!file.ok && file.error.message, `seed ${seed}`).toBe("No row is selected.");
+      continue;
+    }
     if (action.status !== "ready" || !file.ok) throw new Error(`seed ${seed}`);
     const ids = parseCsv(file.value.content as string)
       .slice(1)
