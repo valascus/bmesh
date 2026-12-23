@@ -33,7 +33,6 @@ export const isGridPaste = (text: string): boolean => /[\t\n]/.test(text.trim())
 
 const exceedsBytes = (text: string, maxBytes: number): boolean => {
   if (text.length > maxBytes) return true; // every UTF-16 unit takes at least one UTF-8 byte
-  if (text.length * 3 <= maxBytes) return false;
   return new TextEncoder().encode(text).length > maxBytes;
 };
 
@@ -85,7 +84,7 @@ const parse = (
   const wholePaste = (code: PasteErrorCode, key: Parameters<typeof editingMessage>[0], vars = {}) =>
     refused({ code, row: null, columnId: null, message: editingMessage(key, vars, msg) });
 
-  if (typeof text !== "string") return wholePaste("invalid-input", "editing.paste.invalidInput");
+  if (typeof text !== "string") throw new TypeError(); // `parsePasteGrid` says so
   if (exceedsBytes(text, maxBytes)) {
     return wholePaste("too-large", "editing.paste.tooLarge", { limit: maxBytes });
   }
@@ -96,7 +95,8 @@ const parse = (
   const startIndex = visible.findIndex((column) => column.id === context.startColumnId);
   if (startIndex < 0) return wholePaste("unknown-start-column", "editing.paste.unknownColumn");
   const targets = visible.slice(startIndex);
-  if (!targets.some((column) => column.creatable !== false)) {
+  const creatable = targets.filter((column) => column.creatable !== false);
+  if (creatable.length === 0) {
     return wholePaste("no-creatable-columns", "editing.paste.noCreatableColumns");
   }
 
@@ -107,7 +107,6 @@ const parse = (
   const truncated = lines.length > maxRows;
   if (truncated) lines.length = maxRows;
 
-  const creatable = targets.filter((column) => column.creatable !== false);
   const rows: (readonly (string | null)[])[] = [];
   const errors: PasteError[] = [];
   let widest = 0;
@@ -118,9 +117,8 @@ const parse = (
     widest = Math.max(widest, width);
     const out: (string | null)[] = [];
     for (let col = 0; col < width; col += 1) {
-      const column = creatable[col];
-      if (!column) break;
-      const raw = pastedCell(cells[col] ?? "");
+      const column = creatable[col]!;
+      const raw = pastedCell(cells[col]!);
       const result = normaliseCell(column, raw, { locale: from, maxCellChars });
       if (result.ok) {
         out.push(result.value);
@@ -149,8 +147,7 @@ const parse = (
   }
 
   const columnIds = creatable.slice(0, widest).map((column) => column.id);
-  const lastUsed = creatable[widest - 1];
-  const spanEnd = lastUsed ? targets.indexOf(lastUsed) : -1;
+  const spanEnd = targets.indexOf(creatable[widest - 1]!); // -1 when nothing was pasted
   const skippedColumns = targets
     .slice(0, spanEnd + 1)
     .filter((column) => column.creatable === false)
