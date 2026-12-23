@@ -32,6 +32,12 @@ final budgets' workload. Some budgets measure more than the harness does (for ex
 focus and selection); the baseline records the closest available value and `budgets.ts` keeps the
 full budget.
 
+## Where the time of a full page goes
+
+`node perf/browser/items-trace.mjs --dirs base=<build>,new=<build>,copy=<the first again>` measures the reference page "Items" next to a floor
+of the same cells: down, sideways, a tick, select all and the mount, and `--profile down` lists the functions. The builds take turns on
+one thread, so it can be used on a computer that is in use. Results: [items-page.md](../docs/benchmarks/items-page.md).
+
 ## The quiet run
 
 The limits of PF-SCROLL, PF-HSCROLL, PF-FOCUS, PF-SELECT, PF-GROUP, PF-PATCH and PF-MOUNT mean something only on a quiet computer
