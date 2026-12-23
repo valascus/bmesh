@@ -313,3 +313,36 @@ describe("T-LV-44 an adapter that does not name the query of its patches", () =>
     });
   }
 });
+
+describe("an apply whose page was answered and waits for the page next to it", () => {
+  it("is not over with that: its rows are not in the list yet (soak seed 170155)", async () => {
+    const g = await open(
+      Array.from({ length: 200 }, () => ({})),
+      { maxPage: 10 },
+      { live: deferredLive(), prefetchRows: 0, overscanRows: 0 },
+    );
+    for (let top = 0; top < 130; top += 10) await g.scroll(top);
+    await g.scroll(0);
+    // One row less on the server, and nobody says which.
+    g.server.rows.pop();
+    for (const observer of g.server.observers) observer.onInvalidate?.();
+    let isDone = false;
+    void g.grid.applyPending().then(() => (isDone = true));
+    await g.clock.run(20);
+    // The user goes on before its answer: only the second one of the two pages there comes soon.
+    let requests = 0;
+    Object.defineProperty(g.net, "ms", { get: () => ((requests += 1) === 2 ? 20 : 600) });
+    g.grid.setViewport({ scrollTop: 105 * ROW });
+    await g.clock.run(200);
+    expect(requests).toBe(2);
+    g.grid.setViewport({ scrollTop: 110 * ROW }); // asks for the next page
+    await g.clock.run(100);
+    expect(isDone).toBe(false);
+    expect(g.grid.getSnapshot().live!.stale).toBe(true);
+    await g.clock.run(3_000);
+    expect(isDone).toBe(true);
+    expect(g.grid.getSnapshot().live!.stale).toBe(false);
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+});

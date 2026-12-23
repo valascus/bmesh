@@ -104,6 +104,7 @@ export interface DeferredLiveDeps<TRow> {
     | "cache"
     | "demand"
     | "dropPaced"
+    | "expansionChanged"
     | "hasData"
     | "outdateViews"
     | "refresh"

@@ -885,12 +885,18 @@ const createSelectionStore = <TRow>(
         const own = known.get(rowId);
         if (own === undefined) return;
         own.rowAt = clock;
+        const row =
+          kind !== "cell-update"
+            ? patch.row
+            : own.row && { ...own.row, [patch.field]: patch.value };
+        // A row with another id is another row: a mark that stayed would be on the next one with this id.
+        if (row && ctx.getRowId(row) !== rowId) return self.pruneDeleted(rowId);
+        own.row = row;
         if (kind !== "cell-update") {
-          Object.assign(own, { row: patch.row, wholeAt: clock, pathAt: clock });
+          Object.assign(own, { wholeAt: clock, pathAt: clock });
           place([[rowId, pathOfRow(patch.row)]]);
           return;
         }
-        if (own.row) own.row = { ...own.row, [patch.field]: patch.value } as TRow;
         if (!selection.groupBy.includes(patch.field)) return;
         own.pathAt = clock;
         place([[rowId, own.row ? pathOfRow(own.row) : null]]);

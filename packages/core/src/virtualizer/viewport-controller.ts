@@ -465,7 +465,7 @@ export const createViewportController = <TRow>(
       pendingViewport = undefined;
       store.update((s) => ({ ...s, viewport: scrolledViewport, pendingScrollRequest: request }));
       scrolled();
-      deps.fetch().demand();
+      deps.fetch().demand(undefined, true);
       return ok(undefined);
     },
   };

@@ -214,12 +214,14 @@ T-ED-28 (exact decimals to 10 places, dates without a time zone) exists for cell
 
 The owner wants these fixed before the rest of 5.4 (2026-12-23).
 
-| What                                                                                                                                                                                                                                                                | How to see it                                                                                    |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Deferred live data with cursor pages: after a sort that was undone, live patches contradict each other                                                                                                                                                              | `SOAK_SEEDS=96015-96015 bunx vitest run packages/core/src/live/in-memory-soak.test.ts -t cursor` |
-| The same mode: a scroll while one change waits puts a row two places off                                                                                                                                                                                            | `SOAK_SEEDS=96110-96110`, same command                                                           |
-| In a flat list a row that gets a new id still shows the old id                                                                                                                                                                                                      | no test yet                                                                                      |
-| A range whose rows move to another group                                                                                                                                                                                                                            | not tested                                                                                       |
+| What                                                                                                                                                                                                                                                                                                                                                                                                             | How to see it                                                                                             |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| A cell range of which a corner moves to another open group, or to another place of a flat list, by a live change (without `deferredLive()`): the range goes on to it, over rows that nobody picked. **To decide:** a live value does not end a range by the documentation, and rows between other corners do. With `deferredLive()` the apply ends it. A field that is only summed must not end it at every tick | T-EX-30 in `cell-range.test.ts` says what happens now                                                     |
+| A row that gets a new id by a live change while its editor is open: the read for it waits until the editor closes. Another read meanwhile (a row that comes, a refresh) brings the new id, the editor closes, and what was typed goes to the "not saved yet" notice (INV-20). Each page that lands would have to keep the old row in its place until then                                                        | "a row that comes meanwhile" in `cell-editing.test.tsx`, marked as failing                                |
+| With `deferredLive()` and cursor pages, `refresh()` or an apply leaves the list marked when a late request of a sort that was taken back changes the view of the adapter while the pages are read: the cursor is outdated. ADR-0024 allows the mark; the soak expects none after a refresh                                                                                                                       | `SOAK_SEEDS=170137-170137`, `170226`, `300618` and `90000020`, `live/in-memory-soak.test.ts`, `-t cursor` |
+| With `deferredLive()` and no count, after a sort that was taken back: one row less on screen than fits, until the next scroll. Such a view is as long as what was read, so nothing on screen says that more follows                                                                                                                                                                                              | `SOAK_SEEDS=80000194-80000194`, `fetch/soak.test.ts`, "deferred: flat offset, no count"                   |
+| A `cell-update` that gives a new id to a ticked row that was never loaded: nothing tells that it is the id, so its mark stays under the old one. A `row-update` drops it                                                                                                                                                                                                                                         | no test                                                                                                   |
+| T-ED-07, "pressing the scrollbar does not leave the editor": failed once in a full run. The text was kept as "not saved yet" and nothing was sent, but the editor closed. 110 repeats passed, 80 of them under heavy load. Look at `leaving()` in `cell-surface.ts`                                                                                                                                              | not reproduced                                                                                            |
 
 Found on 2026-12-23, also open:
 
@@ -234,14 +236,14 @@ The tests that failed now and then on a busy computer wait for their result now;
 
 ## 6. Open test IDs
 
-| ID                          | State                                                                                                                |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| T-ED-20 to T-ED-27          | row mode, 5.3                                                                                                        |
-| T-ED-31, -33, -35, -36, -37 | on the branch of 5.1; -35 has the open seeds                                                                         |
-| T-SL-24, -25, -33           | the contract of a bulk action, 5.4 item 11                                                                           |
-| T-QS-12, -13                | the filters of `@bmesh/base-ui`, 5.4 item 12                                                                         |
-| T-PF-01, -03, -04, -05      | only check that another file names the metric                                                                        |
-| T-CP-10                     | tests the long press; the double tap to edit has no test                                                             |
+| ID                          | State                                                    |
+| --------------------------- | -------------------------------------------------------- |
+| T-ED-20 to T-ED-27          | row mode, 5.3                                            |
+| T-ED-31, -33, -35, -36, -37 | on the branch of 5.1; -35 has the open seeds             |
+| T-SL-24, -25, -33           | the contract of a bulk action, 5.4 item 11               |
+| T-QS-12, -13                | the filters of `@bmesh/base-ui`, 5.4 item 12             |
+| T-PF-01, -03, -04, -05      | only check that another file names the metric            |
+| T-CP-10                     | tests the long press; the double tap to edit has no test |
 
 ## 7. Can wait
 

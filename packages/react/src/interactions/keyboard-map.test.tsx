@@ -8,6 +8,7 @@ import {
   InMemoryAdapter,
   interactionOf,
   type GridApi,
+  type PatchObserver,
 } from "@bmesh/core";
 import { BMesh } from "../components/bmesh";
 import { initGridOptions } from "../hooks/grid-options";
@@ -621,6 +622,42 @@ describe("T-KB-14 focus after delete or refresh (INV-12, E-132)", () => {
       (el) => el.tabIndex >= 0,
     );
     expect(stops).toHaveLength(1);
+  });
+
+  it("stays in its place when a live change gives the focused row a new id", async () => {
+    const { api, adapter } = await mountItems();
+    let push: PatchObserver<Item> | undefined;
+    const subscribe = adapter.subscribe.bind(adapter);
+    adapter.subscribe = (observer) => ((push = observer), subscribe(observer));
+    await act(async () => {
+      api.stop();
+      api.start(); // subscribes again
+      await settleReal(60);
+    });
+    await focusCell("r7", "amount");
+    const previousRow = itemRows(40)[7]!;
+    const row = { ...previousRow, id: "real", name: "from the server" };
+    const getRows = adapter.getRows.bind(adapter);
+    adapter.getRows = async (query, ctx) => {
+      const answer = await getRows(query, ctx);
+      if (!answer.ok || answer.value.kind !== "flat") return answer;
+      const rows = answer.value.rows.map((each) => (each.id === "r7" ? row : each));
+      return { ok: true, value: { ...answer.value, rows } };
+    };
+    await act(async () => {
+      push!.onPatches!([
+        {
+          kind: "row-update",
+          rowId: "r7",
+          previousRow,
+          row,
+        },
+      ]);
+      await settleReal(60);
+    });
+    expect(activeCell()).toEqual({ rowId: "real", columnId: "amount" });
+    expect(cellOf("real", "name").textContent).toBe("from the server");
+    expect(document.querySelector('[data-bmesh-row-id="r7"]')).toBeNull();
   });
 
   it("falls back to a header cell when every row is gone", async () => {

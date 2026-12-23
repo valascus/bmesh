@@ -1,5 +1,6 @@
 /** T-BC-50: the total of a flat list after inserts and deletes that come while its query loads. */
 import { describe, expect, it } from "vitest";
+import { createRequestScheduler } from "./request-scheduler";
 import { open, type Item } from "./soak.harness";
 
 const count = (t: Awaited<ReturnType<typeof open>>) => t.grid.getSnapshot().totalCount;
@@ -85,6 +86,39 @@ describe("T-BC-50 the count of a list whose query loads", () => {
       expect(t.problems()).toEqual([]);
     },
   );
+
+  // The request that answers the question had its number from before the change, although the server read
+  // the rows after it: the count was read once more for nothing.
+  it("a change that comes while a request waits in the queue is in its answer (soak seed 60000102)", async () => {
+    const requestScheduler = createRequestScheduler({ maxConcurrent: 1 });
+    const t = await open(
+      Array.from({ length: 100 }, () => ({})),
+      { blockSize: 10 },
+      { prefetchRows: 0, overscanRows: 0, requestScheduler },
+    );
+    t.grid.setSort([{ field: "n", direction: "asc" }]);
+    for (const id of ["a", "b"]) {
+      await t.clock.run(40);
+      insertLast(t, id); // the second one crosses the first answer: the count is open
+    }
+    // Something else of the page takes the only place before the list is read again.
+    let free = (): void => {};
+    void requestScheduler.schedule(() => new Promise<void>((resolve) => (free = resolve)), {
+      owner: {},
+      priority: "visible",
+      signal: new AbortController().signal,
+    });
+    await t.clock.run(200);
+    insertLast(t, "c");
+    await t.clock.run(50);
+    free();
+    await t.clock.run(500);
+    const sent = t.log.length;
+    expect(count(t)).toBe(103);
+    await t.clock.run(5_000);
+    expect(t.log.length - sent).toBe(0);
+    t.grid.destroy();
+  });
 
   it("another query while the count is open asks for nothing of the old one", async () => {
     const t = await start();

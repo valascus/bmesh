@@ -100,6 +100,8 @@ export interface EditSeamsRuntime<TRow> extends EditSeams<TRow> {
    */
   activate(rowId: string, columnId: string, trigger: EditTrigger, seed?: string): boolean;
   hasController(): boolean;
+  /** Runs it once no editor is open on the row: a mark, or a save that is running, holds nothing up. */
+  whenClosed(rowId: string, run: () => void): void;
   getDraftSource(): DraftSource<TRow> | undefined;
 }
 
@@ -107,6 +109,7 @@ const cellKey = (rowId: string, columnId: string): string => `${rowId}\u0000${co
 
 export const createEditSeams = <TRow>(api: GridApi<TRow>): EditSeamsRuntime<TRow> => {
   const states = new Map<string, CellEditState>();
+  const waiting = new Map<string, () => void>();
   const listeners = new Map<string, Set<() => void>>();
   const retained = new Map<string, number>();
   let retainedView: ReadonlySet<string> = new Set();
@@ -170,6 +173,16 @@ export const createEditSeams = <TRow>(api: GridApi<TRow>): EditSeamsRuntime<TRow
     return consumed;
   };
 
+  const runClosed = (): void => {
+    for (const [rowId, run] of waiting) {
+      const isOpen = (state: CellEditState): boolean =>
+        state.rowId === rowId && state.phase === "editing";
+      if ([...states.values()].some(isOpen)) continue;
+      waiting.delete(rowId);
+      run();
+    }
+  };
+
   return {
     getCellEditState: (rowId, columnId) => states.get(cellKey(rowId, columnId)),
     subscribeCellEdit(rowId, columnId, cb) {
@@ -205,6 +218,7 @@ export const createEditSeams = <TRow>(api: GridApi<TRow>): EditSeamsRuntime<TRow
         retainedView = new Set(retained.keys());
       }
       notifyCell(key);
+      runClosed();
     },
     attachEditController(next) {
       if (controller !== undefined) {
@@ -219,6 +233,7 @@ export const createEditSeams = <TRow>(api: GridApi<TRow>): EditSeamsRuntime<TRow
         retained.clear();
         retainedView = new Set();
         for (const key of keys) notifyCell(key);
+        runClosed();
       });
     },
     canEdit: (rowId, columnId) => rejectReason(rowId, columnId) === undefined,
@@ -233,6 +248,10 @@ export const createEditSeams = <TRow>(api: GridApi<TRow>): EditSeamsRuntime<TRow
         : err(gridError("validation", `Cannot edit ${columnId} of ${rowId}: controller-declined.`));
     },
     getRetainedRowIds: () => retainedView,
+    whenClosed(rowId, run) {
+      waiting.set(rowId, run);
+      runClosed();
+    },
     attachDraftSource(source) {
       draftSource = source;
     },
