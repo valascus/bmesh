@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /** The draft rows on screen: Escape, where the focus goes, and what is pasted into a longer text. */
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
-import { StrictMode, type ReactElement } from "react";
+import { StrictMode, type ReactElement, type Ref } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { BMesh } from "@bmesh/react";
@@ -237,6 +237,45 @@ describe("paste into a field of several lines", () => {
     paste(0, "note", "a letter\nof two lines");
     await t.settled();
     expect(field(1, "note").value).toBe("typed by hand");
+  });
+});
+
+describe("Enter in each kind of field", () => {
+  it("T-PX-15 goes to the next item from a text; a list and a custom editor keep it", async () => {
+    const t = await mount({ editors: { note: { multiline: true } } });
+    act(() => {
+      t.api.setColumnOverlays([
+        {
+          id: "due",
+          renderEditor: ({
+            ref,
+            fieldProps,
+          }: {
+            ref: Ref<HTMLButtonElement>;
+            fieldProps: object;
+          }) => <button ref={ref} type="button" {...fieldProps} />,
+        },
+      ] as never);
+    });
+    add(t, 2);
+    await t.settled();
+    const keys = { Enter: {}, Shift: { shiftKey: true }, Alt: { altKey: true } };
+    const moved = ["name", "amount", "note", "status", "due"].map((column) => {
+      const by = Object.entries(keys).filter(([, held]) => {
+        act(() => field(0, column).focus());
+        const isLeft = fireEvent.keyDown(field(0, column), { key: "Enter", ...held });
+        expect(focusedAt()).toBe(`${isLeft ? 0 : 1}.${column}`);
+        return !isLeft;
+      });
+      return [column, by.map(([key]) => key).join(" ")];
+    });
+    expect(moved).toEqual([
+      ["name", "Enter Shift"],
+      ["amount", "Enter Shift"],
+      ["note", "Enter"], // Shift+Enter is a new line there
+      ["status", ""],
+      ["due", ""],
+    ]);
   });
 });
 
