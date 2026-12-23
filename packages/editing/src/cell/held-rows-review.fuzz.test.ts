@@ -1,0 +1,242 @@
+/**
+ * Review of DV-12-23: random edits, scrolls and changes of a colleague against a server of its own
+ * (`held-rows-review.harness.ts`). `BMESH_REVIEW_SEED` repeats one sequence, `BMESH_REVIEW_FROM` and
+ * `BMESH_REVIEW_RUNS` choose others.
+ */
+import { describe, expect, it } from "vitest";
+import { mountHeld, onlyOpen, HEIGHT } from "./held-rows-review.harness";
+
+const RUNS = Number(process.env.BMESH_REVIEW_RUNS ?? 60);
+const FROM = Number(process.env.BMESH_REVIEW_FROM ?? 1);
+const ONE = process.env.BMESH_REVIEW_SEED;
+
+const random = (seed: number): ((below: number) => number) => {
+  let a = (seed * 0x9e3779b1) >>> 0;
+  return (below) => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), a | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) % below;
+  };
+};
+
+interface Kind {
+  readonly name: string;
+  readonly live: boolean;
+  readonly options?: Parameters<typeof mountHeld>[0];
+}
+const KINDS: readonly Kind[] = [
+  { name: "polled", live: false },
+  { name: "live", live: true },
+  { name: "polled, pages of one block", live: false, options: { maxPageSize: 5 } },
+  { name: "live, pages of one block", live: true, options: { maxPageSize: 5 } },
+  { name: "polled, a page is cut short", live: false, options: { cap: 7 } },
+  { name: "live, a page is cut short", live: true, options: { cap: 7 } },
+  { name: "polled, few blocks kept", live: false, options: { maxBlocks: 4 } },
+  { name: "live, few blocks kept", live: true, options: { maxBlocks: 4 } },
+  { name: "polled, no count", live: false, options: { count: "none" } },
+  { name: "live, no count", live: true, options: { count: "none" } },
+];
+
+const run = async (seed: number, kind: Kind): Promise<string[]> => {
+  const next = random(seed);
+  const pick = <T>(items: readonly T[]): T => items[next(items.length)]!;
+  const { live } = kind;
+  const SHOWN = 6;
+  const h = await mountHeld({
+    rows: 70,
+    live,
+    block: pick([5, 5, 10]),
+    prefetch: next(2),
+    shown: SHOWN,
+    ...kind.options,
+  });
+  const { api, server, session } = h;
+  const log: string[] = [];
+  const problems: string[] = [];
+  const say = (what: string): void => {
+    if (problems.length < 4) problems.push(`${what} (after ${log.length}: ${log.at(-1)})`);
+  };
+  /** Saved since the list was read as a whole: these may be elsewhere. */
+  const saved = new Set<string>();
+  const typed = { id: "", text: "" };
+  const isBusy = (id: string): boolean => session.getView().editor?.rowId === id || h.saves.has(id);
+  // Every published window, not only the last one of a step.
+  api.subscribe(() => {
+    const ids = h.screen().filter((id) => id !== "-");
+    if (new Set(ids).size < ids.length) say(`a frame with a double: ${h.screen().join()}`);
+    // With live patches the grid hears of a change one frame later.
+    if (!live) contiguous("a frame with ");
+  });
+  const quiet = (): boolean => server.asks.length === 0;
+  const land = async (): Promise<void> => {
+    await h.settle();
+    for (let i = 0; i < 40 && !quiet(); i += 1) {
+      server.asks[0]!.answer();
+      await h.settle();
+    }
+  };
+  /** Between two rows on screen that nobody saved nothing is missing. */
+  const contiguous = (when = ""): void => {
+    if (!quiet()) return;
+    const { sort, filter } = api.getState();
+    const query = { sort, filter, range: { kind: "offset", offset: 0, limit: 1 } } as never;
+    const rest = server
+      .list(query)
+      .map(({ id }) => id)
+      .filter((id) => !saved.has(id));
+    let last: string | undefined;
+    const screen = h.screen();
+    for (const id of screen) {
+      if (saved.has(id)) continue;
+      if (id === "-") {
+        last = undefined;
+        continue;
+      }
+      const at = rest.indexOf(id);
+      if (at < 0) say(`${id} is not in the list`);
+      if (last !== undefined && rest[at - 1] !== last)
+        say(`${when}a gap before ${id}: ${screen.join()}`);
+      last = id;
+    }
+  };
+  const editorKept = (): void => {
+    if (typed.id === "") return;
+    if (session.getView().editor?.rowId !== typed.id || session.getDraft() !== typed.text) {
+      say(`the editor of ${typed.id} with "${typed.text}" is gone`);
+      typed.id = "";
+    }
+  };
+  const step = async (): Promise<void> => {
+    const kindOf = next(12);
+    const rows = h.screen().filter((id) => id !== "-");
+    if (kindOf <= 2 && rows.length > 0) {
+      const id = pick(rows);
+      const column = pick(["rank", "rank", "rank", "note", "state"] as const);
+      const value =
+        column === "rank"
+          ? `${next(70)}.${1 + next(9)}`
+          : column === "note"
+            ? `n${next(99)}`
+            : pick(["open", "done"]);
+      if (h.saves.has(id)) return;
+      typed.id = "";
+      const old = session.getView().editor;
+      if (old) session.cancel();
+      if (!h.open(id, column, value)) return;
+      log.push(`save ${id}.${column}=${value}`);
+      saved.add(id);
+      await session.commit("enter");
+      if (next(3) > 0) h.saves.get(id)?.ok();
+    } else if (kindOf === 3 && rows.length > 0) {
+      const id = pick(rows);
+      typed.id = "";
+      if (session.getView().editor) session.cancel();
+      if (!h.open(id, "note", `t${log.length}`)) return;
+      log.push(`open ${id}`);
+      Object.assign(typed, { id, text: `t${log.length - 1}` });
+    } else if (kindOf === 4) {
+      log.push("close");
+      typed.id = "";
+      session.cancel();
+    } else if (kindOf === 5) {
+      const id = pick([...h.saves.keys()]);
+      if (id === undefined) return;
+      const isLost = next(6) === 0;
+      log.push(`${isLost ? "fail" : "answer"} ${id}`);
+      if (isLost) h.saves.get(id)!.fail();
+      else h.saves.get(id)!.ok();
+    } else if (kindOf === 6 && live) {
+      const row = pick(server.all());
+      const what = next(3);
+      if (what === 0) {
+        log.push("insert");
+        server.change(`k${1000 + log.length}`, { rank: `${next(70)}.55` });
+      } else if (!saved.has(row.id) && !isBusy(row.id)) {
+        log.push(`${what === 1 ? "delete" : "move"} ${row.id}`);
+        if (what === 2) server.change(row.id, { rank: `${next(70)}.77` });
+        else if (server.all().length > 50) server.change(row.id, null);
+      }
+    } else if (kindOf === 7) {
+      server.state.isSlow = !server.state.isSlow;
+      log.push(server.state.isSlow ? "slow" : "fast");
+    } else if (kindOf === 8 && !quiet()) {
+      log.push("a page");
+      pick(server.asks).answer();
+    } else if (kindOf === 9 && next(5) === 0) {
+      const isOn = api.getState().filter === undefined;
+      log.push(`filter ${isOn}`);
+      api.setFilter(isOn ? onlyOpen : undefined);
+      await land();
+      saved.clear();
+      for (const id of h.saves.keys()) saved.add(id);
+    } else {
+      const max = Math.max(0, server.list().length - SHOWN - 2);
+      const now = api.getSnapshot().viewport.scrollTop / HEIGHT;
+      const to = next(5) === 0 ? next(max + 1) : Math.max(0, Math.min(max, now + next(11) - 4));
+      log.push(`scroll ${to}`);
+      await h.scroll(to);
+      const { viewport, totalCount } = api.getSnapshot();
+      // Without a count there is no place yet past what was read.
+      if (viewport.scrollTop !== to * HEIGHT && kind.options?.count !== "none") {
+        say(`the scroll position jumped to ${viewport.scrollTop / HEIGHT} of ${totalCount}`);
+      }
+    }
+    await h.settle();
+    contiguous();
+    editorKept();
+  };
+  for (let i = 0; i < 45 && problems.length === 0; i += 1) await step();
+
+  if (problems.length === 0) {
+    log.push("the end");
+    server.state.isSlow = false;
+    session.cancel();
+    await land();
+    for (const save of Array.from(h.saves.values())) save.ok();
+    await land();
+    // Far away and back, so that rows load: then every place is the server's.
+    const last = Math.max(0, server.list().length - SHOWN - 2);
+    const before = server.log.length;
+    for (const to of [0, last, 0]) {
+      for (let row = to; row >= 0 && row <= last; row += to === 0 ? 5 : -5) {
+        await h.scroll(row);
+        await land();
+      }
+    }
+    if (server.log.length > before && kind.options?.count !== "none") {
+      for (let row = 0; row <= last; row += 4) {
+        await h.scroll(row);
+        await land();
+        const [screen, wanted] = [h.screen().join(), h.wanted().join()];
+        if (screen !== wanted) say(`at ${row}: ${screen}, not ${wanted}`);
+      }
+    }
+  }
+  api.destroy();
+  return problems.length === 0 ? [] : [`seed ${seed} ${kind.name}`, ...problems, ...log];
+};
+
+describe("review: a saved row and the rows around it, against another server", () => {
+  for (const kind of KINDS) {
+    it(`no gap, no double, no lost editor (${kind.name})`, async () => {
+      const failed: string[][] = [];
+      const seeds = ONE ? [Number(ONE)] : Array.from({ length: RUNS }, (_, i) => FROM + i);
+      for (const seed of seeds) {
+        const problems = await run(seed, kind);
+        if (problems.length > 0) failed.push(problems);
+      }
+      if (failed.length > 0) {
+        console.info(
+          `${kind.name}: ${failed.length} of ${seeds.length} failed\n${failed
+            .map((each) => each.slice())
+            .sort((a, b) => a.length - b.length)
+            .slice(0, 8)
+            .map((each) => each.slice(0, 2).join(": "))
+            .join("\n")}`,
+        );
+      }
+      expect(failed.sort((a, b) => a.length - b.length)[0] ?? []).toEqual([]);
+    }, 120_000);
+  }
+});
