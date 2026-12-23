@@ -519,7 +519,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     for (const read of h.reads) if (read.isRead) reach("a slow read over a later save");
     if (isStray) {
       isBehind = true;
-      others.add(`${key}=${String(save.request.value)}`); // nobody can tell whose it is
+      byOthers(rowId, own_, String(save.request.value)); // nobody can tell whose it is
       reach("a lost save is stored later");
       return;
     }
@@ -570,8 +570,10 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       if (!orphanSaves.has(save)) answered.set(key, handledAt.get(save)!);
       const side = besides.get(save);
       if (!orphanSaves.has(save) && h.api.status === "running") {
+        // Without a row nobody knows which field a column without one has changed.
+        const isTold = !isBare || !key.endsWith(".alias");
         for (const each of cellsOf(save.request.rowId, sourceOf(key))) {
-          if (each !== key && h.api.getRow(save.request.rowId) !== undefined) {
+          if (isTold && each !== key && h.api.getRow(save.request.rowId) !== undefined) {
             arriving.push([each, handledAt.get(save) ?? 0]);
           }
         }
@@ -802,6 +804,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     arriving = [];
     late.length = 0;
     if (h.delayed !== null) h.delayed = [];
+    for (const read of h.reads) abandoned.add(read);
     log.push("setAdapter");
     const swapped = h.api.setAdapter(h.nextAdapter());
     if (!swapped.ok) problems.push(`setAdapter: ${swapped.error.message}`);

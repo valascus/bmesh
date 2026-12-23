@@ -646,8 +646,10 @@ export const createEditSession = <TRow>(
   };
   /** The columns that show these fields: more than one can, and one without a field of its own. */
   const showing = (rowId: string, fields: Disputed, other: Partial<TRow>): Column<TRow>[] => {
+    if (fields.size === 0) return [];
     const before = { ...ledger.latest(rowId), ...Object.fromEntries(fields) } as TRow;
-    const after = { ...before, ...other };
+    const said = Object.entries(other).filter(([field]) => fields.has(field));
+    const after = { ...before, ...Object.fromEntries(said) };
     return api.getNormalizedColumns().filter((column) => {
       const field = fieldOf(column);
       if (field !== undefined) return fields.has(field);
