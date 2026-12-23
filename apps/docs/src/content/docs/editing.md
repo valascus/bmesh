@@ -268,7 +268,7 @@ const session = useDraftSession<Payment>({
 
 **Make the store once, outside of the grid.** It has what the user typed. The text that is not a value yet, the
 errors and a request on its way belong to it as well, so a grid that is made anew goes on where the last one
-was, and nothing is sent twice. A `DraftSession` from `useDraftSession` (`UseDraftSessionOptions`) or
+was, and nothing is sent twice. Two grids may show the same store: the created rows go to the one that asked. A `DraftSession` from `useDraftSession` (`UseDraftSessionOptions`) or
 `createDraftSession` (`CreateDraftSessionOptions`) belongs to one grid.
 
 ### Which columns
@@ -281,7 +281,8 @@ returns. The editors are those of the cells: `editors` takes the same `CellEdito
 column overlay works here too (`setField` writes a sibling field; `commit` and `cancel` do nothing).
 
 A required column that the view hides shows while there are items. The view does not change: no
-`columnsChange`, nothing in `getViewState()`. Hiding it meanwhile returns a `validation` error.
+`columnsChange`, nothing in `getViewState()`. Hiding it meanwhile returns a `validation` error; the column chooser and the column
+menu say "(shown while you create items)".
 `session.getView().forcedColumns` names them, for a sentence such as "Payee is shown while you create items".
 
 ### Keys
@@ -308,7 +309,8 @@ A required column that the view hides shows while there are items. The view does
 - `error`: every item is still there.
 
 `onCreate` (`OnCreate`) gets a `CreateRequest` and returns a `CreateResult`: the rows as the server has them, and one
-error for each item that was not created, with the `field` it is about when there is one. **Name every item that
+error for each item that was not created, with the `field` it is about when there is one. The rows come in the order
+of the items, each once. **Name every item that
 was refused.** When fewer rows come back than items are left, nobody can tell which were created: then all of them
 stay and say so.
 
@@ -329,7 +331,9 @@ change that waits.
 ### Paste
 
 The text of a sheet goes from the field that has the focus over the columns to the right and the items below, and
-adds items for the rest, all in one step. A single value goes in where the caret is. `session.paste(target, text)`
+adds items for the rest, all in one step. A single value goes in where the caret is. So does a text of several
+lines, when the field is `multiline` and the text has no tab and is not the copy of a grid: two lines of a note
+stay one note. With tabs they are the rows of a sheet, there too. `session.paste(target, text)`
 returns a `PasteOutcome`, and a screen reader hears it: how many rows, and what was left out.
 
 - At most 500 rows, and never more items than the store may have (`truncated`).
@@ -344,8 +348,8 @@ returns a `PasteOutcome`, and a screen reader hears it: how many rows, and what 
 `session.getView()` is a `DraftView` (the items, and each `DraftColumn`), `getRow(id)` a `DraftRow` and
 `getCell(id, columnId)` a `DraftCell`. `subscribe`, `subscribeRow` and `subscribeCell` tell of each: typed text
 tells its own cell and nothing else. `setText` takes typed text and `setValue` an exact value. A
-`DraftSessionEvent` from `onEvent` is a text to announce, a field that gets the focus, or `created` with the rows and
-`isLate`. Call `attach()` while the drafts are on screen.
+`DraftSessionEvent` from `onEvent` is a text to announce, a field that gets the focus, or `created` with the rows, the
+`draftIds` that left, and `isLate`. Call `attach()` while the drafts are on screen.
 
 ### Rows on top
 
@@ -362,7 +366,8 @@ grid.releaseKeepOnTop();
 The rows stand above the list, the newest first, at most 500. They are ordinary rows: they can be selected,
 edited and copied, and live changes and deletes reach them. Each shows once, because its own place in the list is
 left out. While that place was not read yet, `aria-rowcount` is -1: nobody knows whether the server's count has
-the row already. A refresh lets the rows go when its first rows land; one that fails keeps them.
+the row already. A refresh lets the rows go when its first rows land; one that fails keeps them. A select-all has
+those that match the filter: the server is asked, as for pinned rows.
 
 `snapshot.drafts` (`DraftsState`) has the number of items that are being created and the columns that show for
 them.
