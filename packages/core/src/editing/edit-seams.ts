@@ -24,7 +24,7 @@ export type EditRejectReason =
   | "row-locked"
   | "not-a-data-row"
   | "controller-declined";
-export interface EditController<TRow> {
+export interface EditController<_TRow = unknown> {
   canEdit(rowId: string, columnId: string): boolean; // sync, pure
   /** true = consumed: an editor is now open on that cell. */
   activate(rowId: string, columnId: string, trigger: EditTrigger, seed?: string): boolean;

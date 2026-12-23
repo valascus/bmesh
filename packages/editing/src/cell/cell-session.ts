@@ -482,17 +482,12 @@ export const createEditSession = <TRow>(
     return [...visibleStart, ...visibleMain, ...visibleEnd].map(({ id }) => id);
   };
   const isAtRest = (): boolean => /^(success|error)$/.test(api.getSnapshot().queryState.kind);
-  const isShown = (rowId: string, columnId?: string): boolean => {
-    // While a new query loads, the rows of the last one are still on screen.
-    if (
-      api._displayRows().indexOf(rowId) === undefined &&
-      (isAtRest() || !api.getSnapshot().rowIdByIndex.includes(rowId))
-    ) {
-      return false;
-    }
-    if (columnId === undefined) return true;
-    return visibleIds().includes(columnId);
-  };
+  const isListed = (rowId: string): boolean => api._displayRows().indexOf(rowId) !== undefined;
+  const isDrawn = (rowId: string): boolean => api.getSnapshot().rowIdByIndex.includes(rowId);
+  /** While a new query loads, the rows of the last one are still on screen. */
+  const isShown = (rowId: string, columnId?: string): boolean =>
+    (isListed(rowId) || (!isAtRest() && isDrawn(rowId))) &&
+    (columnId === undefined || visibleIds().includes(columnId));
   const isGrouped = (): boolean => (api.getState().groupBy?.length ?? 0) > 0;
   const leavesFilter = (row: TRow): boolean => {
     const filter = api.getEffectiveFilter();
@@ -628,8 +623,7 @@ export const createEditSession = <TRow>(
     return cell.saved ? cell.saved.value : row && valueIn(cell, row);
   };
   /** Listed, or still on screen from the query before. */
-  const isOnScreen = (rowId: string): boolean =>
-    isShown(rowId) || api.getSnapshot().rowIdByIndex.includes(rowId);
+  const isOnScreen = (rowId: string): boolean => isListed(rowId) || isDrawn(rowId);
   /** The last read of the groups failed, perhaps the one after a save: an echo reads them again. */
   const hasFailedGroups = (): boolean => {
     const { queryState } = api.getSnapshot();
@@ -1283,8 +1277,9 @@ export const createEditSession = <TRow>(
     const { rowId, columnId, rules } = editor;
     const byBlur = source === "blur";
     const before = cells.get(keyOf(rowId, columnId));
-    const finish = (): boolean => {
+    const finish = (then?: () => void): boolean => {
       close();
+      then?.();
       // After Tab the next editor takes the focus, see `commitAndMove`.
       if (source === "enter" || source === "api") focusCell(editor);
       moveRows();
@@ -1338,11 +1333,7 @@ export const createEditSession = <TRow>(
     const save = (): boolean => {
       const cell = cellOf(editor);
       cell.draft = draftOf(editor, undefined, done); // holds the cell until it is sent
-      close();
-      enqueue(cell, done);
-      if (source === "enter" || source === "api") focusCell(editor);
-      moveRows();
-      return true;
+      return finish(() => enqueue(cell, done));
     };
     const verdict = verdictOf(editor, value);
     if (!isPromise(verdict)) return verdict === undefined ? save() : reject(verdict);
@@ -1379,7 +1370,7 @@ export const createEditSession = <TRow>(
   const canEdit = (rowId: string, columnId: string): boolean => {
     if (!channel.isConnected()) return false; // no way to show what the server answers
     const column = columnOf(columnId);
-    const rules = column && cellEditorOf(column, options.editors?.[columnId]);
+    const rules = column && rulesOf(column);
     return (
       rules !== undefined &&
       rules.accepts(api.getCellValue(rowId, columnId)) &&
@@ -1412,7 +1403,7 @@ export const createEditSession = <TRow>(
     typed: string | undefined,
   ): boolean => {
     const column = columnOf(columnId);
-    const rules = column && cellEditorOf(column, options.editors?.[columnId]);
+    const rules = column && rulesOf(column);
     const row = ledger.latest(rowId);
     if (column === undefined || rules === undefined || row === undefined) return false;
     const cell = cells.get(keyOf(rowId, columnId));
