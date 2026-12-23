@@ -347,6 +347,11 @@ const create = <TRow>(
         if (state === "ready" || (isUp ? last < edge : start > edge)) return;
         edge = isUp ? start : last;
         if (isUp && state === "loading") continue;
+        if (start + by < 0) {
+          // The list has no room for it: one of these rows went, nobody said which, and a place loads.
+          cache.setRows(key, start, rows.slice(0, Math.max(0, last + by - 1 - start)));
+          return;
+        }
         // It gives way to one that stays.
         const beside = all[isUp ? i - 1 : i + 1];
         const its = beside && beside.start + (isUp ? beside.rows.length : 0);
@@ -726,12 +731,19 @@ const create = <TRow>(
     outdate() {
       under.outdate();
       going = pending();
-      kept = [];
-      if (going.size + apart.size === 0 || query.isGrouped()) return;
+      if (going.size + apart.size === 0 || query.isGrouped()) return void (kept = []);
       hook();
       if (!isLanding) goneFrom.clear(); // of a read that was given up
       const landed = Math.max(0, ...blocks().map((block) => block.landed));
-      reading = { since: (clock += 1), landed, keepsBusy: false, asked: 0 };
+      clock += 1;
+      // Their steps will not be applied. That they moved is known until the list was read: a stop can come first.
+      if (kept.length > 0) {
+        const own = moved.get(query.rowKey()) ?? new Map<string, number>();
+        for (const { rowId } of kept) own.set(rowId, clock);
+        moved.set(query.rowKey(), own);
+        kept = [];
+      }
+      reading = { since: clock, landed, keepsBusy: false, asked: 0 };
     },
     reset(kind) {
       under.reset(kind);

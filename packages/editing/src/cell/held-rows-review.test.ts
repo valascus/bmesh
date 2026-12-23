@@ -50,6 +50,30 @@ describe("held rows, second review", () => {
     expect(h.api._displayRows().rowAt(0)).toMatchObject({ rowId: "k0" });
   });
 
+  it("T-ED-33 (R02) a row above that went while the grid was stopped: the list keeps its first row, and what is not sure loads (live patches)", async () => {
+    const h = await mountHeld({ ...small, live: true });
+    for (const row of [8, 14, 20, 14, 8, 0]) await h.scroll(row);
+    await h.scroll(12);
+    h.api.stop();
+    await h.settle();
+    h.server.change("k3", null); // nobody hears of it
+    h.api.start();
+    await h.settle();
+    expect(h.api._displayRows().rowAt(0)).toMatchObject({ rowId: "k0" });
+    const ids = Array.from({ length: 16 }, (_, i) => h.api._displayRows().rowAt(i)?.rowId ?? "-");
+    const all = h.server.list().map(({ id }) => id);
+    const missing = ids.filter((id, i) => {
+      const before = ids[i - 1];
+      const isSure = i > 0 && all.includes(id) && all.includes(before!);
+      return isSure && all[all.indexOf(id) - 1] !== before;
+    });
+    // k3 is still there, in rows that were read before: no other row may be missing beside it.
+    expect(missing).toEqual([]);
+    h.server.state.isSlow = false;
+    await h.scroll(0);
+    expect(h.screen()).toEqual(h.wanted());
+  });
+
   it("T-ED-33 (R03) a row with an open editor stays a row when it is the last one before the rows that are read again (without live patches)", async () => {
     const h = await mountHeld(small);
     for (const row of [8, 14, 20]) await h.scroll(row);
