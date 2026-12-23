@@ -236,6 +236,37 @@ describe("totals of all rows that match", () => {
     expect(asked).toBe(1);
     grid.destroy();
   });
+
+  it("T-AG-10 a hidden computed column gets another expression: summed again; removed: unavailable", async () => {
+    const adapter = new InMemoryAdapter<Payment>({
+      rows,
+      columns: paymentColumns,
+      getRowId: (row) => row.id,
+      computedColumns: computeColumns(({ expression }, row) =>
+        expression === "fee" ? row.fee : row.amount,
+      ),
+    });
+    const net = (expression: string) => ({ id: "net", expression, dataType: "currency" as const });
+    const grid = createGrid<Payment>({
+      adapter,
+      getRowId: (row) => row.id,
+      querySurface: querySurface({ computedColumns: [net("amount")] }),
+      totals: totals({ columns: ["net"], by: "currency" }),
+    });
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 80));
+    const pounds = () => formatTotal(grid.getSnapshot().totals!.values.net ?? null)[1];
+    grid.setColumnVisibility("net", false);
+    await settle();
+    expect(pounds()).toBe("GBP 9.90");
+    expect(grid.setComputedColumns([net("fee")]).ok).toBe(true);
+    expect(grid.getSnapshot().totals!.status).toBe("loading");
+    await settle();
+    expect(grid.getSnapshot().totals!.status).toBe("ready");
+    expect(pounds()).toBe("GBP 0.30");
+    expect(grid.setComputedColumns([]).ok).toBe(true);
+    expect(grid.getSnapshot().totals).toMatchObject({ status: "unavailable", values: {} });
+    grid.destroy();
+  });
 });
 
 describe("T-AG-09 the totals belong to the query of the rows", () => {

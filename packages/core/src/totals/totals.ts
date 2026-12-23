@@ -57,6 +57,7 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
   };
 
   let adapter = ctx.adapter();
+  let schema: readonly ColumnDef<TRow>[] | undefined;
   let rowKey: string | undefined;
   /** What the totals of the committed query are asked with; undefined when they cannot be. */
   let wanted: { readonly key: string; readonly query: Omit<Query<TRow>, "range"> } | undefined;
@@ -97,11 +98,11 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
   // ─── The query ──────────────────────────────────────────────────────────────
   const clausesOf = (
     of: TotalsSpec | undefined,
-    schema: readonly ColumnDef<TRow>[],
+    from: readonly ColumnDef<TRow>[],
   ): AdapterResult<readonly AggregationClause<TRow>[]> => {
     const made: AggregationClause<TRow>[] = [];
     for (const id of of?.columns ?? []) {
-      const column = schema.find((candidate) => candidate.id === id);
+      const column = from.find((candidate) => candidate.id === id);
       if (!column || !isFieldBackedColumn(column)) {
         return err(gridError("validation", `Totals: "${id}" is not a column with a field.`));
       }
@@ -146,10 +147,10 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
   };
   const readQuery = (): typeof wanted => {
     if (!supports(clauses)) return undefined;
-    const { filter, search, params } = query.committed();
+    const view = query.committed();
+    const { filter, search, params } = view;
     const of = {
-      ...definedProps({ filter, search, params, computedColumns: undefined }),
-      ...definedProps({ computedColumns: computedFor(query.committed()) }),
+      ...definedProps({ filter, search, params, computedColumns: computedFor(view) }),
       aggregations: clauses,
     } as Omit<Query<TRow>, "range">;
     const key = canonicalQueryKey(of, { for: "totals" });
@@ -244,13 +245,16 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
   /** After each publication: another query or adapter, rows that landed, changes that were applied. */
   const settle = (): void => {
     const isOther = adapter !== ctx.adapter();
-    if (isOther || rowKey !== query.rowKey()) {
-      adapter = ctx.adapter();
-      rowKey = query.rowKey();
-      if (isOther) {
-        const next = clausesOf(spec, ctx.schema());
+    const columns = ctx.schema();
+    if (isOther || schema !== columns || rowKey !== query.rowKey()) {
+      // A computed column may be another one now, or gone, also while no row has it.
+      if (schema !== columns) {
+        const next = clausesOf(spec, columns);
         clauses = next.ok ? next.value : [];
       }
+      adapter = ctx.adapter();
+      schema = columns;
+      rowKey = query.rowKey();
       renew(isOther);
     }
     const stale = isStale();
