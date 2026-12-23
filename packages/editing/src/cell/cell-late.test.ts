@@ -2,6 +2,7 @@
  * Late patches, and marks and reads that have to end (the rules A to D of `row-ledger.ts`), one order
  * at a time. `cell-session.fuzz.test.ts` looks for more of them.
  */
+import { types } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { gridError, type ColumnDef, type LivePatch } from "@bmesh/core";
 import { flush, itemColumns, mountCells, type CellHarness, type Item } from "./cell.harness";
@@ -23,6 +24,14 @@ const patch = (rowId: string, field: keyof Item, value: string): LivePatch<Item>
   value,
   previousValue: null,
 });
+const money: ColumnDef<Item> = {
+  id: "money",
+  type: "custom",
+  header: "Money",
+  editable: true,
+  valueGetter: (row: Item) => row.amount,
+} as ColumnDef<Item>;
+
 describe("a value without a mark that the server does not have", () => {
   it("T-ED-11 the answer goes over a patch that core still has in its queue", async () => {
     // Seed 611331 (live) in short. No frame runs from the patch to the answer.
@@ -67,14 +76,6 @@ describe("a value without a mark that the server does not have", () => {
     expect(h.server.rows[1]!.status).toBe("matched");
     expect(phaseOf(h, "r1", "status") ?? h.shown("r1", "status")).toBe("matched");
   });
-
-  const money: ColumnDef<Item> = {
-    id: "money",
-    type: "custom",
-    header: "Money",
-    editable: true,
-    valueGetter: (row: Item) => row.amount,
-  } as ColumnDef<Item>;
 
   it("T-ED-13 a column without a field: a late patch after the answer is marked, also when the read fails", async () => {
     const h = await mountCells({
@@ -467,6 +468,94 @@ describe("a row that goes and comes back in one frame", () => {
       expect(h.api.getRow("r1")).toEqual(h.server.rows[1]);
       expect(h.session.getEditing()).toEqual([]);
     }
+  });
+});
+
+describe("what the grid still has to do", () => {
+  it("T-ED-11 the grid shows the saved value already, and an older answer lands before its next frame", async () => {
+    const h = await mountCells({ rows: 3, live: true });
+    h.server.stream = false;
+    write(h, "r1", { status: "matched" });
+    h.emit([patch("r1", "status", "matched")]);
+    await h.settle(); // shown
+    write(h, "r1", { status: "open" }); // a colleague; the patch is late
+    h.holdReads = true;
+    h.api.refresh();
+    await h.settle();
+    h.reads[0]!.read(); // reads open
+    save(h, "r1", "status", "matched");
+    h.edit("r1", "status", "open");
+    h.session.cancel();
+    // Not a change for the grid, but the server has to be told: the cell is not sure of it.
+    h.edit("r1", "status", "open");
+    void h.session.commit("enter");
+    h.edit("r1", "status", "matched");
+    void h.session.commit("enter");
+    while (h.saves.length > 0) {
+      const [each] = h.saves;
+      each!.answer(each!.handle());
+      await flush();
+    }
+    h.reads[0]!.answer(); // no frame has run
+    await flush();
+    expect(phaseOf(h, "r1", "status") ?? h.shown("r1", "status")).toBe("matched");
+    await h.settle();
+    expect(h.api.getRow("r1")).toEqual(h.server.rows[1]);
+  });
+
+  it("T-ED-13 a row that went and is back before the answer is not gone", async () => {
+    const h = await mountCells({ rows: 3, live: true });
+    h.server.stream = false;
+    save(h, "r1", "due", "2027-05-28");
+    const [row] = h.server.rows.splice(1, 1);
+    h.emit([{ kind: "row-delete", rowId: "r1", row: row!, index: 1 }]);
+    await h.settle();
+    h.holdReads = true; // what the session does, not a request that core makes
+    h.server.rows.splice(1, 0, row!);
+    h.emit([{ kind: "row-insert", rowId: "r1", row: row!, index: 1 }]);
+    h.saves[0]!.handle();
+    h.saves[0]!.answer(); // stored as sent; the grid has not drawn the row yet
+    await flush();
+    await h.settle();
+    const during = phaseOf(h, "r1", "due") ?? h.shown("r1", "due");
+    expect(["unknown", "2027-05-28"]).toContain(during);
+    for (const read of h.reads.slice()) read.answer();
+    await h.settle();
+    expect(phaseOf(h, "r1", "due") ?? h.shown("r1", "due")).toBe("2027-05-28");
+    expect(h.api.getRow("r1")).toEqual(h.server.rows[1]);
+  });
+
+  it("T-ED-13 a `valueGetter` that cannot be watched counts as one that shows every field", async () => {
+    const secret: ColumnDef<Item> = {
+      ...money,
+      valueGetter: (row: Item) => {
+        if (types.isProxy(row)) throw new Error("not a row of mine");
+        return row.amount;
+      },
+    } as ColumnDef<Item>;
+    const h = await mountCells({
+      rows: 3,
+      live: true,
+      columns: [itemColumns[0]!, itemColumns[1]!, secret],
+      editors: { money: { kind: "money" } },
+    });
+    h.server.stream = false;
+    save(h, "r1", "money", "50");
+    h.saves[0]!.answer(write(h, "r1", { amount: "50" }));
+    await h.settle();
+    h.failReads = true;
+    h.emit([patch("r1", "amount", "7")]);
+    await h.settle();
+    expect(phaseOf(h, "r1", "money")).toBe("unknown");
+  });
+
+  it("T-ED-06 a custom column without `formatValue`: the mark shows what was entered", async () => {
+    const h = await mountCells({
+      columns: [itemColumns[0]!, itemColumns[1]!, money],
+      editors: { money: { kind: "money" } },
+    });
+    save(h, "r1", "money", "50");
+    expect(h.session.getView().marks).toMatchObject([{ phase: "saving", text: "50" }]);
   });
 });
 
