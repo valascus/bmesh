@@ -50,6 +50,37 @@ For `usesClock` the grid looks at the date each quarter of an hour, while such a
 nothing and does not render: it repaints the rows on screen, and draws what a `renderCell` of the column returned
 anew. A row that sorts by today stays where it is until the next refresh.
 
+## Column types
+
+A column definition of the adapter has an `id` and a `type`. `ColumnDef` is one of these:
+
+| Type of `ColumnDef`  | `type`       | It also has                               |
+| -------------------- | ------------ | ----------------------------------------- |
+| `NumberColumnDef`    | `"number"`   | `field`                                   |
+| `StringColumnDef`    | `"string"`   | `field`                                   |
+| `DateColumnDef`      | `"date"`     | `field`                                   |
+| `CurrencyColumnDef`  | `"currency"` | `field`, optional `currency`              |
+| `BooleanColumnDef`   | `"boolean"`  | `field`                                   |
+| `EnumColumnDef`      | `"enum"`     | `field`, `values`                         |
+| `ActionsColumnDef`   | `"actions"`  | `actions`                                 |
+| `CustomColumnDef`    | `"custom"`   | optional `field` and `subtype`            |
+
+`field` is a `Field<TRow>`: a key of your row. A column without one can have a `valueGetter` (`ValueGetter`).
+`FieldBackedColumnDef` is any definition with a `field`. In code of your own, `isFieldBackedColumn(column)`
+tells them apart and `getColumnValue(column, row)` reads the value, from the field or the getter.
+
+```ts
+import { getColumnValue, isFieldBackedColumn, type ColumnDef } from "@bmesh/core";
+
+const column: ColumnDef<Row> = {
+  id: "size",
+  type: "custom",
+  valueGetter: (row) => (row.amount > 1000 ? "large" : "small"),
+};
+
+const read = (row: Row) => (isFieldBackedColumn(column) ? column.field : getColumnValue(column, row));
+```
+
 ### Which columns can be sorted
 
 | The adapter                                                       | Sorts by                                                                             |
@@ -84,6 +115,60 @@ After an act the focus is on the header cell of the column, wherever it is now; 
 neighbour. The grid's live region says what happened.
 
 `BMeshColumnInsert` is the "+" alone.
+
+## Sort, group and pin from your own buttons
+
+`@bmesh/react` has one function for each act of a header. All return an `AdapterResult`: a refusal has
+`ok: false` and says why.
+
+| Function                                                      | What it does                                                                    |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `cycleColumnSort(api, field, { multi })`                      | The next step of the sort of a field. With `multi` the other sorts stay.         |
+| `setColumnSortDirection(api, field, direction)`               | Sorts `"asc"` or `"desc"`; other sorts stay.                                     |
+| `clearColumnSort(api, field)`, `clearAllSorts(api)`           | Removes one sort, or all.                                                       |
+| `groupColumn(api, field)`, `ungroupColumn(api, field)`        | Adds a group level at the end, or removes it.                                   |
+| `pinColumnStart(api, id)`, `pinColumnEnd`, `unpinColumn`      | Pins a column to a side, or releases it.                                        |
+| `hideColumn(api, id)`                                         | Hides it. If the focused cell was in it, the focus goes to a visible neighbour. |
+
+The sort and group functions take a field; the others take the id of the column. The options of
+`cycleColumnSort` are `CycleColumnSortOptions`.
+
+## Column filters
+
+A column filter is a `ColumnFilterModel`: an operator with a `value`, a pair of values for `between`,
+`values` for `in` and `notIn`, or nothing for `isNull` and `isNotNull`.
+
+```ts
+import { normalizeColumnFilterModel } from "@bmesh/core";
+
+api.setColumnFilter("status", { op: "in", values: ["open", "held"] });
+api.setColumnFilter("amount", { op: "gte", value: 100 });
+
+normalizeColumnFilterModel({ op: "contains", value: "" }); // null: no filter
+```
+
+| Type or function             | What it is                                                                          |
+| ---------------------------- | ------------------------------------------------------------------------------------ |
+| `ColumnFiltersState`         | The column filters of a grid, by column id.                                          |
+| `ScalarColumnFilterOperator` | `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `contains`, `startsWith`, `endsWith`.         |
+| `ListColumnFilterOperator`   | `in`, `notIn`.                                                                       |
+| `NullColumnFilterOperator`   | `isNull`, `isNotNull`.                                                               |
+| `ColumnFilterValue`          | A `ColumnFilterScalarValue` (string, number, boolean) or a `ColumnFilterDateValue`, a text. |
+| `isColumnFilterOperator(op)` | Whether an `Operator` can stand in a column filter.                                  |
+| `normalizeColumnFilterModel` | The model, or `null` when it says nothing, such as an empty text or an empty list.   |
+
+For a filter control of your own, the slot `renderColumnFilterControl` gets a `ColumnFilterSlotContext`:
+`column`, `label`, `model`, `operators` (those the adapter and the column allow) and `setModel(model)`, which
+waits a moment before it asks, as is right for typing. `useColumnFilter(api, column)` gives the same outside of
+a slot. `column` is a `NormalizedColumn` of `api.getSnapshot().columnLayout`.
+
+`formatChipLabel({ column, model, formatContext, messages })` (`FormatChipLabelInput`) writes a filter as one
+line, such as "Amount Greater than 100", for a chip of your own.
+
+`BMeshColumnFilterControl` of `@bmesh/base-ui` is the ready control (`BMeshColumnFilterControlProps`:
+`context`, `defaultOpen`). `BMeshColumnHeaderControls` puts menu, filter and "+" together
+(`BMeshColumnHeaderControlsProps`: `context`, `filterContext`, `insert`). The props of `BMeshColumnMenu` are
+`BMeshColumnMenuProps`: `context`, `defaultOpen` and `width`.
 
 ## Requests
 
