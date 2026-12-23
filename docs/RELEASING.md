@@ -15,6 +15,20 @@
 - **Published at 0.1.0:** `@bmesh/core`, `@bmesh/react`, `@bmesh/themes`, `@bmesh/base-ui`, `@bmesh/finance`, `@bmesh/export-excel`, `@bmesh/adapter-kit`, `@bmesh/adapter-rest`, `@bmesh/adapter-devextreme-datasource-loader`, `@bmesh/i18n-i18next`, `@bmesh/multi-grid` (~11 packages).
 - **Not published:** any package marked `private: true` (apps, and any future stub such as `@bmesh/adapter-devextreme-odata`, which is **deferred to v2 with no published stub**).
 
+## Version ranges of the packages
+
+`bun run smoke-install` installs the tarballs with the newest version of each peer that its range allows, and with `--oldest` with the lowest. Both import every entry and check its types.
+
+| Range | Where | Why |
+| --- | --- | --- |
+| `@bmesh/*`: `^<version>`, as a dependency and as a peer | all but core and themes | All packages are released together and use each other's new functions, so one of another minor does not fit. `^` and not the exact version, so that an app has one copy of core. In the repo a dependency says `workspace:^`, and a peer says `*`: Changesets would make the release `1.0.0` when a peer leaves its range. |
+| `react`, `react-dom`: `^19.0.0` | react, base-ui, finance, editing | The compiled code needs `react/compiler-runtime`, which React has since 19. The unit tests run on 19.2.6; on 19.0.0 they passed on 2026-12-23, but for the one that uses `<Activity>`, which came with 19.2. |
+| `@base-ui/react`: `^1.4.1` | base-ui | The tests run on 1.4.1. |
+| `exceljs`: `^4.4.0` | export-excel | The tests run on 4.4.0, which is also the newest that npm finds for the range. |
+| `i18next`: `^26.3.0` | i18n-i18next | The tests run on 26.3.0. Only its types are used. |
+| `vitest`: `^4.1.6`, optional | core | For `@bmesh/core/testing` only. |
+| `hono`: `^4.0.0`, optional | core, adapter-kit | For the test server of the `/testing` entries only. |
+
 ## One-time trusted-publishing bootstrap (manual, before the first CI release)
 
 A new scoped package cannot have package-level trust configured until the package exists on the registry. Bootstrap each shipped package once, locally, by a maintainer with publish rights:
