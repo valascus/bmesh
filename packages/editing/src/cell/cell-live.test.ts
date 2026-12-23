@@ -230,3 +230,18 @@ describe("editing next to live changes", () => {
     }
   });
 });
+
+describe("a row that gets a new id while it is edited", () => {
+  // The server took the save under the old id, and does not send the grid its own change again.
+  it("the save that was running is answered with the new id: the cell shows what was saved", async () => {
+    const h = await mount({ deferred: false });
+    save(h, "r1", "amount", "55");
+    await h.settle();
+    h.emit([write(h, "r1", { id: "real" })]);
+    await h.settle();
+    write(h, "real", { amount: "55" });
+    h.saves[0]!.answer(h.server.rows.find(({ id }) => id === "real")!);
+    await h.settle();
+    expect(h.shown("real", "amount")).toBe("55");
+  });
+});

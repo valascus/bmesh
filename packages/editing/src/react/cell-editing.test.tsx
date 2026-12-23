@@ -769,3 +769,17 @@ describe("CellEditing", () => {
     api.destroy();
   });
 });
+
+describe("INV-20 a row that gets a new id while its editor is open", () => {
+  it("the editor stays, with what was typed", async () => {
+    const h = await mount({ rows: 5, live: true });
+    open("r1", "name");
+    fireEvent.change(input(), { target: { value: "half a wo" } });
+    const previousRow = h.server.rows[1]!;
+    const row = { ...previousRow, id: "real" };
+    h.server.rows[1] = row;
+    h.emit([{ kind: "row-update", rowId: "r1", row, previousRow }]);
+    await h.settled();
+    expect(input()?.value).toBe("half a wo");
+  });
+});
