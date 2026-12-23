@@ -1847,6 +1847,9 @@ const runPlaces = async (seed: number, mode: Mode): Promise<string[]> => {
 const FOUND = [
   12260, 18539, 22816, 701325, 712367, 805472, 809241, 811037, 820365, 826772, 835694, 852789,
   910554, 913121, 914090, 919630,
+  // An old value without a mark: a dropped save that was stored, and an older answer of another column.
+  9000258,
+  21401005,
 ];
 
 /** The same for the places of the rows. */
