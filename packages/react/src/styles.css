@@ -690,10 +690,19 @@
   justify-content: center;
 }
 
-/* An action that says why it is not available keeps the focus, so it is not `:disabled`. */
+/* An action that says why it is not available keeps the focus, so it is not `:disabled`, and its words
+   need 4.5:1 (WCAG 1.4.3). GrayText alone has less. With the surface behind them: the face of a button is
+   light in a dark theme too. */
 .bmesh-actions-cell [aria-disabled="true"] {
-  color: GrayText;
+  background: var(--bmesh-color-surface, Canvas);
+  color: var(--bmesh-color-muted, color-mix(in srgb, GrayText 85%, CanvasText));
   cursor: default;
+}
+
+@media (forced-colors: active) {
+  .bmesh-actions-cell [aria-disabled="true"] {
+    color: GrayText;
+  }
 }
 
 .bmesh-actions-kebab-menu {
