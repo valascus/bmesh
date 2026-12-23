@@ -20,7 +20,7 @@ import type { NormalizedColumn } from "../grid/column-overlay";
 import type { GridContext, GridStore } from "../grid/internal/seams";
 import type { GroupTreeController } from "../group-tree/group-tree-controller";
 import type { GridQueryController } from "../query/query-controller";
-import type { ComputedColumnDef, QuerySurface } from "../query/query-surface-model";
+import type { QuerySurface } from "../query/query-surface-model";
 import type { ColumnValuesModule } from "../values/column-values";
 import { defaultHeaderHeight, densityOf, type DensityValue } from "../view/density";
 import { createAutoWidths, type AutoWidthOptions } from "./auto-width";
@@ -345,7 +345,7 @@ const createViewStateController = <TRow>(
     const filterSlots = fitSlots(wanted.filterSlots ?? {}, dropped);
     if (dropped.length > 0 && options?.onUnknownRef === "error") {
       const refs = dropped.map((d) => `${d.facet}:${d.ref}`).join(", ");
-      return fail(err(gridError("validation", `View state references unknown columns (${refs}).`)));
+      return fail(err(gridError("validation", `This grid cannot have all of the view (${refs}).`)));
     }
 
     const { columns: layout, sort, groupBy, filters } = resolved.state;
@@ -451,7 +451,9 @@ export const viewState = ({ initial, autoWidth }: ViewStateOptions = {}): ViewSt
     if (!applied.ok) {
       console.error(`[bmesh] viewState.initial was rejected: ${applied.error.message}`);
     } else if (lost.length > 0) {
-      console.error(`[bmesh] viewState.initial names unknown columns: ${lost.join(", ")}`);
+      console.error(
+        `[bmesh] viewState.initial has parts that this grid cannot have: ${lost.join(", ")}`,
+      );
     }
   },
 });

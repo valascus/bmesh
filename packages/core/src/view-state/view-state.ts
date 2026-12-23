@@ -231,18 +231,6 @@ export const encodeViewState = (state: ViewState): string =>
     ...(state.density ? { density: state.density } : {}),
   });
 
-const KNOWN_TOP_LEVEL_KEYS = /* @__PURE__ */ new Set([
-  "version",
-  "columns",
-  "computedColumns",
-  "sort",
-  "groupBy",
-  "expansionDefaults",
-  "filters",
-  "filterSlots",
-  "density",
-]);
-
 const isStringArray = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((x) => typeof x === "string");
 

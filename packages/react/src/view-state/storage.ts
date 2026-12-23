@@ -42,6 +42,18 @@ const viewCodec: ViewCodec<ViewState> = {
 /** What `usePersistedViewState` has not written yet, by storage: a `load` writes it first. */
 const waiting = new WeakMap<object, () => void>();
 
+/** Runs `save` after `ms`, or when `waiting` is asked to. Returns what stops the timer only. */
+const saveLater = (storage: object, ms: number, save: () => void): (() => void) => {
+  const write = (): void => {
+    clearTimeout(timer);
+    waiting.delete(storage);
+    save();
+  };
+  const timer = setTimeout(write, ms);
+  waiting.set(storage, write);
+  return () => clearTimeout(timer);
+};
+
 /**
  * Keeps a view in `localStorage` under `key`. Without a codec the value is a `ViewState`. On a server,
  * and where the browser forbids it, there is nothing to load and `save` does nothing.
@@ -123,15 +135,10 @@ export const usePersistedViewState = <T>(
       waiting.delete(storage); // changed and changed back
       return undefined;
     }
-    const write = (): void => {
-      clearTimeout(timer);
-      waiting.delete(storage);
+    return saveLater(storage, debounceMs, () => {
       saved.current = { storage, key };
       storage.save(value);
-    };
-    const timer = setTimeout(write, debounceMs);
-    waiting.set(storage, write);
-    return () => clearTimeout(timer);
+    });
     // `key` is the content of `value`.
   }, [storage, key, debounceMs]);
 

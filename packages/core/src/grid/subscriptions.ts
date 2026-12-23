@@ -36,7 +36,7 @@ export const createListeners = () => {
     },
     // A copy, so callbacks can safely add and remove.
     notify(): void {
-      for (const listener of [...set]) listener();
+      for (const listener of Array.from(set)) listener();
     },
     isEmpty: () => set.size === 0,
     clear: () => set.clear(),

@@ -155,7 +155,8 @@ dropping anything. `resetViewState()` applies the default.
 ```ts
 const result = api.applyViewState(saved);
 if (!result.ok) toast(result.error.message);
-else if (result.value.dropped.some((d) => d.widensResult)) toast("You see more rows than this view had.");
+else if (result.value.dropped.some((d) => d.widensResult))
+  toast("You see more rows than this view had.");
 
 const off = api.events.viewApplied?.subscribe(({ applied, dropped, ignored }) => {});
 ```

@@ -15,10 +15,7 @@ export interface UseViewStateResult {
   defaultViewState: ViewState;
   /** True when the view differs from the default in any facet. */
   isDirty: boolean;
-  apply(
-    state: ViewState | unknown,
-    options?: ApplyViewStateOptions,
-  ): AdapterResult<AppliedView>;
+  apply(state: ViewState | unknown, options?: ApplyViewStateOptions): AdapterResult<AppliedView>;
   reset(): AdapterResult<AppliedView>;
 }
 

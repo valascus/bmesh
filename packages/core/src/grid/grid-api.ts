@@ -1,7 +1,11 @@
 import type { Adapter } from "../adapter/adapter";
 import type { ChildRowsApi, ChildRowsModel } from "../rows/child-rows-model";
 import type { ViewStateModel } from "../view-state/view-state-model";
-import type { QuerySurfaceApi, QuerySurfaceModel, SurfaceState } from "../query/query-surface-model";
+import type {
+  QuerySurfaceApi,
+  QuerySurfaceModel,
+  SurfaceState,
+} from "../query/query-surface-model";
 import type { AdapterCapabilities, ExportFormat } from "../adapter/capabilities";
 import type { AdapterResult } from "../adapter/errors";
 import type { ColumnDef } from "../columns/column-def";
@@ -51,7 +55,12 @@ import type {
   SelectionPrunedEvent,
   SortChangeEvent,
 } from "./events";
-import type { ClearableGridStatePatch, ColumnWidth, GridState, PersistedGridState } from "./grid-state";
+import type {
+  ClearableGridStatePatch,
+  ColumnWidth,
+  GridState,
+  PersistedGridState,
+} from "./grid-state";
 import type { HighlightOptions, LiveApi, LiveModel } from "../live/live-model";
 import type { LastChange } from "../live/patch";
 import type { GridSnapshot, ScrollToRowOptions } from "./grid-snapshot";
