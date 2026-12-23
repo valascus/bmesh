@@ -47,7 +47,7 @@ const makeRows = (): readonly Payment[] =>
       reference: `REF-${String(i).padStart(4, "0")}`,
       currency,
       amount: currency === "JPY" ? whole : `${whole}.${String(i % 100).padStart(2, "0")}`,
-      fee: i < 3 ? "0.10" : null,
+      fee: i < 3 ? (currency === "JPY" ? "10" : "0.10") : null,
     };
   });
 

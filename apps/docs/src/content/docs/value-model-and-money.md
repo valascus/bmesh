@@ -47,7 +47,7 @@ splitMoney("100.00", 3); // { ok: true, value: ["33.33", "33.33", "33.34"] }
   error. With `scale`, more digits than the scale is an error: it never rounds silently.
 - `formatMoney(value, { currency, locale?, scale?, scales? })` (`FormatMoneyOptions`) rounds extra
   digits half away from zero, uses `MONEY_MINUS` for negatives and `EMPTY_MONEY` for empty values.
-  `currencyScale(code, overrides?)` knows GBP/EUR/USD 2 and JPY 0; unknown codes default to 2.
+  `currencyScale(code, overrides?)` asks `Intl` (GBP 2, JPY 0, TND 3); what is no code gets 2.
 - `sumByDimension(rows, options)` (`SumByDimensionOptions`) returns `DimensionSum` entries sorted
   by dimension, null last (`compareDimensions`). `by` may return an array for several dimensions;
   then each entry also carries `dimensions`. It throws a `RangeError` on a non-decimal value.
@@ -116,8 +116,8 @@ searchableColumnIds(columns); // text, custom and progress columns plus declared
 
 `AggregationClause.by` asks for one value per dimension combination (D-20).
 `aggregateByDimension(rows, clause, columns)` evaluates one such clause. Money (decimal strings)
-aggregates exactly; a value that is not an exact decimal makes that dimension's value `null` rather
-than a guess.
+aggregates exactly, and numbers by their shortest text. A value that cannot be read makes that dimension
+`unknown`, with `value: null`; without `unknown`, `null` means that there was no value.
 
 ## In-memory adapter behaviour
 

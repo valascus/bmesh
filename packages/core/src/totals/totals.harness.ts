@@ -62,6 +62,8 @@ export class PaymentServer {
   ignoresAbort = false;
   /** Leaves the sums out. */
   isSilent = false;
+  /** Counts one row more in its totals than in its list. */
+  miscounts = false;
   private isMuted = false;
   private readonly inner: InMemoryAdapter<Payment>;
   private readonly observers = new Set<PatchObserver<Payment>>();
@@ -96,6 +98,7 @@ export class PaymentServer {
           }
           void early.then((result) => {
             if (this.isSilent && result.ok) delete result.value.aggregates;
+            if (this.miscounts && mine && result.ok) result.value.totalCount! += 1;
             resolve(result);
           });
         });

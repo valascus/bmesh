@@ -33,7 +33,7 @@ test("T-AG-01 one line per currency, exact, at the bottom and under its column",
     /^GBP /,
     /^JPY [\d,]+$/,
   ]);
-  await expect(lines(page, "fee")).toHaveText(["EUR 0.10", "GBP 0.10", "JPY 0"]);
+  await expect(lines(page, "fee")).toHaveText(["EUR 0.10", "GBP 0.10", "JPY 10"]);
   expect(await offBy(page, "amount")).toBeLessThan(1);
   expect(await offBy(page, "fee")).toBeLessThan(1);
 
@@ -55,6 +55,22 @@ test("T-AG-01 one line per currency, exact, at the bottom and under its column",
 
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(exemptBodyScroller(violations)).toEqual([]);
+  // T-ST-04 dimmed rows and sums can still be read (WCAG 1.4.3), in both themes.
+  for (const theme of ["Light", "Dark"]) {
+    await page.getByLabel("Theme").selectOption({ label: theme });
+    await page.evaluate(() => {
+      for (const part of document.querySelectorAll(".bmesh, .bmesh-totals")) {
+        part.setAttribute("data-bmesh-stale", "");
+      }
+    });
+    await page.waitForTimeout(300);
+    const dimmed = await new AxeBuilder({ page })
+      .include(".bmesh")
+      .withRules(["color-contrast"])
+      .analyze();
+    expect(dimmed.violations).toEqual([]);
+    expect(dimmed.passes.flatMap(({ nodes }) => nodes).length).toBeGreaterThan(20);
+  }
   await expect(page.locator(".bmesh")).toHaveAttribute("aria-rowcount", "302");
   await expect(footer(page)).toHaveAttribute("aria-rowindex", "302");
 });
@@ -87,7 +103,9 @@ test("T-AG-04 T-AG-09 T-AG-10 one request for another question, none for another
   await expect(subtotal).toHaveCSS("text-overflow", "ellipsis");
   await expect(subtotal).toHaveCSS("white-space", "nowrap");
   await subtotal.hover();
-  await expect(page.locator(".bmesh-truncation-tooltip")).toHaveText(/^EUR .*, GBP .*, JPY [\d,]+$/);
+  await expect(page.locator(".bmesh-truncation-tooltip")).toHaveText(
+    /^EUR .*, GBP .*, JPY [\d,]+$/,
+  );
   await page.waitForTimeout(300);
   await expect(status(page)).toHaveText("ready, 1 requests for totals");
   await page.getByRole("checkbox", { name: "Group by account" }).click();

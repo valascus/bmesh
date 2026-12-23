@@ -33,46 +33,64 @@ A grid that uses neither does not bundle them.
 - The same sums appear in the group rows of a grouped view. `groupSubtotals: false` leaves them out.
 
 The footer says "Total, 1,204 items" and shows one line per currency, sorted by code, with the code in
-front when there is more than one. JPY has no decimals, and `–` means that there was no amount to add. If
+front when there is more than one, and always in group rows. The decimals are those of the currency, or
+more when the sum has more: no digit is rounded away. `–` means that there was no amount to add. If
 the adapter only estimates its count it says "about", and without a count it gives no number.
 `<BMesh.Footer>` does the same for the number of rows.
 
 `renderTotal` of `TotalsFooterProps` replaces the content of a cell. It gets the `columnId`, the `value`
 and the default text as `lines`. `formatTotal(value, options)` makes these lines anywhere else; its
-`FormatTotalOptions` are the `locale` and the `emptyLabel` for amounts without a currency. The texts are
+`FormatTotalOptions` are the `locale`, the `emptyLabel` for amounts without a currency, the
+`unknownLabel`, and `showCode` for totals that stand next to others. The texts are
 the messages `totals.label`, `totals.labelApproximate`, `totals.labelUncounted` and `totals.failed`
 (`TotalsMessageKey`), which `setMessages` can replace; `formatTotalsMessage` fills them in, for a
 footer of your own.
 
 ## When it asks
 
-One request per question, with the reason `aux: "totals"`:
+One request with the reason `aux: "totals"` for each of these, and never more than one per 500 ms for the
+same query:
 
-| What happens                                                                    | Requests for totals  |
-| ------------------------------------------------------------------------------- | -------------------- |
-| Another filter, search or params, `refresh()`, an invalidate, a start           | 1                    |
-| Sort, scroll, group, fold, select, hide, show, move or pin a column, or nothing | 0                    |
-| A filter that is undone before its answer                                       | 0                    |
-| Live changes of a summed or filtered field, inserts and deletes                 | 1 per 500 ms at most |
-| Live changes of another field                                                   | 0                    |
-| `applyPending()`                                                                | 1                    |
+| What happens                                                                            | Requests for totals |
+| --------------------------------------------------------------------------------------- | ------------------- |
+| Another filter, search or params, `refresh()`, an invalidate, a start, `applyPending()` | 1                   |
+| Any push of the adapter, also about a field that is not summed, and an empty one        | 1                   |
+| A save of cell editing                                                                  | 1                   |
+| Sort, scroll, group, fold, select, hide, show, move or pin a column, or nothing         | 0                   |
+| A filter that is undone in the same task                                                | 0                   |
 
 ## They belong to the rows
 
-- While the sums of a new query load, the old ones stay, dimmed (`--bmesh-stale-opacity`). An answer
-  for an older query is dropped, and one that comes before its rows waits for them.
+Totals are `ready` only when they and all rows on screen were asked for after the last thing that may
+have changed the data, and nothing waits that one of them has and the other does not.
+
+- In every other case the last sums stay, in the muted color (`--bmesh-stale-color`), and are asked for
+  again. An answer for an older query is dropped.
 - If the request fails, the rows stay and the footer offers "Try again". That is `api.retry()`, which
   reads the rows again only if they failed too. With the keyboard: arrow down from the header, then Enter.
 - With [deferred live updates](./live-updates.md) a change that waits is not in the totals. The server
   has it already, so an answer that may contain it is not shown: the footer shows the count until
-  `applyPending()`.
+  `applyPending()`. The same goes for a save while other changes wait.
+
+**The limit: an adapter without `subscribe`.** Nobody tells the grid that the data changed between two
+answers. It compares the exact count of the rows with that of the totals, asks once more when they
+differ, and shows the row count if they still do. A change that leaves the count alone is not noticed: after
+a sort, or while scrolling, rows can be newer than the totals. `refresh()` reads both again.
+
+## Amounts that cannot be read
+
+Decimal strings, JS numbers (by their shortest text), exponents (`"1e3"`), a plus and U+2212 are read
+exactly. An amount that is none of these, such as `"(5.00)"`, `"1,000.00"` or `NaN`, makes the total of its
+currency **not known**. The footer says so in words, for screen readers too (`totals.unknown`,
+`totals.unknownWhy`). It is never `–`, which means that there was no amount, and never a sum without it.
+A server says it with `{ dimension: "GBP", value: null, unknown: true }`.
 
 ## The state
 
 `api.getSnapshot().totals`, or `useGridSelector((s) => s.totals)`, is a `TotalsState`:
 
-- `status`: `ready`, `loading` (the `values` are the last ones), `error`, `unavailable` (the adapter
-  cannot sum these columns, or changes wait) or `idle` (nothing is asked for);
+- `status`: `ready`, `loading` (the `values` may not be those of the rows), `error`, `unavailable` (the
+  adapter cannot sum these columns, changes wait, or it counts other rows) or `idle` (nothing is asked for);
 - `values` by column id, `count` with its `countPrecision`, the `queryKey` they belong to, and `error`.
 
 `api.setTotals(spec)` (`TotalsApi`) sums other columns, or none with `undefined`. The rows are not read

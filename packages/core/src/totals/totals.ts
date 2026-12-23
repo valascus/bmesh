@@ -218,6 +218,9 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
         doubted = totalCount;
       } else if (Object.keys(own.values).length > 0) {
         doubted = undefined;
+        // Asked for on a snapshot that did not have the new count of the rows yet.
+        cancelAsk?.();
+        cancelAsk = undefined;
         publish({ status: "ready", ...shownOf(own) }, isOwed);
         return;
       }
@@ -299,8 +302,8 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
   };
 
   // ─── What the grid hears ────────────────────────────────────────────────────
-  /** After each publication: another query or adapter, rows that landed, changes that were applied. */
   let counted: number | undefined;
+  /** After each publication: another query or adapter, rows that landed, changes that were applied. */
   const settle = (): void => {
     const isOther = adapter !== ctx.adapter();
     const columns = ctx.schema();

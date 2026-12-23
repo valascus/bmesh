@@ -139,11 +139,87 @@ describe("T-AG-11 ready totals are those of the rows on screen", () => {
     const h = await openPayments(rows, { isLive: false });
     h.grid.setFilter(inAccount("A"));
     await h.settle(150); // rows (100) are here, totals (200) are not
+    const wrong = watch(h);
     h.server.set("a", { amount: "20.00" });
     h.grid.setFilter(undefined);
     await h.settle(20_000);
+    expect(wrong).toEqual([]);
     expect(h.state().status).toBe("ready");
     expect(centsOf(h.sums())).toBe(sumShown(h.grid.getLoadedRows()));
+    h.grid.destroy();
+  });
+
+  /** Everything that a subscriber sees: each publication, not only the last one. */
+  const watch = (h: Awaited<ReturnType<typeof openPayments>>): string[] => {
+    const wrong: string[] = [];
+    h.grid.subscribe(() => {
+      const { rows: own, queryState, totals: state } = h.grid.getSnapshot();
+      if (state!.status !== "ready" || queryState.kind !== "success") return;
+      const shown = sumShown(
+        own.flatMap((row) => (row.kind === "data" ? [h.grid.getRow(row.rowId)!] : [])),
+      );
+      if (centsOf(h.sums()) !== shown) wrong.push(`${h.clock.t}: ${h.sums()}, rows ${shown}`);
+    });
+    return wrong;
+  };
+
+  it("defer: a sort takes one row in and another out, and a newer change waits: the count is the same", async () => {
+    for (const second of [5, 20, 40]) {
+      const h = await openPayments(rows, { grid: { live: deferredLive() } });
+      const wrong = watch(h);
+      h.server.rowsMs = 60;
+      h.grid.setSort([{ field: "amount", direction: "desc" }]);
+      h.server.remove("b");
+      h.server.insert(payment("n", { amount: "7.00" }));
+      await h.settle(second);
+      h.server.insert(payment("m", { amount: "9.00" }));
+      await h.settle(20_000);
+      expect(wrong).toEqual([]);
+      h.grid.destroy();
+    }
+  });
+
+  it("defer, and a server that only estimates its count: a sort takes a row while a newer change waits", async () => {
+    const h = await openPayments(rows, {
+      capabilities: { totalCount: "approximate" },
+      grid: { live: deferredLive() },
+    });
+    const wrong = watch(h);
+    h.server.rowsMs = 10;
+    h.grid.setSort([{ field: "amount", direction: "desc" }]);
+    await h.settle(5);
+    h.server.rowsMs = 60;
+    h.server.set("a", { amount: "20.00" });
+    h.server.insert(payment("n"));
+    await h.settle(20_000);
+    expect(wrong).toEqual([]);
+    h.grid.destroy();
+  });
+
+  it("a refresh that waits for another one: not ready with the rows of the first", async () => {
+    const h = await openPayments(rows, { isLive: false });
+    const wrong = watch(h);
+    Object.assign(h.server, { rowsMs: 700, totalsMs: 10 });
+    h.grid.refresh();
+    await h.settle(100);
+    h.server.set("a", { amount: "20.00" });
+    h.grid.refresh();
+    await h.settle(20_000);
+    expect(wrong).toEqual([]);
+    expect(`${h.state().status} ${h.sums()}`).toBe("ready GBP 26.00");
+    h.grid.destroy();
+  });
+
+  it("the app says that the list is stale while the totals are on their way: they may be newer", async () => {
+    const h = await openPayments(rows, { grid: { live: deferredLive() } });
+    h.grid.setFilter(inAccount("A"));
+    await h.settle(150);
+    h.grid.markStale();
+    await h.settle(5_000);
+    expect(h.state().status).toBe("unavailable");
+    void h.grid.applyPending();
+    await h.settle(5_000);
+    expect(`${h.state().status} ${h.sums()}`).toBe("ready GBP 11.00");
     h.grid.destroy();
   });
 
@@ -284,6 +360,20 @@ describe("T-AG-13 money", () => {
 });
 
 describe("T-AG-14 count", () => {
+  it("an adapter that counts its totals otherwise: asked once more, then no totals, and rest", async () => {
+    const h = await openPayments(rows);
+    h.server.miscounts = true;
+    h.asked();
+    h.grid.refresh();
+    await h.settle(60_000);
+    expect(h.asked()).toBe(2);
+    expect(h.state()).toMatchObject({ status: "unavailable", values: {} });
+    h.server.miscounts = false;
+    h.grid.refresh();
+    await h.settle();
+    expect(h.state().status).toBe("ready");
+    h.grid.destroy();
+  });
   it("another moment: totals of 3 rows next to a list of 4 are not `ready`", async () => {
     const h = await openPayments(rows, { isLive: false });
     h.server.insert(payment("n", { amount: "100.00" }));
