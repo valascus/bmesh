@@ -49,6 +49,14 @@
   --bmesh-draft-band-bg: Canvas;
 }
 
+/* GrayText is #808080 on a Mac, 3.9:1 on white, under the 4.5:1 of WCAG AA for text. Mixing in the
+   text colour keeps it above that. Forced colors keep the user's own GrayText. */
+@media (forced-colors: none) {
+  :where(:root) {
+    --bmesh-color-muted: color-mix(in srgb, GrayText 85%, CanvasText);
+  }
+}
+
 /* Look options (D-26): Root data attributes. Real specificity so they win over a theme scope
  * that sits on the same element. Banded rows and line styles never reach the adapter. */
 /* The surface, not `transparent`: pinned panes take the row's background and must stay opaque. */
