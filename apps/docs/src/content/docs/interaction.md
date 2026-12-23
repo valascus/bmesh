@@ -110,6 +110,55 @@ openRow.getOpenRowData(); // captured at open, refreshed by every fetch carrying
 The panel is app UI: close it when the row disappears, and return focus with
 `api.focusCell(openRowId)`. The finance pane keeps opening details on double-click (`rowDoubleClick`).
 
+### A panel that follows the row
+
+Pass `openRow: trackOpenRow()` (an `OpenRowModel`) to `useGridApi` or `createGrid`. It adds
+`api.events.rowRemoved` (`RowRemovedEvent`), and keeps the row object of the panel up to date when the
+row is far outside of the loaded window. Without the option none of this is bundled, and a refresh says
+nothing about a row that it did not read.
+
+```tsx
+import { useEffect, useSyncExternalStore } from "react";
+import { interactionOf, trackOpenRow, type GridApi, type OpenRowModel } from "@bmesh/core";
+import { useGridApi, useGridSelector } from "@bmesh/react";
+
+const openRow: OpenRowModel = trackOpenRow();
+const api = useGridApi<Row>({ adapter, getRowId, openRow });
+
+const Panel = ({ api }: { api: GridApi<Row> }) => {
+  const id = useGridSelector(api, (s) => s.openRowId);
+  // Renders when the values of this row change, and not with the grid.
+  const row = useSyncExternalStore(
+    (listener) => (id === undefined ? () => {} : api.subscribeRow(id, listener)),
+    () => interactionOf(api).getOpenRowData(),
+  );
+  useEffect(
+    () =>
+      api.events.rowRemoved?.subscribe(({ rowIds }) => {
+        const host = interactionOf(api);
+        if (rowIds.includes(host.getOpenRow() ?? "")) host.setOpenRow(undefined);
+      }),
+    [api],
+  );
+  return row ? <Details row={row} /> : null;
+};
+```
+
+`rowRemoved` names every row that a live patch deletes, once the delete is applied: at once, or with
+`applyPending()`. The rows of one flush come in one event. For the open row it also fires in the cases below.
+
+| What happened                                                         | The open row was read again | It was not                                                   |
+| --------------------------------------------------------------------- | --------------------------- | ------------------------------------------------------------ |
+| `refresh()`, or an `applyPending()` that reads the rows again         | nothing                     | one request; `rowRemoved` when the server does not return it |
+| A query change (filter, search, sort, groups, a view that is applied) | nothing                     | the same, with the new filter and search                     |
+| A scroll, an expansion, `invalidate()`, a live patch, stop and start  | nothing                     | nothing                                                      |
+| `setAdapter()`                                                        | nothing                     | nothing: the panel keeps the last known row                  |
+
+The request has the reason `aux: "resolve-row"`, goes out after the refresh has settled, and is never
+sent twice for the same cause. When it fails, the panel stays as it is. With an adapter that cannot filter by
+id, a query change fires `rowRemoved` when the row is not loaded, and a refresh does not. The lines
+of a parent row are not rows of the query, so the grid never asks for them.
+
 ## Row state channel
 
 A row's interaction state (selected, focused column, open, highlights, range spans, editing, band)

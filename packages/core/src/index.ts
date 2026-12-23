@@ -559,6 +559,8 @@ export type {
   SelectionColumnOptions,
 } from "./interaction/interaction-options";
 export { createInteractionHost, interactionOf } from "./interaction/open-row";
+export { trackOpenRow } from "./interaction/track-open-row";
+export type { OpenRowModel, RowRemovedEvent } from "./interaction/track-open-row";
 export type {
   CellActivateEvent,
   EditRejectedEvent,

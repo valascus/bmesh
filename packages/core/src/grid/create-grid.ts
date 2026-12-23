@@ -331,16 +331,20 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     pinnedTop: projection.pinnedTop(),
     pinnedBottom: projection.pinnedBottom(),
   });
-
-  const initialSnapshot: GridSnapshot<TRow> = {
-    queryState: enabled ? { kind: "loading", viewQueryKey: query.rowKey() } : { kind: "idle" },
-    locale: columns.locale(),
+  /** The part of a snapshot that shows rows, while there are none. */
+  const noRows = () => ({
     rows: [],
     rowsStartIndex: 0,
     rowsStartOffset: 0,
     rowIdByIndex: [],
-    renderRowMetrics: computeRenderRowMetrics([], () => initialViewport.rowHeight),
+    renderRowMetrics: computeRenderRowMetrics([], viewport.rowHeight),
     ...pinnedBands(),
+  });
+
+  const initialSnapshot: GridSnapshot<TRow> = {
+    queryState: enabled ? { kind: "loading", viewQueryKey: query.rowKey() } : { kind: "idle" },
+    locale: columns.locale(),
+    ...noRows(),
     viewport: initialViewport,
     columnLayout: initialColumnLayout,
     highlights: new Map(),
@@ -616,12 +620,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
           queryState: started
             ? { kind: "loading", viewQueryKey: query.rowKey() }
             : { kind: "idle" },
-          rows: [],
-          rowsStartIndex: 0,
-          rowsStartOffset: 0,
-          rowIdByIndex: [],
-          renderRowMetrics: computeRenderRowMetrics([], () => viewport.rowHeight()),
-          ...pinnedBands(),
+          ...noRows(),
           viewport: { ...s.viewport, scrollTop: 0 },
           columnLayout: columns.layout(),
         };
@@ -694,7 +693,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     gridKey: diagnostics.gridId,
   });
 
-  options.totals?.create({ api, ctx, fetch, groupTree, query, selection, store });
+  const parts = { api, ctx, fetch, groupTree, query, selection, store };
+  options.totals?.create(parts);
+  options.openRow?.create(parts);
   options.exporter?.extend(api);
   options.copier?.extend(api);
   options.viewState?.open(api);

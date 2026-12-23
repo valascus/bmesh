@@ -5,7 +5,7 @@
  * so the composition root needs no wiring until `GridApi` gains the methods. The open row's data
  * is captured at open and replaced whenever a publication carries a row with that id (INV-8).
  * The data outlives the row's block, and fetches and patches of the id still replace it (P5).
- * `rowRemoved` with `aux:resolve-row` is P8.
+ * `rowRemoved` and the request for a row that a refresh did not bring are in `track-open-row.ts`.
  */
 import { createChannel, type Observable } from "../grid/events";
 import type { GridApi } from "../grid/grid-api";

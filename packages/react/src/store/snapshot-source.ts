@@ -167,7 +167,9 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
   let facets: ReturnType<typeof facetsOf> | undefined;
   const getSelectorState = (): GridSelectorState<TRow> => {
     const snapshot = api.getSnapshot();
-    if (selectorState !== undefined && selectorSnapshot === snapshot) return selectorState;
+    const openRowId = openRowOf(api as GridApi<unknown>); // not in the snapshot
+    if (selectorSnapshot === snapshot && selectorState?.openRowId === openRowId)
+      return selectorState!;
     if (!facets || snapshot !== seen) facets = facetsOf();
     selectorSnapshot = snapshot;
     const selection = snapshot.selection;
@@ -179,7 +181,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       totalCountPrecision: total === undefined ? "none" : "exact",
       selection,
       focusedCell: stable("focusedCell", snapshot.focusedCell),
-      openRowId: openRowOf(api as GridApi<unknown>),
+      openRowId,
       columns: snapshot.columnLayout,
       // Read when a selector asks: most grids have no search and no slots.
       get search() {

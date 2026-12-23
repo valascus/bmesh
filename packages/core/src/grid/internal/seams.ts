@@ -92,6 +92,8 @@ export interface GridContext<TRow> {
   isLive(): boolean;
   /** The deferred live mode, with the `live` option. */
   deferred?: DeferredLive<TRow> | undefined;
+  /** No refresh is being answered: with the `openRow` option. */
+  settled?: (() => void) | undefined;
   /** The measured widths of `"auto"` columns, with the `viewState` option. */
   autoWidth?: AutoWidths | undefined;
 }
