@@ -7,6 +7,7 @@ import { createGrid } from "../grid/create-grid";
 import type { CreateGridOptions } from "../grid/grid-api";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { deferredLive } from "./deferred-live";
+import type { PatchObserver } from "./patch";
 
 interface Row {
   id: string;
@@ -28,11 +29,15 @@ const make = (
     getRowId: (r) => r.id,
   });
   let requests = 0;
+  const observers: PatchObserver<Row>[] = [];
   const wrapped = wrap(inner);
   const adapter: Adapter<Row> = {
     capabilities: wrapped.capabilities,
     columns: wrapped.columns!,
-    subscribe: (o) => wrapped.subscribe!(o),
+    subscribe: (o) => {
+      observers.push(o);
+      return wrapped.subscribe!(o);
+    },
     async getRows(query, ctx) {
       requests += 1;
       await new Promise<void>((r) => clock.scheduleAfter(20, r));
@@ -51,7 +56,15 @@ const make = (
     rows = rows.map((r) => (r.id === "r3" ? { ...r, v: i } : r));
     inner.setData(rows);
   };
-  return { clock, grid, tick, inner, requests: () => requests, rows: () => rows };
+  return {
+    clock,
+    grid,
+    tick,
+    inner,
+    requests: () => requests,
+    rows: () => rows,
+    observers: () => observers,
+  };
 };
 
 describe("T-LV-55 a wrapper that adds its own filter and passes `subscribe` on", () => {
@@ -215,6 +228,43 @@ describe("T-LV-57 ids that a Shift-range reads", () => {
     });
     g.tick(1);
     expect(pushes).toEqual([undefined]);
+    g.grid.destroy();
+  });
+});
+
+describe("T-LV-124 a filter with 5,000 ids", () => {
+  it("is not read again for each push: an adapter names the same query with all of them", async () => {
+    const ids = Array.from({ length: 5_000 }, (_, i) => `r${i}`);
+    let reads = 0;
+    const filter: FilterExpr<Row> = {
+      kind: "id-in",
+      get ids() {
+        reads += 1;
+        return ids;
+      },
+    };
+    const g = make((inner) => inner);
+    g.grid.setFilter(filter);
+    await g.clock.run(1_000);
+    g.tick(1);
+    await g.clock.run(100);
+    // `setData` evaluates the filter by itself: the pushes are made by hand.
+    const query = { range: { kind: "offset" as const, offset: 0, limit: 50 }, filter };
+    const observers = g.observers();
+    const push = (value: number): void => {
+      for (const o of observers) {
+        o.onPatches!(
+          [{ kind: "cell-update", rowId: "r3", field: "v", value, previousValue: value - 1 }],
+          query,
+        );
+      }
+    };
+    push(2);
+    const before = reads;
+    for (let v = 3; v < 100; v += 1) push(v);
+    expect(reads).toBe(before);
+    await g.clock.run(100);
+    expect(g.grid.getCellValue("r3", "v")).toBe(99);
     g.grid.destroy();
   });
 });

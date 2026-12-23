@@ -25,17 +25,14 @@ export const queryNames = <TRow>(
 ): QueryNames => {
   const refs = extractStateRefs<TRow>({ ...query, version: 3 } as never);
   const names = new Map<string, QueryFacet>();
-  // The first part that names a field tells why.
+  // The first part that names a field tells why. A query may use the id of a column or the key of the
+  // server; a patch has the field. Nothing tells which fields a column without one reads.
   const add = (part: QueryFacet, fields: readonly string[]): void => {
-    for (const name of fields) {
-      if (!names.has(name)) names.set(name, part);
-      // A query may use the id of a column or the key of the server; a patch has the field. Nothing
-      // tells which fields a column without one reads.
-      for (const { id, serverKey, field = ANY } of columns as readonly Partial<
-        FieldColumnBase<TRow>
-      >[]) {
-        if ((id === name || serverKey === name) && !names.has(field)) names.set(field, part);
-      }
+    const own = (columns as readonly Partial<FieldColumnBase<TRow>>[]).filter(
+      ({ id, serverKey }) => fields.includes(id!) || fields.includes(serverKey!),
+    );
+    for (const field of [...fields, ...own.map((column) => column.field ?? ANY)]) {
+      if (!names.has(field)) names.set(field, part);
     }
   };
   for (const part of HIDDEN) if (query[part]) add(part, [ANY]);

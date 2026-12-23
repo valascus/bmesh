@@ -539,9 +539,8 @@ export const createQueryController = <TRow>(
     valueOrThrow(
       computeKey({ ...of, aggregations: committedState.viewQuery.aggregations ?? [] }),
     ) === committedState.key;
-  let asked: { readonly of?: unknown; readonly by?: unknown; readonly isShown: boolean } = {
-    isShown: true,
-  };
+  /** The last query that was asked about, the state then, and the answer. */
+  let asked: readonly unknown[] = [];
 
   return {
     api,
@@ -561,10 +560,10 @@ export const createQueryController = <TRow>(
     hasPending: () => desiredState !== committedState,
     shows(of) {
       // An adapter names the same query with each push: its key is made once.
-      if (of !== asked.of || asked.by !== committedState) {
-        asked = { of, by: committedState, isShown: isShown(of) };
+      if (of !== asked[0] || committedState !== asked[1]) {
+        asked = [of, committedState, isShown(of)];
       }
-      return asked.isShown;
+      return asked[2] as boolean;
     },
     assign,
     emitColumnFilterWarnings,
