@@ -3,6 +3,7 @@ import type { ColumnFilterModel, ColumnFilterValue, ScalarColumnFilterOperator }
 import type { ColumnFilterSlotContext } from "@bmesh/react";
 import { useEffect, useRef, useState } from "react";
 import { catalogText } from "./catalog-text";
+import { LateTrigger } from "./late-trigger";
 
 export interface BMeshColumnFilterControlProps<TRow> {
   context: ColumnFilterSlotContext<TRow>;
@@ -269,53 +270,57 @@ export const BMeshColumnFilterControl = <TRow,>({
     );
   };
 
-  const rootProps = defaultOpen === undefined ? { modal: false } : { defaultOpen, modal: false };
-
   if (operators.length === 0) return null;
 
   return (
-    <Popover.Root {...rootProps}>
-      <Popover.Trigger
-        type="button"
-        aria-label={catalogText(context.messages, "filter.trigger", { label: context.label })}
-      >
-        {catalogText(context.messages, "filter.triggerText")}
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner side="bottom" align="start">
-          <Popover.Popup
-            data-bmesh-column-filter-popover=""
-            role="region"
-            aria-label={catalogText(context.messages, "filter.trigger", { label: context.label })}
-            initialFocus
-            finalFocus
-            onKeyDown={(event) => {
-              if (event.key === "Escape") event.stopPropagation();
-            }}
-          >
-            <div>
-              <span>{context.label}</span>
-              <select
-                aria-label={catalogText(context.messages, "filter.operator")}
-                value={op}
-                onChange={(event) =>
-                  handleOperatorChange(event.currentTarget.value as ColumnFilterModel["op"])
-                }
+    <LateTrigger
+      popup="dialog"
+      isOpen={defaultOpen ?? false}
+      aria-label={catalogText(context.messages, "filter.trigger", { label: context.label })}
+      root={(trigger) => (
+        <Popover.Root defaultOpen={defaultOpen ?? false} modal={false}>
+          <Popover.Trigger {...trigger} />
+          <Popover.Portal>
+            <Popover.Positioner side="bottom" align="start">
+              <Popover.Popup
+                data-bmesh-column-filter-popover=""
+                role="region"
+                aria-label={catalogText(context.messages, "filter.trigger", {
+                  label: context.label,
+                })}
+                initialFocus
+                finalFocus
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") event.stopPropagation();
+                }}
               >
-                {operators.map((operator) => (
-                  <option key={operator} value={operator}>
-                    {catalogText(context.messages, `filter.op.${operator}`)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {renderValueControl()}
-            <button type="button" onClick={() => commitModel(null)}>
-              {catalogText(context.messages, "filter.clearAll")}
-            </button>
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+                <div>
+                  <span>{context.label}</span>
+                  <select
+                    aria-label={catalogText(context.messages, "filter.operator")}
+                    value={op}
+                    onChange={(event) =>
+                      handleOperatorChange(event.currentTarget.value as ColumnFilterModel["op"])
+                    }
+                  >
+                    {operators.map((operator) => (
+                      <option key={operator} value={operator}>
+                        {catalogText(context.messages, `filter.op.${operator}`)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {renderValueControl()}
+                <button type="button" onClick={() => commitModel(null)}>
+                  {catalogText(context.messages, "filter.clearAll")}
+                </button>
+              </Popover.Popup>
+            </Popover.Positioner>
+          </Popover.Portal>
+        </Popover.Root>
+      )}
+    >
+      {catalogText(context.messages, "filter.triggerText")}
+    </LateTrigger>
   );
 };

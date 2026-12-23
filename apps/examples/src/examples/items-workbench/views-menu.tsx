@@ -1,9 +1,12 @@
+import { BMeshToolbarPopover } from "@bmesh/base-ui";
+import type { GridApi } from "@bmesh/core";
 import { useId, useState } from "react";
-import { Popup } from "./popup";
+import type { Item } from "./data";
 import { DEFAULT_VIEW, fromShareString, type PageView, type ViewBook } from "./page-view";
 
 /** The named views: the app stores, names and compares them; the grids read and apply them. */
 export const ViewsMenu = ({
+  api,
   book,
   isDirty,
   canSave,
@@ -12,6 +15,8 @@ export const ViewsMenu = ({
   onSave,
   onDelete,
 }: {
+  /** Any list of the page: they share the words and the place of the dialogs. */
+  api: GridApi<Item>;
   book: ViewBook;
   isDirty: boolean;
   canSave: boolean;
@@ -24,7 +29,7 @@ export const ViewsMenu = ({
   const id = useId();
   const isSaved = book.saved.some((view) => view.name === book.name);
   return (
-    <Popup label={`View: ${book.name}${isDirty ? " *" : ""}`} title="Views">
+    <BMeshToolbarPopover api={api} label={`View: ${book.name}${isDirty ? " *" : ""}`} title="Views">
       {(close) => (
         <>
           <ul role="list">
@@ -88,16 +93,18 @@ export const ViewsMenu = ({
           </form>
         </>
       )}
-    </Popup>
+    </BMeshToolbarPopover>
   );
 };
 
 /** The view as text, to send to a colleague, and the place for the one that came. */
 export const ShareMenu = ({
+  api,
   text,
   onApply,
   notify,
 }: {
+  api: GridApi<Item>;
   /** `undefined`: the view has a part that the text cannot carry. */
   text: string | undefined;
   onApply: (view: PageView) => void;
@@ -107,7 +114,7 @@ export const ShareMenu = ({
   const [isRefused, setRefused] = useState(false);
   const id = useId();
   return (
-    <Popup label="Share view" title="Share view">
+    <BMeshToolbarPopover api={api} label="Share view" title="Share view">
       {(close) => (
         <>
           {text === undefined ? (
@@ -167,6 +174,6 @@ export const ShareMenu = ({
           </form>
         </>
       )}
-    </Popup>
+    </BMeshToolbarPopover>
   );
 };

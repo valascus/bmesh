@@ -52,7 +52,6 @@ import {
 } from "./page-view";
 import { PageSwitch } from "./page-switch";
 import { Pane } from "./pane";
-import { PopupContainer } from "./popup";
 import { combine, useSelectionSummary } from "./selection-summary";
 import { createItemsServer, type ActTarget, type ItemsServer, type ServerMode } from "./server";
 import { SidePanel } from "./side-panel";
@@ -488,12 +487,13 @@ export const ItemsWorkbenchExample = ({
   const headerRef = useRef<HTMLElement>(null);
 
   return (
-    <PopupContainer value={portalContainer}>
+    <>
       <div className="iw-page" data-bmesh-theme={theme}>
         <header ref={headerRef} className="iw-header">
           <h1>Items</h1>
           <PageSwitch current="items-workbench" />
           <ViewsMenu
+            api={standard}
             book={book}
             isDirty={isDirty}
             canSave={text !== undefined}
@@ -514,6 +514,7 @@ export const ItemsWorkbenchExample = ({
             }
           />
           <ShareMenu
+            api={standard}
             text={text}
             notify={notify}
             onApply={(received) => applyView(received, "Shared view")}
@@ -613,6 +614,6 @@ export const ItemsWorkbenchExample = ({
         </section>
       </div>
       <div ref={popups} className="iw-popups" data-bmesh-theme={theme} />
-    </PopupContainer>
+    </>
   );
 };
