@@ -76,7 +76,8 @@ const ActionsWithReasons = <TRow,>({ row, rowId, column, ctx }: CellRendererProp
           title={reason}
           onKeyDown={onKeyDown}
           onClick={() => {
-            if (disabled) return;
+            // What the option says can change without a change of the row: then this is still grey.
+            if (disabled && resolveRowActionState(action, row, asked).disabled) return;
             closeMenu();
             run(action);
           }}
@@ -125,7 +126,8 @@ const ActionsWithReasons = <TRow,>({ row, rowId, column, ctx }: CellRendererProp
 
 /**
  * `renderCell` of an actions column: the same buttons and row menu, and one that is not available says
- * why (`RowAction.disabledReason`). It can be focused, and does nothing. The arrow keys move between them.
+ * why (`RowAction.disabledReason`). It can be focused; a click asks once more, and does nothing if the answer
+ * is the same. The arrow keys move between them.
  */
 export const renderRowActions = <TRow,>(props: CellRendererProps<TRow>): ReactNode => (
   <ActionsWithReasons {...props} />
