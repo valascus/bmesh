@@ -1,10 +1,19 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { exportTargets, type PackageManifest } from "./pack-packages.ts";
 import { listPublishablePackages } from "./list-publishable-packages.ts";
 
 const REQUIRED_STRING_FIELDS = ["description", "license", "homepage", "author"] as const;
 
-interface Manifest {
+const licenceIn = (dir: string): string | undefined => {
+  const path = join(dir, "LICENSE");
+  return existsSync(path) ? readFileSync(path, "utf8").replaceAll("\r\n", "\n") : undefined;
+};
+
+const rootLicence = licenceIn(join(import.meta.dirname, "..", ".."));
+
+interface Manifest extends PackageManifest {
+  sideEffects?: boolean | readonly string[];
   description?: string;
   license?: string;
   homepage?: string;
@@ -28,6 +37,25 @@ export const checkPackageMetadata = (): readonly string[] => {
     }
     if (manifest.license !== "MIT") {
       problems.push(`${pkg.name}: license must be "MIT"`);
+    }
+    // npm packs a licence only from the folder of the package.
+    if (licenceIn(pkg.dir) !== rootLicence) {
+      problems.push(`${pkg.name}: LICENSE must be a copy of the one of the repo`);
+    }
+    for (const target of exportTargets(manifest)) {
+      if (!manifest.files?.some((file) => target.startsWith(`./${file}/`))) {
+        problems.push(`${pkg.name}: "files" leaves out ${target}, which "exports" names`);
+      }
+      // A bundler drops `import "x.css"` when the manifest says that the file has no side effect.
+      const kept =
+        Array.isArray(manifest.sideEffects) &&
+        (manifest.sideEffects.includes(target) || manifest.sideEffects.includes("**/*.css"));
+      if (target.endsWith(".css") && !kept) {
+        problems.push(`${pkg.name}: "sideEffects" must name ${target}`);
+      }
+    }
+    if (manifest.sideEffects === undefined || manifest.sideEffects === true) {
+      problems.push(`${pkg.name}: "sideEffects" must be false or a list, for tree shaking`);
     }
     if (!Array.isArray(manifest.keywords) || manifest.keywords.length === 0) {
       problems.push(`${pkg.name}: missing non-empty "keywords"`);
