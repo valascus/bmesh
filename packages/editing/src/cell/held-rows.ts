@@ -48,6 +48,7 @@ interface Overlay<TRow> {
   drawn?: readonly RenderRow<TRow>[];
 }
 interface Page {
+  readonly range: OffsetRange | { readonly kind: "cursor" };
   /** A place on screen waits for it. */
   readonly isNeeded: () => boolean;
   answer?: AdapterResult<unknown>;
@@ -169,6 +170,8 @@ const create = <TRow>(
         /** The held rows go with it, but for those that are edited or saved when it lands. */
         readonly isDue: boolean;
         asked: number;
+        /** Pages of it that failed: they wait for `retry()`, and the rest of it goes on. */
+        readonly failed: Page[];
       }
     | undefined;
   /** Saves that were on their way while pages were read: they may be in some of them and not in others. */
@@ -458,42 +461,56 @@ const create = <TRow>(
     isRecheck = !isDue;
     fetch.refresh("revalidate", REREAD);
   };
+  const has = ({ range }: Page, start: number): boolean =>
+    range.kind === "cursor" || (range.offset <= start && start < range.offset + range.limit);
   /** The pages that are on their way: once all have answered they land together, or fail together. */
   const settle = (): void => {
     const all = [...pages];
     if (all.length === 0 || all.some(({ answer }) => answer === undefined)) return;
     pages.clear();
-    const { since, asked, isDue, landed } = reading!;
+    const { since, asked, isDue, landed, failed: failures } = reading!;
     const newer = viewNow().moved;
-    if (asked > 1 && [...newer.values()].some((at) => at > since)) {
+    const failed = all.find(({ answer }) => !answer!.ok)?.answer;
+    if (!failed && asked > 1 && [...newer.values()].some((at) => at > since)) {
       // A save ended in between: the pages are from before it and after it.
       for (const page of all) page.done!(cancelled());
       reading = undefined; // what landed of it is not shown: `isLanding` stays until the next one is here
       readAgain(isDue);
       return;
     }
-    const failed = all.find(({ answer }) => !answer!.ok)?.answer;
-    const isFirst = !isLanding;
-    isLanding = failed === undefined;
-    // An editor may have been opened in one since they were asked for.
-    if (isLanding) stay(isDue);
-    if (isLanding && isFirst) {
-      noteScreen([...going, ...saving(), ...newer.keys(), ...apart.keys()]);
-    }
-    // Rows load, so those go that are not edited or saved any more.
-    if (isLanding && (isDue || all.some((page) => page.isNeeded()))) {
-      for (const rowId of apart.keys()) if (!owner.isBusy(rowId)) apart.delete(rowId);
-    }
     if (failed) {
-      if (blocks().some((block) => block.landed > landed)) finish(false);
-      else reading = undefined;
+      failures.push(...all);
+      // One of the same plan may still have to start. Without `reading` it would have all read again, for
+      // no reason but that this one failed (INV-1).
+      const isOver = !cache
+        .blocks(query.rowKey())
+        .some(
+          ({ state, start }) => state === "loading" && !failures.some((page) => has(page, start)),
+        );
+      if (isOver && blocks().some((block) => block.landed > landed)) finish(false);
+      else if (isOver) {
+        reading = undefined;
+        isLanding = false;
+      }
+    } else {
+      const isFirst = !isLanding;
+      isLanding = true;
+      // An editor may have been opened in one since they were asked for.
+      stay(isDue);
+      if (isFirst) noteScreen([...going, ...saving(), ...newer.keys(), ...apart.keys()]);
+      // Rows load, so those go that are not edited or saved any more.
+      if (isDue || all.some((page) => page.isNeeded())) {
+        for (const rowId of apart.keys()) if (!owner.isBusy(rowId)) apart.delete(rowId);
+      }
     }
     for (const page of all) page.done!(failed ?? page.answer!);
   };
   /** Pages have landed. The rows of before stay while the server cut one short, or the next one is on its way. */
   const isAllHere = (): void => {
     if (!isLanding || !reading?.asked || pages.size > 0) return;
-    if (!cache.blocks(query.rowKey()).some(({ state }) => state === "loading")) finish(true);
+    if (!cache.blocks(query.rowKey()).some(({ state }) => state === "loading")) {
+      finish(reading.failed.length === 0);
+    }
   };
 
   /** The rows that are not busy go. True when the list is read again for it. */
@@ -630,6 +647,7 @@ const create = <TRow>(
       }
       if (!reading) {
         const answer = await read();
+        if (!answer.ok) return answer; // nothing landed, and it is no reason to read anything
         loadedAt = owner.now();
         // A save went out meanwhile: the page is from before it or after it.
         const isPast = blocks().length > 0 && [...pending()].some((rowId) => !known.has(rowId));
@@ -643,7 +661,7 @@ const create = <TRow>(
         if (!reading && (isPast || isOver) && release()) return cancelled();
         return answer;
       }
-      const page: Page = { isNeeded: () => isNeeded(range) };
+      const page: Page = { range, isNeeded: () => isNeeded(range) };
       reading.asked += 1;
       const leave = (): void => {
         pages.delete(page);
@@ -810,7 +828,7 @@ const create = <TRow>(
         for (const { rowId } of kept) viewNow().moved.set(rowId, clock);
         kept = [];
       }
-      reading = { since: clock, landed, isDue, asked: 0 };
+      reading = { since: clock, landed, isDue, asked: 0, failed: [] };
     },
     reset(kind) {
       under.reset(kind);
