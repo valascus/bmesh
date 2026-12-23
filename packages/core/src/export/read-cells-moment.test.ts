@@ -129,6 +129,50 @@ describe("a copy after a refresh that read the rows on screen only", () => {
     }
   });
 
+  it("T-EX-26 a refresh that lands before the rows that were asked for earlier: not a part of each", async () => {
+    const g = await start();
+    await g.load();
+    g.grid.refresh();
+    await g.clock.run(1000);
+    g.log.length = 0;
+    const corner = (rowId: string) => ({ rowId, columnId: "n" });
+    let text: string[] | string | undefined;
+    void Promise.resolve(readCells(g.grid, { anchor: corner("r2"), focus: corner("r120") })).then(
+      (r) => (text = r.status === "ready" ? r.text.split("\r\n") : r.status),
+    );
+    const isAsked = () => g.log.some((r) => r.reason?.kind === "aux" && r.reason.op === "export");
+    await g.clock.run(10);
+    g.net.ms = 1_000;
+    while (!isAsked()) await g.clock.run(10);
+    g.net.ms = 50;
+    g.change(plus);
+    g.grid.refresh();
+    await g.clock.run(8_000);
+    expect(text).toEqual(numbers(1002, 1120));
+  });
+
+  it("T-EX-26 when the last row is the old one, or both ends are", async () => {
+    for (const at of [0, 60]) {
+      const g = await start();
+      await g.load();
+      await g.scroll(at);
+      g.change(plus);
+      g.grid.refresh();
+      await g.clock.run(1000);
+      expect(await g.copy("r2", "r120")).toEqual(numbers(1002, 1120));
+      // A row went without a word: the place of the last one is not sure. Then nothing is copied.
+      g.change((rows) => rows.filter((r) => r.id !== "r100"));
+      g.grid.refresh();
+      await g.clock.run(1000);
+      expect(["error", [...numbers(1002, 1099), ...numbers(1101, 1120)]]).toContainEqual(
+        await g.copy("r2", "r120"),
+      );
+      // Once the end was on screen again, it is.
+      await g.scroll(115);
+      expect(await g.copy("r2", "r120")).toEqual([...numbers(1002, 1099), ...numbers(1101, 1120)]);
+    }
+  });
+
   it("T-EX-26 deferred: after a refresh too", async () => {
     const g = await start({}, { live: deferredLive() });
     await g.load();

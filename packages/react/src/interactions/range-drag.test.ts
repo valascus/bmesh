@@ -116,6 +116,17 @@ describe("a drag at the edge", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("T-EX-28 a release says itself where it is: the rows may have moved since the last move", () => {
+    const g = setup();
+    g.press("r2", 300, 180);
+    g.to(300, 240);
+    expect(g.extended.at(-1)).toBe("r4");
+    g.scroller.scrollTop = 10 * ROW; // the wheel
+    g.send("pointerup", 300, 240);
+    expect(g.extended.at(-1)).toBe("r14");
+    expect(g.focused).toEqual(["r14"]);
+  });
+
   it("T-EX-09 a grid that the window cuts off scrolls at the edge of the window", () => {
     const g = setup();
     const { documentElement } = document;

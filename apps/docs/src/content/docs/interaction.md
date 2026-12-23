@@ -76,14 +76,18 @@ A drag over cells, Shift+click and Shift with an arrow, Page, Home or End key ma
 (`snapshot.cellRanges`). Its first corner stays, the other one moves; Shift+click without a range starts at the
 focused cell. With `rowClick: "replace"` a Shift+click selects the rows as well.
 
-A drag near an edge of the visible part of the body scrolls: rows and columns, at most 20 rows a second, and the
-rows are read as for any other scroll. It ends when the pointer is released, also outside of the window, on Escape
-(which then does what `escape` says), and when the window loses the focus. The rows between corners that were
-scrolled away stay in the range.
+The press sets the range, a drag moves its other corner. It ends when the pointer is released, also outside of
+the window, on Escape (which then does what `escape` says), and when the window loses the focus. The right button
+starts no range and keeps the one that is there, for a menu that copies it.
+
+With `copier: cellCopy()` a drag near an edge of the visible part of the body scrolls: rows and columns, at most 20
+rows a second, and the rows are read as for any other scroll. Without it a drag ends at the rows on screen, because
+a longer range could not be copied.
 
 The range is cleared when other rows are between its corners: by a change of the query, `refresh({ mode: "reset" })`,
-`setAdapter()`, a group that opens or closes, and an `applyPending()` that brings, removes or moves rows. Hiding the
-column of a corner clears it too. A plain refresh, a live value and a scroll do not.
+`setAdapter()`, a group that opens or closes, and an `applyPending()` that brings, removes or moves rows, also to
+another group. It is cleared as well when the row or the column of a corner goes away. A plain refresh, a live value
+and a scroll do not clear it: the rows of its corners stay loaded as long as it is there.
 
 Banner, empty, no-results and error rows are one-cell rows in the order: arrow down from the header
 to reach them and press Enter to run their action (Try again, Clear filters). With more than one

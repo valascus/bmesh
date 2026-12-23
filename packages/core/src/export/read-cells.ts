@@ -227,7 +227,6 @@ export const readCells = <TRow>(
 
   const read = async (): Promise<ReadCellsResult | undefined> => {
     const key = host.query.rowKey();
-    const epoch = host.ctx.diagnostics.epoch();
     const run = host.startRange(false, signal);
     /** The view is another one, or the caller gave up. */
     const isOver = () =>
@@ -295,8 +294,6 @@ export const readCells = <TRow>(
         if (over) return over;
         if (!settled.value) return undefined;
       } while (missing().length > 0);
-      // The rows were read again meanwhile, and some of these are from before that.
-      if (host.ctx.diagnostics.epoch() !== epoch) return undefined;
       const isNewer = rows.size > 0 && api.getSnapshot().live?.stale === true;
       return write(
         all.map(({ id, row }) => ({ id, row: row ?? rows.get(id) ?? api.getRow(id)! })),

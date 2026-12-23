@@ -123,7 +123,7 @@ a value, such as the actions, is an empty cell. Cells with a tab or a line end a
 counted (`skippedRows`).
 
 Rows of the range that are not loaded are read first. More than `limit` (`CellCopyOptions`, 5,000) rows are
-refused, never cut. A value that changes meanwhile is read again, and of two copies the last one wins. `onCopy` gets a `CopyCellsResult`, and the grid says the same to screen readers:
+refused, never cut. All rows of one copy are of one moment: after a refresh, the rows around the screen are read again. A value that changes meanwhile is read again, and of two copies the last one wins. `onCopy` gets a `CopyCellsResult`, and the grid says the same to screen readers:
 
 | `outcome` (`CopyOutcome`) | When                                                                                                    |
 | ------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -143,8 +143,7 @@ as the screen is**: a cell that shows £1,235.57 for 1235.567 is copied as £1,2
 ### Without React
 
 `readCells(api, range, options)` (`ReadCellsOptions`) gives the text of a range as a `ReadCellsResult`, at once
-when its rows are loaded, else as a promise. A long range drops the rows at its start from the cache: pass
-`endpointOf: rememberCorners(api)`, made when the grid is made. When you
+when its rows are loaded, else as a promise. When you
 fill the clipboard in a `copy` event, set `COPIED_TYPE` next to the text, as `cellCopy()` does where the browser
 lets it (Chrome and Edge): `isCopiedCells(event.clipboardData)` then tells a paste that it is the copy of a grid,
 until something else is copied. `splitCopied` and `pastedCell` take copied text apart. `cellText(value, type)` writes one value as a file has it. `copyMessages`
