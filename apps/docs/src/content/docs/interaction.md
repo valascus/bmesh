@@ -203,6 +203,40 @@ search or the params fires `rowRemoved` when the row is not loaded. A sort, grou
 cannot take a row away. The lines of a parent row and pinned rows are not rows of the query, so the grid never asks
 for them.
 
+## Grid events
+
+`api.events` tells your app what happened. Each event is an `Observable`: `subscribe(listener)` returns the
+function that unsubscribes.
+
+```ts
+const off = api.events.sortChange.subscribe((event) => {
+  if (event.source === "api") console.log(event.previousSort, event.sort);
+});
+off();
+```
+
+| Event                   | Payload                       | What it has                                                                       |
+| ----------------------- | ----------------------------- | --------------------------------------------------------------------------------- |
+| `rowClick`              | `RowClickEvent`               | `rowId` and `modifiers` (`KeyModifiers`: `shift`, `ctrl`, `meta`, `alt`).         |
+| `rowFocus`              | `RowFocusEvent`               | `rowId`, `source`: `keyboard`, `mouse` or `api`.                                  |
+| `scroll`                | `GridScrollEvent`             | `scrollTop`, `scrollLeft`, the `viewportRows`, `source`: `user` or `api`.         |
+| `selectionChange`       | `SelectionChangeEvent`        | `selection`, `previousSelection`, `source`: `api`, `state`, `patch`, `view-change`. |
+| `sortChange`            | `SortChangeEvent`             | `sort`, `previousSort`, `source`: `api` or `state`.                               |
+| `groupByChange`         | `GroupByChangeEvent`          | `groupBy`, `previousGroupBy`, `source`.                                           |
+| `aggregationsChange`    | `AggregationsChangeEvent`     | `aggregations`, `previousAggregations`, `source`.                                 |
+| `groupExpansionChange`  | `GroupExpansionChangeEvent`   | `expandedGroups`, `previousExpandedGroups`, `source`.                             |
+| `detailExpansionChange` | `DetailExpansionChangeEvent`  | `expandedDetail`, `previousExpandedDetail`, `source`.                             |
+| `diagnostic`            | `GridDiagnosticEvent`         | A change that was dropped, or an answer that came too late.                       |
+| `warning`               | `GridWarningEvent`            | Something the user may need to hear, with a `kind` and a `message`.               |
+
+The kinds of a warning are `column-filter-dropped`, `adapter-pinned-rows-unsupported`, `action-failed`,
+`action-confirm-dismissed` and `state-url-restore-failed`. The context menu events are under
+[Actions and context menu](../actions-context-menu/).
+
+A focused cell is a `FocusedCell`, a `CellRef` (`rowId`, `columnId`). A cell range is a `RangeSelection` with
+an `anchor` and a `focus` cell. `api.scrollToRow(rowId, options)` takes `ScrollToRowOptions`: `align` is
+`"start"`, `"center"`, `"end"` or `"auto"`.
+
 ## Row state channel
 
 A row's interaction state (selected, focused column, open, highlights, range spans, editing, band)
