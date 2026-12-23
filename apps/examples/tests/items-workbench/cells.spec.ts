@@ -181,3 +181,40 @@ test("T-PX-04 R-PRO-04: Shift and the arrows make a range; Escape and a new sort
   await sortBy(page, "account");
   await expect.poll(() => inRange.count()).toBeLessThan(2);
 });
+
+test("T-PX-04 R-PRO-04: a range dragged over the edge goes on over the rows behind it, in Firefox too", async ({
+  page,
+  context,
+  browserName,
+}) => {
+  if (browserName === "chromium") {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  }
+  await open(page);
+  await forget(page);
+  const list = viewport(page);
+  const box = (await list.boundingBox())!;
+  const start = (await rows(page)
+    .nth(2)
+    .locator('[data-bmesh-column-id="reference"]')
+    .boundingBox())!;
+  const x = start.x + 20;
+  await page.mouse.move(x, start.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(x, box.y + box.height / 2, { steps: 4 });
+  // Rests below the last row: the list scrolls under it.
+  await page.mouse.move(x, box.y + box.height - 6, { steps: 4 });
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(36 * 25);
+  await page.mouse.move(x, box.y + box.height / 2);
+  await page.mouse.up();
+  const top = await list.evaluate((el) => el.scrollTop);
+  await settle(page);
+  expect(await list.evaluate((el) => el.scrollTop), "it stops with the drag").toBe(top);
+  expect((await asked(page)).filter((r) => r.includes("/rows/"))).toEqual(
+    (await asked(page)).filter((r) => r === "standard/rows/window"),
+  );
+  await page.keyboard.press("Control+c");
+  await expect(toast(page)).toHaveText(/^Copied \d+ cells$/);
+  const copied = Number((await toast(page).innerText()).replace(/\D/g, ""));
+  expect(copied).toBeGreaterThan(25);
+});

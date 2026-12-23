@@ -444,12 +444,12 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
   });
   const page = (bytes = 117_000) => measured({ productPageGzipBytes: bytes });
   const columnsPage = (bytes = 13_000) => measured({ columnPartsGzipBytes: bytes });
-  const optIn = (cellCopy = 5_012) =>
+  const optIn = (cellCopy = 12_694) =>
     measured({
-      "block-export": 4_132,
+      "block-export": 10_440,
       "cell-copy": cellCopy,
-      "open-row": 1_279,
-      "keep-on-top": 1_373,
+      "open-row": 3_776,
+      "keep-on-top": 3_916,
     });
   const run = (values: Record<string, number>, react = 2_400, core = 130, pageBytes?: number) =>
     comparePerf(
@@ -500,8 +500,8 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
         { "PF-BUNDLE-OPT-IN": optIn(bytes) },
         { maxRegression: 0.15, budgets },
       ).failures;
-    expect(check(5_162)).toEqual([]);
-    expect(check(5_163)).toEqual([expect.stringContaining("cell-copy")]);
+    expect(check(13_074)).toEqual([]);
+    expect(check(13_075)).toEqual([expect.stringContaining("cell-copy")]);
   });
 
   it("holds search, live updates and totals of the page to 3% over what the council measured (r8, Z3)", () => {

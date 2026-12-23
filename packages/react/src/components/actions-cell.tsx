@@ -1,5 +1,5 @@
 import { useMemo, useReducer, useRef, useState } from "react";
-import type { ActionContext, GridApi, RowAction } from "@bmesh/core";
+import type { ActionContext, GridApi, GridMessageKey, MessageParams, RowAction } from "@bmesh/core";
 import { resolveRowActionState } from "@bmesh/core";
 import { useOwnMessages } from "../i18n/use-grid-messages";
 import { createActionRunner } from "../interactions/action-runner";
@@ -30,7 +30,8 @@ export interface ActionsCellProps<TRow> {
   rowName?: string | undefined;
 }
 
-export const ActionsCell = <TRow,>({
+/** The cell of a grid: its row knows the words already, and one listener per row is one per scroll frame. */
+export const RowActions = <TRow,>({
   api,
   row,
   rowId,
@@ -39,10 +40,12 @@ export const ActionsCell = <TRow,>({
   renderKebab,
   requestConfirm,
   rowName,
-}: ActionsCellProps<TRow>) => {
+  format,
+}: ActionsCellProps<TRow> & {
+  format: (key: GridMessageKey, params?: MessageParams) => string;
+}) => {
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const [open, setOpen] = useState(false);
-  const format = useOwnMessages<TRow>(api);
   // Actions whose confirm dialog is currently open but not yet resolved. The runner only tracks
   // pending state once onClick is invoked (after confirm), so a separate guard is needed to stop a
   // second click from opening a second dialog.
@@ -51,10 +54,8 @@ export const ActionsCell = <TRow,>({
     () => createActionRunner<TRow>({ api, onPendingChange: () => bump() }),
     [api],
   );
-  const ctx: ActionContext<TRow> = useMemo(
-    () => ({ gridApi: api, refresh: () => api.refresh(), closeMenu: () => setOpen(false) }),
-    [api],
-  );
+  const closeMenu = () => setOpen(false);
+  const ctx: ActionContext<TRow> = { gridApi: api, refresh: () => api.refresh(), closeMenu };
   const visible = actions.filter((action) => resolveRowActionState(action, row, ctx).visible);
   const run = (action: RowAction<TRow>) => {
     runRowActionWithConfirm({
@@ -62,24 +63,30 @@ export const ActionsCell = <TRow,>({
       action,
       row,
       rowId,
-      closeMenu: () => setOpen(false),
+      closeMenu,
       requestConfirm,
       confirming: confirmingRef.current,
     });
   };
 
-  const renderButton = (action: RowAction<TRow>) => {
+  /** A button of the row, or with `isItem` one of the kebab menu. */
+  const renderButton = (action: RowAction<TRow>, isItem: boolean) => {
     const { disabled } = resolveRowActionState(action, row, ctx);
     const pending = runner.isPending(action.id);
     return (
       <button
         key={action.id}
         type="button"
-        className={`bmesh-action-button${action.tone ? ` bmesh-cell-tone-${action.tone}` : ""}`}
+        role={isItem ? "menuitem" : undefined}
+        className={
+          isItem
+            ? undefined
+            : `bmesh-action-button${action.tone ? ` bmesh-cell-tone-${action.tone}` : ""}`
+        }
         data-bmesh-action-id={action.id}
         disabled={disabled || pending}
         aria-busy={pending ? "true" : undefined}
-        aria-label={rowName === undefined ? undefined : `${action.label}: ${rowName}`}
+        aria-label={isItem || rowName === undefined ? undefined : `${action.label}: ${rowName}`}
         onClick={() => run(action)}
       >
         {action.label}
@@ -88,7 +95,11 @@ export const ActionsCell = <TRow,>({
   };
 
   if (visible.length <= displayMax) {
-    return <div className="bmesh-actions-cell">{visible.map(renderButton)}</div>;
+    return (
+      <div className="bmesh-actions-cell">
+        {visible.map((action) => renderButton(action, false))}
+      </div>
+    );
   }
 
   if (renderKebab) {
@@ -117,24 +128,13 @@ export const ActionsCell = <TRow,>({
       </button>
       {open ? (
         <div role="menu" className="bmesh-actions-kebab-menu">
-          {visible.map((action) => {
-            const { disabled } = resolveRowActionState(action, row, ctx);
-            return (
-              <button
-                key={action.id}
-                type="button"
-                role="menuitem"
-                data-bmesh-action-id={action.id}
-                disabled={disabled || runner.isPending(action.id)}
-                aria-busy={runner.isPending(action.id) ? "true" : undefined}
-                onClick={() => run(action)}
-              >
-                {action.label}
-              </button>
-            );
-          })}
+          {visible.map((action) => renderButton(action, true))}
         </div>
       ) : null}
     </div>
   );
 };
+
+export const ActionsCell = <TRow,>(props: ActionsCellProps<TRow>) => (
+  <RowActions {...props} format={useOwnMessages<TRow>(props.api)} />
+);

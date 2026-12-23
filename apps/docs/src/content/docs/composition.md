@@ -87,6 +87,27 @@ While a controlled option is supplied, the prop is the only writer: the matching
 Menus and popovers render into `portalContainer`: it reaches header, filter and toolbar slot
 contexts as `portalContainer`, and `usePortalContainer(api)` reads it anywhere.
 
+Make that element before the first render:
+
+```tsx
+const [container] = useState(() => document.createElement("div"));
+const place = useRef<HTMLDivElement>(null);
+useLayoutEffect(() => place.current?.append(container), [container]);
+const api = useGridApi({ adapter, getRowId, portalContainer: container });
+
+return (
+  <div data-bmesh-theme="light">
+    <BMesh api={api} />
+    <div ref={place} />
+  </div>
+);
+```
+
+With `const [container, setContainer] = useState(null)` and `ref={setContainer}` the element is known only
+after the first render, and the whole page renders again before its first rows: every grid, toolbar and
+header menu. In development the grid warns about it (`portal-container-late`). On a server, where there is no
+`document`, start with `null` there only.
+
 Test ids come from `getTestId(part: GridPart)`. Use `useTestId(api, part)` to read one, and
 `rowCheckboxPart(absoluteRowIndex)` for row checkboxes:
 

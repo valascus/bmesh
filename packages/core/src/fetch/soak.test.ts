@@ -179,6 +179,16 @@ const odd: Record<string, Config> = Object.fromEntries(
   }).map(([name, config]) => [`odd: ${name}`, { ...config, extended: true, odd: true }]),
 );
 
+/** The default of the grid: another query starts at its top (T-VZ-17). The others keep the place. */
+const top: Record<string, Config> = Object.fromEntries(
+  Object.entries({
+    ...odd,
+    "flat cursor": { ...base, pagination: "cursor" as const, rows: 150, extended: true },
+    "deferred: flat offset": deferred["deferred: flat offset"]!,
+    "deferred: one level": deferred["deferred: one level"]!,
+  }).map(([name, config]) => [`top: ${name}`, { ...config, top: true }]),
+);
+
 /** An estimate that is too low must not hide rows (D-P3-34). */
 const low = { ...base, count: "approximate" as const, estimate: 0.8 };
 const tooLow: Record<string, Config> = Object.fromEntries(
@@ -228,6 +238,7 @@ export const configs: Record<string, Config> = {
   ...counted,
   ...deferred,
   ...odd,
+  ...top,
   ...tooLow,
   ...cutCursor,
   ...Object.fromEntries(

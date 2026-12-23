@@ -242,6 +242,8 @@ export interface Config {
    * for: a sort leaves the scroll position, a failed refresh leaves the lines.
    */
   odd?: boolean;
+  /** Another query starts at its top (the default of the grid); without it the scroll position stays. */
+  top?: boolean;
   initial?: CreateGridOptions<Item>["initialState"];
   /** Rows are selected under this policy, and compared with a model of the gestures. */
   select?: Partial<SelectionPolicy>;
@@ -802,6 +804,7 @@ export const soak = async (
     ...(config.select ? { selection: scopedSelection(config.select) } : {}),
     ...(config.lines ? { childRows: childRows() } : {}),
     ...(config.deferred ? { live: deferredLive({ maxPending: 60 }) } : {}),
+    scrollOnQueryChange: config.top ? "top" : "keep",
   });
   const oracle = new SelectionOracle({ ...Sel.policies.library, ...config.select });
   const verbose = (globalThis as { SOAK_DEBUG?: string[] }).SOAK_DEBUG;
@@ -1814,11 +1817,12 @@ export const soak = async (
       for (const row of grid.getSnapshot().rows)
         if (row.kind === "child" && row.status === "error") grid.retryChildren(row.parentRowId);
     },
-    /** A sort with nothing else going on: the rows change, the scroll position does not. */
+    /** A sort with nothing else going on: the scroll position stays, or goes to the top. */
     async sortOnly() {
       const { queryState, rows } = grid.getSnapshot();
       if (queryState.kind !== "success" || onTheWay > 0) return;
-      sorted = { from: queryState.viewQueryKey, top: grid.getScroll().top, rows };
+      const top = config.top ? 0 : grid.getScroll().top;
+      sorted = { from: queryState.viewQueryKey, top, rows };
       grid.setSort([
         { field: pick(["n", "account"]) as "n", direction: pick(["asc", "desc"]) },
         { field: "region", direction: pick(["asc", "desc"]) },

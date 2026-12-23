@@ -431,15 +431,16 @@ const wholeDistBytes = (
   wholeDistReactGzipBytes: entryGzipBytes(join(root, "packages/react/dist/index.js")),
 });
 
-/** Gzip bytes that each optional part adds to the product page. */
+/** Bytes that each optional part adds to the product page. */
 export const optInSizes = (
-  sizes: readonly Pick<ScenarioSize, "scenario" | "gzipBytes">[],
+  sizes: readonly Pick<ScenarioSize, "scenario" | "gzipBytes" | "minBytes">[],
+  of: "gzipBytes" | "minBytes",
 ): Readonly<Record<string, number>> => {
-  const gzip = (scenario: string) => sizes.find((size) => size.scenario === scenario)?.gzipBytes;
-  const page = gzip("p-product-page");
+  const sizeOf = (scenario: string) => sizes.find((size) => size.scenario === scenario)?.[of];
+  const page = sizeOf("p-product-page");
   return Object.fromEntries(
     Object.keys(OPT_IN).flatMap((part) => {
-      const whole = gzip(`o-${part}`);
+      const whole = sizeOf(`o-${part}`);
       return page === undefined || whole === undefined ? [] : [[part, whole - page]];
     }),
   );
@@ -519,9 +520,11 @@ const main = async (): Promise<number> => {
     );
   }
 
-  process.stdout.write("parts that a page may add (gzip bytes over p-product-page)\n");
-  for (const [part, bytes] of Object.entries(optInSizes(sizes))) {
-    process.stdout.write(`  ${part.padEnd(14)} ${String(bytes).padStart(6)}  ${kb(bytes)} KB\n`);
+  process.stdout.write("parts that a page may add (bytes over p-product-page: minified, gzip)\n");
+  const gzipped = optInSizes(sizes, "gzipBytes");
+  for (const [part, bytes] of Object.entries(optInSizes(sizes, "minBytes"))) {
+    const packed = String(gzipped[part]).padStart(6);
+    process.stdout.write(`  ${part.padEnd(14)} ${String(bytes).padStart(6)} ${packed}\n`);
   }
 
   const jsonFile = valueOf("--json");

@@ -92,6 +92,8 @@ interface Bookkeeping {
   /** The `selectionPolicy` option was applied: taking it away restores the default. */
   hasPolicy: boolean;
   readonly warned: Set<string>;
+  /** The `portalContainer` of the last commit; in development only. */
+  container?: HTMLElement | null | undefined;
 }
 
 // Keyed by api, so a new api (gridKey change, re-creation after a hide) starts fresh and a
@@ -386,6 +388,15 @@ export const useGridApi = <TRow>(options: UseGridApiOptions<TRow>): GridApi<TRow
           "getRowId changed after start and is ignored. Pass a stable (module-level or memoised) function.",
         );
       }
+      const book = bookkeepingOf(holder);
+      if (book.container === null && options.portalContainer) {
+        warnOnce(
+          holder,
+          "portal-container-late",
+          "portalContainer was null at first, so the page renders twice before its first rows. Make the element before the first render: const [container] = useState(() => document.createElement('div')).",
+        );
+      }
+      book.container = options.portalContainer;
       for (const [name, value] of readOnceValues(options)) {
         if (!Object.is(value, holder.readOnce?.get(name))) {
           warnOnce(

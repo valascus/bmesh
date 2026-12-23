@@ -63,8 +63,14 @@ const KINDS = [
   "Interest",
   "Transfer",
 ];
-const ACCOUNTS = ["Operating 01", "Operating 02", "Client money 01", "Settlement", "Suspense"];
-const ITEM_TYPES = ["Payment", "Receipt", "Fee", "Adjustment"];
+export const ACCOUNTS = [
+  "Operating 01",
+  "Operating 02",
+  "Client money 01",
+  "Settlement",
+  "Suspense",
+];
+export const ITEM_TYPES = ["Payment", "Receipt", "Fee", "Adjustment"];
 const RULES = ["Reference and amount", "Amount and date", "Many to one, reference"];
 /** Roles, not names: the fixtures hold no person. */
 const MATCHERS = [
@@ -85,6 +91,37 @@ const SIDES = [
 ] as const;
 
 const SCALE: Readonly<Record<Currency, number>> = { GBP: 2, EUR: 2, USD: 2, JPY: 0 };
+export const CURRENCIES = Object.keys(SCALE) as readonly Currency[];
+/** The side that every item of a list has. */
+export const SIDE_OF = { standard: undefined, bank: "Bank", ledger: "Ledger" } as const;
+
+/** What a new item begins with. Until it is created a value may be missing, which no `Item` can say. */
+export const emptyItem = (side: Item["side"] | undefined): Item => {
+  const nothing = {
+    transactionDate: null,
+    valueDate: null,
+    createdOn: null,
+    description: null,
+    reference: null,
+    amount: null,
+    currency: null,
+    account: null,
+    itemType: null,
+    matchingRule: null,
+    matchedBy: null,
+    caseId: null,
+  };
+  return {
+    ...(nothing as unknown as Item),
+    id: "",
+    side: side ?? (null as unknown as Item["side"]),
+    status: "outstanding",
+    notes: 0,
+    noteText: "",
+    childCount: 0,
+    locked: false,
+  };
+};
 
 /** The generator of the prototype, so that the same seed gives the same rows. */
 const createRandom = (seed: number): (() => number) => {

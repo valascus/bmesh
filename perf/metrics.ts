@@ -522,7 +522,10 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
   );
   add(
     "PF-BUNDLE-OPT-IN",
-    { ...optInSizes(consumer ?? []), everythingGzipBytes: consumerGzip("u-everything") },
+    {
+      ...optInSizes(consumer ?? [], "minBytes"),
+      everythingGzipBytes: consumerGzip("u-everything"),
+    },
     "consumer-bundle.json (scenarios o-*, less p-product-page; u-everything)",
   );
   add(

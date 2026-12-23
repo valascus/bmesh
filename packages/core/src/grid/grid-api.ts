@@ -121,6 +121,11 @@ export interface CreateGridOptions<TRow> {
   gapPolicy?: "skeleton" | "clamp";
   initialRange?: Range;
   initialViewport?: Partial<ViewportState>;
+  /**
+   * Where the list is after another sort, filter, search, grouping or param, whoever made the change:
+   * at its top (default), or where it was. A refresh and the first query keep the place either way.
+   */
+  scrollOnQueryChange?: "top" | "keep";
   pinnedTop?: readonly TRow[];
   pinnedBottom?: readonly TRow[];
   /**

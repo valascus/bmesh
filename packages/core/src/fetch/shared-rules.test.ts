@@ -851,7 +851,11 @@ describe("found by the soak after the live modes", () => {
 
   it("T-BC-47 a scroll position past the end goes to the last row, not to the one before it", async () => {
     // About 440 rows, 400 in fact. The new order is read at the end of the old extent.
-    const g = await open(many(400), { count: "approximate", maxPage: 70 });
+    const g = await open(
+      many(400),
+      { count: "approximate", maxPage: 70 },
+      { scrollOnQueryChange: "keep" },
+    );
     g.grid.setViewport({ scrollTop: 429 * ROW });
     g.grid.setSort([{ field: "n", direction: "desc" }]);
     await g.clock.run(3000);

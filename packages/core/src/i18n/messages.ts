@@ -161,6 +161,7 @@ const uiMessages = {
   // Column menu (base-ui: column-menu.tsx).
   "bmesh.columnMenu.open": "Column menu",
   "bmesh.columnMenu.ariaLabel": "{menu}: {label}",
+  "bmesh.columnMenu.filtered": "{menu}: {label}, filtered",
   "bmesh.columnMenu.sortAsc": "Sort ascending",
   "bmesh.columnMenu.sortDesc": "Sort descending",
   "bmesh.columnMenu.clearSort": "Clear column sort",

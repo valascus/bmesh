@@ -83,6 +83,29 @@ test("T-AG-01 under its column from right to left too", async ({ page }) => {
   await expect.poll(() => offBy(page, "amount")).toBeLessThan(1);
 });
 
+test("T-CP-42 the compositor moves the totals; without its animation the script does", async ({
+  page,
+}) => {
+  const scroll = (left: number) =>
+    page.locator(".bmesh-viewport").evaluate((element, to) => (element.scrollLeft = to), left);
+  const written = (): Promise<string> =>
+    page
+      .locator(".bmesh-totals")
+      .evaluate((element) => element.style.getPropertyValue("--bmesh-scroll-x"));
+  await open(page);
+  await scroll(200);
+  await expect.poll(() => offBy(page, "amount")).toBeLessThan(1);
+  expect(await written(), "no script write in a scroll frame").toBe("0px");
+
+  await open(page);
+  await page.addStyleTag({
+    content: ".bmesh .bmesh-totals .bmesh-row-strip { animation: none !important }",
+  });
+  await scroll(200);
+  await expect.poll(written).toBe("-200px");
+  expect(await offBy(page, "amount")).toBeLessThan(1);
+});
+
 test("T-AG-04 T-AG-09 T-AG-10 one request for another question, none for another look", async ({
   page,
 }) => {
@@ -109,6 +132,11 @@ test("T-AG-04 T-AG-09 T-AG-10 one request for another question, none for another
   await page.waitForTimeout(300);
   await expect(status(page)).toHaveText("ready, 1 requests for totals");
   await page.getByRole("checkbox", { name: "Group by account" }).click();
+  // The flat list is there, at its top, before anybody watches the row of the totals.
+  await expect(page.locator(".bmesh-group-row")).toHaveCount(0);
+  await expect(page.locator(".bmesh")).toHaveAttribute("aria-rowcount", "302");
+  await expect(page.locator(".bmesh-row").first()).toBeVisible();
+  await page.waitForTimeout(300);
 
   // Another filter: the old sums are dimmed until the new ones are here.
   await page.evaluate(() => {

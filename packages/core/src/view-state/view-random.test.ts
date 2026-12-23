@@ -49,7 +49,7 @@ const matches = (own: string | number | boolean, { op, value, values }: Operand)
   if (op === "lt") return self < as(value);
   if (op === "lte") return self <= as(value);
   if (op === "between") return self >= as(list[0]) && self <= as(list[1]);
-  if (op === "contains") return String(own).includes(String(value));
+  if (op === "contains") return String(own).toLowerCase().includes(String(value).toLowerCase());
   if (op === "startsWith") return String(own).startsWith(String(value));
   return String(own).endsWith(String(value));
 };

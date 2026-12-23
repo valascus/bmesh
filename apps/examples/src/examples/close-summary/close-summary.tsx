@@ -1,21 +1,19 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { Popover } from "@base-ui/react/popover";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   BMeshBulkToolbar,
   BMeshColumnChooser,
   BMeshColumnHeaderControls,
   BMeshExportMenu,
-  BMeshToolbarCustomise,
+  BMeshToolbarClearFilters,
+  BMeshToolbarColumnFilter,
   BMeshToolbarGroups,
   BMeshToolbarSearch,
 } from "@bmesh/base-ui";
 import {
-  densityOf,
   materialiseSelection,
   querySurface,
   type BulkAction,
   type GridApi,
-  type GridState,
   type Selection,
 } from "@bmesh/core";
 import {
@@ -27,26 +25,16 @@ import {
   useToolbarModel,
   type ColumnHeaderSlotContext,
 } from "@bmesh/react";
-import {
-  MatchBarLegend,
-  msUntilNextMidnight,
-  SignOffLegend,
-  todayIso,
-  type FinanceClock,
-} from "@bmesh/finance";
+import { MatchBarLegend, SignOffLegend, type FinanceClock } from "@bmesh/finance";
 import "../styles";
 import "@bmesh/themes/finance.css";
 import "./close-summary.css";
 import { ExampleShell, GridFrame, visuallyHiddenLiveStyle } from "../example-shell";
-import {
-  closeColumns,
-  closeOverlays,
-  HIDDEN_COLUMNS,
-  PERIOD,
-  STATUS,
-  STATUS_VALUES,
-} from "./columns";
-import type { CloseStatus, Account } from "./fixture";
+import { Customise } from "../items-workbench/customise";
+import { DENSITIES, useLook } from "../items-workbench/look";
+import { PageSwitch } from "../items-workbench/page-switch";
+import { closeColumns, closeOverlays, PERIOD, STATUS, STATUS_VALUES } from "./columns";
+import type { Account } from "./fixture";
 import { getRowId, makeCloseServer, type CloseLog } from "./server";
 
 /** The business time zone of the close: "today" is the day there, wherever the browser is. */
@@ -54,91 +42,23 @@ const clock: FinanceClock = { now: () => Date.now(), timeZone: "Europe/London" }
 
 /** The most accounts one Close takes. */
 const CLOSE_LIMIT = 10_000;
+const NOT_APPROVED = "Only approved accounts can be closed";
 
-/** What the grid starts with, and what "Reset columns" goes back to. */
-const firstColumns = { hidden: HIDDEN_COLUMNS };
-const initialState = {
-  columns: { order: [], widths: {}, pinned: {}, ...firstColumns },
-} as unknown as GridState<Account>;
-
-/** "Today", which moves on at the next midnight of the business time zone (E-136). */
-const useToday = (): string => {
-  const [today, setToday] = useState(() => todayIso(clock));
-  // The grid declares `usesClock` but has no timer for it, so the page keeps one.
-  useEffect(() => {
-    const timer = setTimeout(() => setToday(todayIso(clock)), msUntilNextMidnight(clock));
-    return () => clearTimeout(timer);
-  }, [today]);
-  return today;
-};
-
-const statusFilterOf = (api: GridApi<Account>) => api.getState().columnFilters?.["status"];
-
-/** The Status chip: ticks write the column filter of the status column. */
-const StatusChip = ({
-  api,
-  container,
-}: {
-  api: GridApi<Account>;
-  container: HTMLElement | null;
-}) => {
-  const model = useGridSelector(api, () => statusFilterOf(api));
-  const chosen = model?.op === "in" ? (model.values as readonly CloseStatus[]) : [];
-  const toggle = (status: CloseStatus, isOn: boolean): void => {
-    const values = STATUS_VALUES.filter((value) =>
-      value === status ? isOn : chosen.includes(value),
-    );
-    api.setColumnFilter("status", values.length === 0 ? null : { op: "in", values });
-  };
-  return (
-    <Popover.Root modal="trap-focus">
-      <Popover.Trigger data-close-chip="">
-        {chosen.length === 0 ? "Status" : `Status: ${chosen.length}`}
-      </Popover.Trigger>
-      <Popover.Portal container={container}>
-        <Popover.Positioner side="bottom" align="start" sideOffset={4}>
-          <Popover.Popup data-bmesh-toolbar-popover="">
-            <Popover.Title>Status</Popover.Title>
-            {STATUS_VALUES.map((status) => (
-              <label key={status}>
-                <input
-                  type="checkbox"
-                  checked={chosen.includes(status)}
-                  onChange={(event) => toggle(status, event.currentTarget.checked)}
-                />{" "}
-                {STATUS[status].label}
-              </label>
-            ))}
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
-  );
-};
+/** What the Status chip can tick. */
+const STATUS_OPTIONS = STATUS_VALUES.map((value) => ({ value, label: STATUS[value].label }));
 
 /** The toolbar of the page: parts over one model, with no "+" and no Filters chip (R-PRO-44). */
-const Toolbar = ({
-  api,
-  container,
-}: {
-  api: GridApi<Account>;
-  container: HTMLElement | null;
-}) => {
+const Toolbar = ({ api }: { api: GridApi<Account> }) => {
   const model = useToolbarModel(api);
   return (
     <div className="close-toolbar">
-      <StatusChip api={api} container={container} />
-      {model.filters.isActive ? (
-        // The part that has this button is the Filters chip, which this page does not show.
-        <button type="button" onClick={model.filters.clearAll}>
-          Clear filters
-        </button>
-      ) : null}
+      <BMeshToolbarColumnFilter api={api} columnId="status" values={STATUS_OPTIONS} />
+      <BMeshToolbarClearFilters api={api} model={model} />
       <BMeshToolbarGroups api={api} model={model} />
       <span className="close-spacer" />
       <BMeshToolbarSearch api={api} model={model} />
-      <BMeshToolbarCustomise api={api} model={model} />
-      <BMeshColumnChooser api={api} defaults={firstColumns} />
+      <Customise api={api} />
+      <BMeshColumnChooser api={api} />
       <BMeshExportMenu api={api} fileName="close-summary" />
     </div>
   );
@@ -209,31 +129,30 @@ const plural = (count: number): string =>
  */
 export const CloseSummaryExample = () => {
   const [server] = useState(() => makeCloseServer(closeColumns(clock)));
-  const today = useToday();
-  const overlays = useMemo(
-    () => [selectionColumn<Account>(), ...closeOverlays(today, clock)],
-    [today],
-  );
-  /** Menus render in here, so that they have the theme of the page. */
-  const [container, setContainer] = useState<HTMLElement | null>(null);
+  const [overlays] = useState(() => [selectionColumn<Account>(), ...closeOverlays(clock)]);
+  const { density, banded, lines } = useLook();
+  /**
+   * Menus render in here, so that they have the theme of the page. It is made before the first render: an
+   * element that came with a `ref` would render the whole page again before its first rows.
+   */
+  const [container] = useState(() => document.createElement("div"));
+  const popups = useRef<HTMLDivElement>(null);
+  // Once: to append it again would take the focus out of an open menu.
+  useLayoutEffect(() => popups.current?.append(container), [container]);
   const [message, setMessage] = useState("");
   const api = useGridApi<Account>({
     adapter: server.adapter,
     getRowId,
     columns: overlays,
-    initialState,
     clock,
+    density: DENSITIES[density],
+    look: { banded, lines },
     querySurface: querySurface(),
     // A click does not select, as in the prototype: the checkboxes and Space do.
     interaction: { rowClick: "none", rowName: (row: Account) => row.name },
     portalContainer: container,
   });
   const ready = useReadyToClose(api);
-
-  // Until a look is set the theme stripes the rows while "Banded rows" says it does not.
-  useLayoutEffect(() => {
-    densityOf(api).setLook({ banded: false, lines: "horizontal" });
-  }, [api]);
 
   useEffect(() => {
     if (!import.meta.env.DEV) return;
@@ -251,7 +170,7 @@ export const CloseSummaryExample = () => {
       id: "close",
       label: "Close",
       scope: "bulk",
-      disabled: () => !ready,
+      disabled: () => !ready && { disabled: true, reason: NOT_APPROVED },
       onClick: async () => {
         setMessage("");
         const chosen = await materialiseSelection(api, { limit: CLOSE_LIMIT });
@@ -261,12 +180,6 @@ export const CloseSummaryExample = () => {
         }
         await server.close(chosen.rows.map(getRowId));
         api.clearSelection();
-        // The bar goes with the selection, and the focus must not go with it. A filter may have
-        // taken the row away: then the grid's tab stop has it.
-        const first = chosen.rows[0];
-        if (first !== undefined && !api.focusCell(getRowId(first), "name").ok) {
-          container?.querySelector<HTMLElement>('[role="grid"] [tabindex="0"]')?.focus();
-        }
         setMessage(`${plural(chosen.rows.length)} closed for ${PERIOD}`);
       },
     },
@@ -274,7 +187,8 @@ export const CloseSummaryExample = () => {
 
   return (
     <ExampleShell title="bmesh — close">
-      <div ref={setContainer} className="close-page">
+      <div className="close-page">
+        <PageSwitch current="close-summary" />
         <div className="close-legends">
           <MatchBarLegend />
           <span className="close-legend-separator" aria-hidden="true" />
@@ -289,16 +203,12 @@ export const CloseSummaryExample = () => {
               <BMeshToolbar
                 api={api}
                 bulkActions={bulkActions}
-                renderStart={() => <Toolbar api={api} container={container} />}
+                renderStart={() => <Toolbar api={api} />}
                 renderEnd={(context) =>
                   context.selection.count === 0 && !context.selection.isAllMatching ? null : (
                     <div className="close-bulk">
                       <BMeshBulkToolbar context={context} />
-                      <span>
-                        {ready
-                          ? `Ready to close for ${PERIOD}`
-                          : "Only approved accounts can be closed"}
-                      </span>
+                      <span>{ready ? `Ready to close for ${PERIOD}` : NOT_APPROVED}</span>
                     </div>
                   )
                 }
@@ -311,6 +221,7 @@ export const CloseSummaryExample = () => {
         <p role="status" style={message === "" ? visuallyHiddenLiveStyle : undefined}>
           {message}
         </p>
+        <div ref={popups} style={{ display: "contents" }} />
       </div>
     </ExampleShell>
   );

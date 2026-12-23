@@ -3,6 +3,8 @@ import {
   BMeshColumnChooser,
   BMeshColumnHeaderControls,
   BMeshContextMenu,
+  BMeshToolbarClearFilters,
+  BMeshToolbarColumnFilter,
   BMeshToolbarGroups,
   BMeshToolbarSearch,
 } from "@bmesh/base-ui";
@@ -18,11 +20,11 @@ import {
   type GridEmptyRenderContext,
   type GridErrorRenderContext,
 } from "@bmesh/react";
-import { hiddenAtFirst, isShared } from "./columns";
+import { isShared, STATUS, STATUSES } from "./columns";
+import { Customise } from "./customise";
 import type { Item, PaneKind } from "./data";
-import { ColumnFilters, FilterChips, StatusFilter } from "./filters";
-import { DENSITIES, setLook, useLook, type Look } from "./look";
-import { Popup } from "./popup";
+import { EditingOverlay, NewItems, type Editing } from "./editing";
+import { ColumnFilters, FilterChips } from "./filters";
 
 const headerControls = (context: ColumnHeaderSlotContext<Item>) => (
   <BMeshColumnHeaderControls context={context} insert />
@@ -52,70 +54,18 @@ const renderError = ({ retry }: GridErrorRenderContext) => (
   </div>
 );
 
-const LINE_NAMES = { horizontal: "Horizontal", all: "All", none: "None" } as const;
-const DENSITY_NAMES = {
-  compact: "Compact",
-  standard: "Standard",
-  comfortable: "Spacious",
-} as const;
-
-/** Row height, bands and lines of all lists. */
-const Customise = () => {
-  const look = useLook();
-  return (
-    <Popup label="Customise" title="Customise">
-      {() => (
-        <>
-          <fieldset>
-            <legend>Row height</legend>
-            {(Object.keys(DENSITIES) as Look["density"][]).map((density) => (
-              <label key={density}>
-                <input
-                  type="radio"
-                  name="iw-density"
-                  checked={look.density === density}
-                  onChange={() => setLook({ density })}
-                />{" "}
-                {DENSITY_NAMES[density]}
-              </label>
-            ))}
-          </fieldset>
-          <fieldset>
-            <legend>Lines</legend>
-            {(Object.keys(LINE_NAMES) as Look["lines"][]).map((lines) => (
-              <label key={lines}>
-                <input
-                  type="radio"
-                  name="iw-lines"
-                  checked={look.lines === lines}
-                  onChange={() => setLook({ lines })}
-                />{" "}
-                {LINE_NAMES[lines]}
-              </label>
-            ))}
-          </fieldset>
-          <label>
-            <input
-              type="checkbox"
-              checked={look.banded}
-              onChange={(event) => setLook({ banded: event.currentTarget.checked })}
-            />{" "}
-            Banded rows
-          </label>
-        </>
-      )}
-    </Popup>
-  );
-};
+const STATUS_OPTIONS = STATUSES.map((value) => ({ value, label: STATUS[value].label }));
 
 const PaneToolbar = ({
   api,
+  drafts,
   pane,
   name,
   isLinked,
   notify,
 }: {
   api: GridApi<Item>;
+  drafts: Editing["drafts"];
   pane: PaneKind;
   name: string;
   isLinked: boolean;
@@ -140,22 +90,14 @@ const PaneToolbar = ({
           Side <strong>{name.replace(" items", "")}</strong>
         </span>
       )}
-      <StatusFilter api={api} />
+      <BMeshToolbarColumnFilter api={api} columnId="status" values={STATUS_OPTIONS} />
       <ColumnFilters api={api} pane={pane} />
-      {model.filters.isActive ? (
-        <button type="button" onClick={model.filters.clearAll}>
-          Clear filters
-        </button>
-      ) : null}
+      <BMeshToolbarClearFilters api={api} model={model} />
       <BMeshToolbarGroups api={api} model={model} />
       <span className="iw-spacer" />
       <BMeshToolbarSearch api={api} model={model} />
-      <Customise />
-      <BMeshColumnChooser
-        api={api}
-        defaults={{ hidden: hiddenAtFirst(pane) }}
-        {...(isLinked ? { isLinked: isShared } : {})}
-      />
+      <Customise api={api} />
+      <BMeshColumnChooser api={api} {...(isLinked ? { isLinked: isShared } : {})} />
       <button
         type="button"
         disabled={model.exporting.isPending}
@@ -164,7 +106,9 @@ const PaneToolbar = ({
       >
         Export view as CSV
       </button>
-      {/* TODO(P12): the "+" that creates items, with the draft rows. */}
+      <button type="button" onClick={() => drafts.addDraft()}>
+        New item
+      </button>
     </div>
   );
 };
@@ -172,6 +116,7 @@ const PaneToolbar = ({
 /** One list with its toolbar, chips, stale banner, totals and row menu. */
 export const Pane = ({
   api,
+  editing,
   pane,
   name,
   isLinked,
@@ -180,6 +125,7 @@ export const Pane = ({
   notify,
 }: {
   api: GridApi<Item>;
+  editing: Editing;
   pane: PaneKind;
   name: string;
   isLinked: boolean;
@@ -203,8 +149,16 @@ export const Pane = ({
   return (
     <section aria-label={name} className="iw-pane" data-pane={pane} data-loading={isFirstLoad}>
       <BMesh.Root api={api}>
-        <PaneToolbar api={api} pane={pane} name={name} isLinked={isLinked} notify={notify} />
+        <PaneToolbar
+          api={api}
+          drafts={editing.drafts}
+          pane={pane}
+          name={name}
+          isLinked={isLinked}
+          notify={notify}
+        />
         <FilterChips api={api} pane={pane} />
+        <NewItems api={api} session={editing.drafts} pane={pane} name={name} notify={notify} />
         <BMesh.Grid aria-label={name}>
           <BMesh.Header renderColumnHeaderControls={headerControls} />
           <BMesh.Body
@@ -215,6 +169,9 @@ export const Pane = ({
           />
           <TotalsFooter />
         </BMesh.Grid>
+        <BMesh.Overlay>
+          <EditingOverlay {...editing} />
+        </BMesh.Overlay>
       </BMesh.Root>
       {menu ? (
         <BMeshContextMenu

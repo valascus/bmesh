@@ -1,15 +1,21 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { useLayoutEffect, useState, useSyncExternalStore, type RefObject } from "react";
+import { useFocusToGrid } from "@bmesh/base-ui";
 import { interactionOf, type GridApi } from "@bmesh/core";
 import { StatusCell } from "@bmesh/finance";
 import { formatAmount, formatDay, STATUS } from "./columns";
 import type { Item } from "./data";
 
-/** The height of the page header, also after it wraps: the panel starts below it. */
-export const useHeightOf = (ref: RefObject<HTMLElement | null>): number => {
+/**
+ * The height of the page header, also after it wraps: the panel starts below it. Only the open panel asks: in
+ * the page, the height that came after the mount rendered every list once more before its first rows.
+ */
+const useHeightOf = (ref: RefObject<HTMLElement | null>): number => {
   const [height, setHeight] = useState(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
+    // Now too, so that the panel is painted at its place.
+    setHeight(element.offsetHeight);
     const observer = new ResizeObserver(() => setHeight(element.offsetHeight));
     observer.observe(element);
     return () => observer.disconnect();
@@ -41,29 +47,29 @@ const fieldsOf = (item: Item): readonly (readonly [string, string | null | undef
 ];
 
 /**
- * The open row of a grid. Its data is the grid's, so an update of the row shows here too. Close and
- * Escape give the focus back to the row.
- *
- * TODO(P8 `trackOpenRow`): close it when the row is gone. The grid has no event for that yet, so the
- * panel keeps the last state of a row that left the list.
+ * The open row of a grid. Its data is the grid's, so an update of the row shows here too. However it
+ * closes, the focus goes back to the list when it was in here. The page closes it when the row is gone.
  */
 export const SidePanel = ({
   api,
   rowId,
-  top,
+  header,
 }: {
   api: GridApi<Item>;
   rowId: string;
-  top: number;
+  /** The header of the page. */
+  header: RefObject<HTMLElement | null>;
 }) => {
+  const top = useHeightOf(header);
   const host = interactionOf(api);
-  const item = useSyncExternalStore(api.subscribe, () => host.getOpenRowData());
-  const ref = useRef<HTMLElement>(null);
+  // Renders when the values of this row change, and not with the grid.
+  const item = useSyncExternalStore(
+    (listener) => api.subscribeRow(rowId, listener),
+    () => host.getOpenRowData(),
+  );
+  const ref = useFocusToGrid(api);
   if (!item) return null;
-  const close = (): void => {
-    host.setOpenRow(undefined);
-    if (ref.current?.contains(document.activeElement)) api.focusCell(rowId);
-  };
+  const close = (): void => host.setOpenRow(undefined);
   return (
     <aside
       ref={ref}

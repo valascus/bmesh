@@ -598,7 +598,7 @@ export type {
 } from "./editing/edit-seams";
 export { measureText } from "./values/measure-text";
 export { viewState } from "./view-state/view-state-controller";
-export type { ViewStateOptions } from "./view-state/view-state-controller";
+export type { ViewDefaults, ViewStateOptions } from "./view-state/view-state-controller";
 export type { AutoWidthOptions } from "./view-state/auto-width";
 export type { ViewStateModel } from "./view-state/view-state-model";
 export { computeColumns } from "./in-memory-adapter/compute-columns";
