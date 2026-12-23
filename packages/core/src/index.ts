@@ -182,7 +182,15 @@ export { createGrid, GridConfigError } from "./grid/create-grid";
 export type { GridLifecycleStatus, LifecycleApi, LifecycleMachine } from "./lifecycle/lifecycle";
 export { createLifecycleMachine, lifecycleError } from "./lifecycle/lifecycle";
 export { defaultFormatValue } from "./grid/default-format-value";
-export { BMESH_MESSAGE_KEYS, copyMessages, defaultMessages, gridMessages } from "./i18n/messages";
+export {
+  BMESH_MESSAGE_KEYS,
+  cellEditingMessages,
+  copyMessages,
+  defaultMessages,
+  draftMessages,
+  fieldMessages,
+  gridMessages,
+} from "./i18n/messages";
 export type { GridMessageKey, TotalsMessageKey } from "./i18n/messages";
 export type {
   BMeshMessageKey,
@@ -196,6 +204,7 @@ export {
   formatMessage,
   formatTotalsMessage,
   resolveGridMessage,
+  resolverOf,
   resolveMessage,
 } from "./i18n/resolve-message";
 export type { MessageParams } from "./i18n/resolve-message";
@@ -331,6 +340,7 @@ export type { SortCycleOptions } from "./grid/sort-cycle";
 export {
   DEFAULT_STATE_PROJECTION,
   MAX_SERIALIZED_STATE_LENGTH,
+  deepValueEquals,
   deserializeState,
   getDefaultState,
   serializeState,

@@ -6,14 +6,16 @@
  */
 import {
   currencyScale,
+  deepValueEquals,
   defaultFormatValue,
   parseDecimal,
   rescaleMinor,
   type BMeshMessages,
+  type GridApi,
   type NormalizedColumn,
 } from "@bmesh/core";
 import { localeInfo } from "../locale";
-import { editingMessage } from "../messages";
+import { fieldMessage } from "../messages";
 import { normaliseDate, normaliseNumber, normaliseText } from "../normalise";
 import { decimalPlaces, maxLength } from "../validators";
 
@@ -96,21 +98,7 @@ const NO_OPTIONS: readonly CellEditorOption[] = [];
 const isEmpty = (value: unknown): boolean => value === null || value === undefined || value === "";
 
 /** Equal as values: exact, or structurally for plain data. */
-export const sameValue = (a: unknown, b: unknown): boolean => {
-  if (Object.is(a, b)) return true;
-  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
-  if (a instanceof Date || b instanceof Date) {
-    return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();
-  }
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
-  const left = a as Record<string, unknown>;
-  const right = b as Record<string, unknown>;
-  const keys = Object.keys(left);
-  return (
-    keys.length === Object.keys(right).length &&
-    keys.every((key) => key in right && sameValue(left[key], right[key]))
-  );
-};
+export const sameValue = deepValueEquals;
 
 /** "12.5", "12.50" and the number 12.5 are one amount. Compared in minor units, never as floats. */
 const sameDecimal = (a: unknown, b: unknown): boolean => {
@@ -162,6 +150,21 @@ const optionsOf = <TRow>(column: NormalizedColumn<TRow>): readonly CellEditorOpt
   return NO_OPTIONS;
 };
 
+/** How the grid writes texts now. */
+export const contextOf = <TRow>(api: GridApi<TRow>): TextContext => {
+  const { locale = "en-US", messages = {} } = api.getSnapshot();
+  return { locale, messages, now: api._now };
+};
+export const columnIn = <TRow>(
+  api: GridApi<TRow>,
+  columnId: string,
+): NormalizedColumn<TRow> | undefined =>
+  api.getNormalizedColumns().find(({ id }) => id === columnId);
+export const headerOf = <TRow>(column: NormalizedColumn<TRow>): string =>
+  column.overlay?.header ??
+  (column.kind === "schema" ? column.column.header : undefined) ??
+  column.id;
+
 /** The row's field a column shows, when it has one. */
 export const fieldOf = <TRow>(column: NormalizedColumn<TRow>): string | undefined => {
   if (column.kind !== "schema") return undefined;
@@ -190,7 +193,7 @@ export const cellEditorOf = <TRow>(
   const invalid = (
     key: "editing.invalidNumber" | "editing.invalidDate",
     ctx: TextContext,
-  ): ParsedCell => ({ ok: false, message: editingMessage(key, {}, ctx) });
+  ): ParsedCell => ({ ok: false, message: fieldMessage(key, {}, ctx) });
 
   /** The exact value, without the rules of the row. A value is never read as text of a locale. */
   const read = (draft: unknown, ctx: TextContext): ParsedCell => {
@@ -204,7 +207,7 @@ export const cellEditorOf = <TRow>(
       if (typeof value !== "string" || (typed === undefined && options.length === 0)) {
         return { ok: true, value };
       }
-      const message = editingMessage("editing.paste.unknownOption", { value }, ctx);
+      const message = fieldMessage("editing.paste.unknownOption", { value }, ctx);
       return { ok: false, message };
     }
     if (numeric) {
@@ -267,7 +270,7 @@ export const cellEditorOf = <TRow>(
       const { value } = parsed;
       if (isEmpty(value)) {
         return required
-          ? { ok: false, message: editingMessage("editing.required", {}, ctx) }
+          ? { ok: false, message: fieldMessage("editing.required", {}, ctx) }
           : parsed;
       }
       const scale = scaleFor(row);

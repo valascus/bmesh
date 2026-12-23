@@ -1,4 +1,4 @@
-import { editingMessage, type EditingMessageOptions } from "./messages";
+import { fieldMessage, type EditingMessageOptions } from "./messages";
 
 /** A commit-time validator: the error message, or undefined when the value is acceptable (or empty). */
 export type CellValidator = (value: unknown) => string | undefined;
@@ -31,11 +31,11 @@ export const decimalPlaces = (places: number, options?: EditingMessageOptions): 
     const text = typeof value === "number" ? String(value) : value;
     const match = typeof text === "string" ? DECIMAL.exec(text.trim()) : null;
     if (!match || (match[1] === "" && (match[2] ?? "") === "")) {
-      return editingMessage("editing.invalidNumber", {}, options);
+      return fieldMessage("editing.invalidNumber", {}, options);
     }
     if ((match[2] ?? "").length <= max) return undefined;
-    if (max === 0) return editingMessage("editing.wholeNumber", {}, options);
-    return editingMessage("editing.decimalPlaces", { places: WORDS[max] ?? max }, options, max);
+    if (max === 0) return fieldMessage("editing.wholeNumber", {}, options);
+    return fieldMessage("editing.decimalPlaces", { places: WORDS[max] ?? max }, options, max);
   };
 };
 
@@ -44,6 +44,6 @@ export const maxLength = (max: number, options?: EditingMessageOptions): CellVal
   const limit = Number.isFinite(max) ? Math.max(0, Math.floor(max)) : 0;
   return (value) => {
     if (typeof value !== "string" || value.length <= limit) return undefined;
-    return editingMessage("editing.maxLength", { max: limit }, options, limit);
+    return fieldMessage("editing.maxLength", { max: limit }, options, limit);
   };
 };

@@ -271,8 +271,10 @@ const uiMessages = {
   "filter.boolean.false": "False",
   "filter.enumTooMany":
     "Supply a custom renderColumnFilterControl for more than {max} enum values.",
+} as const satisfies Record<string, BMeshMessageValue>;
 
-  // Editing: validators, cell editing and paste errors (editing: validators.ts, cell/, paste.ts).
+/** What the editors of `@bmesh/editing` say about a value, in a cell and in a new item (validators.ts, normalise.ts). */
+export const fieldMessages = {
   "editing.invalidNumber": "Enter a valid number",
   "editing.wholeNumber": "Enter a whole number",
   "editing.decimalPlaces": {
@@ -285,12 +287,20 @@ const uiMessages = {
   },
   "editing.invalidDate": "Enter a valid date",
   "editing.required": "Enter a value",
+  "editing.saveFailedUnknown": "the server gave no reason",
+  "editing.noAnswer": "the server did not answer",
+  "editing.paste.unknownOption": '"{value}" is not one of the available options',
+  "editing.paste.invalidNumber": '"{value}" is not a valid number',
+  "editing.paste.invalidDate": '"{value}" is not a valid date',
+  "editing.paste.cellTooLong": "The pasted value is longer than {max} characters",
+} as const satisfies Record<string, BMeshMessageValue>;
+
+/** Cell editing (editing: cell/), an import of its own. */
+export const cellEditingMessages = {
   "editing.cellLabel": "{header} of {row}",
   "editing.saving": "Saving",
   "editing.saved": "Saved",
   "editing.saveFailed": "Could not save: {message}",
-  "editing.saveFailedUnknown": "the server gave no reason",
-  "editing.noAnswer": "the server did not answer",
   "editing.rowRemoved": "This item was removed",
   "editing.rowLocked": "This item can no longer be edited",
   "editing.leftFilter": "Item no longer matches the filter",
@@ -304,20 +314,18 @@ const uiMessages = {
   },
   "editing.discard": "Discard",
   "editing.discarded": "Your change was not saved",
+} as const satisfies Record<string, BMeshMessageValue>;
+
+/** New items and their paste (editing: draft/, paste.ts), an import of its own. */
+export const draftMessages = {
   "editing.paste.tooLarge": "The pasted text is too large to import (limit {limit} bytes)",
   "editing.paste.invalidInput": "The pasted content could not be read",
   "editing.paste.unknownColumn": "The paste target column is not available",
   "editing.paste.noCreatableColumns": "There is no editable column to paste into",
-  "editing.paste.unknownOption": '"{value}" is not one of the available options',
-  "editing.paste.invalidNumber": '"{value}" is not a valid number',
-  "editing.paste.invalidDate": '"{value}" is not a valid date',
-  "editing.paste.cellTooLong": "The pasted value is longer than {max} characters",
   "editing.maxDrafts": {
     one: "At most {max} draft can be created at once.",
     other: "At most {max} drafts can be created at once.",
   },
-
-  // Creating items (editing: draft/, react/draft-band.tsx).
   "editing.draftBand": "New items",
   "editing.draftLabel": "{header}, new item {number}",
   "editing.draftStatus": "New",
@@ -369,13 +377,19 @@ export const defaultMessages: typeof gridMessages &
   typeof totalsMessages &
   typeof copyMessages &
   typeof selectionMessages &
-  typeof uiMessages = /* @__PURE__ */ Object.assign(
+  typeof uiMessages &
+  typeof fieldMessages &
+  typeof cellEditingMessages &
+  typeof draftMessages = /* @__PURE__ */ Object.assign(
   {},
   gridMessages,
   totalsMessages,
   copyMessages,
   selectionMessages,
   uiMessages,
+  fieldMessages,
+  cellEditingMessages,
+  draftMessages,
 );
 
 export type GridMessageKey = keyof typeof gridMessages;

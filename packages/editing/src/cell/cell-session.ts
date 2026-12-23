@@ -24,6 +24,7 @@ import {
   evaluateFilter,
   getColumnValue,
   gridError,
+  resolveGridMessage,
   type GridError,
   type AdapterResult,
   type EditController,
@@ -34,11 +35,14 @@ import {
   type LivePatch,
   type NormalizedColumn,
 } from "@bmesh/core";
-import { editingMessage } from "../messages";
+import { cellMessage } from "../messages";
 import {
   cellEditorOf,
+  columnIn,
+  contextOf,
   sameValue,
   fieldOf,
+  headerOf,
   LocalText,
   type CellEditor,
   type CellEditorKind,
@@ -423,35 +427,34 @@ export const createEditSession = <TRow>(
   /** The locale of the texts in `view`. */
   let viewLocale = "";
 
-  const context = (): TextContext => {
-    const { locale: own = "en-US", messages = {} } = api.getSnapshot();
-    return { locale: own, messages, now: api._now };
-  };
+  const context = (): TextContext => contextOf(api);
   const emit = (event: EditSessionEvent): void => {
     for (const listener of Array.from(eventListeners)) listener(event);
   };
   const announce = (message: string): void => emit({ kind: "announce", message });
-  const columnOf = (columnId: string): NormalizedColumn<TRow> | undefined =>
-    api.getNormalizedColumns().find(({ id }) => id === columnId);
+  const columnOf = (columnId: string) => columnIn(api, columnId);
   const rulesOf = (column: NormalizedColumn<TRow>): CellEditor<TRow> | undefined =>
     cellEditorOf(column, options.editors?.[column.id]);
-  const headerOf = (column: NormalizedColumn<TRow>): string =>
-    column.overlay?.header ??
-    (column.kind === "schema" ? column.column.header : undefined) ??
-    column.id;
   const labelOf = (column: NormalizedColumn<TRow>, row: TRow): string => {
     const ctx = context();
-    const name = options.rowName?.(row) ?? editingMessage("grid.rowNameFallback", {}, ctx);
-    return editingMessage("editing.cellLabel", { header: headerOf(column), row: name }, ctx);
+    const name =
+      options.rowName?.(row) ??
+      resolveGridMessage(ctx.messages, "grid.rowNameFallback", ctx.locale);
+    return cellMessage("editing.cellLabel", { header: headerOf(column), row: name }, ctx);
   };
   const failureText = (error: unknown): string => {
     const ctx = context();
-    const message = messageOf(error) ?? editingMessage("editing.saveFailedUnknown", {}, ctx);
-    return editingMessage("editing.saveFailed", { message }, ctx);
+    const message = messageOf(error) ?? cellMessage("editing.saveFailedUnknown", {}, ctx);
+    return cellMessage("editing.saveFailed", { message }, ctx);
   };
 
   // ── What is on display ──
 
+  /** The columns on display, from the first one to the last one. */
+  const visibleIds = (): string[] => {
+    const { visibleStart, visibleMain, visibleEnd } = api.getSnapshot().columnLayout;
+    return [...visibleStart, ...visibleMain, ...visibleEnd].map(({ id }) => id);
+  };
   const isAtRest = (): boolean => /^(success|error)$/.test(api.getSnapshot().queryState.kind);
   const isShown = (rowId: string, columnId?: string): boolean => {
     // While a new query loads, the rows of the last one are still on screen.
@@ -462,10 +465,7 @@ export const createEditSession = <TRow>(
       return false;
     }
     if (columnId === undefined) return true;
-    const { visibleStart, visibleMain, visibleEnd } = api.getSnapshot().columnLayout;
-    return [visibleStart, visibleMain, visibleEnd].some((columns) =>
-      columns.some(({ id }) => id === columnId),
-    );
+    return visibleIds().includes(columnId);
   };
   const isGrouped = (): boolean => (api.getState().groupBy?.length ?? 0) > 0;
   const leavesFilter = (row: TRow): boolean => {
@@ -497,7 +497,7 @@ export const createEditSession = <TRow>(
     const rest = { message: undefined, draft: undefined };
     if (doubt !== undefined) return { ...rest, phase: "unknown", value: doubt.value };
     if (outside.get(cell.rowId) === cell.columnId) {
-      const message = editingMessage("editing.leftFilter", {}, context());
+      const message = cellMessage("editing.leftFilter", {}, context());
       return {
         ...rest,
         phase: "outside",
@@ -888,11 +888,11 @@ export const createEditSession = <TRow>(
     const { rowId, columnId } = cell;
     if (!isShown(rowId, columnId) || (open?.rowId === rowId && open.columnId === columnId)) return;
     const said = isKept ? "editing.saved" : "editing.serverHas";
-    const message = editingMessage(said, { value: formatted(cell, value) }, context());
+    const message = cellMessage(said, { value: formatted(cell, value) }, context());
     const row = ledger.latest(rowId);
     announce(
       row !== undefined && leavesFilter(row)
-        ? `${message}. ${editingMessage("editing.leftFilter", {}, context())}`
+        ? `${message}. ${cellMessage("editing.leftFilter", {}, context())}`
         : message,
     );
   };
@@ -916,7 +916,7 @@ export const createEditSession = <TRow>(
   // ── Saving ──
 
   const enqueue = (cell: Cell<TRow>, commit: Commit): void => {
-    announce(editingMessage("editing.saving", {}, context()));
+    announce(cellMessage("editing.saving", {}, context()));
     cell.draft = undefined;
     if (cell.flying === undefined) fly(cell, commit);
     else {
@@ -1046,7 +1046,7 @@ export const createEditSession = <TRow>(
         if (isGone) {
           // A live patch took the row out of the view: because of this edit, or because it is gone.
           const key = leavesFilter(row) ? "editing.leftFilter" : "editing.rowRemoved";
-          announce(editingMessage(key, {}, context()));
+          announce(cellMessage(key, {}, context()));
         } else if (isSettled(topOf(cell))) announceSaved(cell, value, isKept);
         changed(rowId, columnId);
       }
@@ -1112,7 +1112,7 @@ export const createEditSession = <TRow>(
       moveRows();
     };
     const timer = afterTimeout(() =>
-      settle({ reason: editingMessage("editing.noAnswer", {}, context()) }),
+      settle({ reason: cellMessage("editing.noAnswer", {}, context()) }),
     );
     const answered = (error?: { readonly reason: unknown }, row?: TRow): void => {
       clearTimeout(timer);
@@ -1182,7 +1182,7 @@ export const createEditSession = <TRow>(
     const isLocked =
       /^(row-locked|column-not-editable)$/.test(String(seams.rejectReason(rowId, columnId))) ||
       (row !== undefined && options.isRowLocked?.(row) === true);
-    return isLocked ? editingMessage("editing.rowLocked", {}, context()) : undefined;
+    return isLocked ? cellMessage("editing.rowLocked", {}, context()) : undefined;
   };
 
   const verdictOf = (
@@ -1329,7 +1329,7 @@ export const createEditSession = <TRow>(
       return undefined;
     }
     const ctx = context();
-    return editingMessage(
+    return cellMessage(
       "editing.changedRemotely",
       { value: rules.format(now, row, ctx) || "\u2013" },
       ctx,
@@ -1447,7 +1447,7 @@ export const createEditSession = <TRow>(
   const rowRemoved = (rowId: string): void => {
     held.delete(rowId);
     setOutside(rowId, undefined);
-    const message = editingMessage("editing.rowRemoved", {}, context());
+    const message = cellMessage("editing.rowRemoved", {}, context());
     let isLoss = open?.rowId === rowId;
     if (isLoss) park(message);
     for (const cell of cellsOf(rowId)) {
@@ -1510,7 +1510,7 @@ export const createEditSession = <TRow>(
     needsMove = false;
     for (const set of [held, outside, reading, doubted, tries, leaving, missing, ledger])
       set.clear();
-    if (isLoss) announce(editingMessage("editing.discarded", {}, context()));
+    if (isLoss) announce(cellMessage("editing.discarded", {}, context()));
   };
 
   /** Listens to the patches. They all go on to the grid, but for one: see below. */
@@ -1642,7 +1642,7 @@ export const createEditSession = <TRow>(
     notify();
     if (isMore) {
       const count = hidden.length;
-      announce(editingMessage("editing.hidden", { count }, context(), count));
+      announce(cellMessage("editing.hidden", { count }, context(), count));
     }
   };
 
@@ -1650,8 +1650,7 @@ export const createEditSession = <TRow>(
     from: { readonly rowId: string; readonly columnId: string },
     direction: 1 | -1,
   ): { rowId: string; columnId: string } | undefined => {
-    const { visibleStart, visibleMain, visibleEnd } = api.getSnapshot().columnLayout;
-    const columns = [...visibleStart, ...visibleMain, ...visibleEnd].map(({ id }) => id);
+    const columns = visibleIds();
     const rows = api._displayRows();
     const start = rows.indexOf(from.rowId);
     if (start === undefined) return undefined;
@@ -1674,10 +1673,10 @@ export const createEditSession = <TRow>(
   const phaseText = (phase: CellMark["phase"], message: string | undefined): string | undefined => {
     if (message !== undefined || phase === "saved" || phase === "error") return message;
     const ctx = context();
-    if (phase === "draft") return editingMessage("editing.draft", {}, ctx);
+    if (phase === "draft") return cellMessage("editing.draft", {}, ctx);
     return phase === "saving"
-      ? editingMessage("editing.saving", {}, ctx)
-      : editingMessage("editing.unknown", {}, ctx);
+      ? cellMessage("editing.saving", {}, ctx)
+      : cellMessage("editing.unknown", {}, ctx);
   };
 
   const buildView = (): CellEditView<TRow> => {
@@ -1811,13 +1810,10 @@ export const createEditSession = <TRow>(
     },
     beginEdit(rowId, { columnId } = {}) {
       if (columnId !== undefined) return seams.startEdit(rowId, columnId);
-      const { visibleStart, visibleMain, visibleEnd } = api.getSnapshot().columnLayout;
-      const first = [...visibleStart, ...visibleMain, ...visibleEnd].find(({ id }) =>
-        seams.canEdit(rowId, id),
-      );
+      const first = visibleIds().find((id) => seams.canEdit(rowId, id));
       return first === undefined
         ? err(gridError("validation", `No editable cell in row ${rowId}.`))
-        : seams.startEdit(rowId, first.id);
+        : seams.startEdit(rowId, first);
     },
     commit: (source = "api") => Promise.resolve(commit(source)),
     commitAndMove(direction) {
@@ -1848,7 +1844,7 @@ export const createEditSession = <TRow>(
       const isWaiting = cell.doubt !== undefined && cell.flying === undefined;
       if ((draft ?? next ?? failed) === undefined && !isWaiting) return false;
       const isDropped = (draft ?? next ?? failed) !== undefined;
-      announce(editingMessage(isDropped ? "editing.discarded" : "editing.unknown", {}, context()));
+      announce(cellMessage(isDropped ? "editing.discarded" : "editing.unknown", {}, context()));
       if (draft !== undefined) cell.draft = undefined;
       else if (next !== undefined) {
         cell.next = undefined;
