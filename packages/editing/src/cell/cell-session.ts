@@ -77,8 +77,10 @@ export interface CreateEditSessionOptions<TRow> {
   readonly channel: EditChannel<TRow>;
   readonly onCellEdit: OnCellEdit<TRow>;
   /**
-   * Reads one row again when it is not sure what the server has; undefined when there is none.
-   * Default: the adapter's `getRows` with an `id-in` filter, and one refresh if it cannot do that.
+   * Reads one row again when it is not sure what the server has; undefined when there is none. It has
+   * to ask the server each time: an answer from a cache can be older than the save it should confirm,
+   * and would settle the doubt with it. Default: the adapter's `getRows` with an `id-in` filter, and
+   * one refresh if it cannot do that. The same goes for a cache in the adapter.
    */
   readonly readRow?: (rowId: string) => Promise<TRow | undefined>;
   /** Per column id; a column without an entry is edited by its type. */
@@ -104,7 +106,8 @@ export interface CreateEditSessionOptions<TRow> {
   readonly afterEdit?: "hold" | "move";
   /**
    * After this many milliseconds without an answer a save counts as failed, and may have been stored
-   * all the same: the next one can go, or the value can be dropped. Default 30,000; 0 waits forever.
+   * all the same: the next one can go, or the value can be dropped. A read of one row is given up
+   * after the same time. Default 30,000; 0 or `Infinity` waits forever.
    */
   readonly saveTimeout?: number;
   /** Extra ways to start: typing on a cell, and Delete to empty it. Default: none. */

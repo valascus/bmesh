@@ -341,3 +341,17 @@ test("T-ED-14 the same words twice are two announcements", async ({ page }) => {
   const log = await page.evaluate(() => (window as unknown as { log: string[] }).log);
   expect(new Set(log.slice(-2)).size, log.join("|")).toBe(2);
 });
+
+test("T-ED-07 opening an editor on a cell that is on screen does not scroll", async ({ page }) => {
+  await load(page);
+  const viewport = page.locator(".bmesh-viewport");
+  await viewport.evaluate((element) => (element.scrollTop = 1_003));
+  const middle = await viewport.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const at = document.elementFromPoint(box.left + 60, box.top + box.height / 2);
+    return at?.closest("[data-bmesh-row-id]")?.getAttribute("data-bmesh-row-id");
+  });
+  await page.locator(`[data-bmesh-row-id="${middle}"] [data-bmesh-column-id="payee"]`).dblclick();
+  await expect(editor(page)).toBeFocused();
+  expect(await viewport.evaluate((element) => element.scrollTop)).toBe(1_003);
+});

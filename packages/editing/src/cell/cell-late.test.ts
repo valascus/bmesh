@@ -248,8 +248,6 @@ describe("a mark or a read that does not end", () => {
 });
 
 describe("what a doubt and a save cost", () => {
-  const write = (h: H, change: Partial<Item>): Item =>
-    (h.server.rows[1] = { ...h.server.rows[1]!, ...change });
   const patch = (field: keyof Item, value: string): LivePatch<Item> => ({
     kind: "cell-update",
     rowId: "r1",

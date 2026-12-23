@@ -117,8 +117,14 @@ failed save keeps the value and says why; Enter in its editor sends it again.
 - **A cell without a mark shows what the server has**, as far as the server told. When that is not sure,
   the cell says "Checking what the server has" and the row is read again, once: a save failed without a
   clear answer and its value was discarded, a live patch or another answer contradicts it, or the row went
-  and came back meanwhile. The read is `getRows` with an `id-in` filter, or your `readRow`;
-  if neither works, one refresh.
+  and came back meanwhile. The read is `getRows` with an `id-in` filter, or your `readRow`; if neither works,
+  one refresh. **It has to ask the server.** An answer from a cache (a query library, a proxy) can be older
+  than the save, and would settle the doubt with the old value. One read of a row runs at a time, for at most
+  `saveTimeout`. A field that changes faster than it can be read keeps its mark, and is read less and less
+  often (up to every 30 seconds). Escape on the cell reads again at once.
+- **What it costs.** A change of a field that was not saved costs nothing. The first live patch that says
+  something else about a saved field costs one mark and one read, since it may be older than the save; when
+  the read agrees with it the later ones are plain news.
 - Reject with a `GridError` of kind `validation`, `forbidden`, `auth` or `not-found` when the server
   refused. After any other error the value may have been stored.
 - `previous` is the value the user saw when the editor opened. If the server's value is another one by
@@ -178,7 +184,7 @@ has no live patches, and never while an editor is open.
 a row, whichever field it was, because it cannot tell which counts and totals change. One save therefore
 costs one request for the list of groups and one for each open group on screen, and with it the row goes to
 its place; the next editor stays open and goes along. A server that also sends the writer's own change as a
-live patch, after the answer, costs these requests a second time. For a field that the grouping, the sort,
+live patch costs these requests a second time. For a field that the grouping, the sort,
 the filter and the totals do not use, nothing moves on screen.
 
 ### Without React

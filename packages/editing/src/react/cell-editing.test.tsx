@@ -2,7 +2,14 @@
 /** The editor host on a real `<BMesh>`; what needs a layout is in `bmesh-editing.spec.ts`. */
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { Component, Profiler, StrictMode, type ReactElement, type ReactNode } from "react";
-import { childRows, createGrid, editSeamsOf, getChildRowId, interactionOf } from "@bmesh/core";
+import {
+  childRows,
+  createGrid,
+  editSeamsOf,
+  getChildRowId,
+  gridError,
+  interactionOf,
+} from "@bmesh/core";
 import { BMesh, type ReactColumnOverlay } from "@bmesh/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createEditSession } from "../cell/cell-session";
@@ -168,6 +175,75 @@ describe("what ends an editor", () => {
     act(() => h.saves[0]!.fail(new Error("Period closed")));
     await h.settled();
     expect(status()).toContain("Period closed");
+  });
+});
+
+describe("an editor that is not on screen", () => {
+  it("T-ED-07 the app moves the focus while the row is scrolled away: a draft, and nothing is sent", async () => {
+    const h = await mount();
+    open("r0", "name");
+    fireEvent.input(input(), { target: { value: "half" } });
+    const other = document.createElement("input");
+    document.body.append(other);
+    act(() => {
+      document.querySelector(".bmesh-edit-host")!.remove(); // as a scroll does; no blur is fired
+      other.focus();
+    });
+    await h.settled();
+    other.remove();
+    expect(h.saves).toEqual([]);
+    expect(h.session.getView().editor).toBeUndefined();
+    expect(h.session.getView().marks).toMatchObject([{ phase: "draft", text: "half" }]);
+  });
+
+  it("T-ED-07 opening one scrolls to its row and its column, and it has the focus", async () => {
+    const h = await mount({ rows: 50 });
+    const scroll = vi.spyOn(h.api, "scrollToRow");
+    const viewport = document.querySelector<HTMLElement>(".bmesh-viewport")!;
+    expect(cell("r45", "status")).toBeNull();
+    act(() => void h.session.beginEdit("r45", { columnId: "due" }));
+    expect(scroll).toHaveBeenCalledWith("r45");
+    const { visibleMain, widths } = h.api.getSnapshot().columnLayout;
+    const before = visibleMain.slice(
+      0,
+      visibleMain.findIndex(({ id }) => id === "due"),
+    );
+    expect(viewport.scrollLeft).toBe(before.reduce((sum, { id }) => sum + widths[id]!, 0));
+    expect(viewport.scrollLeft).toBeGreaterThan(0);
+    expect(document.activeElement).toBe(input());
+    fireEvent.input(input(), { target: { value: "2027-01-01" } });
+    act(() => void h.session.beginEdit("r46", { columnId: "due" }));
+    expect(document.activeElement).toBe(input());
+    expect(input().getAttribute("aria-label")).toContain("Due");
+    expect(h.saves).toEqual([]); // the app does not commit for the user
+  });
+});
+
+describe("what a screen reader hears, and what can be dropped", () => {
+  it("T-ED-14 the same words twice are two announcements", async () => {
+    const h = await mount();
+    const said: (string | null)[] = [];
+    for (const rowId of ["r0", "r1"]) {
+      h.edit(rowId, "amount", "5");
+      act(() => void h.session.commit("enter"));
+      said.push(document.querySelector(".bmesh-edit-status")!.textContent);
+    }
+    expect(said.map((text) => text!.trim())).toEqual(["Saving", "Saving"]);
+    expect(said[0]).not.toBe(said[1]); // a region that does not change is not read
+  });
+
+  it("T-ED-14 a request on its way has no button in the list; once it failed it has one", async () => {
+    const h = await mount();
+    h.edit("r0", "amount", "5");
+    act(() => void h.session.commit("enter"));
+    await act(async () => void h.api.setColumnVisibility("amount", false));
+    await h.settled();
+    const notice = (): Element => document.querySelector(".bmesh-edit-notice")!;
+    expect(notice().textContent).toContain("£5.00");
+    expect(notice().querySelectorAll("button")).toHaveLength(0);
+    await act(async () => h.saves[0]!.fail(gridError("validation", "no")));
+    await h.settled();
+    expect(notice().querySelectorAll("button")).toHaveLength(1);
   });
 });
 

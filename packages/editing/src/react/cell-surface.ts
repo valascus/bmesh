@@ -465,7 +465,7 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
       if (opened) {
         isNew = true;
         isPlaced = false;
-        if (rowOf(editor!.rowId) === undefined) api.scrollToRow(editor!.rowId);
+        api.scrollToRow(editor!.rowId); // stays where it is when the row is on screen
         revealColumn(editor!.columnId);
       }
       observe();
