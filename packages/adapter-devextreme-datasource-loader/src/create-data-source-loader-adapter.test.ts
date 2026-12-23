@@ -1,6 +1,10 @@
 import { type ColumnDef, Operator } from "@bmesh/core";
 import { describe, expect, it, vi } from "vitest";
-import { createDataSourceLoaderAdapter } from "./create-data-source-loader-adapter";
+import {
+  createDataSourceLoaderAdapter,
+  type DataSourceLoaderAdapterConfig,
+} from "./create-data-source-loader-adapter";
+import { createHttpDataSourceLoaderStore } from "./http-store";
 import type { DataSourceLoaderStore, LoadOptions, LoadResultObject } from "./load-options";
 
 interface Row {
@@ -201,5 +205,90 @@ describe("createDataSourceLoaderAdapter", () => {
       ],
     });
     expect(result).toMatchObject({ ok: true, value: { aggregates: { total: 50, n: 3 } } });
+  });
+
+  describe("search and params", () => {
+    const range = { kind: "offset", offset: 0, limit: 10 } as const;
+    const search = { text: "acme", fields: ["status"], mode: "contains" } as const;
+    const params = { viewMode: 2 };
+    const setup = (config: Partial<DataSourceLoaderAdapterConfig<Row>> = {}) => {
+      const store = stubStore(() => ({ data: [] }));
+      return { store, adapter: createDataSourceLoaderAdapter<Row>({ store, columns, ...config }) };
+    };
+
+    it.each([
+      ["a search", { search }],
+      ["params", { params }],
+    ])("INV-5 refuses %s that nobody maps, before the request", async (_name, part) => {
+      const { adapter, store } = setup({ capabilities: { search: { fields: "any" } } });
+      // The grid then sends a search as a filter (INV-23).
+      expect(adapter.capabilities.search).toBeUndefined();
+      expect(await adapter.getRows({ range, ...part })).toMatchObject({
+        ok: false,
+        error: { kind: "validation" },
+      });
+      expect(store.calls).toEqual([]);
+      expect((await adapter.getRows({ range, params: {} })).ok).toBe(true);
+    });
+
+    it("adds to the load options what the app makes of them", async () => {
+      const { adapter, store } = setup({
+        capabilities: { search: { fields: "any" } },
+        encodeSearch: ({ text, fields }) => ({ searchValue: text, searchExpr: fields }),
+        encodeParams: ({ viewMode }) => ({ userData: { viewMode: viewMode! } }),
+      });
+      expect(adapter.capabilities.search).toEqual({ fields: "any" });
+      expect((await adapter.getRows({ range, search, params })).ok).toBe(true);
+      expect(store.calls[0]).toMatchObject({
+        skip: 0,
+        take: 10,
+        searchValue: "acme",
+        searchExpr: ["status"],
+        userData: { viewMode: 2 },
+      });
+    });
+
+    it("INV-5 refuses an addition that would take the place of a part of the query", async () => {
+      const { adapter, store } = setup({ encodeParams: () => ({ take: 5 }) });
+      expect(await adapter.getRows({ range, params })).toMatchObject({
+        ok: false,
+        error: { kind: "validation" },
+      });
+      expect(store.calls).toEqual([]);
+    });
+  });
+
+  describe("a request that ends early", () => {
+    const range = { kind: "offset", offset: 0, limit: 10 } as const;
+    const hangs = (signal: AbortSignal | undefined): Promise<never> =>
+      new Promise((_, reject) => {
+        signal!.addEventListener("abort", () => reject(signal!.reason as Error), { once: true });
+      });
+    const timeout = { ok: false, error: { kind: "timeout", retryable: true } };
+
+    it("INV-14 a timeout is an error of its own that can be retried", async () => {
+      const store: DataSourceLoaderStore = { load: (_, ctx) => hangs(ctx?.signal) };
+      const adapter = createDataSourceLoaderAdapter<Row>({ store, columns, timeoutMs: 10 });
+      expect(await adapter.getRows({ range })).toMatchObject(timeout);
+    });
+
+    it("INV-14 so is the timeout of the HTTP store", async () => {
+      const store = createHttpDataSourceLoaderStore({
+        url: "http://api/load",
+        timeoutMs: 10,
+        fetch: ((request: Request) => hangs(request.signal)) as typeof globalThis.fetch,
+      });
+      const adapter = createDataSourceLoaderAdapter<Row>({ store, columns });
+      expect(await adapter.getRows({ range })).toMatchObject(timeout);
+    });
+
+    it("INV-14 an abort of the caller stays an abort", async () => {
+      const store: DataSourceLoaderStore = { load: (_, ctx) => hangs(ctx?.signal) };
+      const adapter = createDataSourceLoaderAdapter<Row>({ store, columns, timeoutMs: 1000 });
+      const controller = new AbortController();
+      const result = adapter.getRows({ range }, { signal: controller.signal });
+      controller.abort();
+      expect(await result).toMatchObject({ ok: false, error: { kind: "aborted" } });
+    });
   });
 });

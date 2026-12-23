@@ -1,4 +1,4 @@
-import { assertJsonFilter, UnsupportedQueryError } from "@bmesh/adapter-kit";
+import { assertJsonFilter, paramsOf, UnsupportedQueryError } from "@bmesh/adapter-kit";
 import {
   Operator,
   type FilterExpr,
@@ -22,10 +22,6 @@ export interface PlanRequestContext<TRow> {
   /** Without one the params are sent as they are. */
   encodeParams?: (params: NonNullable<Query<TRow>["params"]>) => unknown;
 }
-
-/** An empty object asks for nothing. */
-export const paramsOf = <TRow>({ params }: Query<TRow>): Query<TRow>["params"] =>
-  params && Object.keys(params).length > 0 ? params : undefined;
 
 /**
  * Default filter encoder: pass the filter tree through verbatim into the request body. Throws an

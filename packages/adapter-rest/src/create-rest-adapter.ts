@@ -4,6 +4,8 @@ import {
   composeSignals,
   createCallbackAdapter,
   mapHttpError,
+  mapRequestError,
+  paramsOf,
   resolveCapabilities,
   UnsupportedQueryError,
   type CallbackCapabilitiesInput,
@@ -22,7 +24,6 @@ import {
 import { defaultMapResponse, type RestResponseEnvelope } from "./map-response";
 import {
   defaultEncodeFilter,
-  paramsOf,
   planRequest,
   type PlanRequestContext,
   type RequestPlan,
@@ -125,14 +126,7 @@ export const createRestAdapter = <TRow>(config: RestAdapterConfig<TRow>): Adapte
       const headers = { ...resolvedHeaders, ...requestPlan.headers };
       const signal = composeSignals([ctx.signal], config.timeoutMs);
 
-      /** Why the signal ended the request; undefined when it did not (INV-14). */
-      const stopped = () => {
-        if (ctx.signal?.aborted) return err(gridError("aborted", "The query was aborted."));
-        if (!signal?.aborted) return undefined;
-        const timeout = gridError("timeout", "The request timed out.", signal.reason);
-        return err({ ...timeout, retryable: true });
-      };
-
+      const signals = { caller: ctx.signal, signal };
       let httpResponse: Response;
       try {
         const init: RequestInit = { method: requestPlan.method, headers };
@@ -140,16 +134,15 @@ export const createRestAdapter = <TRow>(config: RestAdapterConfig<TRow>): Adapte
         if (signal) init.signal = signal;
         httpResponse = await fetchImpl(new Request(requestPlan.url, init));
       } catch (cause) {
-        return stopped() ?? err(gridError("network", "REST request failed.", cause));
+        return err(mapRequestError(cause, signals));
       }
 
       if (!httpResponse.ok) {
         let body: unknown;
         try {
           body = await httpResponse.json();
-        } catch {
-          const stop = stopped();
-          if (stop) return stop;
+        } catch (cause) {
+          if (signal?.aborted) return err(mapRequestError(cause, signals));
           body = undefined;
         }
         return err(
@@ -161,9 +154,8 @@ export const createRestAdapter = <TRow>(config: RestAdapterConfig<TRow>): Adapte
       try {
         raw = (await httpResponse.json()) as unknown;
       } catch (cause) {
-        return (
-          stopped() ?? err(gridError("adapter", "REST response body was not valid JSON.", cause))
-        );
+        if (signal?.aborted) return err(mapRequestError(cause, signals));
+        return err(gridError("adapter", "REST response body was not valid JSON.", cause));
       }
       const mapped = mapResponse(raw, query);
       if (!mapped.ok) {

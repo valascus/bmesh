@@ -27,7 +27,14 @@ export type {
 } from "./transport/create-fetch-transport";
 export { createLatencyAdapter } from "./latency-adapter";
 export type { LatencyAdapter, LatencyAdapterOptions } from "./latency-adapter";
-export { assertDeclaredParts, assertJsonFilter, UnsupportedQueryError } from "./unsupported-query";
+export { mapRequestError } from "./request-error";
+export type { RequestErrorContext } from "./request-error";
+export {
+  assertDeclaredParts,
+  assertJsonFilter,
+  paramsOf,
+  UnsupportedQueryError,
+} from "./unsupported-query";
 export { createVersionPinnedAdapter, isStaleVersionError } from "./version-pinning";
 export type {
   PinnableGrid,

@@ -70,3 +70,7 @@ export const assertDeclaredParts = <TRow>(
     refuse("computed columns", "computedColumns", query.computedColumns);
   }
 };
+
+/** The `params` of a query; undefined for an empty object, which asks for nothing. */
+export const paramsOf = <TRow>({ params }: Query<TRow>): Query<TRow>["params"] =>
+  params && Object.keys(params).length > 0 ? params : undefined;

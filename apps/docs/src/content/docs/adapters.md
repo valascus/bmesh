@@ -92,18 +92,20 @@ answer, and nothing is requested.
 A part of a query that an adapter cannot send is refused before the request, with a `validation` error. Left out, a
 filter would give more rows than the user asked for.
 
-| Part of the query                         | REST, without a `planRequest` of your own        | DevExtreme                |
-| ----------------------------------------- | ------------------------------------------------ | ------------------------- |
-| `and`, `or`, `not`                        | sent                                             | sent                      |
-| `false`, `id-in`                          | sent                                             | refused                   |
-| `between`, `in`, `notIn`                  | sent                                             | refused, and not offered  |
-| `null` as a value                         | sent                                             | sent                      |
-| `undefined`, `NaN`, a `bigint` as a value | refused                                          | refused                   |
-| a second sort                             | sent with `sorting.multi`                        | sent with `sorting.multi` |
-| `nulls: "first"` of a sort                | sent, but not with `sorting.nulls: "db-default"` | refused                   |
-| the direction of a group                  | sent                                             | sent                      |
-| sums by a dimension (`by`)                | sent with `aggregations.byDimension`             | refused, and not offered  |
-| computed columns                          | sent with `computedColumns`                      | refused, and not offered  |
+| Part of the query                         | REST, without a `planRequest` of your own        | DevExtreme                            |
+| ----------------------------------------- | ------------------------------------------------ | ------------------------------------- |
+| `and`, `or`, `not`                        | sent                                             | sent                                  |
+| `false`, `id-in`                          | sent                                             | refused                               |
+| `between`, `in`, `notIn`                  | sent                                             | refused, and not offered              |
+| `null` as a value                         | sent                                             | sent                                  |
+| `undefined`, `NaN`, a `bigint` as a value | refused                                          | refused                               |
+| a second sort                             | sent with `sorting.multi`                        | sent with `sorting.multi`             |
+| `nulls: "first"` of a sort                | sent, but not with `sorting.nulls: "db-default"` | refused                               |
+| the direction of a group                  | sent                                             | sent                                  |
+| sums by a dimension (`by`)                | sent with `aggregations.byDimension`             | refused, and not offered              |
+| a search                                  | sent with `search`                               | sent with `search` and `encodeSearch` |
+| `params`                                  | sent with `encodeParams`                         | sent with `encodeParams`              |
+| computed columns                          | sent with `computedColumns`                      | refused, and not offered              |
 
 `sent with` names the capability that has to be declared; without it the part is refused. For an adapter of your own,
 `@bmesh/adapter-kit` has `assertDeclaredParts(query, capabilities)` for the last rows of the table and
@@ -131,6 +133,23 @@ const adapter = createDataSourceLoaderAdapter<Row>({
 The query becomes `LoadOptions`; the store posts them as JSON and reads the `LoadResultObject`. A
 `DataSourceLoaderStore` of your own replaces the HTTP one. A filter that cannot be said in this form is a
 `validation` error, never left out.
+
+Load options have no place for a search or `params`. `encodeSearch` and `encodeParams` of the config
+(`DataSourceLoaderAdapterConfig`) say which fields your server takes for them; the result (`LoadOptionsAddition`) is
+added to the load options. Without `encodeSearch` the grid sends a search as a filter, also when
+`capabilities.search` is declared. Without `encodeParams` a query with `params` gives a `validation` error.
+
+```ts
+const adapter = createDataSourceLoaderAdapter<Row>({
+  store,
+  columns,
+  capabilities: { search: { fields: "any" } },
+  encodeSearch: ({ text, fields }) => ({ searchValue: text, searchExpr: fields }),
+  encodeParams: (params) => ({ userData: params }),
+});
+```
+
+After `timeoutMs`, of the adapter or of the HTTP store, the answer is a `timeout` error with `retryable: true`.
 
 The config is a `DataSourceLoaderAdapterConfig`: `store`, `columns`, `capabilities` and `timeoutMs`. The HTTP
 store takes `HttpDataSourceLoaderStoreOptions`: `url`, `fetch`, `headers` and `timeoutMs`. It throws a
@@ -208,15 +227,17 @@ either the `rowIds`, or "all that match" without the `excludedRowIds`.
 
 `@bmesh/adapter-kit` has the steps that the shipped adapters share:
 
-| Function                                   | What it does                                                                                                                |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `resolveOffsetWindow(range)`               | `{ skip, take }` of an `OffsetRange`.                                                                                       |
-| `resolveCursorWindow(range, decode)`       | `skip`, `take` and `basis` of a `CursorRange`; a `prev` page goes back by the limit, not below 0.                           |
-| `encodeOffsetCursor`, `decodeOffsetCursor` | A cursor that holds an offset.                                                                                              |
-| `buildGroupRows(nodes, keys)`              | The groups of a response from a plain tree of `GroupNode` (`field`, `key`, `rowCount`, `aggregations`, `children`, `rows`). |
-| `rekeyAggregations(raw, clauses)`          | The sums of a server under the `as` names (`AggregationKeyClause`); a missing one is `null`.                                |
-| `mapHttpError(response, body)`             | An `HttpErrorResponse` (`status`) as a `GridError`: 408, 429 and 5xx `network`, other 4xx `validation`.                     |
-| `composeSignals(signals, timeoutMs)`       | One `AbortSignal` of several, with an optional timeout.                                                                     |
+| Function                                     | What it does                                                                                                                |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `resolveOffsetWindow(range)`                 | `{ skip, take }` of an `OffsetRange`.                                                                                       |
+| `resolveCursorWindow(range, decode)`         | `skip`, `take` and `basis` of a `CursorRange`; a `prev` page goes back by the limit, not below 0.                           |
+| `encodeOffsetCursor`, `decodeOffsetCursor`   | A cursor that holds an offset.                                                                                              |
+| `buildGroupRows(nodes, keys)`                | The groups of a response from a plain tree of `GroupNode` (`field`, `key`, `rowCount`, `aggregations`, `children`, `rows`). |
+| `rekeyAggregations(raw, clauses)`            | The sums of a server under the `as` names (`AggregationKeyClause`); a missing one is `null`.                                |
+| `mapHttpError(response, body)`               | An `HttpErrorResponse` (`status`) as a `GridError`: 408, 429 and 5xx `network`, other 4xx `validation`.                     |
+| `mapRequestError(cause, { caller, signal })` | A request without an answer (`RequestErrorContext`): `aborted` when the caller ended it, `timeout` or `network`.            |
+| `paramsOf(query)`                            | The `params` of a query, `undefined` for an empty object.                                                                   |
+| `composeSignals(signals, timeoutMs)`         | One `AbortSignal` of several, with an optional timeout.                                                                     |
 
 ## Paging groups
 
