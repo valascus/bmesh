@@ -1,9 +1,13 @@
 {
   "@bmesh/core": [
+    "BlockWalk",
+    "ChildRows",
+    "ChildRowsDeps",
     "ColumnFilterWarning",
     "GetColumnFilterOperatorsInput",
     "GetRowsRequest",
     "GridMessageKey",
+    "ListRowsDeps",
     "PendingFocusRequest",
     "PendingScrollRequest",
     "ProcessColumnFiltersInput",
@@ -36,6 +40,7 @@
     "insertDetailRows",
     "measureText",
     "mergeLastChange",
+    "noChildRowsApi",
     "normalizeColumns",
     "processColumnFilters",
     "remainingGroupClauses",
