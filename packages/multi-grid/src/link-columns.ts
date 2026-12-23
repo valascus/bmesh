@@ -142,9 +142,6 @@ export const linkColumns = <TRows extends readonly unknown[]>(
 
   /** The columns of each grid as of the last copy. */
   const seen = new Map<AnyGrid, Columns>();
-  const look = (): void => {
-    for (const api of grids) seen.set(api, api.getState().columns);
-  };
 
   /** Copies from one grid to the others: all of `keys`, or only the columns that changed. */
   const spread = (source: AnyGrid, changes?: Changes): void => {
@@ -197,7 +194,7 @@ export const linkColumns = <TRows extends readonly unknown[]>(
   };
 
   spread(winner);
-  look();
+  for (const api of grids) seen.set(api, api.getState().columns);
   const unsubscribes = grids.map((api) =>
     api.events.columnsChange.subscribe(({ origin }) => {
       const before = seen.get(api)!;
@@ -207,8 +204,7 @@ export const linkColumns = <TRows extends readonly unknown[]>(
       if (origin === "link" || before === after) return;
       const changes = changesOf(before, after, keys);
       if (Object.keys(changes).length === 0) return;
-      spread(api, changes);
-      look();
+      spread(api, changes); // each copy tells `seen` with an event of its own
     }),
   );
   return () => {

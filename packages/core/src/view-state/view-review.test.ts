@@ -137,6 +137,11 @@ describe("one step, and no throw", () => {
     const result = applied(h, wanted);
     expect(result.dropped).toEqual([]);
     expect(result.applied.columns).toEqual(wanted.columns); // hidden, 333 px and pinned
+
+    // The same when it was the app that took the column away.
+    h.grid.setColumnWidth("twice", 333);
+    h.grid.setComputedColumns([]);
+    expect(applied(h, wanted).applied.columns).toEqual(wanted.columns);
   });
 
   it("T-VS-26 a column whose id is the field of another one is still sorted by its own values", async () => {

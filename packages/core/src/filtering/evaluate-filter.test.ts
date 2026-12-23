@@ -481,3 +481,16 @@ it("T-QS-16 money and number columns filter by amount, not as text (INV-10)", ()
   expect(matching(Operator.Gt, "9007199254740993.00")).toEqual(["9007199254740993.01"]);
   expect(matching(Operator.Eq, "9007199254740993.00")).toEqual([]);
 });
+
+it.each([
+  ["gte", "1,000", false],
+  ["lte", "1,000", false],
+  ["between", ["a", "b"], false],
+  ["gte", "40", true],
+  ["lte", 42, true],
+  ["between", ["40", 42], true],
+] as const)("T-VS-21 a number %s %j: what cannot be compared matches nothing", (op, value, is) => {
+  const row: Row = { id: "1", amount: 42, status: "matched", active: true };
+  const filter = { kind: "predicate", predicate: { field: "amount", op, value } } as const;
+  expect(evaluateFilter<Row>(filter, row, context)).toBe(is);
+});

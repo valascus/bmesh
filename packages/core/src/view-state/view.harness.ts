@@ -80,7 +80,9 @@ export const setup = async ({
     columns: columnDefs,
     getRowId: (r) => r.id,
     computedColumns: computeColumns((column: ComputedColumnRequest, row: Row) =>
-      column.id === "twice" ? row.amount * 2 : row.name.toUpperCase(),
+      column.id === "twice"
+        ? row.amount * Number(/\d+/.exec(column.expression)?.[0] ?? 1)
+        : row.name.toUpperCase(),
     ),
   });
   const base = createFetchHarness<Row>({

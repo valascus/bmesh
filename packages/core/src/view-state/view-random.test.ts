@@ -16,11 +16,17 @@ const IDS = ["name", "state", "amount", "due", "done", "twice", "upper", "marker
 afterEach(() => vi.restoreAllMocks());
 
 // ─── What has to be on screen ──────────────────────────────────────────────────
-const cell = (row: Row, name: string): string | number | boolean =>
+const cell = (row: Row, name: string, view: ViewState): string | number | boolean =>
   ({
     ...row,
     state: row.status,
-    twice: row.amount * 2,
+    twice:
+      row.amount *
+      Number(
+        /\d+/.exec(
+          view.computedColumns?.find(({ id }) => id === "twice")?.expression ?? "2",
+        )?.[0] ?? 1,
+      ),
     upper: row.name.toUpperCase(),
   })[name] as string | number | boolean;
 
@@ -47,13 +53,13 @@ const matches = (own: string | number | boolean, { op, value, values }: Operand)
   if (op === "startsWith") return String(own).startsWith(String(value));
   return String(own).endsWith(String(value));
 };
-const passes = (row: Row, expr: FilterExpr<unknown>): boolean => {
-  if (expr.kind === "and") return expr.children.every((child) => passes(row, child));
-  if (expr.kind === "or") return expr.children.some((child) => passes(row, child));
-  if (expr.kind === "not") return !passes(row, expr.child);
+const passes = (row: Row, expr: FilterExpr<unknown>, view: ViewState): boolean => {
+  if (expr.kind === "and") return expr.children.every((child) => passes(row, child, view));
+  if (expr.kind === "or") return expr.children.some((child) => passes(row, child, view));
+  if (expr.kind === "not") return !passes(row, expr.child, view);
   if (expr.kind === "id-in") return expr.ids.includes(row.id);
   if (expr.kind === "false") return false;
-  return matches(cell(row, expr.predicate.field), expr.predicate);
+  return matches(cell(row, expr.predicate.field, view), expr.predicate);
 };
 
 /** What the app set, and no view has. */
@@ -67,14 +73,14 @@ const expected = (view: ViewState, { data, slots, search }: App): readonly strin
     .filter(
       (row) =>
         row.name.toLowerCase().includes(search) &&
-        Object.entries(view.filters).every(([id, model]) => matches(cell(row, id), model)) &&
+        Object.entries(view.filters).every(([id, model]) => matches(cell(row, id, view), model)) &&
         [...Object.values(slots), ...Object.values(view.filterSlots ?? {})].every((expr) =>
-          passes(row, expr),
+          passes(row, expr, view),
         ),
     )
     .sort((a, b) => {
       for (const { columnId, direction } of view.sort) {
-        const [left, right] = [cell(a, columnId), cell(b, columnId)];
+        const [left, right] = [cell(a, columnId, view), cell(b, columnId, view)];
         if (left !== right) return left < right === (direction === "asc") ? -1 : 1;
       }
       if (view.sort.length > 0) return a.id < b.id ? -1 : 1;
@@ -246,7 +252,7 @@ const views = ({ next, one, some }: ReturnType<typeof random>) => {
       ...maybe("computedColumns", () =>
         one([
           [twice],
-          [{ ...twice, expression: "amount * 2 " }],
+          [{ ...twice, expression: "amount * 3" }],
           [twice, upper],
           [upper, { ...twice, id: "name" }],
           [{ ...upper, dataType: "bogus" }],
@@ -332,6 +338,9 @@ const run = async (seed: number, steps: number): Promise<void> => {
     () => h.grid.setSort([{ field: one(["status", "amount"]), direction: one(["asc", "desc"]) }]),
     () => h.grid.setColumnWidth(one(["name", "marker"]), one([77, "auto"])),
     () => h.grid.expandAllGroups(),
+    () => h.grid.setComputedColumns(one([[twice as never], []])),
+    () => h.grid.applyColumnState({ hidden: ["twice"], widths: { twice: 99 } }),
+    () => h.grid.setColumnFilter("twice", { op: "gte", value: 100 }),
     () => slot("scope", one([eq("done", true), undefined])),
     () => slot("quick:mine", one([eq("status", "done"), undefined]), false),
     () => {
