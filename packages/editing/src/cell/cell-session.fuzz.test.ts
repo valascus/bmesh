@@ -1203,7 +1203,7 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
     if (!isQuiet) return;
     if (grouped) {
       // The last read of the groups for live changes comes up to a second after them (ADR-0003).
-      h.scheduler.advance(1_000);
+      h.scheduler.advance(1_100);
       await h.settle();
     }
     for (const { id } of h.server.rows) {
@@ -1226,7 +1226,10 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
     reach("groups compared at rest");
     const wordsOf = ({ key, rowCount, aggregations }: GroupRow<Item>): string =>
       JSON.stringify([key, rowCount, aggregations]);
-    const shown = rows.flatMap((row) => (row.kind === "group" ? [wordsOf(row.group)] : []));
+    // As it is after that read.
+    const shown = h.api
+      .getSnapshot()
+      .rows.flatMap((row) => (row.kind === "group" ? [wordsOf(row.group)] : []));
     const wanted = groups.value.groups.map(wordsOf);
     if (shown.join() !== wanted.join()) {
       problems.push(`groups ${shown.join()}, the server has ${wanted.join()}`);
