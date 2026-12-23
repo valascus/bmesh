@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useState, useSyncExternalStore, type RefObject } from "react";
+import { useFocusToGrid } from "@bmesh/base-ui";
 import { interactionOf, type GridApi } from "@bmesh/core";
 import { StatusCell } from "@bmesh/finance";
 import { formatAmount, formatDay, STATUS } from "./columns";
@@ -41,11 +42,8 @@ const fieldsOf = (item: Item): readonly (readonly [string, string | null | undef
 ];
 
 /**
- * The open row of a grid. Its data is the grid's, so an update of the row shows here too. Close and
- * Escape give the focus back to the row.
- *
- * TODO(P8 `trackOpenRow`): close it when the row is gone. The grid has no event for that yet, so the
- * panel keeps the last state of a row that left the list.
+ * The open row of a grid. Its data is the grid's, so an update of the row shows here too. However it
+ * closes, the focus goes back to the list when it was in here. The page closes it when the row is gone.
  */
 export const SidePanel = ({
   api,
@@ -57,13 +55,14 @@ export const SidePanel = ({
   top: number;
 }) => {
   const host = interactionOf(api);
-  const item = useSyncExternalStore(api.subscribe, () => host.getOpenRowData());
-  const ref = useRef<HTMLElement>(null);
+  // Renders when the values of this row change, and not with the grid.
+  const item = useSyncExternalStore(
+    (listener) => api.subscribeRow(rowId, listener),
+    () => host.getOpenRowData(),
+  );
+  const ref = useFocusToGrid(api);
   if (!item) return null;
-  const close = (): void => {
-    host.setOpenRow(undefined);
-    if (ref.current?.contains(document.activeElement)) api.focusCell(rowId);
-  };
+  const close = (): void => host.setOpenRow(undefined);
   return (
     <aside
       ref={ref}

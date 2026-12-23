@@ -9,11 +9,24 @@ const focusGrid = <TRow>(api: GridApi<TRow>, root: Element | null): void => {
   const inside = root ?? rows.map(({ rowId }) => getRowElement(rowId)).find((row) => row !== null);
   const grid = inside?.closest(".bmesh-root")?.querySelector<HTMLElement>("[data-bmesh-root]");
   if (!grid?.isConnected) return;
+  const focusStop = (): void => {
+    const stop = grid.tabIndex === 0 ? grid : grid.querySelector<HTMLElement>('[tabindex="0"]');
+    stop?.focus();
+  };
   const isAway = cell !== undefined && getCellElement(cell.rowId, cell.columnId) === null;
-  if (isAway && api.focusCell(cell.rowId, cell.columnId).ok) return;
-  const stop = grid.tabIndex === 0 ? grid : grid.querySelector<HTMLElement>('[tabindex="0"]');
-  stop?.focus();
+  if (!isAway || !api.focusCell(cell.rowId, cell.columnId).ok) focusStop();
+  // The row can go with the same act, as when somebody deleted it, and the tab stop with it: the grid has
+  // another one a frame later.
+  const view = grid.ownerDocument.defaultView;
+  view?.requestAnimationFrame(() =>
+    view.requestAnimationFrame(() => {
+      if (isDropped(grid.ownerDocument)) focusStop();
+    }),
+  );
 };
+
+const isDropped = ({ activeElement, body }: Document): boolean =>
+  activeElement === null || activeElement === body;
 
 /**
  * A ref for a bar or a button that goes away with its own act: when it had the focus, the browser would
@@ -29,8 +42,7 @@ export const useFocusToGrid = <TRow>(api: GridApi<TRow>) =>
         if (!bar.contains(document.activeElement)) return;
         // Once React is done: it is still there when only the ref changed.
         queueMicrotask(() => {
-          const { activeElement, body } = document;
-          if (activeElement === null || activeElement === body) focusGrid(api, root);
+          if (isDropped(document)) focusGrid(api, root);
         });
       };
     },

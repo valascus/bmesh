@@ -1,8 +1,8 @@
+import { BMeshToolbarPopover } from "@bmesh/base-ui";
 import { useId, useState, useSyncExternalStore } from "react";
 import type { ColumnFilterModel, ColumnFiltersState, GridApi } from "@bmesh/core";
-import { formatDay, schemaOf, STATUS, STATUSES } from "./columns";
+import { formatDay, schemaOf, STATUS } from "./columns";
 import type { Item, ItemStatus, PaneKind } from "./data";
-import { Popup } from "./popup";
 
 const NO_FILTERS: ColumnFiltersState = {};
 
@@ -37,39 +37,6 @@ export const describeFilter = (
   const [from, to] = boundsOf(model);
   const parts = [from && `from ${show(from)}`, to && `to ${show(to)}`].filter(Boolean);
   return `${header}: ${parts.join(" ")}`;
-};
-
-/** The statuses, one click away. It writes the filter of the Status column. */
-export const StatusFilter = ({ api }: { api: GridApi<Item> }) => {
-  const { status } = useColumnFilters(api);
-  const ticked: readonly unknown[] = status?.op === "in" ? status.values : [];
-  return (
-    <Popup label={ticked.length > 0 ? `Status: ${ticked.length}` : "Status"} title="Status">
-      {() => (
-        <ul role="list">
-          {STATUSES.map((value) => (
-            <li key={value}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={ticked.includes(value)}
-                  onChange={(event) =>
-                    api.setColumnFilter("status", {
-                      op: "in",
-                      values: event.currentTarget.checked
-                        ? STATUSES.filter((s) => s === value || ticked.includes(s))
-                        : STATUSES.filter((s) => s !== value && ticked.includes(s)),
-                    })
-                  }
-                />{" "}
-                {STATUS[value].label}
-              </label>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Popup>
-  );
 };
 
 interface EditorProps {
@@ -154,9 +121,13 @@ export const ColumnFilters = ({ api, pane }: { api: GridApi<Item>; pane: PaneKin
   const filters = useColumnFilters(api);
   const count = Object.keys(filters).filter((id) => id !== "status").length;
   return (
-    <Popup label={count > 0 ? `Filters: ${count}` : "Filters"} title="Filters">
-      {() => <FilterList api={api} pane={pane} filters={filters} />}
-    </Popup>
+    <BMeshToolbarPopover
+      api={api}
+      label={count > 0 ? `Filters: ${count}` : "Filters"}
+      title="Filters"
+    >
+      <FilterList api={api} pane={pane} filters={filters} />
+    </BMeshToolbarPopover>
   );
 };
 

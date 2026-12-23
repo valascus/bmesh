@@ -148,7 +148,9 @@ test("T-PX-42 R-PRO-42: the work of others waits behind a banner; Refresh shows 
       ).filter((id) => matched.has(id)),
     )
     .toEqual([]);
-  await expect(panel(page), "the open item is still open").toBeVisible();
+  // The open item was one of them: it left the list, so its panel closes and the page says why (R-PRO-24).
+  await expect(panel(page)).toHaveCount(0);
+  await expect(toast(page)).toContainText("The open item is not in the list any more");
 });
 
 test("T-PX-42 R-PRO-42: changed rows are marked for eight seconds, and the place is kept", async ({

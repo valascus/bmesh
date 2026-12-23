@@ -14,6 +14,7 @@
 .iw-header,
 .iw-toolbar,
 .iw-demo,
+.iw-new,
 .iw-bulk {
   display: flex;
   flex-wrap: wrap;
@@ -49,7 +50,17 @@
   font: inherit;
 }
 .iw-page
-  :is(.iw-header, .iw-toolbar, .iw-demo, .iw-bulk, .iw-panel, .iw-chips, .iw-banner, .iw-state)
+  :is(
+    .iw-header,
+    .iw-toolbar,
+    .iw-demo,
+    .iw-new,
+    .iw-bulk,
+    .iw-panel,
+    .iw-chips,
+    .iw-banner,
+    .iw-state
+  )
   :is(button, select),
 .iw-popups :is(button, select, input:not([type="checkbox"], [type="radio"])) {
   min-block-size: 28px;

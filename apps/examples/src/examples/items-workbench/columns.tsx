@@ -28,6 +28,7 @@ const common: readonly Column[] = [
   {
     id: "status",
     field: "status",
+    creatable: false,
     header: "Status",
     type: "enum",
     values: STATUSES,
@@ -38,6 +39,7 @@ const common: readonly Column[] = [
   {
     id: "notes",
     field: "notes",
+    creatable: false,
     header: "Notes",
     type: "custom",
     width: 120,
@@ -49,6 +51,7 @@ const common: readonly Column[] = [
   {
     id: "transactionDate",
     field: "transactionDate",
+    creatable: { required: true },
     header: "Transaction Date",
     type: "date",
     width: 190,
@@ -64,6 +67,7 @@ const common: readonly Column[] = [
   {
     id: "description",
     field: "description",
+    editable: true,
     header: "Description",
     type: "string",
     width: 260,
@@ -72,18 +76,42 @@ const common: readonly Column[] = [
   {
     id: "reference",
     field: "reference",
+    editable: true,
     header: "Reference",
     type: "string",
     width: 140,
     lockVisible: true,
   },
-  { id: "amount", field: "amount", header: "Amount", type: "currency", width: 140 },
-  { id: "currency", field: "currency", header: "Currency", type: "string", width: 130 },
-  { id: "account", field: "account", header: "Account", type: "string", width: 150 },
+  {
+    id: "amount",
+    field: "amount",
+    header: "Amount",
+    type: "currency",
+    width: 140,
+    creatable: { required: true },
+    editable: true,
+  },
+  {
+    id: "currency",
+    field: "currency",
+    header: "Currency",
+    type: "string",
+    width: 130,
+    creatable: { required: true },
+  },
+  {
+    id: "account",
+    field: "account",
+    header: "Account",
+    type: "string",
+    width: 150,
+    creatable: { required: true },
+  },
   { id: "itemType", field: "itemType", header: "Item Type", type: "string", width: 130 },
   {
     id: "createdOn",
     field: "createdOn",
+    creatable: false,
     header: "Created On",
     type: "date",
     width: 160,
@@ -92,6 +120,7 @@ const common: readonly Column[] = [
   {
     id: "matchingRule",
     field: "matchingRule",
+    creatable: false,
     header: "Matching Rule",
     type: "string",
     width: 190,
@@ -100,12 +129,20 @@ const common: readonly Column[] = [
   {
     id: "matchedBy",
     field: "matchedBy",
+    creatable: false,
     header: "Matched By",
     type: "string",
     width: 170,
     hidden: true,
   },
-  { id: "caseId", field: "caseId", header: "Case ID", type: "string", width: 120 },
+  {
+    id: "caseId",
+    field: "caseId",
+    header: "Case ID",
+    type: "string",
+    width: 120,
+    creatable: false,
+  },
 ];
 const bankOnly: readonly Column[] = [
   {
@@ -134,7 +171,14 @@ const hide = (column: Column): Column => ({ ...column, hidden: true });
 const SCHEMA: Record<PaneKind, readonly Column[]> = {
   standard: [
     ...common.slice(0, 2),
-    { id: "side", field: "side", header: "Side", type: "string", width: 110 },
+    {
+      id: "side",
+      field: "side",
+      header: "Side",
+      type: "string",
+      width: 110,
+      creatable: { required: true },
+    },
     ...common.slice(2),
     ...bankOnly.map(hide),
     ...ledgerOnly.map(hide),

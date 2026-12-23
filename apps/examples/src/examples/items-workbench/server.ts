@@ -9,6 +9,7 @@ import {
   type FetchReason,
   type FilterExpr,
 } from "@bmesh/core";
+import type { CellCommitRequest, CreateRequest, CreateResult } from "@bmesh/editing";
 import { schemaOf } from "./columns";
 import { getItemId, linesOf, makeItems, PANES, type Item, type PaneKind } from "./data";
 
@@ -118,6 +119,14 @@ export const createItemsServer = ({
   };
   const sides = { standard: open("standard"), bank: open("bank"), ledger: open("ledger") };
 
+  /** Every adapter tells its grid what is different. */
+  const publish = (): void => {
+    for (const pane of PANES) sides[pane].memory.setData(rowsOf(pane));
+  };
+  const createdBy = new Map<string, Item>();
+  const isTwice = (a: Item, b: Item): boolean =>
+    a.side === b.side && a.reference === b.reference && Number(a.amount) === Number(b.amount);
+
   /** Changes items; every adapter tells its grid. */
   const change = (ids: ReadonlySet<string>, next: (item: Item) => Item): number => {
     let count = 0;
@@ -126,7 +135,7 @@ export const createItemsServer = ({
       count += 1;
       return next(item);
     });
-    for (const pane of PANES) sides[pane].memory.setData(rowsOf(pane));
+    publish();
     return count;
   };
   const delay = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, latencyMs * 2));
@@ -186,6 +195,58 @@ export const createItemsServer = ({
               }),
         ),
       );
+    },
+    /** Saves one cell. Refuses an item that is locked by now, and rejects when the server is down. */
+    async edit({ rowId, columnId, value }: CellCommitRequest<Item>): Promise<Item> {
+      log.push({ pane: "page", call: "edit", reason: `${rowId}/${columnId}` });
+      await delay();
+      if (mode === "error") throw gridError("network", "The server did not answer.");
+      const before = items.find(({ id }) => id === rowId);
+      if (!before) throw gridError("not-found", "This item was removed.");
+      if (before.locked) throw gridError("forbidden", "This item was matched meanwhile.");
+      const own = value === null && columnId !== "amount" ? "" : value;
+      change(new Set([rowId]), (item) => ({ ...item, [columnId]: own }));
+      return items.find(({ id }) => id === rowId)!;
+    },
+    /** Creates items, each once: a draft that is sent again has the same key. */
+    async create({ drafts }: CreateRequest<Item>): Promise<CreateResult<Item>> {
+      log.push({ pane: "page", call: "create", reason: String(drafts.length) });
+      await delay();
+      if (mode === "error") throw gridError("network", "The server did not answer.");
+      const errors: { draftId: string; field: string; message: string }[] = [];
+      const created: Item[] = [];
+      const added: Item[] = [];
+      for (const { id: draftId, row, key } of drafts) {
+        const reference = row.reference ?? "";
+        const known = createdBy.get(key);
+        if (!known && reference !== "" && items.some((item) => isTwice(item, row))) {
+          errors.push({
+            draftId,
+            field: "reference",
+            message: "There is an item like this already",
+          });
+          continue;
+        }
+        const item = known ?? {
+          ...row,
+          id: `${row.side.toLowerCase()}-new-${createdBy.size + 1}`,
+          description: row.description ?? "",
+          itemType: row.itemType ?? "",
+          reference,
+          createdOn: new Date().toISOString().slice(0, 10),
+        };
+        if (!known) added.push(item);
+        createdBy.set(key, item);
+        created.push(item);
+      }
+      items = [...items, ...added];
+      publish();
+      return { created, errors };
+    },
+    /** Somebody else deletes an item. */
+    remove(id: string): void {
+      items = items.filter((item) => item.id !== id);
+      publish();
     },
     /** Splits an item into two lines. */
     async split(id: string): Promise<void> {

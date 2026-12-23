@@ -6,10 +6,12 @@ import {
   deferredLive,
   diffViewState,
   interactionOf,
+  keepOnTop,
   materialiseSelection,
   querySurface,
   Sel,
   totals,
+  trackOpenRow,
   unionSelections,
   viewState,
   type CopyCellsResult,
@@ -17,6 +19,7 @@ import {
   type RowAction,
   type ViewState,
 } from "@bmesh/core";
+import { createEditChannel } from "@bmesh/editing";
 import { linkColumns, linkScrollX } from "@bmesh/multi-grid";
 import {
   cellCopy,
@@ -31,6 +34,7 @@ import "./items-workbench.css";
 import { BulkBar } from "./bulk-bar";
 import { defaultViewOf, overlaysOf } from "./columns";
 import { getItemId, PANES, type Item, type PaneKind } from "./data";
+import { createDrafts, useEditing, type Editing } from "./editing";
 import { DEFAULT_LOOK, DENSITIES, setLook, useLook } from "./look";
 import {
   DEFAULT_VIEW,
@@ -58,6 +62,7 @@ const NAMES = { standard: "Items", bank: "Bank items", ledger: "Ledger items" } 
 const LAYOUT_NAMES = { standard: "Standard", split: "Split", stack: "Stack" } as const;
 /** A list is marked as out of date after 90 seconds, looked at every 15, as in the prototype. */
 const STALE_AFTER_MS = 90_000;
+const OPEN_ITEM_GONE = "The open item is not in the list any more";
 const STALE_CHECK_MS = 15_000;
 
 const COPY_SAYS: Record<CopyCellsResult["outcome"], (result: CopyCellsResult) => string> = {
@@ -105,8 +110,16 @@ const useItemsGrid = ({
   notify: (message: string) => void;
   initial: ViewState | undefined;
   portalContainer: HTMLElement | null;
-}): GridApi<Item> => {
+}): { readonly api: GridApi<Item>; readonly editing: Editing } => {
   const { density, banded, lines } = useLook();
+  const [{ channel, adapter, drafts }] = useState(() => {
+    const own = createEditChannel<Item>();
+    return {
+      channel: own,
+      adapter: own.connect(server.adapters[pane]),
+      drafts: createDrafts(pane),
+    };
+  });
   const [options] = useState(() => ({
     columns: overlaysOf(actions),
     querySurface: querySurface<Item>(),
@@ -114,6 +127,8 @@ const useItemsGrid = ({
     live: deferredLive(),
     totals: totals({ columns: ["amount"], by: "currency" }),
     childRows: childRows(),
+    openRow: trackOpenRow(),
+    keepOnTop: keepOnTop(),
     exporter: blockExport(),
     copier: cellCopy({
       onCopy: (result) => {
@@ -122,10 +137,12 @@ const useItemsGrid = ({
       },
     }),
   }));
-  return useGridApi<Item>({
+  const api = useGridApi<Item>({
     ...options,
-    adapter: server.adapters[pane],
+    adapter,
     getRowId: getItemId,
+    // How amounts and dates are typed and pasted: 03/12/2026 is in December.
+    locale: "en-GB",
     requestScheduler,
     interaction,
     selectionPolicy: Sel.policies.itemsPage,
@@ -134,6 +151,7 @@ const useItemsGrid = ({
     portalContainer,
     enabled,
   });
+  return { api, editing: useEditing(api, channel, drafts, server) };
 };
 
 interface Workbench {
@@ -218,7 +236,7 @@ const Selected = ({
 const params = () => new URLSearchParams(globalThis.location?.search);
 
 /**
- * The reference page "Items" (master plan P9, R-PRO-01 to R-PRO-51 without editing): one list with the
+ * The reference page "Items" (master plan P9, R-PRO-01 to R-PRO-51): one list with the
  * items of both sides, or the bank and the ledger beside or above each other. The page owns the layout,
  * the bulk bar, the side panel and the views; everything else is the public API of the packages.
  */
@@ -282,24 +300,28 @@ export const ItemsWorkbenchExample = ({
   /** Menus and dialogs open in here, so they have the theme of the page. */
   const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
   const shared = { server, requestScheduler, actions, notify, portalContainer };
-  const standard = useItemsGrid({
+  const standardGrid = useItemsGrid({
     ...shared,
     pane: "standard",
     enabled: opened.has("standard"),
     initial: remembered?.views.standard,
   });
-  const bank = useItemsGrid({
+  const bankGrid = useItemsGrid({
     ...shared,
     pane: "bank",
     enabled: opened.has("bank"),
     initial: remembered?.views.bank,
   });
-  const ledger = useItemsGrid({
+  const ledgerGrid = useItemsGrid({
     ...shared,
     pane: "ledger",
     enabled: opened.has("ledger"),
     initial: remembered?.views.ledger,
   });
+  const grids = { standard: standardGrid, bank: bankGrid, ledger: ledgerGrid };
+  const standard = standardGrid.api;
+  const bank = bankGrid.api;
+  const ledger = ledgerGrid.api;
   const apis: Workbench["apis"] = { standard, bank, ledger };
   const panes = panesOf(shell.layout);
 
@@ -412,9 +434,13 @@ export const ItemsWorkbenchExample = ({
   }, [standard, bank, ledger]);
   const applyUpdates = async (pane: PaneKind): Promise<void> => {
     const waited = apis[pane].getSnapshot().live?.pendingCount ?? 0;
+    const { getOpenRow } = interactionOf(apis[pane]);
+    const wasOpen = getOpenRow() !== undefined;
     const result = await apis[pane].applyPending();
     if (!result.ok) return;
     updatedAt.current[pane] = Date.now();
+    // One toast for both: that the panel closed is the news.
+    if (wasOpen && getOpenRow() === undefined) return notify(`Updated. ${OPEN_ITEM_GONE}`);
     const { length } = result.value.changedRowIds;
     notify(
       length === 0
@@ -433,14 +459,25 @@ export const ItemsWorkbenchExample = ({
     ledger: useGridSelector(ledger, (state) => state.openRowId),
   };
   useEffect(() => {
-    const grids = [standard, bank, ledger];
-    const offs = grids.map((api) =>
-      interactionOf(api).events.openRow.subscribe(() => {
-        for (const other of grids) if (other !== api) interactionOf(other).setOpenRow(undefined);
-      }),
-    );
-    return () => offs.forEach((off) => off());
-  }, [standard, bank, ledger]);
+    const all = [standard, bank, ledger];
+    const offs = all.flatMap((api) => {
+      const { events, getOpenRow } = interactionOf(api);
+      return [
+        events.openRow.subscribe(() => {
+          for (const other of all) if (other !== api) interactionOf(other).setOpenRow(undefined);
+        }),
+        api.events.rowRemoved?.subscribe(({ rowIds }) => {
+          if (!rowIds.includes(getOpenRow() ?? "")) return;
+          interactionOf(api).setOpenRow(undefined);
+          notify(OPEN_ITEM_GONE);
+        }),
+        events.editRejected.subscribe(({ reason }) => {
+          if (reason === "row-locked") notify("A matched item cannot be edited");
+        }),
+      ];
+    });
+    return () => offs.forEach((off) => off?.());
+  }, [standard, bank, ledger, notify]);
   const openPane = panes.find((pane) => openIds[pane] !== undefined);
   const headerRef = useRef<HTMLElement>(null);
   const headerHeight = useHeightOf(headerRef);
@@ -508,6 +545,7 @@ export const ItemsWorkbenchExample = ({
               key={pane}
               pane={pane}
               api={apis[pane]}
+              editing={grids[pane].editing}
               name={NAMES[pane]}
               isLinked={isLinked}
               actions={actions}
@@ -559,6 +597,13 @@ export const ItemsWorkbenchExample = ({
           </label>
           <button type="button" onClick={() => server.autoMatch()}>
             Somebody matches items
+          </button>
+          <button
+            type="button"
+            disabled={openPane === undefined}
+            onClick={() => server.remove(openIds[openPane!]!)}
+          >
+            Somebody removes the open item
           </button>
         </section>
       </div>
