@@ -237,14 +237,17 @@ export const createViewportController = <TRow>(
       v.setScrollTop(viewport.scrollTop);
       const at = v.captureAnchor()!;
       const { rowIdByIndex, rowsStartIndex } = store.getSnapshot();
-      let old = at.index;
       let index: number | undefined;
-      for (; index === undefined && old - rowsStartIndex < rowIdByIndex.length; old += 1) {
-        const id = rowIdByIndex[old - rowsStartIndex];
-        if (id === undefined) break; // the window is behind the scroll position
-        if (deps.projection().anchorsByRow!(id)) index = deps.projection().indexOf(id);
-      }
-      old -= 1;
+      const old =
+        rowsStartIndex +
+        rowIdByIndex.findIndex((id, i) => {
+          if (rowsStartIndex + i >= at.index && deps.projection().anchorsByRow!(id)) {
+            index = deps.projection().indexOf(id);
+          }
+          return index !== undefined;
+        });
+      // After a scroll upwards the published rows can start below the top of the screen, or below all of it.
+      if (rowsStartIndex > v.window(0).lastVisibleIndex) index = undefined;
       if (index !== undefined && index < count && index !== old) {
         movedTo = index;
         anchored = true;

@@ -309,6 +309,17 @@ const FIXED: readonly (readonly [seed: number, kind: string])[] = [
   [1_500_122, "polled, pages of one block"],
   [1_500_139, "polled, about counted"],
   [800_010, "polled"],
+  // The first place on screen was above the rows that were published, when a held row went above it.
+  [800_053, "live, about counted"],
+  // The answer of a save moved a row that was not loaded.
+  [1_500_124, "live"],
+  [1_500_124, "live, no count"],
+  // A row that was not loaded moved in, and the block behind it was cut one row too far.
+  [3_100_057, "live, pages of one block"],
+  [3_100_073, "live, no count"],
+  [3_200_019, "live"],
+  [3_600_055, "polled, a page is cut short"],
+  [5_000_208, "live, about counted"],
 ];
 
 describe("T-ED-35 a saved row and the rows around it, against a server of its own", () => {

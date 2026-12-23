@@ -26,6 +26,7 @@ import {
   type ChildRowsDeps,
   type ChildRowsModel,
   type DataRenderRow,
+  type FlatGetRowsResponse,
   type GridApi,
   type ListRowsDeps,
   type LivePatch,
@@ -221,6 +222,8 @@ const create = <TRow>(
   };
   const setApart: HeldRows<TRow>["setApart"] = (rowIds) => {
     const own = new Set(rowIds);
+    // Also for one that is not loaded: it changes its place, and the first row on screen keeps its own.
+    if (own.size > 0) hasGone = true;
     const isMoving = pending();
     // By their index: across rows that are not loaded, nobody is a neighbour.
     const ids: string[] = [];
@@ -294,6 +297,46 @@ const create = <TRow>(
       if (by === 0 || count <= 0) continue;
       if (by > 0) cache.setRows(above.key, above.start, above.rows.slice(0, -count));
       else cache.setRows(below.key, below.start + count, below.rows.slice(count));
+    }
+  };
+  /** Where the pages that were answered start, by their first row. */
+  const offsets = new Map<string, number>();
+  /**
+   * Rows are about to land. What is out of date goes on behind the last of them that it has: a row that was not loaded moved in before it, and nobody knew by how much that shifts it. Else
+   * it is cut at the wrong row, and while a row is held on screen it is not read again.
+   */
+  const align = (landing: readonly TRow[]): void => {
+    const first = landing[0] === undefined ? "" : ctx.getRowId(landing[0]);
+    const offset = offsets.get(first);
+    offsets.delete(first);
+    // Without live patches `mend()` knows which edges are not sure.
+    if (offset === undefined || ctx.adapter().subscribe === undefined) return;
+    const end = offset + landing.length;
+    const lands = new Set(landing.map(ctx.getRowId));
+    const old = blocks().filter(({ state, start }) => state !== "ready" && start <= end);
+    /** The place behind that row now. */
+    let next: number | undefined;
+    for (const { state, start, ids } of old) {
+      // A row further down in a block that is not read can have come from there: only its first ones count.
+      const isRead = state === "loading";
+      if (!isRead && next !== start && start + ids.length <= end) continue;
+      ids.every((rowId, i) => {
+        if (lands.has(rowId)) next = start + i + 1;
+        return isRead || lands.has(rowId);
+      });
+    }
+    if (next === undefined || next === end) return;
+    const by = end - next;
+    const all = blocks();
+    for (const [i, { key, state, start, rows }] of all.entries()) {
+      const last = start + rows.length;
+      if (last <= next) continue;
+      // Only what joins on to it: behind places that were not loaded nobody knows what follows.
+      if (state === "ready" || start > next) return;
+      const after = all[i + 1];
+      const isFree = !after || (after.state !== "ready" && after.start === last);
+      cache.setRows(key, start + by, rows.slice(0, isFree ? undefined : after.start - start - by));
+      next = last;
     }
   };
   let isHooked = false;
@@ -480,6 +523,8 @@ const create = <TRow>(
       if (!reading) {
         const answer = await read();
         owner.loaded();
+        const got = answer.ok && (answer.value as Partial<FlatGetRowsResponse<TRow>>).rows?.[0];
+        if (got && range.kind === "offset") offsets.set(ctx.getRowId(got), range.offset);
         // A save went out meanwhile: the page is from before it or after it.
         const isPast = blocks().length > 0 && [...pending()].some((rowId) => !before.has(rowId));
         const isMore = blocks().length > 0;
@@ -620,6 +665,7 @@ const create = <TRow>(
     },
     landed(all) {
       under.landed?.(all);
+      align(all);
       for (const row of all) write(ctx.getRowId(row), () => row);
     },
     halt() {
@@ -646,6 +692,7 @@ const create = <TRow>(
       }
       apart.clear();
       kept = [];
+      offsets.clear();
       reading = undefined;
       isLanding = hasGone = false;
       if (kind !== "query") moved.clear();
