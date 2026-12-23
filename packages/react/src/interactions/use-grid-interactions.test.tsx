@@ -527,6 +527,7 @@ describe("useGridInteractions", () => {
     const { api } = makeApi(snapshot);
     const notify = vi.fn(() => false);
     (api as unknown as { _notifyContextMenu: typeof notify })._notifyContextMenu = notify;
+    Object.assign(api, { subscribe: () => () => {} });
 
     const rectFor = (id: string): DOMRect =>
       ({
@@ -539,7 +540,7 @@ describe("useGridInteractions", () => {
     const ScopedHarness = () => {
       const interactions = useGridInteractions(api);
       return (
-        <div data-testid="viewport" onKeyDown={interactions.onViewportKeyDown}>
+        <div data-testid="viewport" ref={interactions.attachGrid}>
           <div data-bmesh-row-id="r1">
             <div
               data-bmesh-column-id="id:1"
@@ -802,7 +803,7 @@ describe("focus of a row that is scrolled away (second review)", () => {
     const drag = (clientX: number) =>
       act(() => {
         fireEvent.pointerDown(cell("r1", "region"), at(0));
-        fireEvent.pointerMove(cell("r2", "n"), at(clientX));
+        fireEvent.pointerMove(cell("r2", "n"), { ...at(clientX), buttons: 1 });
         fireEvent.pointerUp(cell("r2", "n"), at(clientX));
       });
     const anchor = { rowId: "r1", columnId: "region" };
@@ -886,7 +887,12 @@ describe("focus of a row that is scrolled away (second review)", () => {
     const view = await open(200);
     const cell = (id: string) =>
       view.container.querySelector(`[data-bmesh-row-id="${id}"] [data-bmesh-column-id="n"]`)!;
-    const point = (clientY: number) => ({ clientX: 5, clientY, pointerType: "mouse" });
+    const point = (clientY: number) => ({
+      clientX: 5,
+      clientY,
+      pointerType: "mouse",
+      buttons: 1,
+    });
     const frame = () => act(() => new Promise((r) => setTimeout(r, 30)));
     for (const isMoved of [true, false]) {
       const ids = view.api.getSnapshot().rowIdByIndex;

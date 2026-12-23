@@ -1,5 +1,5 @@
 /** @vitest-environment happy-dom */
-/** Review of P8, the drag of a cell range in a mounted grid (R-PRO-04, §8.13.1, E-159). */
+/** The drag of a cell range in a mounted grid, and the copy of a long one (R-PRO-04, §8.13.1, E-159). */
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { prng, Server, type Item } from "../../../core/src/fetch/soak.harness";
@@ -47,6 +47,7 @@ const point = (clientY: number, more: object = {}) => ({
   pointerType: "mouse",
   pointerId: 1,
   button: 0,
+  buttons: 1,
   ...more,
 });
 const frame = () => act(() => new Promise((r) => setTimeout(r, 40)));
@@ -60,7 +61,7 @@ const drag = async (view: View, from: string, to: string, more: object = {}) => 
   await frame();
 };
 
-describe("review P8: a drag in a mounted grid", () => {
+describe("a drag in a mounted grid", () => {
   let restoreLayout: (() => void) | undefined;
   beforeAll(() => {
     restoreLayout = stubLayout();
@@ -72,7 +73,7 @@ describe("review P8: a drag in a mounted grid", () => {
   });
   afterEach(cleanup);
 
-  it("RV-DR-01 Shift+press, the query changes, release without a move: no range between other rows", async () => {
+  it("T-EX-27 Shift+press, the query changes, release without a move: no range between other rows", async () => {
     const view = await open();
     act(() => cell(view, "r3").focus());
     await frame();
@@ -83,14 +84,14 @@ describe("review P8: a drag in a mounted grid", () => {
     expect(ranges(view)).toEqual([]);
   });
 
-  it("RV-DR-02 the right button drags nothing out", async () => {
+  it("T-EX-28 the right button drags nothing out", async () => {
     const view = await open();
     await drag(view, "r3", "r6", { button: 2, buttons: 2 });
     act(() => void fireEvent.pointerUp(cell(view, "r6"), point(200, { button: 2 })));
     expect(ranges(view)).toEqual([]);
   });
 
-  it("RV-DR-03 a right click inside of a range keeps it, for a menu that copies it", async () => {
+  it("T-EX-28 a right click inside of a range keeps it, for a menu that copies it", async () => {
     const view = await open();
     await drag(view, "r3", "r6");
     act(() => void fireEvent.pointerUp(cell(view, "r6"), point(200)));
@@ -100,7 +101,7 @@ describe("review P8: a drag in a mounted grid", () => {
     expect(ranges(view)).toEqual(["r3 r6"]);
   });
 
-  it("RV-DR-04 another pointer neither moves the range nor ends the drag", async () => {
+  it("T-EX-28 another pointer neither moves the range nor ends the drag", async () => {
     const view = await open();
     await drag(view, "r3", "r6");
     const finger = { pointerType: "touch", pointerId: 7 };
@@ -113,7 +114,7 @@ describe("review P8: a drag in a mounted grid", () => {
     expect(ranges(view)).toEqual(["r3 r7"]);
   });
 
-  it("RV-DR-05 the button was released where nobody saw it: a move without buttons ends the drag", async () => {
+  it("T-EX-28 the button was released where nobody saw it: a move without buttons ends the drag", async () => {
     const view = await open();
     await drag(view, "r3", "r6", { buttons: 1 });
     act(() => void fireEvent.pointerMove(cell(view, "r9"), point(300, { buttons: 0 })));
@@ -121,7 +122,7 @@ describe("review P8: a drag in a mounted grid", () => {
     expect(ranges(view)).toEqual(["r3 r6"]);
   });
 
-  it("RV-DR-06 unmounted during the drag: no listener is left, nothing changes any more", async () => {
+  it("T-EX-27 unmounted during the drag: no listener is left, nothing changes any more", async () => {
     const view = await open();
     const added = vi.spyOn(window, "addEventListener");
     const removed = vi.spyOn(window, "removeEventListener");
@@ -136,7 +137,7 @@ describe("review P8: a drag in a mounted grid", () => {
     removed.mockRestore();
   });
 
-  it("RV-DR-07 the first row of the drag is deleted meanwhile: no range is left without its corner", async () => {
+  it("T-EX-27 the first row of the drag is deleted meanwhile: no range is left without its corner", async () => {
     const view = await open();
     await drag(view, "r3", "r6");
     const row = view.server.rows[3]!;
@@ -152,7 +153,7 @@ describe("review P8: a drag in a mounted grid", () => {
     ).toBe(true);
   });
 
-  it("RV-DR-08 refresh({ mode: reset }) and another adapter end it", async () => {
+  it("T-EX-27 refresh({ mode: reset }) and another adapter end it", async () => {
     const view = await open();
     await drag(view, "r3", "r6");
     act(() => void view.api.refresh({ mode: "reset" }));
@@ -163,7 +164,58 @@ describe("review P8: a drag in a mounted grid", () => {
     expect(ranges(view)).toEqual([]);
   });
 
-  it("RV-DR-09 the pointer that is cancelled leaves the range, and the focus where it was", async () => {
+  it("T-EX-27 unmounted during the drag, with a frame on its way: nothing runs any more", async () => {
+    const view = await open();
+    act(() => void fireEvent.pointerDown(cell(view, "r3"), point(100)));
+    act(() => void fireEvent.pointerMove(cell(view, "r6"), point(200)));
+    const set = vi.spyOn(view.api, "setCellRanges");
+    view.unmount();
+    act(() => void fireEvent.pointerMove(document.body, point(400)));
+    await frame();
+    act(() => void fireEvent.pointerUp(document.body, point(400)));
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it("T-EX-27 rows that are still loading are no end of a range", async () => {
+    const view = await open({ maxPage: 20 });
+    act(() => void fireEvent.pointerDown(cell(view, "r3"), point(100)));
+    act(() => void fireEvent.pointerMove(cell(view, "r6"), point(200)));
+    await frame();
+    act(() => void view.api.setViewport({ scrollTop: 100 * 32 }));
+    await act(() => view.clock.run(32));
+    const slot = view.container.querySelector<HTMLElement>("[data-bmesh-placeholder-row]")!;
+    expect(slot).not.toBeNull();
+    act(() => void fireEvent.pointerMove(slot.firstElementChild ?? slot, point(300)));
+    await frame();
+    expect(ranges(view)).toEqual(["r3 r6"]);
+  });
+
+  it("T-EX-27 the focus stays where it is during the drag, whatever the grid publishes", async () => {
+    const view = await open();
+    act(() => cell(view, "r3").focus());
+    await drag(view, "r3", "r6");
+    const scroller = view.container.querySelector<HTMLElement>(".bmesh-viewport")!;
+    act(() => scroller.focus()); // as a scroll sideways does
+    act(() => void view.api.highlight(["r5"], "x"));
+    await frame();
+    expect(document.activeElement).toBe(scroller);
+    act(() => void fireEvent.pointerUp(cell(view, "r6"), point(200, { buttons: 0 })));
+    await frame();
+    expect(document.activeElement).toBe(cell(view, "r6"));
+  });
+
+  it("T-EX-27 Shift+click from a group row: the range starts at the cell itself", async () => {
+    const view = await open({ groupBy: ["region"], inline: true });
+    const group = view.api.getSnapshot().rows[0]!.rowId;
+    act(() => void view.api.toggleGroup(group));
+    await view.rest();
+    act(() => void view.api.focusCell(group));
+    act(() => void fireEvent.pointerDown(cell(view, "r4"), point(100, { shiftKey: true })));
+    act(() => void fireEvent.pointerUp(cell(view, "r4"), point(100, { buttons: 0 })));
+    expect(ranges(view)).toEqual(["r4 r4"]);
+  });
+
+  it("T-EX-27 the pointer that is cancelled leaves the range, and the focus where it was", async () => {
     const view = await open();
     act(() => cell(view, "r3").focus());
     await drag(view, "r3", "r6");
@@ -177,7 +229,7 @@ describe("review P8: a drag in a mounted grid", () => {
   });
 });
 
-describe("review P8: Ctrl+C on a range that outlives its window", () => {
+describe("Ctrl+C on a range that outlives its window", () => {
   let restoreLayout: (() => void) | undefined;
   const written: string[] = [];
   beforeAll(() => {
@@ -198,7 +250,7 @@ describe("review P8: Ctrl+C on a range that outlives its window", () => {
     written.length = 0;
   });
   const long = async (withCopier: boolean) => {
-    const view = await open();
+    const view = await open({ select: {} });
     if (withCopier) cellCopy().extend(view.api);
     act(() =>
       view.api.setCellRanges([
@@ -217,7 +269,7 @@ describe("review P8: Ctrl+C on a range that outlives its window", () => {
   const numbers = (from: number, to: number) =>
     Array.from({ length: to - from + 1 }, (_, i) => String(from + i));
 
-  it("RV-CP-01 with cellCopy(): every row, also after an insert before it", async () => {
+  it("T-EX-26 with cellCopy(): every row, also after an insert before it", async () => {
     const view = await long(true);
     const row = { ...view.server.rows[0]!, id: "new", n: 999 };
     view.server.rows.unshift(row);
@@ -225,7 +277,7 @@ describe("review P8: Ctrl+C on a range that outlives its window", () => {
     await view.rest();
     expect(await copy(view)).toEqual(numbers(2, 120));
   });
-  it("RV-CP-02 with cellCopy(): its first row is deleted; never other rows than those between the corners", async () => {
+  it("T-EX-26 with cellCopy(): its first row is deleted; never other rows than those between the corners", async () => {
     const view = await long(true);
     const row = view.server.rows[2]!;
     view.server.rows.splice(2, 1);
@@ -233,11 +285,11 @@ describe("review P8: Ctrl+C on a range that outlives its window", () => {
     await view.rest();
     expect([undefined, numbers(3, 120)]).toContainEqual(await copy(view));
   });
-  it("RV-CP-03 without it: nothing is written, not a part of the range", async () => {
+  it("T-EX-26 without it: nothing is written, not a part of the range", async () => {
     const view = await long(false);
     expect(await copy(view)).toBeUndefined();
   });
-  it("RV-CP-04 with cellCopy(): after a refresh that changed the values, the new ones", async () => {
+  it("T-EX-26 with cellCopy(): after a refresh that changed the values, the new ones", async () => {
     const view = await long(true);
     view.server.rows = view.server.rows.map((r) => ({ ...r, n: r.n + 1000 }));
     act(() => void view.api.refresh());

@@ -29,10 +29,6 @@ describe("delegated events (Grid element)", () => {
     const unsubscribe = vi.fn();
     const api = {
       subscribe: vi.fn(() => unsubscribe),
-      events: {
-        groupExpansionChange: { subscribe: () => unsubscribe },
-        cellRangesChange: { subscribe: () => unsubscribe },
-      },
       getSnapshot: () => ({
         rows: [],
         rowIdByIndex: [],
@@ -45,7 +41,7 @@ describe("delegated events (Grid element)", () => {
     interactions.attachGrid(grid);
     expect(api.subscribe).toHaveBeenCalledTimes(1);
     interactions.attachGrid(null);
-    expect(unsubscribe).toHaveBeenCalledTimes(3);
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
     expect(remove.mock.calls.length).toBeGreaterThan(0);
     expect(interactions.focus.grid()).toBeNull();
   });

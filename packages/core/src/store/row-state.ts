@@ -15,7 +15,6 @@ import type { ColumnLayoutState } from "../grid/column-layout";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import { deepValueEquals } from "../grid/state-codec";
 import { isSelected, needsMaterialisation } from "../selection/sel";
-import type { CellRef } from "../selection/selection";
 
 export interface RowState {
   readonly selected: boolean;
@@ -35,6 +34,8 @@ export interface RowStateChannel {
    * the only rows that can have changed, when the caller knows them (a focus move: two).
    */
   publish(changed?: Iterable<string>): void;
+  /** The row or the column of a corner of the cell range is not on display any more. */
+  isRangeLost(): boolean;
   /** Number of subscribed rows (diagnostics/tests). */
   size(): number;
 }
@@ -74,28 +75,27 @@ export const visibleColumnIdsOf = <TRow>(layout: ColumnLayoutState<TRow>): reado
 
 type RowIndexOf = (rowId: string) => number | undefined;
 
+const indexed = (ids: readonly string[]): ReadonlyMap<string, number> =>
+  new Map(ids.map((id, index) => [id, index]));
+
+/** Only for a snapshot with a cell range. */
 const rangeModelOf = /* @__PURE__ */ memo(
   (snapshot: GridSnapshot<unknown>, indexOf: RowIndexOf | undefined): RangeModel => {
-    const columnIds = visibleColumnIdsOf(snapshot.columnLayout);
-    const rowIndexById = new Map(snapshot.rowIdByIndex.map((rowId, index) => [rowId, index]));
-    /** Counted from the first row of the window, also outside of it. NaN, which is in no span: nowhere. */
-    const rowAt = ({ rowId }: CellRef): number =>
+    const rowIndexById = indexed(snapshot.rowIdByIndex);
+    const columnIndexById = indexed(visibleColumnIdsOf(snapshot.columnLayout));
+    /** Counted from the first row of the window, also outside of it. NaN: on display nowhere. */
+    const rowAt = (rowId: string): number =>
       rowIndexById.get(rowId) ?? (indexOf?.(rowId) ?? NaN) - snapshot.rowsStartIndex;
-    const columnAt = ({ columnId }: CellRef): number => columnIds.indexOf(columnId);
     const spans = snapshot.cellRanges!.flatMap(({ anchor, focus }): RangeSpan[] => {
-      const [rowA, rowB, colA, colB] = [
-        rowAt(anchor),
-        rowAt(focus),
-        columnAt(anchor),
-        columnAt(focus),
-      ] as const;
-      if (colA < 0 || colB < 0) return [];
+      const rows = [rowAt(anchor.rowId), rowAt(focus.rowId)];
+      const columns = [anchor, focus].map((cell) => columnIndexById.get(cell.columnId) ?? NaN);
+      if ([...rows, ...columns].includes(NaN)) return [];
       return [
         {
-          rowStart: Math.min(rowA, rowB),
-          rowEnd: Math.max(rowA, rowB),
-          colStart: Math.min(colA, colB),
-          colEnd: Math.max(colA, colB),
+          rowStart: Math.min(...rows),
+          rowEnd: Math.max(...rows),
+          colStart: Math.min(...columns),
+          colEnd: Math.max(...columns),
         },
       ];
     });
@@ -114,13 +114,19 @@ export interface RowStateExtras {
 
 const NONE: readonly never[] = [];
 
+const rangesOf = (
+  snapshot: GridSnapshot<unknown>,
+  extras: RowStateExtras | undefined,
+): RangeModel | undefined =>
+  snapshot.cellRanges?.length ? rangeModelOf(snapshot, extras?.rowIndexOf) : undefined;
+
 const rowStateOf = (
   snapshot: GridSnapshot<unknown>,
   rowId: string,
   extras?: RowStateExtras,
 ): RowState => {
   const { selection, focusedCell } = snapshot;
-  const model = snapshot.cellRanges?.length ? rangeModelOf(snapshot, extras?.rowIndexOf) : null;
+  const model = rangesOf(snapshot, extras);
   const rowIndex = model?.rowIndexById.get(rowId) ?? NaN;
   const highlights = snapshot.highlights.get(rowId);
   return {
@@ -206,6 +212,8 @@ export const createRowStateChannel = <TRow>(
       }
       for (const listener of pending) listener();
     },
+    isRangeLost: () =>
+      rangesOf(getSnapshot() as GridSnapshot<unknown>, getExtras?.())?.spans.length === 0,
     size: () => rows.size,
   };
 };

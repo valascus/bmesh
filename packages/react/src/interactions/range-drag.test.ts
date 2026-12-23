@@ -11,6 +11,7 @@ const at = (rowId: string, columnId = "a"): CellRef => ({ rowId, columnId });
 const pointer = (type: string, clientX: number, clientY: number, init: object = {}): PointerEvent =>
   Object.assign(new MouseEvent(type, { clientX, clientY, bubbles: true, ...init }), {
     pointerId: 1,
+    buttons: type === "pointerup" ? 0 : 1,
     ...init,
   }) as PointerEvent;
 
@@ -28,7 +29,8 @@ const setup = (withEdge = true) => {
   const cellUnder = (y: number): HTMLElement => {
     const cell = document.createElement("i");
     cell.dataset.at = `r${Math.floor((y - 100 + scroller.scrollTop) / ROW)}`;
-    scroller.replaceChildren(cell);
+    scroller.querySelector("i")?.remove();
+    scroller.append(cell);
     return cell;
   };
   document.elementFromPoint = (x, y) => {
@@ -133,13 +135,24 @@ describe("a drag at the edge", () => {
     const g = setup();
     g.press("r2", 300, 180);
     for (const y of [200, 240, 280]) g.send("pointermove", 300, y);
-    expect(g.extended).toEqual([]);
+    expect(g.extended).toEqual(["r2"]); // the press
     vi.advanceTimersByTime(17);
-    expect(g.extended).toEqual(["r5"]);
+    expect(g.extended).toEqual(["r2", "r5"]);
     g.send("pointermove", 300, 310);
     g.send("pointerup", 300, 320);
-    expect(g.extended).toEqual(["r5", "r6"]);
+    expect(g.extended).toEqual(["r2", "r5", "r6"]);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("T-EX-09 its upper edge is the one of the window, when the page has scrolled past it", () => {
+    const g = setup();
+    g.scroller.scrollTop = 100 * ROW;
+    g.scroller.getBoundingClientRect = () => ({ left: 100, top: -200 }) as DOMRect;
+    g.press("r2", 300, 180);
+    g.to(300, 5);
+    vi.advanceTimersByTime(500);
+    expect(g.scroller.scrollTop).toBeLessThan(93 * ROW);
+    expect(g.hits.every(([, y]) => y > 0)).toBe(true);
   });
 
   it("T-EX-09 a long frame does not jump", () => {
@@ -160,7 +173,7 @@ describe("a drag at the edge", () => {
     g.to(400, 417);
     vi.advanceTimersByTime(1000);
     expect(g.scroller.scrollTop).toBe(0);
-    expect(g.extended).toEqual(["r9"]);
+    expect(g.extended).toEqual(["r9", "r9"]);
   });
 
   it("T-EX-09 sideways, with the focus kept; in rtl offsets are negative and nothing else differs", () => {
@@ -168,7 +181,7 @@ describe("a drag at the edge", () => {
       const g = setup();
       g.scroller.scrollLeft = began;
       g.press("r2", 400, 200);
-      const cell = g.scroller.firstElementChild as HTMLElement;
+      const cell = g.scroller.appendChild(document.createElement("b"));
       cell.tabIndex = g.scroller.tabIndex = -1;
       cell.focus();
       g.to(110, 200);

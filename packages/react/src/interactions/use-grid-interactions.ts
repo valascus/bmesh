@@ -25,7 +25,6 @@ import { offsetOutside } from "../components/body/retained-rows";
 import { mainPrefixOf } from "../components/horizontal-window";
 import { gridOptionsOf } from "../hooks/grid-options";
 import { buildTsvForRange } from "./copy-tsv";
-import { cssEscape } from "./css-escape";
 import { attachDelegatedEvents, frameClock } from "./delegated-events";
 import {
   createFocusController,
@@ -33,6 +32,7 @@ import {
   targetOfElement,
   targetsEqual,
   type FocusControllerRuntime,
+  rowElementIn,
 } from "./focus-controller";
 import {
   chordOf,
@@ -167,17 +167,13 @@ const isDetailExpanded = <TRow>(api: GridApi<TRow>, rowId: string): boolean =>
   api.getState().expandedDetail.includes(rowId);
 
 const selectedRangeForCopy = <TRow>(api: GridApi<TRow>): RangeSelection | undefined => {
-  const snapshot = api.getSnapshot();
-  if (snapshot.cellRanges?.[0]) return snapshot.cellRanges[0];
-  const focused = snapshot.focusedCell;
-  if (!focused) return undefined;
-  return { anchor: focused, focus: focused };
+  const { cellRanges, focusedCell: cell } = api.getSnapshot();
+  return cellRanges?.[0] ?? (cell && { anchor: cell, focus: cell });
 };
 
-const hasMultiCellRange = (ranges: readonly RangeSelection[] | undefined): boolean =>
-  (ranges ?? []).some(
-    (range) =>
-      range.anchor.rowId !== range.focus.rowId || range.anchor.columnId !== range.focus.columnId,
+const hasMultiCellRange = (ranges: readonly RangeSelection[] = []): boolean =>
+  ranges.some(
+    ({ anchor, focus }) => anchor.rowId !== focus.rowId || anchor.columnId !== focus.columnId,
   );
 
 /** Cells cannot be selected as text, so this is text around them. */
@@ -581,44 +577,28 @@ export const createGridInteractions = <TRow>(
         return;
       }
       case "context-menu": {
-        // Without an attached Grid element, resolve the cell from the event's scope.
-        const scope = asElement(event.target);
-        const fallback =
-          element === null && target.kind === "cell" && scope !== null
-            ? (scope.querySelector<HTMLElement>(
-                `[data-bmesh-row-id="${cssEscape(target.rowId)}"] [data-bmesh-column-id="${cssEscape(target.columnId)}"]`,
-              ) ??
-              scope.querySelector<HTMLElement>(`[data-bmesh-row-id="${cssEscape(target.rowId)}"]`))
-            : null;
-        const rect = (element ?? fallback ?? focus.grid() ?? scope)?.getBoundingClientRect();
-        const anchor = rect
-          ? { x: rect.left, y: rect.bottom, width: rect.width, height: rect.height }
-          : { x: 0, y: 0, width: 0, height: 0 };
+        // The cell may be out of the window, sideways or altogether: then its row, or the grid.
+        const grid = focus.grid();
+        const box = element ?? (grid && rowElementIn(grid, rowId)) ?? grid;
+        const { left: clientX = 0, bottom: clientY = 0 } = box?.getBoundingClientRect() ?? {};
+        const anchor = pointerAnchor({ clientX, clientY }, box);
         if (target.kind === "header") {
           element?.dispatchEvent(
             new MouseEvent("contextmenu", {
               bubbles: true,
               cancelable: true,
-              clientX: anchor.x,
-              clientY: anchor.y,
+              clientX,
+              clientY,
             }),
           );
           return;
         }
         if (target.kind === "cell") {
-          api._notifyContextMenu(
-            api.getRenderRow(rowId)?.kind === "group"
-              ? { target: "group", rowId, anchor }
-              : { target: "cell", rowId, columnId, anchor },
-          );
+          openMenu({ rowId, columnId }, anchor);
         }
         return;
       }
-      case "none":
-      case "noop":
-        return;
     }
-    void event;
   };
 
   /** In a match of `selector` that is in the grid or in a portal: not one that holds the grid. */
@@ -764,6 +744,14 @@ export const createGridInteractions = <TRow>(
     return isInside(asElement(eventTarget), policy().interactiveSelector);
   };
 
+  const isGroup = (rowId: string): boolean => api.getRenderRow(rowId)?.kind === "group";
+  /** True when a listener took it. */
+  const openMenu = (cell: CellRef, anchor: ReturnType<typeof pointerAnchor>): boolean =>
+    api._notifyContextMenu(
+      isGroup(cell.rowId)
+        ? { target: "group", rowId: cell.rowId, anchor }
+        : { target: "cell", ...cell, anchor },
+    );
   const isDataRow = (rowId: string): boolean => {
     const kind = api.getRenderRow(rowId)?.kind as string | undefined;
     return kind === undefined || kind === "data";
@@ -802,17 +790,12 @@ export const createGridInteractions = <TRow>(
   const drag = createRangeDrag(
     api,
     focus,
-    (target) => {
-      const cell = focus.grid()?.contains(target as Node | null) ? cellRefOf(target) : undefined;
-      // A slot whose row is still loading has another id once it is here.
-      return cell && api.getRenderRow(cell.rowId)?.kind !== "placeholder" ? cell : undefined;
-    },
+    (target) => (focus.grid()?.contains(target as Node | null) ? cellRefOf(target) : undefined),
     () => scheduleRestore(),
   );
   const pointerDown = (cell: CellRef, event: PointerEvent): void => {
     // The right button opens a menu, which may copy the range that is there.
     if (event.pointerType === "touch" || event.button > 0 || isInteractive(event.target)) return;
-    const isGroup = (rowId: string): boolean => api.getRenderRow(rowId)?.kind === "group";
     if (isGroup(cell.rowId)) return; // a group row starts no range
     getSelection()?.removeAllRanges(); // a press on a cell does not end it by itself
     // Shift+click moves the end of the range that is there, or takes it from the focused cell.
@@ -911,23 +894,9 @@ export const createGridInteractions = <TRow>(
         interactionOf(api).emitRowDoubleClick(cell);
       },
       contextmenu(event) {
-        const element = asElement(event.target);
-        if (element?.closest('[role="columnheader"]')) return; // the header cell handles it
+        if (asElement(event.target)?.closest('[role="columnheader"]')) return; // it has its own
         const cell = cellRefOf(event.target);
-        if (cell === undefined) return;
-        if (element !== null && api.getRenderRow(cell.rowId)?.kind === "group") {
-          const target = focus.adopt(element);
-          if (target !== undefined) focus.moveTo(target, { scroll: false });
-          const box = focus.grid()?.contains(element) ? element : null;
-          const handled = api._notifyContextMenu({
-            target: "group",
-            rowId: cell.rowId,
-            anchor: pointerAnchor(event, box),
-          });
-          if (handled) event.preventDefault();
-          return;
-        }
-        if (!isDataRow(cell.rowId)) return;
+        if (cell === undefined || !(isDataRow(cell.rowId) || isGroup(cell.rowId))) return;
         if (
           policy().contextMenuSelection === "select-if-unselected" &&
           isSelectable(cell.rowId) &&
@@ -935,11 +904,10 @@ export const createGridInteractions = <TRow>(
         ) {
           replaceRowSelection(api, cell.rowId);
         }
-        const cellElement = focus.elementOf({ kind: "cell", ...cell });
-        const anchor = pointerAnchor(event, cellElement);
-        focus.moveTo({ kind: "cell", ...cell }, { scroll: false });
-        const handled = api._notifyContextMenu({ target: "cell", ...cell, anchor });
-        if (handled) event.preventDefault();
+        const target: FocusTarget = { kind: "cell", ...cell };
+        const anchor = pointerAnchor(event, focus.elementOf(target));
+        focus.moveTo(target, { scroll: false });
+        if (openMenu(cell, anchor)) event.preventDefault();
       },
       pointerdown(event) {
         dropMove(); // the click decides where focus goes
@@ -974,18 +942,7 @@ export const createGridInteractions = <TRow>(
       // One publication only: a listener of the app may publish something else from inside it.
       if (isRecording) isRecording = false;
       else scheduleRestore();
-      // R-PRO-04: a range ends with the column or the row of a corner, and when a group opens or closes.
-      const snapshot = api.getSnapshot();
-      const isCut = snapshot.cellRanges?.some(({ anchor, focus: end }) =>
-        [anchor, end].some(
-          ({ rowId, columnId }) =>
-            !getVisibleColumnIds(snapshot).includes(columnId) ||
-            api._displayRows().indexOf(rowId) === undefined,
-        ),
-      );
-      if (isCut) api.setCellRanges([]);
     });
-    const unsubscribeRange = api.events.groupExpansionChange.subscribe(() => api.setCellRanges([]));
     // Rows mount after the publication (React commits, the row pool's frame): sweep each added
     // subtree so a nested control never becomes a second tab stop (INV-12).
     const observer =
@@ -1015,7 +972,6 @@ export const createGridInteractions = <TRow>(
       observer?.disconnect();
       detachEvents();
       unsubscribe();
-      unsubscribeRange();
       drag.stop();
     };
   };

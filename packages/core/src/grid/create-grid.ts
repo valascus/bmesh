@@ -248,7 +248,11 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
   // INV-8: a block holding one of these rows is never evicted.
   const retained = (rowId: string): boolean => {
-    if (store.getSnapshot().focusedCell?.rowId === rowId) return true;
+    const { cellRanges, focusedCell } = store.getSnapshot();
+    if (
+      [focusedCell, cellRanges?.[0]?.anchor, cellRanges?.[0]?.focus].some((c) => c?.rowId === rowId)
+    )
+      return true;
     if (attachedInteractionOf(api)?.getOpenRow() === rowId) return true;
     const edit = attachedEditSeamsOf(api);
     if (edit?.getRetainedRowIds().has(rowId)) return true;
@@ -302,7 +306,10 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     retained,
     initialExpansion: initialState,
     isDestroyed,
-    expansionChanged: (kind) => fetch.expansionChanged(kind),
+    expansionChanged(kind) {
+      api.setCellRanges([]); // R-PRO-04: other rows are between its corners
+      fetch.expansionChanged(kind);
+    },
     rowsLanded,
     groupsLanded: (scope, keys) => selection.noteGroups(scope, keys),
     children: () => childRows,

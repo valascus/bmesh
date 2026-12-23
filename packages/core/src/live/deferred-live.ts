@@ -23,7 +23,7 @@ import type { Range } from "../adapter/query";
 import type { Block, BlockCacheCore, BlockScope } from "../fetch/block-cache";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { GridApi } from "../grid/grid-api";
-import { changesMatch } from "./names-field";
+import { changesMatch, namesField } from "./names-field";
 import { reportContradictions } from "./patch-check";
 import { isRestart } from "../fetch/flights";
 import { countOf } from "../fetch/short-page";
@@ -793,7 +793,15 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       bandsHeld ||
       (grouped ? all.some(({ patch }) => patch.kind !== "group-update") : !certain);
     // Rows came, went or moved, or may have: other ones are between the corners of a cell range.
-    if (waiting.log.length > 0 || waiting.reread) base.setCellRanges([]);
+    const isRegrouped = ({ patch }: Pick<WaitingPatch<TRow>, "patch">): boolean =>
+      patch.kind !== "group-update" && namesField(patch, query.rowKey());
+    if (
+      waiting.log.length > 0 ||
+      waiting.reread ||
+      (grouped && [...waiting.values.values()].some(isRegrouped))
+    ) {
+      base.setCellRanges([]);
+    }
     movers = moved;
     const { since, reread: wanted } = take();
     // Pages on their way, or waiting for each other, are of the list of before.

@@ -168,9 +168,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
   let facets: ReturnType<typeof facetsOf> | undefined;
   const getSelectorState = (): GridSelectorState<TRow> => {
     const snapshot = api.getSnapshot();
-    const openRowId = openRowOf(api as GridApi<unknown>); // not in the snapshot
-    if (selectorSnapshot === snapshot && selectorState?.openRowId === openRowId)
-      return selectorState!;
+    if (selectorState !== undefined && selectorSnapshot === snapshot) return selectorState;
     if (!facets || snapshot !== seen) facets = facetsOf();
     selectorSnapshot = snapshot;
     const selection = snapshot.selection;
@@ -182,7 +180,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       totalCountPrecision: total === undefined ? "none" : "exact",
       selection,
       focusedCell: stable("focusedCell", snapshot.focusedCell),
-      openRowId,
+      openRowId: openRowOf(api as GridApi<unknown>),
       columns: snapshot.columnLayout,
       // Read when a selector asks: most grids have no search and no slots.
       get search() {
@@ -232,6 +230,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
     const pending: (() => void)[] = [];
     const previous = seen;
     seen = api.getSnapshot();
+    if (seen === previous) selectorSnapshot = undefined; // the open row, which is not in it
     const sameWords = messages === seen.messages && locale === seen.locale;
     ({ messages, locale } = seen);
     // A focus move changes the state of two rows at most, and no structure.
@@ -282,6 +281,8 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       }
     }
     for (const listener of pending) listener();
+    // R-PRO-04: it ends with the column or the row of a corner.
+    if (rowState.isRangeLost()) api.setCellRanges([]);
   };
 
   let unsubscribeOpenRow: (() => void) | undefined;
@@ -289,7 +290,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
   const hold = (off: () => void): (() => void) => {
     listenerCount += 1;
     if (unsubscribeApi === undefined) {
-      seen = undefined; // publications went by unheard
+      seen = selectorSnapshot = undefined; // publications went by unheard
       unsubscribeApi = api.subscribe(onSnapshot, { render: true });
       // An open-row change re-publishes row state (only the old and new open rows re-render).
       unsubscribeOpenRow = interactionOf(api).subscribeOpenRow(onSnapshot);

@@ -68,7 +68,7 @@ const groupCellOf = (row: HTMLElement): HTMLElement | null => {
   return first?.hasAttribute(GROUP_CELL) ? first : null;
 };
 
-const rowElementIn = (grid: HTMLElement, rowId: string): HTMLElement | null =>
+export const rowElementIn = (grid: HTMLElement, rowId: string): HTMLElement | null =>
   grid.querySelector<HTMLElement>(`[data-bmesh-row-id="${cssEscape(rowId)}"]`);
 
 /** The label cell of a group row: it stands for every column that has no cell of its own. */

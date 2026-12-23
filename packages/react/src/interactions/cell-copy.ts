@@ -4,7 +4,6 @@ import {
   formatGridMessage,
   gridError,
   readCells,
-  rememberCorners,
   type ApiExtension,
   type CopyCellsOptions,
   type CopyCellsResult,
@@ -82,7 +81,6 @@ const write = async (text: string | Promise<string>): Promise<boolean> => {
  */
 export const cellCopy = ({ limit = 5_000, onCopy }: CellCopyOptions = {}): ApiExtension => ({
   extend<TRow>(api: GridApi<TRow>): void {
-    const endpointOf = rememberCorners(api);
     api._dragAt = edgeScroll(api);
     let current: AbortController | undefined;
     /** The clipboard is being filled; it settles when that is over. */
@@ -124,7 +122,7 @@ export const cellCopy = ({ limit = 5_000, onCopy }: CellCopyOptions = {}): ApiEx
       ): CopyCellsResult => ({ outcome, cells: 0, rows: 0, skippedRows: 0, ...more });
 
       const range = cellRanges?.[0] ?? (focusedCell && { anchor: focusedCell, focus: focusedCell });
-      const options = { limit, signal, endpointOf, ...(onProgress && { onProgress }) };
+      const options = { limit, signal, ...(onProgress && { onProgress }) };
       let reading: ReadCellsResult | Promise<ReadCellsResult>;
       try {
         reading = range ? readCells(api, range, options) : { status: "empty" };

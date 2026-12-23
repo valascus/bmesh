@@ -348,7 +348,7 @@ describe("T-EX-07 rows that are not loaded", () => {
     expect(new Set(log)).toEqual(new Set(["resolve-range", "export"]));
   });
 
-  it("finds a corner that has left the cache", async () => {
+  it("keeps its corners in the cache when the rows between them leave it", async () => {
     const { api, select, press, results } = await mount({
       rows: rowsOf(2_000),
       grid: { blockCache: { maxBlocks: 4 }, prefetchRows: 10 },
@@ -363,7 +363,8 @@ describe("T-EX-07 rows that are not loaded", () => {
       api.setCellRanges([{ anchor, focus: { rowId: "r1200", columnId: "id" } }]);
     });
     await scrollTo(api, 1_500);
-    expect(api._displayRows().indexOf("r5")).toBeUndefined();
+    expect(api.getRow("r300")).toBeUndefined();
+    expect(api._displayRows().indexOf("r5")).toBe(5);
     await press();
     expect(results[0]).toMatchObject({ outcome: "copied", rows: 1_196 });
     void select;
