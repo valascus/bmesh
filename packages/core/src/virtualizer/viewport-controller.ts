@@ -72,7 +72,7 @@ export interface ViewportControllerDeps<TRow> {
     republish(): void;
   };
   readonly fetch: () => {
-    demand(): void;
+    demand(reason?: undefined, scrolled?: boolean): void;
     /** The grid moved the scroll position by itself: that is no scroll of the user. */
     shifted?(delta: number): void;
   };
@@ -433,7 +433,7 @@ export const createViewportController = <TRow>(
       checkScroll();
       scheduleScrollEmit();
       if (pendingViewport !== next || next.scrollTop !== base.scrollTop || !deps.isLive()) {
-        deps.fetch().demand();
+        deps.fetch().demand(undefined, true);
       } else {
         // A horizontal scroll moves no row window: its offset is published alone, without a plan or
         // a projection. With a vertical scroll in the same frame, the plan publishes both.

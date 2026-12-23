@@ -273,7 +273,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       requestScheduler: options.requestScheduler,
       maxRowsPerRequest,
       maxLoadedRows: options.maxLoadedRows,
-      prefetchRows,
       initialRange: options.initialRange,
     },
   });

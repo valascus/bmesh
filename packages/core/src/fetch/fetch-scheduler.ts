@@ -79,7 +79,6 @@ import {
 import {
   createRequestScheduler,
   SchedulerCancelledError,
-  type FetchPriority,
   type RequestScheduler,
 } from "./request-scheduler";
 import { completePage, countOf, isCutShort } from "./short-page";
@@ -87,7 +86,6 @@ import { completePage, countOf, isCutShort } from "./short-page";
 export interface FetchSchedulerOptions {
   readonly maxRowsPerRequest: number;
   readonly maxLoadedRows?: number | undefined;
-  readonly prefetchRows: number;
   readonly initialRange?: Range | undefined;
   /** Resolved block cache policy (§7.3). `blockSize` is capped at the maximum page per adapter. */
   readonly blockPolicy: BlockCachePolicy;
@@ -118,8 +116,6 @@ export interface PlanBlockRunsInput {
   isMissing(block: number): boolean;
 }
 
-const PRIORITY_ORDER: readonly FetchPriority[] = ["visible", "overscan", "prefetch"];
-
 /**
  * Block demand → requests (D-7 amended). Wanted = pinned ∪ prefetch in the scroll direction.
  * Contiguous missing wanted blocks coalesce into one request of at most `maxBlocksPerRequest`
@@ -139,61 +135,33 @@ export const planBlockRuns = (input: PlanBlockRunsInput): readonly BlockRun[] =>
     if (run && run.last === b - 1) run.last = b;
     else runs.push({ first: b, last: b });
   }
+  const up = direction === "up";
   // Read-ahead fills one request on a sequential scroll.
-  if (direction === "down") {
-    const lead = runs.at(-1)!;
-    const target = Math.ceil((lead.last - lead.first + 1) / max) * max;
-    while (lead.last - lead.first + 1 < target) {
-      const next = lead.last + 1;
-      if (blockCount !== undefined && next >= blockCount) break;
-      if (!isMissing(next)) break;
-      lead.last = next;
-    }
-  } else if (direction === "up") {
-    const lead = runs[0]!;
-    const target = Math.ceil((lead.last - lead.first + 1) / max) * max;
-    while (lead.last - lead.first + 1 < target) {
-      const prev = lead.first - 1;
-      if (prev < 0 || !isMissing(prev)) break;
-      lead.first = prev;
+  if (direction !== "none") {
+    const lead = runs.at(up ? 0 : -1)!;
+    const [edge, step] = up ? (["first", -1] as const) : (["last", 1] as const);
+    while ((lead.last - lead.first + 1) % max > 0) {
+      const next = lead[edge] + step;
+      if (next < 0 || next >= (blockCount ?? Infinity) || !isMissing(next)) break;
+      lead[edge] = next;
     }
   }
-  const visible = new Set(input.visible);
-  const pinnedSet = new Set(pinned);
-  const out: BlockRun[] = [];
-  for (const run of runs) {
+  const out: Record<"visible" | "overscan" | "prefetch", BlockRun[]> = {
+    visible: [],
+    overscan: [],
+    prefetch: [],
+  };
+  for (const { first, last } of runs) {
     // Split from the window side: downwards from `first`, upwards from `last`.
-    const chunks: { first: number; count: number }[] = [];
-    if (direction === "up") {
-      for (let hi = run.last; hi >= run.first; hi -= max) {
-        const lo = Math.max(run.first, hi - max + 1);
-        chunks.push({ first: lo, count: hi - lo + 1 });
-      }
-    } else {
-      for (let lo = run.first; lo <= run.last; lo += max) {
-        chunks.push({ first: lo, count: Math.min(max, run.last - lo + 1) });
-      }
-    }
-    for (const chunk of chunks) {
-      let priority: FetchPriority = "prefetch";
-      for (let b = chunk.first; b < chunk.first + chunk.count; b += 1) {
-        if (visible.has(b)) {
-          priority = "visible";
-          break;
-        }
-        if (pinnedSet.has(b)) priority = "overscan";
-      }
-      out.push({ ...chunk, priority });
+    for (let left = last - first + 1; left > 0; left -= max) {
+      const count = Math.min(max, left);
+      const chunk = { first: up ? first + left - count : last + 1 - left, count };
+      const has = (blocks: readonly number[]) => blocksOf(chunk).some((b) => blocks.includes(b));
+      const priority = has(input.visible) ? "visible" : has(pinned) ? "overscan" : "prefetch";
+      out[priority].push({ ...chunk, priority });
     }
   }
-  return out
-    .map((run, i) => ({ run, i }))
-    .sort(
-      (a, b) =>
-        PRIORITY_ORDER.indexOf(a.run.priority) - PRIORITY_ORDER.indexOf(b.run.priority) ||
-        a.i - b.i,
-    )
-    .map((x) => x.run);
+  return Object.values(out).flat();
 };
 
 export interface FetchSchedulerDeps<TRow> {
@@ -292,7 +260,7 @@ export const createFetchScheduler = <TRow>(
 ): GridFetchScheduler<TRow> => {
   const { ctx, query, tasks, store, viewport, projection, options } = deps;
   const { diagnostics } = ctx;
-  const { maxRowsPerRequest, prefetchRows } = options;
+  const { maxRowsPerRequest } = options;
 
   /**
    * A view without a count to size it (cursor pages, or `totalCount: "none"`): it is as long as
@@ -365,6 +333,11 @@ export const createFetchScheduler = <TRow>(
   let lastVisible: readonly number[] | undefined;
   // Cursor views: what has to be read before them. A failure there keeps them from loading.
   let lastLeading: readonly number[] = [];
+  /**
+   * The place and the blocks of the last plan. A scroll that stays there while all of them are here
+   * and up to date has nothing to plan (council v2-budgets, X5). Any other cause for a plan forgets it.
+   */
+  let calm: { readonly spot: string; readonly blocks: readonly MaybeBlock[] } | undefined;
   // `api.retry()`: the next plan re-requests errored window blocks (D-P3-4: never automatic).
   let retryPending = false;
   let retryAttempt = 0;
@@ -467,8 +440,7 @@ export const createFetchScheduler = <TRow>(
   const noteReason = (reason: FetchReason): void => {
     const current = pendingPlanReason;
     if (current?.kind === "query-changed" && reason.kind === "query-changed") {
-      const facets = [...current.facets];
-      for (const f of reason.facets) if (!facets.includes(f)) facets.push(f);
+      const facets = [...new Set([...current.facets, ...reason.facets])];
       pendingPlanReason = { kind: "query-changed", facets };
       return;
     }
@@ -968,6 +940,7 @@ export const createFetchScheduler = <TRow>(
     plannedTotal = total;
     // Only the window looks past an estimate: reading ahead ends there.
     const blockCount = total && Math.ceil(knownEnd(view)! / bs);
+    // Before a new random-access view has a count: enough rows for the first visible request.
     const totalRows = projection.scrollExtent(snap, { provisional: true });
     // Without a count there is nowhere to jump to yet: a view that grows starts at its top.
     const fresh = grows() && view.reached === 0;
@@ -990,15 +963,6 @@ export const createFetchScheduler = <TRow>(
     };
     const pinned = windowBlocks(w.firstIndex, w.lastIndex);
     const visible = windowBlocks(w.firstVisibleIndex, w.lastVisibleIndex);
-    lastVisible = visible;
-    const canStart = (b: number): boolean => b === 0 || view.cursors.has(b);
-    lastLeading = isCursor()
-      ? leadingTo(visible, (b) => isRequestable(stateOf(b), false), canStart)
-      : [];
-    const pinnedKeys = pinned.map(flatBlock);
-    blockCache.pin(pinnedKeys);
-    // LRU touch on projection: the window's blocks are the projected ones.
-    blockCache.touch(pinnedKeys);
 
     const flinging = waitsForFling(snap, planReason, scrollDelta);
     const sequential =
@@ -1012,16 +976,37 @@ export const createFetchScheduler = <TRow>(
       policy.prefetchBlocks,
       bySpeed > perRequest ? bySpeed : Math.min(bySpeed, Math.ceil(perRequest / 2)),
     );
+    const spot = `${pinned} ${visible} ${blockCache.structure()}${direction}${prefetchCount}`;
+    if (
+      sequential &&
+      calm?.spot === spot &&
+      !flinging &&
+      flights.all.size === 0 &&
+      calm.blocks.every((block) => block?.state === "ready")
+    ) {
+      ctx.deferred?.stops(w, true);
+      return false;
+    }
+
+    lastVisible = visible;
+    const canStart = (b: number): boolean => b === 0 || view.cursors.has(b);
+    lastLeading = isCursor()
+      ? leadingTo(visible, (b) => isRequestable(stateOf(b), false), canStart)
+      : [];
+    const pinnedKeys = pinned.map(flatBlock);
+    blockCache.pin(pinnedKeys);
+    // LRU touch on projection: the window's blocks are the projected ones.
+    blockCache.touch(pinnedKeys);
+    const withAhead = (n: number): readonly number[] => [
+      ...pinned,
+      ...prefetchBlocksIn(pinned, direction, n, blockCount),
+    ];
+    calm = { spot, blocks: withAhead(prefetchCount).map((b) => blockCache.get(flatBlock(b))) };
 
     // Abort / drop requests whose blocks all left window + overscan + prefetch + keepAlive. A request
     // further ahead was sent at a higher speed: the scroll still gets there.
-    const ahead = prefetchCount + perRequest;
     const keep = new Set(
-      keepAliveSet(
-        [...pinned, ...prefetchBlocksIn(pinned, direction, ahead, blockCount)],
-        policy.keepAliveBlocks,
-        blockCount,
-      ),
+      keepAliveSet(withAhead(prefetchCount + perRequest), policy.keepAliveBlocks, blockCount),
     );
     // A cursor walk is kept as long as it leads to the window.
     const target = isCursor() ? Math.max(...keep) : -1;
@@ -1239,12 +1224,6 @@ export const createFetchScheduler = <TRow>(
     }
     const snap = viewport.withLive(store.getSnapshot());
 
-    // Total rows for the scroll extent. Before a new random-access view has a count, provision
-    // enough rows to issue the first visible request.
-    const totalRows = projection.scrollExtent(snap, { provisional: true });
-    // Moves the virtualizer to this scroll position, which the plans below read.
-    viewport.planRange(snap.viewport, totalRows, prefetchRows);
-
     // FetchReason for every request of this plan (INV-1).
     const scrollTop = snap.viewport.scrollTop;
     const scrollDelta = scrollTop - lastPlannedScrollTop;
@@ -1270,9 +1249,8 @@ export const createFetchScheduler = <TRow>(
       // Read-ahead or a revalidation is in flight and the visible rows are here: show them now.
       const loaded = (b: number): boolean =>
         (blockCache.get(blockKey(viewKey, b))?.rows.length ?? 0) > 0;
-      if (lastVisible !== undefined && lastVisible.length > 0 && lastVisible.every(loaded)) {
-        publishCached(snap, viewKey);
-      } else viewport.publishPending();
+      if (lastVisible?.length && lastVisible.every(loaded)) publishCached(snap, viewKey);
+      else viewport.publishPending();
       return;
     }
     // INV-15: a window whose blocks all failed, with nothing on screen, is the grid error.
@@ -1286,7 +1264,8 @@ export const createFetchScheduler = <TRow>(
     syncWindowError(viewKey);
   };
 
-  const schedulePlan = (): void => {
+  const schedulePlan = (scrolled?: boolean): void => {
+    if (!scrolled) calm = undefined;
     if (!ctx.isLive()) return;
     if (pendingPlanCancel) return;
     pendingPlanCancel = tasks.frame(() => {
@@ -1347,7 +1326,7 @@ export const createFetchScheduler = <TRow>(
 
   /** Drops what belongs to the window and the requests of before a reset, stop or adapter swap. */
   const forgetWindow = (): void => {
-    lastVisible = undefined;
+    lastVisible = calm = undefined;
     lastLeading = [];
     plannedTotal = undefined;
     queuedRestart = undefined;
@@ -1417,13 +1396,13 @@ export const createFetchScheduler = <TRow>(
     passing: () => inFling,
     shifted: (delta) => void (lastPlannedScrollTop += delta),
     noteReason,
-    demand(reason) {
+    demand(reason, scrolled) {
       if (reason !== undefined) {
         flights.renew();
         noteReason(reason);
       }
       if (pendingPlanReason?.kind === "query-changed") scheduleQueryPlan();
-      else schedulePlan();
+      else schedulePlan(scrolled);
     },
     initial,
     track,

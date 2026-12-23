@@ -139,12 +139,9 @@ export interface BlocksForWindowInput {
  * `[first - overscanRows, last + overscanRows]`, clipped to `[0, totalCount)` when known. Ascending.
  */
 export const blocksForWindow = (w: BlocksForWindowInput): readonly number[] => {
-  if (w.last < w.first) return [];
-  if (w.totalCount !== undefined && w.totalCount <= 0) return [];
   const lo = Math.max(0, w.first - w.overscanRows);
-  let hi = w.last + w.overscanRows;
-  if (w.totalCount !== undefined) hi = Math.min(hi, w.totalCount - 1);
-  if (hi < lo) return [];
+  const hi = Math.min(w.last + w.overscanRows, (w.totalCount ?? Infinity) - 1);
+  if (w.last < w.first || hi < lo) return [];
   const out: number[] = [];
   for (let i = blockIndexOf(lo, w.blockSize); i <= blockIndexOf(hi, w.blockSize); i += 1)
     out.push(i);
@@ -166,15 +163,12 @@ export const prefetchBlocks = (
 ): readonly number[] => {
   if (pinned.length === 0 || n <= 0 || direction === "none") return [];
   const out: number[] = [];
-  if (direction === "down") {
-    const top = Math.max(...pinned);
-    for (let i = top + 1; i <= top + n; i += 1) {
-      if (blockCount !== undefined && i >= blockCount) break;
-      out.push(i);
-    }
-  } else {
-    const bottom = Math.min(...pinned);
-    for (let i = bottom - 1; i >= bottom - n && i >= 0; i -= 1) out.push(i);
+  const down = direction === "down";
+  const edge = down ? Math.max(...pinned) : Math.min(...pinned);
+  for (let away = 1; away <= n; away += 1) {
+    const i = down ? edge + away : edge - away;
+    if (i < 0 || (down && i >= blockCount!)) break;
+    out.push(i);
   }
   return out;
 };

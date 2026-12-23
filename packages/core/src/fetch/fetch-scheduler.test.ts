@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Adapter, GetRowsResult } from "../adapter/adapter";
 import type { Query } from "../adapter/query";
 import { createDiagnostics } from "../diagnostics/diagnostics";
@@ -97,7 +97,6 @@ const setup = () => {
     isDestroyed: () => false,
     options: {
       maxRowsPerRequest: 100,
-      prefetchRows: 0,
       blockPolicy: DEFAULT_BLOCK_CACHE_POLICY,
     },
   });
@@ -117,6 +116,16 @@ const setup = () => {
         firstVisibleIndex: first,
         lastVisibleIndex: last,
       }),
+    /** One scroll frame, as the viewport controller asks for it. True when it made a plan. */
+    scrollTo(top: number): boolean {
+      (snapshot.viewport as { scrollTop: number }).scrollTop = top;
+      fetch.demand(undefined, true);
+      const pin = vi.spyOn(fetch.blockCache, "pin"); // every plan pins the blocks of its window
+      scheduler.tick();
+      const planned = pin.mock.calls.length > 0;
+      pin.mockRestore();
+      return planned;
+    },
     async releaseAll() {
       for (const h of held.splice(0)) h.release();
       await flushMicrotasks();
@@ -125,6 +134,49 @@ const setup = () => {
 };
 
 describe("fetch scheduler (P1 b2)", () => {
+  describe("X5: a scroll inside blocks that are here and up to date", () => {
+    const loadedAround = async () => {
+      const t = setup();
+      t.setVisible(60, 80);
+      t.fetch.demand();
+      t.scheduler.tick();
+      await t.releaseAll();
+      // The first scroll reads ahead; then everything a slow scroll wants is here.
+      for (let top = 1; top < 8 && (t.scrollTo(top) || t.held.length > 0); top += 1) {
+        await t.releaseAll();
+      }
+      return t;
+    };
+
+    it("makes no plan", async () => {
+      const t = await loadedAround();
+      expect([20, 21, 22].map(t.scrollTo)).toEqual([false, false, false]);
+      expect(t.held).toHaveLength(0);
+    });
+
+    it("plans again in another block, in the other direction and when a block is stale", async () => {
+      const t = await loadedAround();
+      t.setVisible(80, 101);
+      expect(t.scrollTo(30)).toBe(true);
+      await t.releaseAll();
+      t.setVisible(60, 80);
+      expect(t.scrollTo(29)).toBe(true);
+      await t.releaseAll();
+      t.scrollTo(28);
+      expect(t.scrollTo(27)).toBe(false);
+      t.fetch.blockCache.markRangeStale("k1", "root", 1, 1);
+      expect(t.scrollTo(26)).toBe(true);
+      expect(t.held.length).toBeGreaterThan(0);
+    });
+
+    it("plans again after any other cause, even when a scroll shares its frame", async () => {
+      const t = await loadedAround();
+      expect(t.scrollTo(20)).toBe(false);
+      t.fetch.demand();
+      expect(t.scrollTo(21)).toBe(true);
+    });
+  });
+
   it("demand merges every reason of a frame into one plan", () => {
     const t = setup();
     t.fetch.noteReason({ kind: "query-changed", facets: ["filter"] });
