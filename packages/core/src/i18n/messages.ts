@@ -99,6 +99,7 @@ export const selectionMessages = {
   "bmesh.selection.row": "Select {rowName}",
   "bmesh.selection.loadedRows": "Select the loaded rows",
   "bmesh.selection.updating": "Updating selection",
+  "bmesh.selection.noGroups": "Whole groups cannot be selected during this search",
 } as const satisfies Record<string, BMeshMessageValue>;
 
 /** The messages of the packages around the grid. */

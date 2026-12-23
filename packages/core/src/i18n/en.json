@@ -101,6 +101,7 @@
   "bmesh.selection.row": "Select {rowName}",
   "bmesh.selection.loadedRows": "Select the loaded rows",
   "bmesh.selection.updating": "Updating selection",
+  "bmesh.selection.noGroups": "Whole groups cannot be selected during this search",
   "bmesh.group.itemCount": {
     "one": "{count} item",
     "other": "{count} items"

@@ -13,6 +13,7 @@
 import { useCallback } from "react";
 import {
   canSelectAllMatching,
+  canSelectGroups,
   encodePathKey,
   formatGridMessage,
   formatSelectionMessage,
@@ -27,9 +28,10 @@ import { gridOptionsOf, rowCheckboxPart } from "../hooks/grid-options";
 import { listen } from "../interactions/listen";
 import { formatLiveAnnouncement } from "../interactions/live-announcements";
 import { extendRowSelection, toggleRowSelection } from "../interactions/selection-reducer";
-import { interactionPolicyOf } from "../interactions/use-grid-interactions";
+import { interactionPolicyOf, mayTick } from "../interactions/use-grid-interactions";
 import { gridSourceOf } from "../store/grid-source";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
+import { shownCount } from "./shown-count";
 
 export interface SelectionColumnOptions {
   /** `"none"`: no checkbox for all rows (R-APP-36). Default `"checkbox"`. */
@@ -60,7 +62,7 @@ const show = (box: HTMLInputElement, state: State): void => {
 };
 const setAttr = (element: Element, name: string, value: string | undefined): void => {
   if (value === undefined) element.removeAttribute(name);
-  else element.setAttribute(name, value);
+  else if (element.getAttribute(name) !== value) element.setAttribute(name, value);
 };
 
 /** Puts the checkboxes into the grid around `host` and keeps them right. Returns the detach. */
@@ -71,6 +73,8 @@ const attachCheckboxes = <TRow,>(
   announce: HeaderProps<TRow>["announce"],
 ): (() => void) => {
   const grid = host.closest<HTMLElement>(".bmesh")!;
+  /** Not of a grid inside a row of this one: that has a column of its own, or none. */
+  const isOwn = (element: Element): boolean => element.closest(".bmesh") === grid;
   const options = gridOptionsOf(api);
   const blank = document.createElement("input");
   blank.type = "checkbox";
@@ -102,8 +106,8 @@ const attachCheckboxes = <TRow,>(
     const rowId = idOf(box);
     const { rowName, isRowSelectable } = interactionPolicyOf(api);
     const row = rowName || isRowSelectable ? api.getRow(rowId) : undefined;
-    box.setAttribute("aria-label", row && rowName ? nameOfRow(rowName(row)) : unnamed);
-    box.disabled = row !== undefined && isRowSelectable?.(row) === false;
+    setAttr(box, "aria-label", row && rowName ? nameOfRow(rowName(row)) : unnamed);
+    box.disabled = !mayTick(api, rowId);
     if (options.get("getTestId")) {
       const index = api._displayRows().indexOf(rowId);
       const part = index === undefined ? undefined : options.testId(rowCheckboxPart(index));
@@ -117,24 +121,32 @@ const attachCheckboxes = <TRow,>(
     }
   };
   const isTicked = (row: Element): boolean => row.getAttribute("aria-selected") === "true";
-  const rowBoxes = () => grid.querySelectorAll<HTMLInputElement>(`[${ROW_ID}] ${CELL} > input`);
+  const rowBoxes = (): HTMLInputElement[] =>
+    [...grid.querySelectorAll<HTMLInputElement>(`[${ROW_ID}] ${CELL} > input`)].filter(isOwn);
 
   // ── Groups ──
 
   /** The group row that each slot was named for. */
   const slots = new Map<HTMLElement, RenderRow<TRow>>();
+  /** Why no group can be ticked now, in words (INV-23). */
+  const whyNot = (): string | undefined =>
+    api.getSnapshot().selectionResolving
+      ? text("bmesh.selection.updating")
+      : canSelectGroups(api).ok
+        ? undefined
+        : text("bmesh.selection.noGroups");
+  let reason: string | undefined;
   const showGroup = (slot: HTMLElement, isChanged: boolean): void => {
     const row = api.getRenderRow(idOf(slot));
     const box = boxIn(slot);
     if (row?.kind !== "group" || !box || (!isChanged && slots.get(slot) === row)) return;
     slots.set(slot, row);
-    const { selection, selectionResolving } = api.getSnapshot();
     const { path, rowCount } = row.group;
     const key = encodePathKey(path.map((p) => ({ field: String(p.field), value: p.key })));
-    show(box, triState(selection, key));
-    // Not `disabled`: it is for a moment, and says why (§8.4.4b).
-    setAttr(box, "aria-disabled", selectionResolving && "true");
-    setAttr(box, "title", selectionResolving && text("bmesh.selection.updating"));
+    show(box, triState(api.getSelection(), key));
+    // Not `disabled`: it says why (§8.4.4b). A click does nothing then: `toggleGroupSelection` refuses it.
+    setAttr(box, "aria-disabled", reason && "true");
+    setAttr(box, "title", reason);
     const label = slot.getAttribute(SLOT)!;
     const count = rowCount as number | null;
     box.setAttribute(
@@ -147,10 +159,10 @@ const attachCheckboxes = <TRow,>(
 
   // ── Header ──
 
-  const drawnIds = (): string[] =>
-    api.getSnapshot().rows.flatMap((row) => (row.kind === "data" ? [row.rowId] : []));
   let headerState: State = "none";
+  let headerTimer: ReturnType<typeof setTimeout> | undefined;
   const showHeader = (): void => {
+    clearTimeout(headerTimer);
     if (!headerBox) return;
     const { selection, totalCount, rows, queryState } = api.getSnapshot();
     let isEmpty =
@@ -160,23 +172,28 @@ const attachCheckboxes = <TRow,>(
     headerState = triState(selection, ROOT_PATH_KEY);
     if (!isWhole) {
       // INV-23: only what it can do. Rows that are ticked elsewhere still show.
-      const ids = drawnIds();
-      const ticked = ids.filter(api.isRowSelected).length;
-      if (ticked > 0) headerState = ticked === ids.length ? "all" : "partial";
-      else if (headerState !== "none") headerState = "partial";
+      const ids = api.getLoadedRowIds();
       isEmpty ||= ids.length === 0;
+      if (headerState !== "none") {
+        headerState = !isEmpty && ids.every(api.isRowSelected) ? "all" : "partial";
+      }
     }
+    // A ticked group that is empty by now, or a select-all without any of its rows, selects nothing.
+    // Not when a ticked group has no count (E-67): there is no number then.
+    if (headerState === "partial" && shownCount(api).count === 0) headerState = "none";
     show(headerBox, headerState);
     headerBox.disabled = isEmpty;
     const name = isWhole ? own("grid.selectAllMatching") : text("bmesh.selection.loadedRows");
-    if (headerBox.getAttribute("aria-label") !== name) headerBox.setAttribute("aria-label", name);
+    setAttr(headerBox, "aria-label", name);
   };
   const toggleHeader = (): void => {
+    showHeader();
+    if (headerBox!.disabled) return;
     if (canSelectAllMatching(api).ok) {
       if (headerState === "all") api.clearSelection();
       else api.selectAllMatching();
-    } else if (headerState === "all") api.deselectRows(drawnIds());
-    else api.selectRows(drawnIds());
+    } else if (headerState === "all") api.deselectRows(api.getLoadedRowIds());
+    else api.selectRows(api.getLoadedRowIds());
   };
 
   // ── Boxes come and go with the rows ──
@@ -184,7 +201,7 @@ const attachCheckboxes = <TRow,>(
   const add = (place: HTMLElement): void => {
     const row = place.closest(`[${ROW_ID}]`);
     // Another grid inside a row has its own; a child row is never selected (DV-05-22).
-    if (row?.closest(".bmesh") !== grid || row.matches(".bmesh-child-row") || boxIn(place)) return;
+    if (!row || !isOwn(place) || row.matches(".bmesh-child-row") || boxIn(place)) return;
     const box = blank.cloneNode() as HTMLInputElement;
     if (place.hasAttribute(SLOT)) {
       place.append(box);
@@ -209,12 +226,17 @@ const attachCheckboxes = <TRow,>(
     for (const { type, target, addedNodes, removedNodes } of records) {
       const element = target as HTMLElement;
       if (type === "attributes") {
-        if (element.hasAttribute(SLOT)) showGroup(element, true);
-        else if (element.hasAttribute(ROW_ID)) {
-          const box = boxIn(element);
+        if (slots.has(element)) showGroup(element, true);
+        else if (element.hasAttribute(ROW_ID) && isOwn(element)) {
+          const box = boxIn(element.querySelector(CELL));
           if (box) box.checked = isTicked(element);
         }
         continue;
+      }
+      // Something took a box out: it comes back.
+      if (removedNodes.length > 0) {
+        if (element === host && headerBox) host.append(headerBox);
+        else if (element.matches(PLACE)) add(element);
       }
       // The cells of the columns that scroll: none of them is ours.
       if (element.classList.contains("bmesh-row-inner")) continue;
@@ -240,10 +262,9 @@ const attachCheckboxes = <TRow,>(
     }
     const isMoved = before.rows !== seen.rows;
     if (isReworded || (isMoved && options.get("getTestId"))) rowBoxes().forEach(describe);
-    const isChanged =
-      isReworded ||
-      before.selection !== seen.selection ||
-      before.selectionResolving !== seen.selectionResolving;
+    const wasReason = reason;
+    if (slots.size > 0) reason = whyNot();
+    const isChanged = isReworded || before.selection !== seen.selection || reason !== wasReason;
     if (isChanged || isMoved) for (const slot of slots.keys()) showGroup(slot, isChanged);
     // A scroll changes nothing for a box that stands for every matching row.
     const isScroll =
@@ -251,35 +272,52 @@ const attachCheckboxes = <TRow,>(
       before.viewport !== seen.viewport &&
       before.totalCount === seen.totalCount &&
       before.queryState.kind === seen.queryState.kind;
-    if (!isScroll || !canSelectAllMatching(api).ok) showHeader();
+    if (!isScroll) showHeader();
+    else if (headerBox && !canSelectAllMatching(api).ok) {
+      // A scroll can load rows, and the box asks each loaded one: when it rests.
+      clearTimeout(headerTimer);
+      headerTimer = setTimeout(showHeader, 100);
+    }
+  });
+  /** New callbacks of the app: its rule and its names, for the boxes that are there. */
+  let { rowName: namedBy, isRowSelectable: ruledBy } = interactionPolicyOf(api);
+  const unsubscribeOptions = options.subscribe(() => {
+    const { rowName, isRowSelectable } = interactionPolicyOf(api);
+    if (rowName === namedBy && isRowSelectable === ruledBy) return;
+    namedBy = rowName;
+    ruledBy = isRowSelectable;
+    rowBoxes().forEach(describe);
   });
 
   // ── Clicks ──
 
   const placeOf = (event: Event): HTMLElement | undefined => {
     const place = (event.target as Element).closest<HTMLElement>(PLACE);
-    return place?.closest(".bmesh") === grid && boxIn(place) ? place : undefined;
+    return place && isOwn(place) && boxIn(place) ? place : undefined;
   };
+  let isPressed = false;
   const stop = listen(
     grid,
     Object.entries({
+      pointerdown(event: PointerEvent) {
+        isPressed = placeOf(event) !== undefined;
+      },
       click(event: MouseEvent) {
         const place = placeOf(event);
-        if (place === undefined) return;
+        // Not a click on the row: it neither opens it nor selects it alone. Nor is a press that slipped
+        // from a box into the next cell (`detail` is 0 for a click without a press).
+        if (place || (isPressed && event.detail > 0)) event.preventDefault();
+        if (!place) return;
         const box = boxIn(place)!;
-        const isOnBox = event.target === box;
-        // Not a click on the row: it neither opens it nor selects it alone.
-        if (!isOnBox) event.preventDefault();
-        if (!box.disabled && !box.hasAttribute("aria-disabled")) {
-          if (box === headerBox) toggleHeader();
-          else if (place.hasAttribute(SLOT)) toggleGroupSelection(api, idOf(place));
-          else if (!event.shiftKey) toggleRowSelection(api, idOf(place));
-          else if (extendRowSelection(api, idOf(place), interactionPolicyOf(api).rangeLimit)) {
-            announce?.(formatLiveAnnouncement({ kind: "rangeResolving" }, api.getSnapshot()));
-          }
+        if (box === headerBox) toggleHeader();
+        else if (place.hasAttribute(SLOT)) toggleGroupSelection(api, idOf(place));
+        else if (!mayTick(api, idOf(place))) describe(box);
+        else if (!event.shiftKey) toggleRowSelection(api, idOf(place));
+        else if (extendRowSelection(api, idOf(place), interactionPolicyOf(api).rangeLimit)) {
+          announce?.(formatLiveAnnouncement({ kind: "rangeResolving" }, api.getSnapshot()));
         }
-        if (!isOnBox) return;
-        // The browser ticks the box after this, whatever became of the click.
+        if (event.target !== box) return;
+        // The browser puts back what the box was before the click, after this.
         setTimeout(() => {
           if (box === headerBox) showHeader();
           else if (!box.isConnected) return;
@@ -315,6 +353,8 @@ const attachCheckboxes = <TRow,>(
     isAttached = false;
     observer.disconnect();
     unsubscribe();
+    unsubscribeOptions();
+    clearTimeout(headerTimer);
     stop();
     for (const off of rowListeners.values()) off();
     for (const box of rowBoxes()) box.remove();

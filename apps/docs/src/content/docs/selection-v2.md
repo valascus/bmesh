@@ -107,10 +107,14 @@ header of the grid: `<BMesh>`, or `<BMesh.Header>` among the parts.
 - **Header.** It stands for every row that matches the query, loaded or not. Rows that were ticked one by one
   show as partial, also when they are all the rows there are. A click on a partial box selects all. With no
   matching rows it is disabled. When the grid cannot select all rows (no `selectAllAcrossPages`, or a
-  search that the adapter runs), the box is called "Select the loaded rows" and does that.
+  search that the adapter runs), the box is called "Select the loaded rows" and does that: all rows the
+  grid holds, also those that are not on screen. Ctrl+A takes the same ones.
 - **Groups.** Group rows get a checkbox for all their rows, loaded or not. A click on a partial one follows
-  `SelectionPolicy.groupToggleFromPartial`. While the groups of ticked rows are read it is
-  `aria-disabled`.
+  `SelectionPolicy.groupToggleFromPartial`. It is `aria-disabled`, with the reason as its title, while the
+  groups of ticked rows are read and while `canSelectGroups(api)` is an error: a search that the adapter
+  runs cannot be part of a selection of whole groups.
+- **Rules of the app.** `interaction.isRowSelectable` is asked at each click and key, and the boxes follow
+  when you pass another function, `rowName` too.
 - **Test ids.** `getTestId` is asked for `select-all` and `row-<index>-checkbox`.
 - **Words.** `bmesh.selection.*`, `bmesh.group.select`, `grid.selectAllMatching` and
   `grid.rowNameFallback` in the messages.

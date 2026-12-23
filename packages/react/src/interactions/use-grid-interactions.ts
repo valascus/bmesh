@@ -168,12 +168,6 @@ const landingOf = <TRow>(model: BodyModel<TRow>, index: number, from: number): n
   return at;
 };
 
-const selectableDataRowIds = <TRow>(api: GridApi<TRow>): string[] => {
-  const snapshot = api.getSnapshot();
-  if (snapshot.rows.length === 0) return [...snapshot.rowIdByIndex];
-  return snapshot.rows.flatMap((row) => (row.kind === "data" ? [row.rowId] : []));
-};
-
 type DetailInteractionApi<TRow> = GridApi<TRow> & { toggleDetail?: (rowId: string) => unknown };
 
 const isDetailExpanded = <TRow>(api: GridApi<TRow>, rowId: string): boolean =>
@@ -207,6 +201,13 @@ const cellOf = ({ rowId, columnId }: CellRef): CellRef => ({ rowId, columnId });
 
 export const interactionPolicyOf = <TRow>(api: GridApi<TRow>): ResolvedInteractionOptions<TRow> =>
   resolveInteractionOptions(gridOptionsOf(api).get("interaction"));
+
+/** The rule of the app for a gesture on this row, asked at the gesture: by mouse, key or checkbox. */
+export const mayTick = <TRow>(api: GridApi<TRow>, rowId: string): boolean => {
+  const { isRowSelectable } = interactionPolicyOf(api);
+  const row = isRowSelectable && api.getRow(rowId);
+  return !row || isRowSelectable!(row);
+};
 
 export const useGridInteractions = <TRow>(
   api: GridApi<TRow>,
@@ -312,11 +313,8 @@ export const createGridInteractions = <TRow>(
   /** §8.4.11: every matching row in one step; the loaded rows when that cannot be done (a search). */
   const selectAllMatching = (): void => {
     if (api.getCapabilities().selectAllAcrossPages && api.selectAllMatching().ok) return;
-    const rowIds = selectableDataRowIds(api);
-    api.selectRows(rowIds, {
-      replace: true,
-      ...(rowIds[0] !== undefined ? { anchorId: rowIds[0] } : {}),
-    });
+    const rowIds = api.getLoadedRowIds();
+    api.selectRows(rowIds, { replace: true, anchorId: rowIds[0]! });
   };
 
   // ── Focus context ──
@@ -787,11 +785,7 @@ export const createGridInteractions = <TRow>(
     const kind = api.getRenderRow(rowId)?.kind as string | undefined;
     return kind === undefined || kind === "data";
   };
-  const isSelectable = (rowId: string): boolean => {
-    const { isRowSelectable } = policy();
-    const row = isRowSelectable && api.getRow(rowId);
-    return isDataRow(rowId) && (!row || isRowSelectable!(row));
-  };
+  const isSelectable = (rowId: string): boolean => isDataRow(rowId) && mayTick(api, rowId);
   /** A child row: it opens like a data row, but is never selected or edited. */
   const isLine = (rowId: string): boolean => {
     const row = api.getRenderRow(rowId);

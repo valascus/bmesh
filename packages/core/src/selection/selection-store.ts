@@ -333,12 +333,16 @@ const createSelectionStore = <TRow>(
     if (lost.size === 0 && selection === get()) setResolving(false);
   };
 
-  /** The same rows are selected, described anew: no event, and the next publication shows it. */
-  const amend = (next: Selection<TRow>): void => {
+  /**
+   * The same rows are selected, described anew: no event. It is published, because the groups of the
+   * rows can show it; `isQuiet` when a publication follows anyway.
+   */
+  const amend = (next: Selection<TRow>, isQuiet = false): void => {
     const current = get();
     if (next === current) return;
     if (recount?.selection === current) recount = { ...recount, selection: next };
-    store.mutate((s) => void (s.selection = next));
+    if (isQuiet) store.mutate((s) => void (s.selection = next));
+    else store.update((s) => ({ ...s, selection: next }));
   };
   /** Records where ids are now: a row may have moved to another group. */
   const place = (found: readonly (readonly [string, PathKey | null])[]): void => {
@@ -749,7 +753,7 @@ const createSelectionStore = <TRow>(
       ? !selectionsEqual(previous, selection)
       : narrowed || (scoped && needsMaterialisation(previous));
     if (changed) store.mutate((s) => void (s.selection = selection));
-    else amend(selection);
+    else amend(selection, true);
     if (scoped) {
       told.clear();
       doubts.clear();

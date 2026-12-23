@@ -365,15 +365,17 @@ describe("header", () => {
   it("INV-23 an adapter that cannot select all rows gets a box for the loaded ones", async () => {
     const inner = makeAdapter(makeRows(10)).adapter;
     const { api } = await mount({
-      count: 500,
+      count: 5_000,
       from: { capabilities: { ...inner.capabilities, selectAllAcrossPages: false } },
     });
     expect(headerBox().getAttribute("aria-label")).toBe("Select the loaded rows");
     await click(headerCell());
     const { base, include } = api.getSelection();
     expect(base).toBe("none");
-    expect(include.size).toBe(api.getSnapshot().rows.length);
-    expect(include.size).toBeLessThan(500);
+    // The loaded ones, of which only some are drawn.
+    expect([...include.keys()]).toEqual(api.getLoadedRowIds());
+    expect(include.size).toBeGreaterThan(api.getSnapshot().rows.length);
+    expect(include.size).toBeLessThan(5_000);
     expect(stateOf(headerBox())).toBe("all");
     await click(cell("r1"));
     expect(stateOf(headerBox())).toBe("partial");

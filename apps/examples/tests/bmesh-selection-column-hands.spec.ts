@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// Adversarial review of P5-d in real browsers. A failing test is a confirmed finding.
+// The checkbox column by hand, in real browsers.
 // `replace`: the example with the default click policy of the grid (it sets "open" itself).
 const open = async (page: Page, replace = false): Promise<void> => {
   if (replace) {
@@ -29,7 +29,7 @@ const outOfStep = (page: Page) =>
       .map((row) => row.dataset.bmeshRowId),
   );
 
-test("in Firefox too: a press on a box that slips into the next cell keeps the other ticks", async ({
+test("T-SL-88 in Firefox too: a press on a box that slips into the next cell keeps the other ticks", async ({
   page,
 }) => {
   await open(page, true);
@@ -44,7 +44,36 @@ test("in Firefox too: a press on a box that slips into the next cell keeps the o
   await expect(box(page, "6")).toBeChecked();
 });
 
-test("in Firefox too: a drag down over boxes ticks nothing", async ({ page }) => {
+test("T-SL-88 in Firefox too: a click on the box itself, as a screen reader does it", async ({
+  page,
+}) => {
+  await open(page);
+  // A click of the browser, not of a script: only that one puts the box back after the listeners.
+  await page.addStyleTag({ content: ".bmesh-checkbox { pointer-events: auto !important }" });
+  const press = (target: ReturnType<typeof box>, shiftKey = false) =>
+    target.click(shiftKey ? { modifiers: ["Shift"] } : {});
+  await press(box(page, "5"));
+  await expect(selected(page)).toHaveText("1 selected");
+  await expect(box(page, "5")).toBeChecked();
+  await press(box(page, "7"), true);
+  await expect(selected(page)).toHaveText("3 selected");
+  await expect(box(page, "7")).toBeChecked();
+  await press(box(page, "7"));
+  await expect(selected(page)).toHaveText("2 selected");
+  await expect(box(page, "7")).not.toBeChecked();
+  const all = header(page).locator("input");
+  await press(all);
+  await expect(selected(page)).toHaveText("100000 selected");
+  await expect(all).toBeChecked();
+  expect(await all.evaluate((input: HTMLInputElement) => input.indeterminate)).toBe(false);
+  await press(box(page, "5"));
+  await expect(box(page, "5")).not.toBeChecked();
+  await expect
+    .poll(() => all.evaluate((input: HTMLInputElement) => input.indeterminate))
+    .toBe(true);
+});
+
+test("T-SL-88 in Firefox too: a drag down over boxes ticks nothing", async ({ page }) => {
   await open(page, true);
   await cell(page, "5").click();
   const from = (await cell(page, "7").boundingBox())!;
@@ -56,7 +85,7 @@ test("in Firefox too: a drag down over boxes ticks nothing", async ({ page }) =>
   await expect(selected(page)).toHaveText("1 selected");
 });
 
-test("in Firefox too: a double click on a box is two ticks", async ({ page }) => {
+test("T-SL-88 in Firefox too: a double click on a box is two ticks", async ({ page }) => {
   await open(page, true);
   await cell(page, "5").click();
   await cell(page, "6").dblclick();
@@ -64,7 +93,7 @@ test("in Firefox too: a double click on a box is two ticks", async ({ page }) =>
   await expect(page.locator(".bmesh-row-open")).toHaveCount(0);
 });
 
-test("in Firefox too: keys faster than the grid draws, up and down", async ({ page }) => {
+test("T-SL-88 in Firefox too: keys faster than the grid draws, up and down", async ({ page }) => {
   await open(page);
   await cell(page, "0").click();
   await page.keyboard.press("Space");
@@ -76,9 +105,11 @@ test("in Firefox too: keys faster than the grid draws, up and down", async ({ pa
   await jump(["PageDown", "PageDown", "PageDown", "Space", "ArrowDown", "Space"]);
   await expect(selected(page)).toHaveText("2 selected");
   const ticked = await page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>('.bmesh-row[data-bmesh-row-id][aria-selected="true"]')].map((row) =>
-      Number(row.dataset.bmeshRowId),
-    ),
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        '.bmesh-row[data-bmesh-row-id][aria-selected="true"]',
+      ),
+    ].map((row) => Number(row.dataset.bmeshRowId)),
   );
   expect(ticked).toHaveLength(2);
   expect(ticked[1]! - ticked[0]!).toBe(1);
@@ -89,7 +120,7 @@ test("in Firefox too: keys faster than the grid draws, up and down", async ({ pa
   expect(await outOfStep(page)).toEqual([]);
 });
 
-test("in Firefox too: fast scrolling with a select-all and exceptions, boxes in step", async ({
+test("T-SL-88 in Firefox too: fast scrolling with a select-all and exceptions, boxes in step", async ({
   page,
 }) => {
   await open(page);
@@ -104,7 +135,7 @@ test("in Firefox too: fast scrolling with a select-all and exceptions, boxes in 
   await expect.poll(() => outOfStep(page)).toEqual([]);
 });
 
-test("in Firefox too: right to left, a click and a range", async ({ page }) => {
+test("T-SL-88 in Firefox too: right to left, a click and a range", async ({ page }) => {
   await open(page);
   await page.getByLabel("Direction").selectOption("rtl");
   await cell(page, "8").click();
@@ -116,7 +147,9 @@ test("in Firefox too: right to left, a click and a range", async ({ page }) => {
   ).not.toBe("bmesh:selection");
 });
 
-test("in Firefox too: a range over a locked row says that it takes it", async ({ page }) => {
+test("T-SL-88 in Firefox too: a range over a locked row says that it takes it", async ({
+  page,
+}) => {
   await open(page);
   await cell(page, "2").click();
   await cell(page, "5").click({ modifiers: ["Shift"] });
@@ -125,7 +158,7 @@ test("in Firefox too: a range over a locked row says that it takes it", async ({
   await expect(box(page, "3")).toBeChecked();
 });
 
-test("what is announced for a tick, a select-all and an exception", async ({ page }) => {
+test("T-SL-88 what is announced for a tick, a select-all and an exception", async ({ page }) => {
   await open(page);
   await page.waitForTimeout(500);
   await page.evaluate(() => {
@@ -143,14 +176,12 @@ test("what is announced for a tick, a select-all and an exception", async ({ pag
   await cell(page, "4").click();
   await page.waitForTimeout(500);
   const said = await page.evaluate(() => (globalThis as never as { said: string[] }).said);
-  console.log(JSON.stringify(said));
-  console.log(await cell(page, "2").ariaSnapshot(), await header(page).ariaSnapshot());
   expect(said).toHaveLength(3);
 });
 
 test.describe("touch", () => {
   test.use({ hasTouch: true });
-  test("a tap ticks one row and drops none", async ({ page }) => {
+  test("T-SL-88 a tap ticks one row and drops none", async ({ page }) => {
     await open(page, true);
     await cell(page, "5").tap();
     await cell(page, "6").tap();

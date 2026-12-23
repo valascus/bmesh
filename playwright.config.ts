@@ -32,7 +32,7 @@ export default defineConfig({
     // Firefox too, and so is the checkbox column.
     {
       name: "firefox",
-      testMatch: /(render-gates\.perf|keyboard|bmesh-editing.*|bmesh-selection-column)\.spec\.ts/,
+      testMatch: /(render-gates\.perf|keyboard|bmesh-editing.*|bmesh-selection-column.*)\.spec\.ts/,
       grep: /T-PF-08|in Firefox|bmesh-editing/,
       use: {
         ...devices["Desktop Firefox"],

@@ -395,7 +395,7 @@ export type {
 } from "./selection/selection";
 export { Sel, triState, unionSelections } from "./selection/sel";
 export { toggleGroupSelection } from "./selection/group-selection";
-export { canSelectAllMatching } from "./selection/selection-host";
+export { canSelectAllMatching, canSelectGroups } from "./selection/selection-host";
 export { materialiseSelection } from "./selection/materialise";
 export { cancelRange, rangeEndpoint, resolveRange, selectRange } from "./selection/range-resolver";
 export type {
