@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   ariaBandOffset,
-  computeAriaColCount,
-  computeAriaRowCount,
+  ariaRowsOf,
   computeAriaRowIndex,
   computeAriaSort,
   computeBandRowIndex,
-  gridAriaAttrs,
   resolveGridRole,
 } from "./aria-attrs";
 
@@ -16,12 +14,26 @@ describe("aria-attrs helpers", () => {
     expect(computeAriaRowIndex(42)).toBe(44);
   });
 
-  it("aria-rowcount is -1 while the data size is unknown (INV-18)", () => {
-    expect(computeAriaRowCount(undefined)).toBe(-1);
-    expect(gridAriaAttrs({ totalCount: undefined, colCount: 3, busy: false })).toEqual({
-      "aria-colcount": 3,
-      "aria-rowcount": -1,
-    });
+  const rowsOf = (
+    totalCount: number | undefined,
+    o: { precision?: string; grouped?: number; lines?: number; top?: number; bottom?: number } = {},
+  ) =>
+    ariaRowsOf({
+      getCapabilities: () => ({ totalCount: o.precision ?? "exact" }),
+      getSnapshot: () => ({
+        ...(totalCount === undefined ? {} : { totalCount }),
+        pinnedTop: Array.from({ length: o.top ?? 0 }),
+        pinnedBottom: Array.from({ length: o.bottom ?? 0 }),
+      }),
+      _groupedRowCount: () => o.grouped,
+      _childRowCount: () => o.lines,
+    } as never)({ groupBy: o.grouped === undefined ? [] : [{ field: "a" }] });
+
+  it("aria-rowcount is -1 while the data size is unknown (INV-18), or an estimate (E-23)", () => {
+    expect(rowsOf(undefined)).toBe(-1);
+    expect(rowsOf(100, { precision: "approximate" })).toBe(-1);
+    expect(rowsOf(100, { lines: -1 })).toBe(-1);
+    expect(rowsOf(100, { grouped: -1 })).toBe(-1);
   });
 
   it("INV-18 terms h, d, k: row indices per band and the row count", () => {
@@ -35,32 +47,15 @@ describe("aria-attrs helpers", () => {
     expect(ariaBandOffset(terms)).toBe(6);
     expect(computeAriaRowIndex(0, terms)).toBe(7);
     expect(computeAriaRowIndex(9, terms)).toBe(16);
-    // Count: h + d + k + data + rows after the data (pinned-bottom, footer).
-    expect(computeAriaRowCount(100, terms)).toBe(107);
-    expect(
-      gridAriaAttrs({
-        totalCount: 100,
-        colCount: 3,
-        busy: false,
-        draftCount: 2,
-        pinnedTopCount: 3,
-        footerRowCount: 1,
-      })["aria-rowcount"],
-    ).toBe(107);
     // The number form keeps the old meaning (h = 1, d = 0, k = pinned-top).
     expect(computeAriaRowIndex(0, 2)).toBe(4);
   });
 
-  it("includes the header row in aria-rowcount when totalCount is known", () => {
-    expect(computeAriaRowCount(100)).toBe(101);
-  });
-
-  it("includes pinned rows in aria-rowcount when totalCount is known", () => {
-    expect(computeAriaRowCount(100, 2, 3)).toBe(106);
-  });
-
-  it("counts visible start, main, and end columns", () => {
-    expect(computeAriaColCount({ start: 2, main: 5, end: 1 })).toBe(8);
+  it("aria-rowcount has the header, the pinned rows and the lines; a grouped view its own rows", () => {
+    expect(rowsOf(100)).toBe(101);
+    expect(rowsOf(100, { top: 2, bottom: 3 })).toBe(106);
+    expect(rowsOf(100, { lines: 4 })).toBe(105);
+    expect(rowsOf(100, { grouped: 7 })).toBe(8);
   });
 
   it("emits valid aria-sort values", () => {

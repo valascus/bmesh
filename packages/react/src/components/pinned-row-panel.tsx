@@ -28,6 +28,8 @@ export interface PinnedRowView<TRow> {
 }
 
 export interface PinnedRowPanelProps<TRow> {
+  /** Whose clock the formats read. */
+  api?: object;
   position: "top" | "bottom";
   rows?: readonly TRow[];
   view: PinnedRowView<TRow>;
@@ -37,6 +39,7 @@ export interface PinnedRowPanelProps<TRow> {
 }
 
 export const PinnedRowPanel = <TRow,>({
+  api,
   position,
   rows,
   view: snapshot,
@@ -64,7 +67,7 @@ export const PinnedRowPanel = <TRow,>({
   // `aria-colindex` of the first main and the first end-pinned column.
   const firstMain = 1 + columnLayout.visibleStart.length;
   const firstEnd = firstMain + columnLayout.visibleMain.length;
-  const formatContext = formatContextOf(snapshot);
+  const formatContext = formatContextOf(snapshot, api);
   const renderGridCell = (row: TRow, column: NormalizedColumn<TRow>, ariaColIndex: number) => {
     const value =
       column.kind === "schema"

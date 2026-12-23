@@ -1,5 +1,7 @@
 export { ActionsCell } from "./components/actions-cell";
 export { BMesh } from "./components/bmesh";
+export { TotalsFooter } from "./components/totals-footer";
+export type { TotalsFooterProps } from "./components/totals-footer";
 export type {
   BMeshBodyProps,
   BMeshFooterProps,

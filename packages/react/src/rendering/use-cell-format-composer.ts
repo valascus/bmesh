@@ -112,7 +112,7 @@ class CellComposerController<TRow> implements CellFormatComposer {
     const value = this.api.getCellValue(current.rowId, current.columnId);
     const row = this.api.getRow(current.rowId);
     this.shown = row;
-    const ctx = formatContextOf(current);
+    const ctx = formatContextOf(current, this.api);
     const classes = row === undefined ? [] : deriveCellClasses(current.config, value, row, ctx);
     const style = row === undefined ? undefined : deriveCellStyle(current.config, value, row, ctx);
     composer.apply({ classes, style });

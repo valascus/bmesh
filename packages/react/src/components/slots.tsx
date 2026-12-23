@@ -76,7 +76,7 @@ export const EmptyState = ({ context }: { context?: GridEmptyRenderContext }) =>
     <div role="status" className="bmesh-empty-state">
       {context?.reason === "no-results" ? (
         <>
-          <span>{format("bmesh.state.noRows")}</span>
+          <span>{format("bmesh.state.noMatch")}</span>
           <button
             type="button"
             className="bmesh-state-action"

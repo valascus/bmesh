@@ -43,8 +43,9 @@ const api = useGridApi({ adapter, getRowId, density: { rowHeight: 32 } });
   `GridEmptyRenderContext` (`reason`, `hasFilter`, `activeSlots`, `clearFilters`),
   `GridBannerRenderContext` (a sticky banner row under the header), `GroupRowRenderContext` and
   `ChildRowsStatusRenderContext` (both filled in by P4).
-- `BMesh.Footer` takes a `BMeshFooterMode` (`"auto" | "totals" | "count" | "none"`) or a
-  `renderFooter(ctx: FooterRenderContext)`.
+- `BMesh.Footer` shows how many rows match: "About N" for an estimate, and nothing without a count. It
+  takes a `BMeshFooterMode` (`"none"` hides it) or a `renderFooter(ctx: FooterRenderContext)`. For sums,
+  put [`TotalsFooter`](./totals.md) in its place.
 - `BMesh.Overlay` (`BMeshOverlayProps`) renders inside Root. With `reserve`, its measured size
   becomes scroll padding on the Body, so the focused cell is never hidden behind it (WCAG 2.4.11).
 

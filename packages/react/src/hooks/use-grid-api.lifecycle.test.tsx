@@ -281,7 +281,6 @@ describe("useGridApi option classes (§7.6)", () => {
       ).toBe(true);
       expect(api.setColumnWidth("amount", 120 + amount).ok).toBe(true);
       expect(channel.set("look", { banded: amount % 2 === 0 }).ok).toBe(true);
-      expect(channel.set("totals", { columns: ["amount"] }).ok).toBe(true);
       // Controlled-option precedence: the prop is the only writer.
       const rejected = channel.set("density", { rowHeight: 40 });
       expect(rejected.ok).toBe(false);

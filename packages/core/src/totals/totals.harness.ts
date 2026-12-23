@@ -1,0 +1,200 @@
+/** A grid with totals over a server on a clock of its own. Test-only: not exported from the package. */
+import type { Adapter } from "../adapter/adapter";
+import type { AdapterCapabilities } from "../adapter/capabilities";
+import { err, gridError } from "../adapter/errors";
+import type { Query } from "../adapter/query";
+import type { ColumnDef } from "../columns/column-def";
+import type { FetchReason } from "../diagnostics/fetch-reason";
+import { Clock } from "../fetch/soak.harness";
+import { createGrid } from "../grid/create-grid";
+import type { CreateGridOptions } from "../grid/grid-api";
+import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
+import type { PatchObserver } from "../live/patch";
+import { querySurface } from "../query/query-surface";
+import { totals } from "./totals";
+import type { TotalsState } from "./totals-model";
+
+export interface Payment {
+  readonly id: string;
+  readonly account: string;
+  readonly currency: string | null;
+  readonly amount: string | null;
+  readonly fee: string | null;
+}
+
+export const paymentColumns: readonly ColumnDef<Payment>[] = [
+  { id: "id", field: "id", type: "string" },
+  { id: "account", field: "account", type: "string" },
+  { id: "currency", field: "currency", type: "string" },
+  { id: "amount", field: "amount", type: "currency", currency: "GBP" },
+  { id: "fee", field: "fee", type: "currency", currency: "GBP" },
+];
+
+export const payment = (id: string, over: Partial<Payment> = {}): Payment => ({
+  id,
+  account: "A",
+  currency: "GBP",
+  amount: "1.00",
+  fee: "0.10",
+  ...over,
+});
+
+export interface Sent {
+  readonly query: Query<Payment>;
+  readonly reason: FetchReason | undefined;
+  readonly signal: AbortSignal | undefined;
+}
+export const isTotals = ({ reason }: Sent): boolean =>
+  reason?.kind === "aux" && reason.op === "totals";
+
+export const ROWS_MS = 100;
+export const TOTALS_MS = 200;
+
+/** An `InMemoryAdapter` behind a slow line: its patches are those of the view, as an adapter promises. */
+export class PaymentServer {
+  sent: Sent[] = [];
+  rowsMs = ROWS_MS;
+  totalsMs = TOTALS_MS;
+  failTotals = false;
+  failRows = false;
+  /** An adapter that answers although it was told to stop. */
+  ignoresAbort = false;
+  /** Leaves the sums out. */
+  isSilent = false;
+  private readonly inner: InMemoryAdapter<Payment>;
+  private readonly observers = new Set<PatchObserver<Payment>>();
+  constructor(
+    readonly clock: Clock,
+    public rows: readonly Payment[],
+    capabilities: Partial<AdapterCapabilities> = {},
+    readonly isLive = true,
+  ) {
+    this.inner = new InMemoryAdapter<Payment>({
+      rows,
+      columns: paymentColumns,
+      getRowId: (row) => row.id,
+      capabilities,
+    });
+  }
+
+  adapter(): Adapter<Payment> {
+    const { inner } = this;
+    /** It reads when the request arrives. */
+    const answer = (
+      request: Sent,
+      early: ReturnType<Adapter<Payment>["getRows"]>,
+    ): ReturnType<Adapter<Payment>["getRows"]> => {
+      this.sent.push(request);
+      const mine = isTotals(request);
+      return new Promise((resolve) => {
+        const cancel = this.clock.scheduleAfter(mine ? this.totalsMs : this.rowsMs, () => {
+          if (mine ? this.failTotals : this.failRows) {
+            resolve(err(gridError("network", "The server is down.")));
+            return;
+          }
+          void early.then((result) => {
+            if (this.isSilent && result.ok) delete result.value.aggregates;
+            resolve(result);
+          });
+        });
+        request.signal?.addEventListener("abort", () => {
+          if (this.ignoresAbort) return;
+          cancel();
+          resolve(err(gridError("aborted", "aborted")));
+        });
+      });
+    };
+    return {
+      capabilities: inner.capabilities,
+      columns: paymentColumns,
+      getRows: (query, ctx) =>
+        answer(
+          { query, reason: ctx?.reason, signal: ctx?.signal },
+          inner.getRows(query, ctx?.reason ? { reason: ctx.reason } : {}),
+        ),
+      getGroupChildren: ({ query, path, range, reason, signal }) =>
+        answer({ query, reason, signal }, inner.getGroupChildren({ query, path, range })),
+      ...(this.isLive && {
+        subscribe: (observer: PatchObserver<Payment>) => {
+          this.observers.add(observer);
+          const off = inner.subscribe(observer);
+          return () => {
+            this.observers.delete(observer);
+            off();
+          };
+        },
+      }),
+    };
+  }
+
+  invalidate(): void {
+    for (const observer of this.observers) observer.onInvalidate?.();
+  }
+  private write(rows: readonly Payment[]): void {
+    this.rows = rows;
+    this.inner.setData(rows);
+  }
+  set(id: string, over: Partial<Payment>): void {
+    this.write(this.rows.map((row) => (row.id === id ? { ...row, ...over } : row)));
+  }
+  insert(row: Payment, index = 0): void {
+    this.write([...this.rows.slice(0, index), row, ...this.rows.slice(index)]);
+  }
+  move(id: string, to: number): void {
+    const row = this.rows.find((own) => own.id === id)!;
+    const others = this.rows.filter((own) => own !== row);
+    this.write([...others.slice(0, to), row, ...others.slice(to)]);
+  }
+  remove(id: string): void {
+    this.write(this.rows.filter((row) => row.id !== id));
+  }
+}
+
+export const openPayments = async (
+  rows: readonly Payment[],
+  o: {
+    readonly capabilities?: Partial<AdapterCapabilities>;
+    readonly isLive?: boolean;
+    readonly grid?: Partial<CreateGridOptions<Payment>>;
+  } = {},
+) => {
+  const clock = new Clock();
+  const server = new PaymentServer(clock, rows, o.capabilities, o.isLive);
+  const grid = createGrid<Payment>({
+    adapter: server.adapter(),
+    getRowId: (row) => row.id,
+    scheduler: clock,
+    initialViewport: { containerHeight: 320, rowHeight: 32 },
+    querySurface: querySurface({ searchDebounceMs: 0 }),
+    totals: totals({ columns: ["amount"], by: "currency" }),
+    ...o.grid,
+  });
+  const state = (): TotalsState => grid.getSnapshot().totals!;
+  const h = {
+    clock,
+    server,
+    grid,
+    state,
+    /** `GBP 3.00,…` of a column, as the server sent them. */
+    sums: (column = "amount"): string => {
+      const value = state().values[column];
+      return Array.isArray(value)
+        ? value.map((entry) => `${entry.dimension} ${entry.value}`).join(",")
+        : String(value);
+    },
+    /** The requests for totals since the last call. */
+    asked: (): number => {
+      const { length } = server.sent.filter(isTotals);
+      server.sent = [];
+      return length;
+    },
+    settle: (ms = 2_000) => {
+      let steps = 0;
+      return clock.run(ms, () => {
+        if ((steps += 1) > 5_000) throw new Error("The grid never comes to rest.");
+      });
+    },
+  };
+  await h.settle();
+  return h;
+};

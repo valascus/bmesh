@@ -1,5 +1,6 @@
 import type { FocusedCell, RangeSelection } from "../selection/selection";
 import type { Selection } from "../selection/sel";
+import type { TotalsState } from "../totals/totals-model";
 import type { LiveState } from "../live/live-model";
 import type { BMeshMessages } from "../i18n/messages";
 import type { ColumnFiltersState } from "../filtering/column-filter-model";
@@ -53,6 +54,8 @@ export interface GridSnapshot<TRow> {
   selection: Selection<TRow>;
   /** Whether live changes wait and how many; present with the `live` option. */
   live?: LiveState;
+  /** The sums over all matching rows; present with the `totals` option. */
+  totals?: TotalsState;
   /** Row id a Shift-range starts from: the last row toggled by a user or `selectRows`. */
   selectionAnchorId?: string | undefined;
   /**

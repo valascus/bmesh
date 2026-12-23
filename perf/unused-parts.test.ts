@@ -23,7 +23,7 @@ const BUNDLING_MS = 120_000;
 
 describe("parts that a grid bundles only when it uses them", () => {
   it.each(["a-typical", "b-core-only"])(
-    "%s has no editing, child rows or views",
+    "%s has no editing, child rows, views or totals",
     (scenario) => {
       const modules = modulesOf(scenario);
       expect(modules.get(`${CORE}grid/create-grid.ts`)).toBeGreaterThan(1_000);
@@ -31,6 +31,9 @@ describe("parts that a grid bundles only when it uses them", () => {
       expect(modules.get(`${CORE}editing/edit-seams.ts`)).toBeLessThan(200);
       expect(modules.get(`${CORE}rows/child-rows.ts`) ?? 0).toBe(0);
       expect(modules.get(`${CORE}view-state/view-state-controller.ts`) ?? 0).toBe(0);
+      expect(modules.get(`${CORE}totals/totals.ts`) ?? 0).toBe(0);
+      expect(modules.get(`${CORE}totals/format-total.ts`) ?? 0).toBe(0);
+      expect(modules.get("packages/react/src/components/totals-footer.tsx") ?? 0).toBe(0);
     },
     BUNDLING_MS,
   );

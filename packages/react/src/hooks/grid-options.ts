@@ -5,15 +5,14 @@
  * `validation` / `controlled-option`.
  *
  * Missing core setters (the channel stands in until they land): `setDensity`/`setLook` (P2 stream
- * (d), core `view/density.ts`), `setTotals` (P7). `selectionPolicy` is passed on to
- * `api.setSelectionPolicy` by `useGridApi`.
+ * (d), core `view/density.ts`). `selectionPolicy`, `live` and `totals` have setters in core, which
+ * `useGridApi` calls.
  * `interaction` is prop-only (no setter); stream (c) reads it from here.
  */
 import type {
   AdapterResult,
   BlockCachePolicy,
   GridApi,
-  LiveModel,
   RequestScheduler,
   SelectionPolicy,
 } from "@bmesh/core";
@@ -23,15 +22,12 @@ import type {
   GridPart,
   InteractionOptions,
   LookOptions,
-  TotalsSpec,
 } from "../types/v2-contracts";
 
 export interface GridOptionValues<TRow> {
   // Controlled by value.
   readonly density?: Density | undefined;
   readonly look?: Partial<LookOptions> | undefined;
-  readonly live?: LiveModel | undefined;
-  readonly totals?: TotalsSpec | undefined;
   readonly selectionPolicy?: Partial<SelectionPolicy> | undefined;
   readonly interaction?: InteractionOptions<TRow> | undefined;
   // Latest-ref.
@@ -46,14 +42,7 @@ export interface GridOptionValues<TRow> {
 }
 
 /** Options applied by value; `interaction` is controlled but prop-only (no setter). */
-export const CONTROLLED_OPTIONS = [
-  "density",
-  "look",
-  "live",
-  "totals",
-  "selectionPolicy",
-  "interaction",
-] as const;
+export const CONTROLLED_OPTIONS = ["density", "look", "selectionPolicy", "interaction"] as const;
 export type ControlledOption = (typeof CONTROLLED_OPTIONS)[number];
 /** Options a caller may set through the api (the stand-in for the missing core setters). */
 export type SettableOption = Exclude<ControlledOption, "interaction">;
@@ -207,6 +196,10 @@ export const gridOptionsOf = <TRow>(api: GridApi<TRow>): GridOptionsChannel<TRow
   }
   return channel;
 };
+
+/** The `clock` option as it is now, or the clock of the system. */
+export const gridClockOf = (api: object | undefined): { now(): number } =>
+  (api && channels.get(api)?.get("clock")) ?? Date;
 
 /** `${grid}-row-${absoluteRowIndex}-checkbox` part name (R-APP-38, T-CP-08). */
 export const rowCheckboxPart = (absoluteRowIndex: number): GridPart =>
