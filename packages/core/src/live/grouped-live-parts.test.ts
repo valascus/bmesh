@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { Clock, open, prng, type Item, type Req } from "../fetch/soak.harness";
 import { createGrid } from "../grid/create-grid";
 import type { GridApi } from "../grid/grid-api";
+import { createRequestScheduler } from "../fetch/request-scheduler";
+import { encodePathKey } from "../group-tree/path-key";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { canonicalFilterKey } from "../query/canonical-key";
 import { scopedSelection } from "../selection/selection-store";
@@ -68,6 +70,32 @@ describe("T-LV-115 the flat rows that are kept while the rows are being grouped"
       expect(g.problems()).toEqual([]);
     });
   }
+  it("are read again after a value that only their own sort names, when the groups were never asked for", async () => {
+    const requestScheduler = createRequestScheduler({ maxConcurrent: 1, startWhenIdle: true });
+    const g = await open(items, {}, { requestScheduler });
+    const flat = {
+      ...g.grid.getState(),
+      sort: [{ field: "n" as const, direction: "asc" as const }],
+    };
+    g.grid.applyState(flat);
+    await g.clock.run(1_000);
+    // Another grid of the page has the only slot.
+    void requestScheduler.schedule(() => new Promise<void>((r) => g.clock.scheduleAfter(500, r)), {
+      owner: {},
+      priority: "visible",
+      signal: new AbortController().signal,
+      label: "other",
+    });
+    const asked = g.log.length;
+    g.grid.applyState({ ...flat, sort: [], groupBy: [{ field: "region" }] });
+    await g.clock.run(20);
+    g.server.emit([change(g, "r0", { n: 99 })]);
+    await g.clock.run(20);
+    expect(g.log).toHaveLength(asked);
+    g.grid.applyState(flat);
+    await g.clock.run(3_000);
+    expect(g.problems()).toEqual([]);
+  });
   it("are not after a value that it does not name", async () => {
     const g = await open(items);
     g.grid.setGroupBy([{ field: "region" }]);
@@ -81,23 +109,79 @@ describe("T-LV-115 the flat rows that are kept while the rows are being grouped"
   });
 });
 
-describe("T-LV-116 while a read waits, what is loaded is out of date", () => {
-  it("rows that land meanwhile do not count as read after the change", async () => {
-    const g = await waiting({ selection: scopedSelection() });
-    // R1 has six rows now, and its group row still says five.
+describe("T-LV-116 an answer that was read before a change, and lands while the read for it waits", () => {
+  it("makes no count of the selection exact", async () => {
+    const g = await open(
+      items.map((r, i) => ({ ...r, account: `A${i % 2}` })),
+      { groupBy: ["region", "account"] },
+      { selection: scopedSelection() },
+    );
+    const idOf = (key: string): string =>
+      g.grid.getSnapshot().rows.find((r) => r.kind === "group" && r.group.key === key)!.rowId;
+    g.server.emit([change(g, "r0", { region: "R1" })]);
+    await g.clock.run(300);
+    // The groups in R2 are read as they are before the next change: two rows in each account.
+    g.net.ms = 200;
+    g.grid.toggleGroup(idOf("R2"));
+    await g.clock.run(50);
+    g.server.emit([change(g, "r2", { account: "A1" })]);
+    await g.clock.run(200);
+    expect(toggleGroupSelection(g.grid, idOf("A0"), "all").ok).toBe(true);
+    expect(g.grid.getSelectionCount()).toMatchObject({ value: 2 });
+    expect(g.grid.getSelectionCount().precision).not.toBe("exact");
+    await g.clock.run(3_000);
+    expect(g.grid.getSelectionCount()).toMatchObject({ value: 1, precision: "exact" });
+  });
+
+  it("nor does the read before, when it lands", async () => {
+    const g = await opened({ selection: scopedSelection() });
     const group = g.grid
       .getSnapshot()
       .rows.find((r) => r.kind === "group" && r.group.key === "R1")!;
-    expect(toggleGroupSelection(g.grid, group.rowId, "all").ok).toBe(true);
-    // Something else of the view lands before the read: another group is closed and opened again.
-    g.net.ms = 10;
-    g.grid.collapseAllGroups();
-    g.grid.expandAllGroups();
-    await g.clock.run(200);
-    expect(reads(g.log)).toBe(0);
+    toggleGroupSelection(g.grid, group.rowId, "all");
+    g.net.ms = 200;
+    g.server.emit([change(g, "r0", { region: "R1" })]);
+    await g.clock.run(50);
+    g.server.emit([change(g, "r3", { region: "R1" })]);
+    await g.clock.run(300);
+    // It has landed, with five rows in the group. The next one waits for its second.
+    expect(reads(g.log)).toBe(1);
+    expect(g.log.filter(({ open: isOpen }) => isOpen)).toEqual([]);
     expect(g.grid.getSelectionCount().precision).not.toBe("exact");
     await g.clock.run(3_000);
     expect(g.grid.getSelectionCount()).toMatchObject({ value: 6, precision: "exact" });
+  });
+
+  it("nor one that a `group-update` came after", async () => {
+    const g = await opened({ selection: scopedSelection() });
+    g.grid.selectAllMatching();
+    await g.clock.run(500);
+    g.net.ms = 200;
+    g.grid.refresh();
+    await g.clock.run(50);
+    g.server.rows = [...g.server.rows, { ...g.server.rows[0]!, id: "new", pos: 99 }];
+    const pathKey = encodePathKey([{ field: "region", value: "R0" }]);
+    g.server.emit([{ kind: "group-update", pathKey, rowCount: 5 }]);
+    await g.clock.run(3_000);
+    // The list says that 12 rows match, and they are 13.
+    expect(g.grid.getSelectionCount().precision).not.toBe("exact");
+    g.grid.refresh();
+    await g.clock.run(3_000);
+    expect(g.grid.getSelectionCount()).toMatchObject({ value: 13, precision: "exact" });
+  });
+
+  it("does not bring back a field that the row does not have any more", async () => {
+    const g = await open(items.map((r) => ({ ...r, lineValue: 3 })));
+    g.net.ms = 200;
+    g.grid.refresh();
+    await g.clock.run(50);
+    const { lineValue: _gone, ...row } = g.server.rows[0]!;
+    const previousRow = g.server.rows[0]!;
+    g.server.rows = [row, ...g.server.rows.slice(1)];
+    g.server.emit([{ kind: "row-update", rowId: "r0", row, previousRow }]);
+    g.server.emit([change(g, "r0", { v: 4 })]);
+    await g.clock.run(3_000);
+    expect(g.grid.getRow("r0")).toEqual({ ...row, v: 4 });
   });
 });
 

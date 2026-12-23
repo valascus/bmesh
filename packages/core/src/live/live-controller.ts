@@ -156,7 +156,7 @@ export const createLiveController = <TRow>(
         const row = applyValue(patch);
         // It is another row now, and has its place by the id that it had.
         if (row !== undefined && ctx.getRowId(row) !== patch.rowId) reason ??= "row id";
-      } else fetch.outdateViews(); // the flat rows kept for an undone groupBy
+      }
       if (positionsLost) return;
       // The user's own save does not wait for the reads of a stream.
       if (reason) deps.invalidate(reason, "grouped-row-move", !isSaved(patch));
