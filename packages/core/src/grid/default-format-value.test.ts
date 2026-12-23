@@ -247,6 +247,14 @@ describe("defaultFormatValue", () => {
       expect(show("2026-03-05T14:30:00Z", long)).toBe("3/5/26, 9:30:00 AM EST");
       // "9:30:00 AM UTC" is a moment, five hours before that of the row above, and nobody said so.
       expect(show("2026-03-05T09:30:00", long)).not.toMatch(/UTC|GMT/);
+      expect(show("2026-03-05T09:30:00", long)).toBe("3/5/26, 9:30:00 AM");
+      const named = { hour: "numeric", minute: "2-digit", timeZoneName: "short" } as const;
+      expect(show("2026-03-05T09:30:00", named)).toBe("9:30 AM");
+      // A moment in the same column, whose own zone is UTC, does name it, in either order.
+      const utc = { timeStyle: "full", timeZone: "UTC" } as const;
+      expect(show("2026-03-05T09:30:00", utc)).toBe("9:30:00 AM");
+      expect(show("2026-03-05T09:30:00Z", utc)).toBe("9:30:00 AM Coordinated Universal Time");
+      expect(show("2026-03-05T09:30:00", utc)).toBe("9:30:00 AM");
     });
 
     it("shows what servers send at the edges: many decimals, first and last day, a skipped hour", () => {

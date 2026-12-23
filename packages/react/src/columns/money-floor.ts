@@ -61,10 +61,7 @@ export const effectiveLayout = <TRow>(
 ): ColumnLayoutState<TRow> => {
   const state = stateOf(api);
   const { floors, seen } = state;
-  let isSame = state.layout === layout;
-  if (state.rows !== rows || !isSame) {
-    state.rows = rows;
-    state.layout = layout;
+  if (state.rows !== rows || state.layout !== layout) {
     const columns = visibleColumnsOf(layout);
     for (const column of columns) {
       // The amount column type (R-PRO-01).
@@ -75,16 +72,17 @@ export const effectiveLayout = <TRow>(
         let done = seen.get(row.row as object);
         if (done === undefined) seen.set(row.row as object, (done = new Set()));
         if (done.has(id)) continue;
-        done.add(id);
+        // It may throw: a formatter of the app. Then this row is measured the next time.
         const text = api.getFormattedCellValue(row.rowId, id);
+        done.add(id);
         const width = Math.ceil(state.measure(text)) + CELL_PADDING + SAFETY;
         if (text !== "" && width > (floors.get(id) ?? 0)) {
           floors.set(id, width);
-          isSame = false;
+          delete state.layout; // the result is out of date
         }
       }
     }
-    if (!isSame) {
+    if (state.layout !== layout) {
       let { widths } = layout;
       for (const [id, floor] of floors) {
         if (floor > widths[id]!) widths = { ...widths, [id]: floor };
@@ -92,6 +90,8 @@ export const effectiveLayout = <TRow>(
       const totalWidth = columns.reduce((sum, { id }) => sum + (widths[id] ?? 0), 0);
       state.result = widths === layout.widths ? layout : { ...layout, widths, totalWidth };
     }
+    state.rows = rows;
+    state.layout = layout;
   }
   return state.result as ColumnLayoutState<TRow>;
 };

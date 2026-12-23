@@ -89,18 +89,24 @@ export const defaultFormatValue = <TRow>(
       const isText = typeof value === "string";
       const [, day, time, zone] = (isText && DATE_TEXT.exec(value)) || [];
       // Text without a zone means that day and hour everywhere: it is read and written as UTC.
-      const timeZone = day && !zone ? "UTC" : opts.timeZone;
+      const isEverywhere = day && !zone;
       const date = new Date(time && !zone ? `${value}Z` : (value as Date));
       // What is no date stays as it is. Chrome makes March 3 of February 31.
       if (Number.isNaN(+date) || (isText && !new Date(day!).toJSON()?.startsWith(day!))) {
         return String(value);
       }
-      return cached(
-        cache,
-        opts,
-        `${locale}/${timeZone}`,
-        () => new Intl.DateTimeFormat(locale, { ...opts, timeZone }),
-      ).format(date);
+      return cached(cache, opts, `${locale}/${isEverywhere}`, () => {
+        const { timeStyle } = opts;
+        return new Intl.DateTimeFormat(locale, {
+          ...opts,
+          ...(isEverywhere && {
+            timeZone: "UTC",
+            // The styles "long" and "full" name the zone too, and the text has none.
+            timeZoneName: undefined,
+            timeStyle: timeStyle && (timeStyle === "short" ? timeStyle : "medium"),
+          }),
+        });
+      }).format(date);
     }
     case "boolean": {
       const is = value ? "true" : "false";

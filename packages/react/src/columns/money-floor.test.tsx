@@ -168,4 +168,25 @@ describe("money width floor (R-PRO-02, E-158)", () => {
     format.mockRestore();
     api.destroy();
   });
+
+  it("T-CP-16 measures every row when the formatter threw for one after the first", async () => {
+    const api = makeApi(makeRows(3, 1));
+    setMoneyFloorMeasure(api, measure);
+    api.start();
+    await settle();
+    const snapshot = api.getSnapshot();
+    const real = api.getFormattedCellValue;
+    let calls = 0;
+    const format = vi.spyOn(api, "getFormattedCellValue").mockImplementation((...of) => {
+      calls += 1;
+      if (calls === 2) throw new Error("a formatter of the app");
+      return real(...of);
+    });
+    expect(() => effectiveLayout(api, snapshot)).toThrow("a formatter of the app");
+    // The first row is measured, and the wide second one is the one that threw.
+    expect(effectiveLayout(api, snapshot).widths.amount).toBe(real("1", "amount").length * 10 + 18);
+    expect(calls).toBe(4);
+    format.mockRestore();
+    api.destroy();
+  });
 });
