@@ -16,6 +16,11 @@ export interface DimensionedAggregate {
   readonly dimensions?: readonly (string | null)[];
   /** Aggregate value; money values are decimal strings (master plan §7.10, INV-10). */
   readonly value: DecimalString | number | null;
+  /**
+   * With `value: null`: there are amounts, but one of them could not be read, so the total is not known.
+   * Without it null means that there was no amount.
+   */
+  readonly unknown?: boolean;
   /** Rows contributing to this dimension combination (master plan §7.10). */
   readonly count?: number;
 }

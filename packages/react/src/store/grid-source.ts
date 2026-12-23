@@ -22,8 +22,9 @@ import type {
   Selection,
   SortClause,
   TotalCountPrecision,
+  TotalsState,
 } from "@bmesh/core";
-import type { Density, LookOptions, TotalsState } from "../types/v2-contracts";
+import type { Density, LookOptions } from "../types/v2-contracts";
 import { createSnapshotSource } from "./snapshot-source";
 
 /** Per-row render state (plan §3). The composer writes it to the row element without a render. */

@@ -75,6 +75,8 @@ export const attachTruncationTooltip = <TRow>(
   };
 
   const textOf = (cell: HTMLElement): string => {
+    // A subtotal is no value of a row: the cell itself has the text.
+    if (cell.classList.contains("bmesh-group-aggregation")) return cell.textContent;
     const target = targetOfElement(cell)?.target;
     return target?.kind === "cell" ? api.getFormattedCellValue(target.rowId, target.columnId) : "";
   };

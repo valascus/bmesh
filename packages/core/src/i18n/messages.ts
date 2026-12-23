@@ -79,14 +79,26 @@ export const gridMessages = {
 
   // Body states and footer (react: slots.tsx, parts.tsx).
   "bmesh.state.retry": "Try again",
-  "bmesh.state.noRows": "No rows match.",
+  "bmesh.state.noRows": "No rows yet.",
+  "bmesh.state.noMatch": "No rows match.",
   "bmesh.state.clearFilters": "Clear filters",
   "footer.count": { one: "{count} row", other: "{count} rows" },
+  "footer.countApproximate": "About {count} rows",
 
   // Row-action warnings (react: action-runner.ts, use-confirm-dialog-state.ts).
   "bmesh.action.failed": 'Action "{actionId}" failed.',
   "bmesh.action.confirmDismissed":
     'Action "{actionId}" was dismissed because its target row was removed.',
+} as const satisfies Record<string, BMeshMessageValue>;
+
+/** The messages of the totals row (react: totals-footer.tsx), an import of its own. */
+export const totalsMessages = {
+  "totals.label": { one: "Total, {count} item", other: "Total, {count} items" },
+  "totals.labelApproximate": "Total, about {count} items",
+  "totals.labelUncounted": "Total",
+  "totals.unknown": "not known",
+  "totals.unknownWhy": "An amount could not be read, so this total is not known.",
+  "totals.failed": "The totals could not be loaded.",
 } as const satisfies Record<string, BMeshMessageValue>;
 
 /** The messages of the packages around the grid. */
@@ -205,10 +217,11 @@ const uiMessages = {
 } as const satisfies Record<string, BMeshMessageValue>;
 
 /** The English catalog. */
-export const defaultMessages: typeof gridMessages & typeof uiMessages =
-  /* @__PURE__ */ Object.assign({}, gridMessages, uiMessages);
+export const defaultMessages: typeof gridMessages & typeof totalsMessages & typeof uiMessages =
+  /* @__PURE__ */ Object.assign({}, gridMessages, totalsMessages, uiMessages);
 
 export type GridMessageKey = keyof typeof gridMessages;
+export type TotalsMessageKey = keyof typeof totalsMessages;
 export type BMeshMessageKey = keyof typeof defaultMessages;
 
 export const BMESH_MESSAGE_KEYS = /* @__PURE__ */ Object.keys(

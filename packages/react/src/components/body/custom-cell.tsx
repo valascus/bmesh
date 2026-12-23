@@ -269,7 +269,7 @@ const CustomCellImpl = <TRow,>({
 
   if (hasRenderer) {
     const ctx: RenderContext<TRow> = {
-      ...formatContextOf({ locale, messages }),
+      ...formatContextOf({ locale, messages }, api),
       gridApi: api,
       lastChange: api.getLastChange(rowId, column.id),
       isFocused,

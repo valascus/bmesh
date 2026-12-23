@@ -69,8 +69,7 @@ export const BMeshToolbar = <TRow,>({
     portalContainer,
     messages,
     columnLayout: snapshot.columnLayout,
-    // TODO: the grid's clock option (§7.6) once chip formatters read ctx.now.
-    formatContext: formatContextOf(snapshot),
+    formatContext: formatContextOf(snapshot, api),
     columnFilters: snapshot.columnFilters,
     clearAllColumnFilters: () => api.clearAllColumnFilters(),
     selection,

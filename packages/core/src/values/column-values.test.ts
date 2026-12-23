@@ -145,6 +145,7 @@ const standalone = (numberFormat: Intl.NumberFormatOptions) => {
     ctx,
     overlays: [{ id: "amount", numberFormat }],
     locale: "en-US",
+    now: () => 0,
     messages: {},
     store,
     row: (id) => rows.find((r) => r.id === id),

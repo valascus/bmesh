@@ -246,7 +246,7 @@
 /* Pinned-row panels sit outside the Body scroller: their strips follow the ONE `--bmesh-scroll-x`
    write on the panel (amended D-5: "otherwise they follow with one write per pane container"). */
 .bmesh-header-inner,
-.bmesh-pinned-panel .bmesh-row-strip {
+:is(.bmesh-pinned-panel, .bmesh-totals) .bmesh-row-strip {
   transform: translateX(var(--bmesh-scroll-x, 0px));
 }
 
@@ -328,8 +328,12 @@
   min-inline-size: 0;
 }
 
+/* Several currencies may not fit: one line and an ellipsis, never an amount that is cut in half. The
+   tooltip has them all. */
 .bmesh-group-aggregation {
   align-content: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .bmesh-group-label {
@@ -422,6 +426,59 @@
 
 .bmesh-footer {
   display: flex;
+}
+
+/* Rows and sums that may be those of before. By colour: with an opacity the text has too little contrast
+   (2.8:1 at 0.45 on white; WCAG 1.4.3 asks 4.5:1). Not at once, so a quick answer does not flicker. */
+.bmesh[data-bmesh-stale] > .bmesh-viewport .bmesh-cell,
+.bmesh-totals[data-bmesh-stale] .bmesh-cell {
+  color: var(--bmesh-stale-color, var(--bmesh-color-muted, GrayText));
+  transition: color 0s 100ms;
+}
+
+/* The totals row (totals-footer.tsx): the label lies over the panes and covers what scrolls under it.
+   Grid areas, not positions, so that the row is as high as its longest list of currencies. */
+.bmesh-totals,
+.bmesh-totals-strip {
+  display: grid;
+  grid-template: auto / minmax(0, 1fr);
+}
+
+.bmesh-totals {
+  border-block-start: 1px solid var(--bmesh-color-border, CanvasText);
+  background-color: inherit;
+}
+
+.bmesh-totals > *,
+.bmesh-totals-strip > * {
+  grid-area: 1 / 1;
+}
+
+.bmesh-totals-panes {
+  display: flex;
+  min-inline-size: 0;
+  background-color: inherit;
+}
+
+.bmesh-totals-panes > .bmesh-row-main {
+  flex: 1 1 0;
+}
+
+.bmesh-totals-label {
+  z-index: 2;
+  justify-self: start;
+  border-inline-end: 0;
+  background-color: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Copying a sum is what a sum is for. */
+.bmesh-total {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .bmesh-overlay-part {

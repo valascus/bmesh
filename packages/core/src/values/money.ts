@@ -61,6 +61,24 @@ export function parseDecimal(input: unknown, scale?: number): AdapterResult<Deci
   return ok({ minor: sign ? -magnitude : magnitude, scale: targetScale });
 }
 
+const AMOUNT_PATTERN = /^([+-]?)(\d*)\.?(\d*)(?:e([+-]?\d{1,3}))?$/i;
+
+/**
+ * An amount of a row, read exactly; undefined when that is not possible. More forms than `parseDecimal`:
+ * a JS number by its shortest text, an exponent ("1e3"), a plus, U+2212, and any number of decimals.
+ */
+export const readAmount = (value: unknown): DecimalParts | undefined => {
+  const isText =
+    typeof value === "string" || typeof value === "number" || typeof value === "bigint";
+  const [, sign, whole = "", fraction = "", exponent = "0"] =
+    AMOUNT_PATTERN.exec(isText ? String(value).trim().replace("\u2212", "-") : "") ?? [];
+  const digits = whole + fraction;
+  if (!digits) return undefined;
+  const scale = fraction.length - Number(exponent);
+  const minor = BigInt(sign === "-" ? `-${digits}` : digits) * pow10(Math.max(0, -scale));
+  return { minor, scale: Math.max(0, scale) };
+};
+
 /** Formats BigInt minor units as a plain decimal string with an ASCII minus (master plan §7.10). */
 export function formatDecimal(minor: bigint, scale: number): DecimalString {
   const negative = minor < 0n;
@@ -84,26 +102,25 @@ export function rescaleMinor(minor: bigint, from: number, to: number): bigint {
   return quotient;
 }
 
-/** Built-in ISO 4217 minor units; anything else defaults to 2 (master plan §7.10, R-PRO-01). */
-const CURRENCY_SCALES: Readonly<Record<string, number>> = {
-  GBP: 2,
-  EUR: 2,
-  USD: 2,
-  CHF: 2,
-  JPY: 0,
-  KRW: 0,
-  BHD: 3,
-  KWD: 3,
-  OMR: 3,
-};
+const currencyScales = /* @__PURE__ */ new Map<string, number>();
 
 /**
- * Minor-unit scale of a currency (GBP/EUR/USD 2, JPY 0; unknown codes 2). `overrides` takes
- * precedence over the built-in table (master plan §7.10).
+ * Minor-unit scale of a currency (GBP 2, JPY 0, TND 3), as `Intl` knows it; 2 for what is no currency
+ * code. `overrides` takes precedence (master plan §7.10).
  */
 export function currencyScale(code: string, overrides?: Readonly<Record<string, number>>): number {
-  const upper = code.toUpperCase();
-  return overrides?.[upper] ?? overrides?.[code] ?? CURRENCY_SCALES[upper] ?? 2;
+  const currency = code.toUpperCase();
+  let scale = overrides?.[currency] ?? overrides?.[code] ?? currencyScales.get(currency);
+  if (scale === undefined) {
+    try {
+      const format = new Intl.NumberFormat("en", { style: "currency", currency });
+      scale = format.resolvedOptions().maximumFractionDigits!;
+    } catch {
+      scale = 2;
+    }
+    currencyScales.set(currency, scale);
+  }
+  return scale;
 }
 
 /** U+2013 EN DASH: the display of an empty money value (R-PRO-01). */
@@ -157,13 +174,18 @@ export function formatMoney(
   if (!parsed.ok) return value;
   const scale = options.scale ?? currencyScale(options.currency, options.scales);
   const minor = rescaleMinor(parsed.value.minor, parsed.value.scale, scale);
+  return formatMinor(minor, scale, options.locale);
+}
+
+/** Minor units with the separators of a locale, all `scale` decimals, and U+2212. */
+export const formatMinor = (minor: bigint, scale: number, locale = "en-GB"): string => {
   const negative = minor < 0n;
   const digits = (negative ? -minor : minor).toString().padStart(scale + 1, "0");
-  const { integer, decimal } = localeFormat(options.locale ?? "en-GB");
+  const { integer, decimal } = localeFormat(locale);
   const whole = integer.format(BigInt(digits.slice(0, digits.length - scale)));
   const text = scale > 0 ? `${whole}${decimal}${digits.slice(digits.length - scale)}` : whole;
   return negative ? `${MONEY_MINUS}${text}` : text;
-}
+};
 
 /** One per-dimension sum (master plan §7.10). */
 export interface DimensionSum extends DimensionedAggregate {
