@@ -390,6 +390,34 @@ describe("useUrlState says the whole of what it writes", () => {
       expect(getRows).not.toHaveBeenCalled();
     });
 
+    it("does not write a change into the page that the user went to meanwhile", async () => {
+      const { api, wait } = await onPage("/#/items");
+      act(() => {
+        api.setSort(byAmount);
+        window.history.pushState(null, "", "#/customers");
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      });
+      await wait();
+      expect(window.location.hash).toBe("#/customers");
+    });
+
+    it("comes back to the page of the grid without the entry: the start again", async () => {
+      const { api, wait } = await onPage("/#/items");
+      const go = (hash: string) =>
+        act(() => {
+          window.history.pushState(null, "", hash);
+          window.dispatchEvent(new HashChangeEvent("hashchange"));
+        });
+      go("#/items/5");
+      // What is changed there is written there: the list is on this page too.
+      act(() => void api.setSort(byAmount));
+      await wait();
+      expect(window.location.hash).toMatch(/^#\/items\/5\?grid=/);
+      go("#/items");
+      await wait();
+      expect(api.getState().filter).toBeUndefined();
+    });
+
     it("keeps the filter of a list that stays while the router opens an item beside it", async () => {
       const { api, wait } = await onPage("/#/items");
       act(() => {

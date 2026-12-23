@@ -35,6 +35,9 @@ What happens:
 - The URL says the whole of what the hook writes. A part that an entry does not name is empty: Back takes away a
   filter or a grouping that the older entry does not have. A URL without the entry gives what the grid started
   with, as a reload of that URL would. What `include` and `exclude` leave out stays as it is.
+- That holds for the page on which the grid was mounted: the path of the URL, and the path of a router in the hash. A
+  URL of another page without the entry changes nothing: Back out of a filtered list reads no rows, and a list that
+  stays beside `#/items/5` keeps its filter.
 - The hook writes only its own entry. The rest of the hash stays as it is, and so does `history.state`, where a
   router keeps data of its own; with `"push"` the new history entry gets the same data. Beside a router that keeps
   the page in the hash, the entry stands behind its path: `#/items?tab=1&accounts=…`.
@@ -90,7 +93,7 @@ the current one, if your code stores states and wants to read them. Sums that an
 
 - The state has no search, filter slots, params, computed columns or density. [View state](../view-state/) holds
   filter slots, computed columns and density.
-- A navigation inside a hash router that goes to a path without the entry takes the entry away, like any other URL
-  without it.
+- A link to the page of the grid without the entry (`#/items`) shows what the grid started with. Give links the entry to
+  keep the view.
 - A filter value is written into the URL as it is, only encoded. Do not filter on secrets. A column with
   `sensitive: true` gives a console warning in development when its filter is written; nothing is removed.

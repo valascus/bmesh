@@ -51,10 +51,10 @@ test("persists a sort to the URL hash and restores it on reload", async ({ page 
 test("Back and Forward show what each entry says, and a router keeps its hash and its data", async ({
   page,
 }) => {
-  await page.goto("/?example=url-state&history=push");
+  // A router that keeps the page in the hash, there before the grid, and data of its own in `history.state`.
+  await page.goto("/?example=url-state&history=push#/items?tab=1");
   await waitForGrid(page);
-  // A router that keeps the page in the hash, and data of its own in `history.state`.
-  await page.evaluate(() => history.replaceState({ key: "router" }, "", "#/items?tab=1"));
+  await page.evaluate(() => history.replaceState({ key: "router" }, ""));
   const shown = () =>
     page.evaluate(() => {
       const state = (
@@ -97,6 +97,18 @@ test("Back and Forward show what each entry says, and a router keeps its hash an
   await expect.poll(shown).toEqual({ ...sorted, entries: start + 2 });
   await page.goForward();
   await expect.poll(shown).toEqual(both);
+
+  // Another page of the router, beside the list: its URL says nothing about the grid (INV-1).
+  await page.evaluate(() => {
+    location.hash = "#/items/5";
+  });
+  await page.waitForTimeout(500);
+  expect(await shown()).toMatchObject({
+    page: "#/items/5",
+    sorted: 1,
+    filtered: 1,
+    written: false,
+  });
 });
 
 test("recovers from a malformed hash without crashing", async ({ page }) => {

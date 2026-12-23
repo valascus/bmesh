@@ -104,10 +104,15 @@ const wholePatch = <TRow>(
   ...said,
 });
 
+/** The page: its path, and that of a router in the hash. */
+const pageOf = (): string => `${window.location.pathname}#${readHash().before}`;
+
 /** What the hook knows of one grid and its entry. */
 interface UrlSync<TRow> {
   readonly api: GridApi<TRow>;
   readonly namespace: string;
+  /** Where the grid was mounted. A URL of another page without the entry says nothing about the grid. */
+  readonly page: string;
   /** Before anything of the URL was applied: what a URL without the entry says. */
   readonly start: GridState<TRow>;
   /** The state that the URL is up to date with. */
@@ -150,10 +155,13 @@ export const useUrlState = <TRow>(api: GridApi<TRow>, opts?: UseUrlStateOptions)
     // Once for a grid and a name: StrictMode runs this again, with the entry applied already.
     if (syncRef.current?.api !== api || syncRef.current.namespace !== namespace) {
       const start = api.getState();
-      syncRef.current = { api, namespace, start, state: start, entry: undefined };
+      const page = pageOf();
+      syncRef.current = { api, namespace, page, start, state: start, entry: undefined };
     }
     const sync = syncRef.current;
-    const write = (): void => {
+    const write = (page: string): void => {
+      // The change was made on a page that the user left meanwhile.
+      if (page !== pageOf()) return;
       const state = api.getState();
       if (
         typeof process !== "undefined" &&
@@ -205,7 +213,7 @@ export const useUrlState = <TRow>(api: GridApi<TRow>, opts?: UseUrlStateOptions)
       if (stateEquals(sync.state, next)) return;
       sync.state = next;
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = setTimeout(write, debounceMs);
+      debounceTimerRef.current = setTimeout(write, debounceMs, pageOf());
     });
 
     return () => {
@@ -230,7 +238,7 @@ export const useUrlState = <TRow>(api: GridApi<TRow>, opts?: UseUrlStateOptions)
       return result;
     };
     const applyStart = (): void => {
-      if (stateEquals(api.getState(), sync.start)) return;
+      if (pageOf() !== sync.page || stateEquals(api.getState(), sync.start)) return;
       const { version: _version, ...start } = sync.start;
       const said = Object.entries(start).filter(
         ([key]) =>
@@ -249,6 +257,7 @@ export const useUrlState = <TRow>(api: GridApi<TRow>, opts?: UseUrlStateOptions)
       const raw = readHashParam(namespace);
       // Something else of the URL changed. A change that waits to be written keeps waiting.
       if (raw === sync.entry) return;
+      if (raw === undefined && pageOf() !== sync.page) return;
       // A hash-driven apply supersedes any pending user-edit write; cancel it so a stale
       // serialization cannot clobber the just-restored state once its debounce fires.
       if (debounceTimerRef.current) {
