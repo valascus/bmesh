@@ -16,7 +16,7 @@
  * the window. All offsets it publishes are PHYSICAL px (D-13), so today's React keeps working in
  * the scaled domain.
  */
-import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
+import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import type { GridEventChannels } from "../grid/internal/events";
@@ -387,10 +387,10 @@ export const createViewportController = <TRow>(
       const guard = destroyedErr();
       if (guard) return guard;
       if (!deps.detailRowsEnabled) {
-        return err(gridError("validation", "Detail rows are not enabled for this grid."));
+        return invalid("Detail rows are not enabled for this grid.");
       }
       if (!Number.isFinite(height) || height <= 0) {
-        return err(gridError("validation", "setRenderRowHeight: height must be finite and > 0."));
+        return invalid("setRenderRowHeight: height must be finite and > 0.");
       }
       // An estimate correction: the next frame keeps the anchor row (INV-24).
       if (heights.setMeasured(rowId, height)) deps.projection().republish();
@@ -412,7 +412,7 @@ export const createViewportController = <TRow>(
       }
       if (next.rowHeight !== base.rowHeight) {
         if (!Number.isFinite(next.rowHeight) || next.rowHeight <= 0) {
-          return err(gridError("validation", "setViewport: rowHeight must be finite and > 0."));
+          return invalid("setViewport: rowHeight must be finite and > 0.");
         }
         // Density (D-26): re-project now with the new base height; the frame keeps the anchor.
         rowHeight = next.rowHeight;
@@ -461,9 +461,7 @@ export const createViewportController = <TRow>(
       // exact scrollTop for it (scaled domain included); the pending request DOM-refines.
       const index = deps.projection().indexOf(rowId);
       if (index === undefined) {
-        return err(
-          gridError("validation", `scrollToRow: row "${rowId}" is not in the loaded window.`),
-        );
+        return invalid(`scrollToRow: row "${rowId}" is not in the loaded window.`);
       }
       const base = syncLive();
       const align = opts?.align === "center" || opts?.align === "end" ? opts.align : "start";

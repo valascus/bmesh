@@ -37,3 +37,7 @@ export type AdapterResult<T> = { ok: true; value: T } | { ok: false; error: Grid
 export const ok = <T>(value: T): AdapterResult<T> => ({ ok: true, value });
 
 export const err = <T = never>(error: GridError): AdapterResult<T> => ({ ok: false, error });
+
+/** The answer to a call that asks for something the grid cannot do. */
+export const invalid = (message: string): AdapterResult<never> =>
+  err(gridError("validation", message));

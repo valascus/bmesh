@@ -67,6 +67,8 @@ export interface SelectionHost<TRow> extends SelectionStoreDeps<TRow> {
   now(): number;
   /** When the data last changed, as far as the grid heard; landings do not count. */
   changedAt(): number;
+  /** When a row that is kept for a selected id last landed again. */
+  heldAt(): number;
   /** The groups were read since the data last changed. */
   areGroupsCurrent(): boolean;
   /** The data generation, see `GroupRule.dataVersion`. */

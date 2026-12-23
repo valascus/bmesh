@@ -7,7 +7,7 @@
  */
 import { definedProps } from "../grid/internal/defined-props";
 import { viewFacets } from "./view-facets";
-import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
+import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { ColumnFiltersState } from "../filtering/column-filter-model";
 import type { ApplyStateOptions, GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
@@ -18,7 +18,7 @@ import {
   type PersistedGridState,
   type SavedGridState,
 } from "../grid/grid-state";
-import { validateAggregations, validateGroupBy } from "../grid/group-validation";
+import { validateGrouping } from "../grid/group-validation";
 import {
   aggregationClausesEqual,
   groupClausesEqual,
@@ -32,15 +32,15 @@ import type {
   GroupTree,
   ResetKind,
 } from "../grid/internal/seams";
+import { withHiddenDefaults } from "../grid/column-layout";
 import { getDefaultState as buildDefaultState } from "../grid/state-codec";
 import type { LegacyProjection } from "../projection/projection";
-import { EMPTY_SELECTION_STATE } from "../selection/sel";
 import type { ScopedSelectionStore } from "../selection/selection-store";
 import { startQueryState } from "../store/grid-store";
 import type { ColumnValuesModule } from "../values/column-values";
 import type { GridQueryController } from "./query-controller";
 import type { SurfaceState } from "./query-surface-model";
-import { extractStateRefs, programmaticFilterFieldIds } from "./state-refs";
+import { extractStateRefs, programmaticFilterFieldIds, queryNames } from "./state-refs";
 
 export interface ApplyStateDeps<TRow> {
   readonly ctx: GridContext<TRow>;
@@ -76,44 +76,27 @@ export const createApplyState = <TRow>(
   const { ctx, columns, query, groupTree, projection, selection, store } = deps;
   const events = ctx.events;
 
-  /** What a sort, group or filter may name: a column by its id or its field. */
-  const queryNames = (): ReadonlySet<string> =>
-    new Set(
-      ctx.schema().flatMap((column) => [column.id, (column as { field?: string }).field ?? ""]),
-    );
-
   const validateApplyState = (state: SavedGridState<TRow>): AdapterResult<void> => {
-    const groupValidation = validateGroupBy(
-      state.groupBy,
-      ctx.schema(),
-      ctx.capabilities().grouping,
-    );
-    if (!groupValidation.ok) return groupValidation;
-    const aggregationValidation = validateAggregations(
-      state.aggregations,
-      ctx.schema(),
-      ctx.capabilities().aggregations,
-    );
-    if (!aggregationValidation.ok) return aggregationValidation;
+    const grouping = validateGrouping(state, ctx.schema(), ctx.capabilities());
+    if (!grouping.ok) return grouping;
     // A select-all restore with a missing capability is NOT rejected here: per design §5 Phase 12
     // edge c a state/URL restore must be resilient and clears the selection instead
     // (`selection.change` below). `setSelection` remains a hard validation
     // reject because it is programmatic misuse.
     const refs = extractStateRefs(state);
     const verify = columns.normalizeFor(ctx.schema(), refs);
-    if (!verify.ok) return err(verify.error);
-    const known = columns.knownIds();
-    const names = queryNames();
+    if (!verify.ok) return verify;
+    const names = queryNames(ctx.schema());
     // ADR-0011 / T0.1: at the applyState/initialState RESTORE ingress, an unknown columnFilter
     // ref rejects the WHOLE apply — no sub-predicate surgery — under both 'error' and 'drop',
     // because silently dropping a predicate broadens a financial dataset. (Live/runtime
     // column-schema drift OUTSIDE applyState still drops-with-warning via processColumnFilters.)
     const unknown =
       [...refs.sortIds, ...programmaticFilterFieldIds(state.filter)].find((id) => !names.has(id)) ??
-      Object.keys(state.columnFilters ?? {}).find((id) => !known.has(id));
+      Object.keys(state.columnFilters ?? {}).find((id) => !columns.byId(id));
     return unknown === undefined
-      ? columns.validateVisible(state.columns)
-      : err(gridError("validation", `Saved state references unknown column "${unknown}".`));
+      ? columns.validateVisible(columns.columns(), state.columns)
+      : invalid(`Saved state references unknown column "${unknown}".`);
   };
 
   const mergePatch = (
@@ -132,13 +115,10 @@ export const createApplyState = <TRow>(
       return next;
     };
     // columns: top-level present clears all sub-keys; otherwise per-sub-key presence.
-    const defaults = columns.defaultState();
+    const defaults = buildDefaultState(columns.columns());
     const current: SavedGridState<TRow> = currentState;
     const merged = merge<Record<string, unknown>>({ ...current }, patch, {
-      sort: [],
-      expandedGroups: [],
-      expandedDetail: [],
-      selection: EMPTY_SELECTION_STATE,
+      ...defaults,
       expansionDefaults: undefined,
       collapsedGroups: undefined,
       filter: undefined,
@@ -147,7 +127,11 @@ export const createApplyState = <TRow>(
       aggregations: [],
     });
     if (Object.hasOwn(patch, "columns")) {
-      merged.columns = merge(currentState.columns, patch.columns ?? defaults, defaults);
+      merged.columns = merge(
+        currentState.columns,
+        patch.columns ?? defaults.columns,
+        defaults.columns,
+      );
     }
     return definedProps(merged) as unknown as SavedGridState<TRow>;
   };
@@ -179,8 +163,11 @@ export const createApplyState = <TRow>(
       opts?.partial === true
         ? mergePatch(state as ClearableGridStatePatch<TRow>, getState())
         : migrateGridState(state as PersistedGridState<TRow>);
+    if (opts?.partial !== true) {
+      effectiveState.columns = withHiddenDefaults(effectiveState.columns, columns.columns());
+    }
     if (opts?.onUnknownRef === "drop") {
-      const names = queryNames();
+      const names = queryNames(ctx.schema());
       const known = <T extends { field?: string }>(clauses: readonly T[]): readonly T[] =>
         clauses.filter(({ field }) => field === undefined || names.has(field));
       const { sort, groupBy, aggregations } = effectiveState;

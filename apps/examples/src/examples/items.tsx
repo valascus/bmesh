@@ -5,7 +5,7 @@ import {
   BMeshContextMenu,
   DefaultFilterChipBar,
 } from "@bmesh/base-ui";
-import { interactionOf, type DensityValue, type LookLines } from "@bmesh/core";
+import { interactionOf, type DensityValue, type LookLines, type LookValue } from "@bmesh/core";
 import {
   BMesh,
   BMeshToolbar,
@@ -39,16 +39,14 @@ export const ItemsExample = () => {
   const [adapter] = useState(() => makeAdapter({ rows: sampleRows, columns: itemColumns }));
   const rowsRef = useRef<readonly Row[]>(sampleRows);
   const [density, setDensity] = useState<DensityValue>();
-  const [banded, setBanded] = useState<boolean>();
-  const [lines, setLines] = useState<LookLines>();
+  // What a grid looks like without the option.
+  const [look, setLook] = useState<LookValue>({ banded: true, lines: "all" });
   const api = useGridApi<Row>({
     adapter,
     getRowId,
     interaction: { rowClick: "open", rowName: (row: Row) => row.account },
     ...(density === undefined ? {} : { density }),
-    ...(banded === undefined && lines === undefined
-      ? {}
-      : { look: { banded: banded ?? false, lines: lines ?? "horizontal" } }),
+    look,
   });
 
   const { menu, close } = useContextMenuState(api);
@@ -93,16 +91,18 @@ export const ItemsExample = () => {
           <label>
             <input
               type="checkbox"
-              checked={banded ?? false}
-              onChange={(event) => setBanded(event.currentTarget.checked)}
+              checked={look.banded}
+              onChange={(event) => setLook({ ...look, banded: event.currentTarget.checked })}
             />{" "}
             Banded rows
           </label>
           <label>
             Lines{" "}
             <select
-              value={lines ?? "horizontal"}
-              onChange={(event) => setLines(event.currentTarget.value as LookLines)}
+              value={look.lines}
+              onChange={(event) =>
+                setLook({ ...look, lines: event.currentTarget.value as LookLines })
+              }
             >
               <option value="horizontal">Horizontal</option>
               <option value="all">All</option>

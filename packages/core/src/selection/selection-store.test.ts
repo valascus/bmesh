@@ -834,6 +834,59 @@ describe("getSelectionSummary", () => {
     expect(t.aux).toEqual(["selection-summary"]);
   });
 
+  it("T-SL-23 rows that a scroll brings do not make it stale; a refresh and a change do", async () => {
+    const t = setup();
+    await t.drain();
+    const isStale = () => peekSelectionSummary(t.grid, { aggregations })?.stale;
+    t.grid.selectAllMatching();
+    await getSelectionSummary(t.grid, { aggregations });
+    const before = t.requests();
+    t.grid.setViewport({ scrollTop: 9_000 });
+    await t.drain();
+    expect(t.requests()).toBeGreaterThan(before);
+    expect(isStale()).toBe(false);
+    await getSelectionSummary(t.grid, { aggregations });
+    expect(t.aux).toEqual(["selection-summary"]);
+
+    t.grid.refresh();
+    await t.drain();
+    expect(isStale()).toBe(true);
+    await getSelectionSummary(t.grid, { aggregations });
+    expect(isStale()).toBe(false);
+    t.patch({
+      kind: "cell-update",
+      rowId: "r0",
+      field: "amount",
+      value: "7.00",
+      previousValue: "0.10",
+    });
+    await t.drain();
+    expect(isStale()).toBe(true);
+  });
+
+  it("T-SL-23 a ticked row that lands with another value makes it stale, though nobody told", async () => {
+    const t = setup({ blockCache: { blockSize: 20, maxBlocks: 6 } });
+    await t.drain();
+    t.grid.selectRows(["r0"]);
+    await getSelectionSummary(t.grid, { aggregations });
+    // The server changes it in silence; a long scroll drops the block, and it is read again.
+    const { getRows } = t.adapter;
+    t.adapter.getRows = async (query, ctx) => {
+      const answer = await getRows(query, ctx);
+      if (!answer.ok || answer.value.kind !== "flat") return answer;
+      const rows = answer.value.rows.map((r) => (r.id === "r0" ? { ...r, amount: "9.90" } : r));
+      return { ...answer, value: { ...answer.value, rows } };
+    };
+    for (const scrollTop of [3_000, 6_000, 9_000, 12_000, 0]) {
+      t.grid.setViewport({ scrollTop });
+      await t.drain();
+    }
+    expect(t.grid.getRow("r0")?.amount).toBe("9.90");
+    expect(peekSelectionSummary(t.grid, { aggregations })?.stale).toBe(true);
+    const out = await getSelectionSummary(t.grid, { aggregations });
+    expect(out.ok && out.value.byDimension[0]?.value).toBe("9.90");
+  });
+
   it("T-SL-23 without summariseSelection it is an error, never a partial sum", async () => {
     const t = setup({}, ["summariseSelection"]);
     await t.drain();
@@ -907,5 +960,22 @@ describe("getSelectionSummary", () => {
     bare.grid.selectRows(["r0"]);
     const unknown = await getSelectionSummary(bare.grid, { aggregations: [] });
     expect(unknown.ok && unknown.value.hiddenCount).toBeUndefined();
+  });
+
+  it("T-SL-89 hiddenCount is right while the new rows are on their way: the old ones are still there", async () => {
+    const t = setup();
+    await t.drain();
+    t.grid.selectRows(["r0", "r1", "r2"]);
+    await getSelectionSummary(t.grid, { aggregations: [] });
+    t.grid.setFilter(eq("ccy", "GBP"));
+    expect(t.grid.getRow("r1")).toBeDefined();
+    const early = getSelectionSummary(t.grid, { aggregations: [] });
+    await t.drain();
+    const out = await early;
+    expect(out.ok && out.value.hiddenCount).toBe(2);
+    // A ticked row that landed again may have another amount, but which rows match is known.
+    const again = await getSelectionSummary(t.grid, { aggregations: [] });
+    expect(again.ok && again.value.hiddenCount).toBe(2);
+    expect(t.aux).toEqual(["matches"]);
   });
 });

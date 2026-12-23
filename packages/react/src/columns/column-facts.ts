@@ -1,10 +1,14 @@
-import type { ColumnLayoutState, GridApi, NormalizedColumn } from "@bmesh/core";
+import type { ColumnLayoutState, Field, GridApi, NormalizedColumn } from "@bmesh/core";
 
 /** Type of a column; a view-only column without one is `custom`. */
 export const columnTypeOf = <TRow>(column: NormalizedColumn<TRow>): string => {
   if (column.kind === "schema") return column.column.type;
   return column.overlay.type ?? "custom";
 };
+
+/** The field that the column shows, which is what it filters and groups by. */
+export const fieldOf = <TRow>(column: NormalizedColumn<TRow>): Field<TRow> | undefined =>
+  column.kind === "schema" && "field" in column.column ? column.column.field : undefined;
 
 /** Header text: the view's, else the schema's, else the id. */
 export const columnHeaderOf = <TRow>(column: NormalizedColumn<TRow>): string =>

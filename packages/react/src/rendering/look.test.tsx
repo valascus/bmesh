@@ -113,7 +113,7 @@ describe("runtime density and look (D-26, R-PRO-21)", () => {
     expect(!refused.ok && refused.error.code).toBe("controlled-option");
     expect(!refused.ok && refused.error.kind).toBe("validation");
     expect(density.getDensity().rowHeight).toBe(28);
-    expect(density.setLook({ banded: true }).ok).toBe(true); // look is not controlled
+    expect(density.setLook({ banded: false }).ok).toBe(true); // look is not controlled
 
     rerender(<Harness adapter={adapter} props={{}} onApi={onApi} />);
     await act(async () => {
@@ -123,18 +123,18 @@ describe("runtime density and look (D-26, R-PRO-21)", () => {
       expect(density.setDensity({ rowHeight: 40 }).ok).toBe(true);
     });
     expect(rootOf(container).style.getPropertyValue("--bmesh-row-height")).toBe("40px");
-    expect(rootOf(container).getAttribute("data-look-banded")).toBe("true");
+    expect(rootOf(container).getAttribute("data-look-banded")).toBe("false");
   });
 
-  it("without a density or look the theme keeps its row height and look (no inline variable, no attributes)", async () => {
+  it("T-CP-38 without a density or look the theme keeps its own, and Root says which look that is", async () => {
     const { adapter } = makeCountingAdapter();
     const { container } = render(<Harness adapter={adapter} props={{}} onApi={() => undefined} />);
     await act(async () => {
       await settleReal();
     });
     expect(rootOf(container).style.getPropertyValue("--bmesh-row-height")).toBe("");
-    // No look set: the theme keeps its own look (no attributes).
-    expect(rootOf(container).getAttribute("data-look-banded")).toBeNull();
-    expect(rootOf(container).getAttribute("data-look-lines")).toBeNull();
+    // Stripes and all lines, which no rule of the themes takes away.
+    expect(rootOf(container).getAttribute("data-look-banded")).toBe("true");
+    expect(rootOf(container).getAttribute("data-look-lines")).toBe("all");
   });
 });

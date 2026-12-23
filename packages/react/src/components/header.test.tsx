@@ -71,6 +71,7 @@ const makeApi = (
     getEffectiveFilterOperators: vi.fn((columnId: string) =>
       columnId === "amount" ? ["eq", "gt"] : [],
     ),
+    _sortField: (columnId: string) => columnId,
     getNormalizedColumns: () => nextSnapshot.columnLayout.visibleMain,
     setColumnFilter: vi.fn(() => ({ ok: true, value: undefined })),
     setSort: vi.fn(() => ({ ok: true, value: undefined })),
@@ -108,6 +109,48 @@ describe("<Header>", () => {
     expect(
       screen.getByText("amount").closest('[role="columnheader"]')?.getAttribute("aria-sort"),
     ).toBe("none");
+  });
+
+  it("numbers the sorted columns only when there are several (R-PRO-34)", () => {
+    const show = (sort: Parameters<typeof makeApi>[0]) =>
+      render(
+        <BMeshProvider value={{ api: makeApi(sort), customRenderers: {} } as never}>
+          <Header<Row> />
+        </BMeshProvider>,
+      );
+    show([{ field: "amount", direction: "desc" }]);
+    expect(screen.queryByLabelText(/^Sort priority/)).toBeNull();
+    cleanup();
+    show([
+      { field: "amount", direction: "desc" },
+      { field: "status", direction: "asc" },
+    ]);
+    expect(screen.getByLabelText("Sort priority 1")).toBeTruthy();
+    expect(screen.getByLabelText("Sort priority 2")).toBeTruthy();
+    // Two grids of a page show the same columns: an id would be there twice.
+    expect(document.querySelector("[id^=bmesh-sort], [aria-describedby]")).toBeNull();
+  });
+
+  it("a direction chosen in the menu sorts by that column alone (master plan §8.1.3)", () => {
+    const sorted = makeApi([
+      { field: "status", direction: "asc" },
+      { field: "amount", direction: "asc" },
+    ]);
+    render(
+      <BMeshProvider value={{ api: sorted, customRenderers: {} } as never}>
+        <Header<Row>
+          slots={{
+            renderColumnHeaderControls: ({ label, actions }) => (
+              <button type="button" onClick={() => actions.setSort("desc")}>
+                {`${label} down`}
+              </button>
+            ),
+          }}
+        />
+      </BMeshProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "amount down" }));
+    expect(sorted.setSort).toHaveBeenCalledWith([{ field: "amount", direction: "desc" }]);
   });
 
   it("passes header slot context with a messages reader", () => {

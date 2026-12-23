@@ -69,9 +69,8 @@ test("T-PX-21 R-PRO-21: banded rows and line styles", async ({ page }) => {
           between: style.borderRightColor !== "rgba(0, 0, 0, 0)",
         };
       });
-  await expect.poll(() => root(page).getAttribute("data-look-banded")).toBeNull();
-
-  await page.getByLabel("Banded rows").check();
+  // The checkbox says what one sees from the first frame on (T-CP-38).
+  await expect(page.getByLabel("Banded rows")).toBeChecked();
   await expect(root(page)).toHaveAttribute("data-look-banded", "true");
   await expect.poll(async () => (await background("1")) !== (await background("2"))).toBe(true);
   await page.getByLabel("Banded rows").uncheck();

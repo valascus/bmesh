@@ -7,6 +7,7 @@ import { BMeshBulkToolbar } from "./bulk-toolbar";
 afterEach(() => cleanup());
 
 const context = {
+  api: { getSnapshot: () => ({ rows: [] }) },
   selection: {
     count: 3,
     precision: "exact",
@@ -48,7 +49,7 @@ describe("BMeshBulkToolbar", () => {
     expect(screen.getByText("Selecting rows… Press Esc to cancel.")).toBeTruthy();
   });
 
-  it("marks a bulk action button aria-busy and disabled while it is pending", () => {
+  it("marks a bulk action button aria-busy and disabled while it is pending, and keeps its focus", () => {
     const pending = {
       ...context,
       isBulkActionPending: (id: string) => id === "x",
@@ -56,6 +57,12 @@ describe("BMeshBulkToolbar", () => {
     render(<BMeshBulkToolbar context={pending} />);
     const button = screen.getByRole("button", { name: "Write off" }) as HTMLButtonElement;
     expect(button.getAttribute("aria-busy")).toBe("true");
-    expect(button.disabled).toBe(true);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    // Not `disabled`, which would drop the focus to the page.
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    vi.mocked(context.runBulkAction).mockClear();
+    button.click();
+    expect(context.runBulkAction).not.toHaveBeenCalled();
   });
 });

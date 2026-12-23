@@ -61,9 +61,12 @@ const cacheOf = <TRow>(api: GridApi<TRow>, adapter: unknown): Cache<TRow> => {
 const keyOf = <TRow>(aggregations: readonly AggregationClause<TRow>[]): string =>
   JSON.stringify(aggregations.map((a) => [a.function, a.field, a.as, a.by]));
 
-/** Changes with the query and with the data: what a cached answer is valid for. */
-const dataKeyOf = <TRow>({ now, query }: SelectionHost<TRow>): string =>
-  `${now()}|${query.rowKey()}`;
+/**
+ * Changes with the query and with the data: what a cached answer is valid for. Other rows that land,
+ * as in a scroll, are no change.
+ */
+const dataKeyOf = <TRow>({ changedAt, heldAt, query }: SelectionHost<TRow>): string =>
+  `${changedAt()}|${heldAt()}|${query.rowKey()}`;
 
 /** Adds (or subtracts) partial sums; `undefined` when only a full pass is exact. */
 const merge = (
@@ -145,13 +148,20 @@ const hiddenCountOf = async <TRow>(
   const adapter = host.ctx.adapter();
   if (!adapter.matches) return ok(undefined);
   const cache = cacheOf(api, adapter);
-  const key = dataKeyOf(host);
+  // Not when a ticked row lands again: that row is known to match then, and the others are as before.
+  const key = `${host.changedAt()}|${host.query.rowKey()}`;
   if (cache.matchKey !== key) {
     cache.matchKey = key;
     cache.matches = new Map();
   }
   const known = cache.matches;
-  const visible = (id: string): boolean => api.getRow(id) !== undefined;
+  // Read for this query. While it loads, the rows of the one before are on screen, and say nothing.
+  const queryKey = host.query.rowKey();
+  const blocks = host.query.isGrouped() ? host.groupTree.tree().cache : host.fetch.cache;
+  const visible = (id: string): boolean =>
+    blocks
+      .locate(id)
+      .some(({ block }) => block.state === "ready" && block.key.queryKey === queryKey);
   const ids = [...selection.include.keys()].filter((id) => !visible(id) && !known.has(id));
   if (ids.length > 0) {
     const query = host.query.committed();

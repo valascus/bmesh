@@ -63,7 +63,7 @@ export const canonicalFilterKey = <TRow>(
 ): AdapterResult<string> => {
   if (filter === undefined) return ok("");
   const normalized = normalizeFilter(filter);
-  if (!normalized.ok) return err(normalized.error);
+  if (!normalized.ok) return normalized;
   return ok(encodeFilterOrderFree(normalized.value));
 };
 
@@ -132,7 +132,7 @@ export const canonicalQueryKey = <TRow>(
 
   const filterKey = canonicalFilterKey(q.filter);
   if (!filterKey.ok) {
-    return err(filterKey.error);
+    return filterKey;
   }
   const filterRepr = filterKey.value;
 

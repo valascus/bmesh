@@ -17,7 +17,6 @@ export interface ColumnResizeMoveResult {
 export interface ColumnResizeSession {
   move(clientX: number): ColumnResizeMoveResult;
   commit(): void;
-  getWidth(): number;
 }
 
 export interface ColumnResizeKeyInput {
@@ -50,9 +49,6 @@ export const createColumnResizeSession = (input: ColumnResizeSessionInput): Colu
     },
     commit() {
       input.api.setColumnWidth(input.columnId, currentWidth);
-    },
-    getWidth() {
-      return currentWidth;
     },
   };
 };

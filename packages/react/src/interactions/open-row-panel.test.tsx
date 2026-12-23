@@ -17,6 +17,11 @@ const rows: Row[] = Array.from({ length: 1_000 }, (_, i) => ({ id: `r${i}`, n: i
 const columns = [{ id: "n", field: "n", type: "number" }] as const;
 const getRowId = (row: Row): string => row.id;
 const wait = (ms = 60): Promise<void> => new Promise((r) => setTimeout(r, ms));
+/** A refresh takes a few frames, and a busy computer has them late. */
+const until = async (isDone: () => boolean): Promise<void> => {
+  for (let i = 0; i < 100 && !isDone(); i += 1) await act(() => wait(20));
+  await act(() => wait());
+};
 let restoreLayout: () => void;
 beforeAll(() => void (restoreLayout = stubLayout()));
 afterAll(() => restoreLayout());
@@ -87,28 +92,23 @@ it("T-LV-81 in StrictMode: opening shows it, a refresh keeps the panel up to dat
 
   requests.length = 0;
   Object.assign(renders, { grid: 0, panel: 0 });
-  await act(async () => {
-    api.refresh();
-    await wait();
-  });
-  expect(requests.filter((op) => op === "resolve-row")).toHaveLength(1);
+  const asked = () => requests.filter((op) => op === "resolve-row").length;
+  await act(async () => api.refresh());
+  await until(() => asked() === 1);
+  expect(asked()).toBe(1);
   // Nothing changed on the server: nothing renders.
   expect(renders).toEqual({ grid: 0, panel: 0 });
 
   all = rows.map((row) => (row.id === "r900" ? { ...row, n: 5 } : row));
-  await act(async () => {
-    api.refresh();
-    await wait();
-  });
+  await act(async () => api.refresh());
+  await until(() => panel() === "5");
   expect(panel()).toBe("5");
   expect(renders.grid).toBe(0);
   expect(renders.panel).toBeGreaterThan(0);
 
   all = rows.filter((row) => row.id !== "r900");
-  await act(async () => {
-    api.refresh();
-    await wait();
-  });
+  await act(async () => api.refresh());
+  await until(() => panel() === undefined);
   expect(panel()).toBeUndefined();
-  expect(requests.filter((op) => op === "resolve-row")).toHaveLength(3);
+  expect(asked()).toBe(3);
 });

@@ -1,8 +1,15 @@
 import { Menu } from "@base-ui/react/menu";
-import { formatMessage, type BMeshMessageKey, type GridApi, type RowAction } from "@bmesh/core";
+import {
+  formatMessage,
+  resolveRowActionState,
+  type BMeshMessageKey,
+  type GridApi,
+  type RowAction,
+} from "@bmesh/core";
 import {
   createActionRunner,
   runRowActionWithConfirm,
+  usePortalContainer,
   type OpenContextMenu,
   type RequestConfirm,
 } from "@bmesh/react";
@@ -30,12 +37,20 @@ export const BMeshContextMenu = <TRow,>({
 }: BMeshContextMenuProps<TRow>) => {
   const runner = useMemo(() => createActionRunner<TRow>({ api, onPendingChange: () => {} }), [api]);
   const confirmingRef = useRef<Set<string>>(new Set());
+  const portalContainer = usePortalContainer(api);
   if (menu.target === "header") return null;
   const rowId = menu.rowId;
   const group = menu.target === "group" ? api.getRenderRow(rowId) : undefined;
   const row = api.getRow(rowId);
   if (row === undefined && group?.kind !== "group") return null;
-  const actions = row === undefined ? [] : resolveRowActions(rowId);
+  const ctx = { gridApi: api, refresh: () => void api.refresh(), closeMenu: close };
+  const actions =
+    row === undefined
+      ? []
+      : resolveRowActions(rowId)
+          .map((action) => ({ action, ...resolveRowActionState(action, row, ctx) }))
+          .filter(({ visible }) => visible);
+  if (group === undefined && actions.length === 0) return null;
   const text = (key: BMeshMessageKey, label?: string): string => {
     const { messages, locale } = api.getSnapshot();
     return formatMessage(messages, key, locale ?? "en-US", label === undefined ? {} : { label });
@@ -43,7 +58,7 @@ export const BMeshContextMenu = <TRow,>({
 
   return (
     <Menu.Root open onOpenChange={(next) => !next && close()} modal={false}>
-      <Menu.Portal>
+      <Menu.Portal container={portalContainer}>
         <Menu.Positioner
           side="bottom"
           align="start"
@@ -77,9 +92,10 @@ export const BMeshContextMenu = <TRow,>({
                 )}
               </Menu.Item>
             ) : null}
-            {actions.map((action) => (
+            {actions.map(({ action, disabled }) => (
               <Menu.Item
                 key={action.id}
+                disabled={disabled}
                 data-bmesh-action-id={action.id}
                 onClick={() => {
                   runRowActionWithConfirm({

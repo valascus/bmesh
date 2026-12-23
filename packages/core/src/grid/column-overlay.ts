@@ -17,6 +17,8 @@ export interface ColumnOverlay<TRow> {
   width?: number;
   /** Initial default only — seeds GridState.columns.pinned if initialState omits it. */
   pinned?: "start" | "end";
+  /** Initial default only, before that of the definition: `false` shows a column that is defined as hidden. */
+  hidden?: boolean;
   formatValue?: (
     value: unknown,
     row: TRow,
