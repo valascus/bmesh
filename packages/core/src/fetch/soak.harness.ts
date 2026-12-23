@@ -231,6 +231,8 @@ export interface Config {
    * Live changes wait (`live: deferredLive()`): while they do, the rows on screen stay as they are,
    * and after `applyPending` or a refresh the grid equals the server.
    */
+  /** At rest a value that the query does not name comes, which may cost no request. */
+  counting?: boolean | undefined;
   /** Deferred: the steps that came later, so that older seeds keep theirs. */
   readonly more?: boolean;
   deferred?: boolean;
@@ -2278,6 +2280,32 @@ export const soak = async (
     const want = oracle.selected(server, grid, viewNow()).reduce((sum, row) => sum + row.v, 0);
     return got === want ? [] : [`sum ${got} (${source}) said to be exact, is ${want}`];
   };
+  /** New values of a field that no query here names, told as about this view or about another one. */
+  const countRequests = async (): Promise<void> => {
+    const asked = (): Req[] => log.filter((req) => req.reason?.kind !== "aux");
+    const before = asked().length;
+    const views = [undefined, [{ field: "n" as const, direction: "desc" as const }], undefined];
+    for (const [i, sort] of views.entries()) {
+      const view = viewNow();
+      const row = i < 2 ? view[Math.min(view.length - 1, topRow() + i)] : server.rows[0];
+      if (!row) return;
+      news += 1;
+      const next = { ...row, v: nextValue() };
+      server.rows[server.rows.indexOf(row)] = next;
+      const patches: LivePatch<Item>[] = [
+        { kind: "cell-update", rowId: row.id, field: "v", value: next.v, previousValue: row.v },
+      ];
+      const query = sort && { range: { kind: "offset" as const, offset: 0, limit: 10 }, sort };
+      for (const o of server.observers) o.onPatches?.(patches, query);
+      await clock.run(500, always);
+      const now = grid.getCellValue(row.id, "v");
+      if (i < 2 && !config.deferred && now !== next.v)
+        fail(`a value of ${row.id} did not arrive: ${String(now)}`);
+    }
+    const more = asked().slice(before);
+    if (more.length > 0)
+      fail(`a value cost ${more.length} requests: ${more.map(describe_).join("; ")}`);
+  };
   const check = async (): Promise<void> => {
     calm = true;
     if (server.ignoresGroupBy) {
@@ -2384,6 +2412,8 @@ export const soak = async (
     const cap = (config.maxBlocks + 12) * config.blockSize;
     if (grid.getLoadedRowIds().length > cap)
       fail(`${grid.getLoadedRowIds().length} rows loaded, cap ${cap}`);
+    if (config.counting && !isGrouped() && !config.lines && heard() && !failure)
+      await countRequests();
     calm = !config.faults;
   };
 

@@ -202,6 +202,24 @@ const tooLow: Record<string, Config> = Object.fromEntries(
   }).map(([name, config]) => [`${name}, approximate count, too low`, config]),
 );
 
+/** An adapter that hands out cursors and answers with fewer rows than it was asked for. */
+const cut = { ...base, pagination: "cursor" as const, cap: 13 };
+const cutCursor: Record<string, Config> = Object.fromEntries(
+  Object.entries({
+    "flat cursor, capped page": { ...cut, rows: 150 },
+    "flat cursor, capped page, few rows": { ...cut, rows: 55 },
+    "flat cursor, capped page, no count": { ...cut, rows: 150, count: "none" as const },
+    "grouped cursor, capped page": { ...cut, groupBy: ["region"], regions: 8, native: false },
+  }).flatMap(([name, config]): [string, Config][] => [
+    [name, { ...config, extended: true }],
+    [`deferred: ${name}`, { ...config, extended: true, deferred: true }],
+    [
+      `deferred: told: ${name}`,
+      { ...config, extended: true, deferred: true, told: true, faults: false },
+    ],
+  ]),
+);
+
 const three = { ...base, groupBy: ["region", "account", "desk"], regions: 8, accounts: 6 };
 /** Every reviewed view once more with late patches, moves, focus and stops, and the views it left out. */
 export const configs: Record<string, Config> = {
@@ -211,6 +229,7 @@ export const configs: Record<string, Config> = {
   ...deferred,
   ...odd,
   ...tooLow,
+  ...cutCursor,
   ...Object.fromEntries(
     Object.entries({
       ...reviewed,
@@ -238,7 +257,7 @@ describe("Soak", () => {
       let requests = 0;
       let compared = 0;
       for (let seed = from; seed <= to; seed += 1) {
-        const out = await soak({ ...config, more: true }, seed, steps);
+        const out = await soak({ ...config, more: true, counting: true }, seed, steps);
         requests += out.requests;
         compared += out.compared;
         if (out.failure !== undefined)
