@@ -28,7 +28,7 @@ Nothing was published yet and nobody uses bmesh: what is built here is the first
 
 **The first rule of this grid:** it never refreshes, reads or moves anything without a reason that can be named. A design is judged by that first, then by speed.
 
-1. Commit on the work branch. Push, open a pull request or publish only when the owner asks.
+1. Commit on the work branch. Work branches may be pushed to the private repository as a backup. Pull requests, merging into main and publishing need the owner's yes.
 2. Any single command that may run longer than 10 minutes needs the owner's yes first.
 3. When a finding would change a decision (section 8), stop and ask the owner.
 4. A deviation from this plan gets a number and a line in this file, with its reason. Never a silent one.
@@ -69,7 +69,7 @@ bunx vitest run --shard=n/3 --maxWorkers=2            # n = 1..3, side by side
 BMESH_BROWSER_PORT=4732n bunx playwright test --shard=n/4 --workers=2 --output=test-results/sn   # n = 1..4
 ```
 
-Adapt the number of parts to the computer. The full suites run once per landing, not per worker. Format only the files you changed (`bunx oxfmt <files>`).
+Adapt the number of parts to the computer. Measure sizes with the Bun version that CI pins (1.5.0): 1.4.0 gives up to 0.9% more, which is over the limits. The full suites run once per landing, not per worker. Format only the files you changed (`bunx oxfmt <files>`).
 
 **Random tests.** Run new seeds for what the landing touches; a seed that fails becomes a fixed test.
 
@@ -154,7 +154,7 @@ The council asked for it before row mode. Go through the sessions branch by bran
 
 ### 5.3 Row mode of `@bmesh/editing`
 
-Give row mode a bundle scenario of its own, estimate its size, and take the price to the council **before** building it.
+The design is in [`row-mode.md`](./row-mode.md), the price and the council's decision in [`row-mode-council.md`](./row-mode-council.md): 16,400 B gzip, provisional. Before it is built: the owner answers the questions of the design, the split of the texts (on the branch of 5.1) lands, and two small trials are done: late checks, and a scroll with 200 open rows.
 
 **What it is for:** a form that shows its lines in a grid. The form library (for example react-hook-form) owns the values and the validation; the grid shows them and edits a row as a whole.
 
@@ -202,13 +202,15 @@ T-ED-28 (exact decimals to 10 places, dates without a time zone) exists for cell
 | 18  | The install test uses every entry of every package                                                                                                                                                                                                                                                                                                             | S    | done                                                               |
 | 19  | Peer ranges instead of `*`                                                                                                                                                                                                                                                                                                                                     | S    | done                                                               |
 | 20  | ADRs that say what is no longer so: 0003, 0007, 0008, 0013 need a note, 0028 the limits of section 4                                                                                                                                                                                                                                                           | S    | no                                                                 |
-| 21  | Safari is promised and untested: add a WebKit project, or take the promise back                                                                                                                                                                                                                                                                                | M    | **yes**                                                            |
+| 21  | Safari: **decided**, no tests for it and no promise. Checked: no page names it                                                                                                                                                                                                                                                                                 | M    | done                                                               |
 | 22  | The check for fixed English covers every package now. Two known faults are on its allow-list: "Yes" and "No" in `editing/src/cell/cell-values.ts` (use `grid.yes` and `grid.no`), and the refused drop of a column that `header.tsx` announces                                                                                                                 | S    | no                                                                 |
 | 23  | Run a dependency audit (`exceljs` brings old packages), the release gate as a whole, the docs build with its links                                                                                                                                                                                                                                             | S    | no                                                                 |
 
 **Not proven yet about what is done:** no workflow has run on GitHub since the change (the number of parts is an estimate, and a job for the theme pictures uploads new ones without failing the run); the real `npm publish` with trusted publishing; the install test on Linux and macOS. `docs/RELEASING.md` has the reason for each version range.
 
 ### 5.5 Faults that are known and open
+
+The owner wants these fixed before the rest of 5.4 (2026-12-23).
 
 | What                                                                                                                                                                                                                                                                | How to see it                                                                                    |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
@@ -218,7 +220,15 @@ T-ED-28 (exact decimals to 10 places, dates without a time zone) exists for cell
 | A range whose rows move to another group                                                                                                                                                                                                                            | not tested                                                                                       |
 | T-ED-07, "pressing the scrollbar does not leave the editor": failed once in a full run. The text was kept as "not saved yet" and nothing was sent, but the editor closed. 110 repeats passed, 80 of them under heavy load. Look at `leaving()` in `cell-surface.ts` | not reproduced                                                                                   |
 
-Tests that failed once or twice on a very busy computer and pass alone: "a change of one column renders each row once" (`column-model.test.tsx`), T-EX-01 and T-EX-05 (`cell-copy.test.tsx`, order of announcements), T-CP-22 in Firefox, T-CR-18 (timing). Make each wait for its result rather than for a time.
+Found on 2026-12-23, also open:
+
+- T-CR-01: on a busy computer the focused field of a new item can end up off screen. The scroll handler of `draft-host.ts` copies the old position of the list over the band that the focus had just scrolled.
+- When the app removes a new item from a listener of the store while `create()` is checking, it is still sent, as an empty item.
+- A session of new items whose view nobody has read tells its listeners about unrelated changes of the grid.
+- In a custom editor of a new item that is a plain `div`, the grid takes Enter, Space, Home and the down arrow (`use-grid-interactions.ts`, where it asks whether a control has the focus). No test yet.
+- The text of an edit that waits (`--bmesh-editing-pending-color`) is `GrayText`: too faint on a Mac, as the muted text was.
+
+Tests that failed once or twice on a very busy computer and pass alone: "a change of one column renders each row once" (`column-model.test.tsx`), T-EX-01 and T-EX-05 (`cell-copy.test.tsx`, order of announcements), T-CR-18 (timing). Make each wait for its result rather than for a time.
 
 ## 6. Open test IDs
 
@@ -298,9 +308,8 @@ Other labels in comments (`D-`, `E-`, `R-`, `OD-`, `DV-` with a number) come fro
 
 ## 11. Questions for the owner
 
-1. Safari: test it, or do not promise it?
-2. The result of a bulk action (`patches`, `failures`, `clearSelection`): build it, or take it out?
-3. The new looks of the themes: accept them when the pictures are made again?
+1. The result of a bulk action (`patches`, `failures`, `clearSelection`): build it, or take it out?
+2. The new looks of the themes: accept them when the pictures are made again?
 
 ## 12. What demanding users and servers ask of it
 
