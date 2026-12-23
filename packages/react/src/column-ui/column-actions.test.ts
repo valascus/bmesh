@@ -89,12 +89,15 @@ const baseSnapshot = (overrides: Partial<GridSnapshot<Row>> = {}): GridSnapshot<
 const makeApi = ({
   state = baseState(),
   snapshot = baseSnapshot(),
+  multi = true,
 }: {
+  multi?: boolean;
   state?: GridState<Row>;
   snapshot?: GridSnapshot<Row>;
 } = {}): GridApi<Row> =>
   ({
     getState: vi.fn(() => state),
+    getCapabilities: () => ({ sorting: { enabled: true, multi } }),
     getSnapshot: vi.fn(() => snapshot),
     setSort: vi.fn(() => result),
     setGroupBy: vi.fn(() => result),
@@ -117,6 +120,17 @@ describe("column action helpers", () => {
       { field: "name", direction: "asc" },
       { field: "amount", direction: "asc" },
     ]);
+  });
+
+  it("INV-23 adds no second sort where the adapter takes one", () => {
+    const state = baseState([{ field: "name", direction: "asc" }]);
+    const api = makeApi({ state, multi: false });
+    cycleColumnSort(api, "amount", { multi: true });
+    expect(api.setSort).toHaveBeenLastCalledWith([{ field: "amount", direction: "asc" }]);
+    setColumnSortDirection(api, "amount", "desc");
+    expect(api.setSort).toHaveBeenLastCalledWith([{ field: "amount", direction: "desc" }]);
+    setColumnSortDirection(api, "name", "desc");
+    expect(api.setSort).toHaveBeenLastCalledWith([{ field: "name", direction: "desc" }]);
   });
 
   it("clears a single column sort without disturbing other clauses", () => {
