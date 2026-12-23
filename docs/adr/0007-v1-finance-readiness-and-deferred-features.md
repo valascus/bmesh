@@ -1,5 +1,12 @@
 # v1 scope: finance platform-ready, with architectural seams for big-finance features
 
+> **Note, 2026-12-23.** Parts of the lists below are no longer so. Cell editing and range paste are built
+> ([ADR-0025](./0025-editing-seams-and-the-editing-package.md)). Select all follows
+> [ADR-0018](./0018-scoped-selection-policies-and-range-resolution.md); sums over a selection exist
+> (`getSelectionSummary`).
+> Child rows are described in [ADR-0017](./0017-group-tree-expansion-and-child-rows.md), saved views in
+> [ADR-0023](./0023-view-state.md).
+
 v1 is scoped to land a finance platform on top of bmesh without forcing the finance app to reinvent grid-shaped infrastructure. Features that finance teams *need* are in v1; features that *advanced financial workloads* (regulatory blotters, derivatives risk grids, multi-venue OMS) will eventually want are deferred but have the architectural seams in place so they ship later as additive packages, not rewrites.
 
 This ADR exists to record (a) what v1 commits to, (b) what v1 deliberately defers, and (c) which seam each deferred feature will plug into. A future reader picking up "add pivot" or "add drag-and-drop matching" should be able to consult this list and confirm the architecture already supports it.

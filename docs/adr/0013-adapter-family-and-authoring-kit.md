@@ -1,5 +1,11 @@
 # Adapter family, authoring kit, and the export/count contracts
 
+> **Note, 2026-12-23.** The adapter family holds. Changed: an export can describe its selection as a filter
+> ([ADR-0018](./0018-scoped-selection-policies-and-range-resolution.md)); totals over all matching rows exist
+> ([ADR-0022](./0022-dimensioned-aggregates-and-the-totals-row.md)); the REST adapter sends a `POST` for a filter,
+> grouping, sums or cursor pages, and has no limit on the length of a URL. See the
+> [Adapters](../../apps/docs/src/content/docs/adapters.md) page.
+
 Adapters are written against the bare `Adapter` contract in `@bmesh/core`, with an **optional `@bmesh/adapter-kit`** that supplies the repetitive plumbing (capability defaulting, `AbortSignal` wiring, HTTP-error→`GridError` mapping, group-tree→`GroupRow` reconstruction, aggregation re-keying, pagination helpers, `createCallbackAdapter`) and **re-exports the capability-gated contract suite from `@bmesh/adapter-kit/testing`**. The shipped concrete adapters — `@bmesh/adapter-rest` and `@bmesh/adapter-devextreme-datasource-loader` — are built *on* the kit, which proves the third-party path. This ADR also settles two contract changes the adapters force: a viewport-independent **`ExportRequest`** and a split between **logical-row `totalCount` and top-level `groupCount`**.
 
 This is the adapter-authoring analogue of the headless-core + optional-batteries principle: the grid is usable against the raw contract, with an optional kit that makes authoring ergonomic.
