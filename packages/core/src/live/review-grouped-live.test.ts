@@ -586,3 +586,26 @@ describe("T-RV-17 destroy and start again", () => {
     expect(g.problems()).toEqual([]);
   });
 });
+
+describe("T-RV-18 smaller ones", () => {
+  it("after another query the first change is read at once, as after a stop", async () => {
+    const g = await opened(1);
+    g.server.emit([cellUpdate(g, "r0", "region", "R1")]);
+    await g.clock.run(200);
+    g.grid.setSort([{ field: "n", direction: "asc" }]);
+    await g.clock.run(300);
+    g.log.length = 0;
+    const start = g.clock.t;
+    g.server.emit([cellUpdate(g, "r3", "region", "R1")]);
+    await g.clock.run(3_000);
+    expect(listReads(g.log)[0]!.at - start).toBeLessThanOrEqual(40);
+  });
+  it("a row that gets another id is shown under it", async () => {
+    const g = await opened(1);
+    const { row, previousRow } = write(g, "r0", { id: "zz" });
+    g.server.emit([{ kind: "row-update", rowId: "r0", row, previousRow }]);
+    await g.clock.run(5_000);
+    expect(g.shown()).toContain("zz");
+    expect(g.shown()).not.toContain("r0");
+  });
+});
