@@ -1224,12 +1224,19 @@ describe("P2 render layer gates (INV-9)", () => {
       publications += 1;
       if (focusing) inFocusCall += 1;
     });
+    let framesAfter: number | undefined;
+    const getState = vi.spyOn(api, "getState");
     const move = await costOf("focus move", ctx, () => {
       cellEl("r3", "amount").dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
       );
+      framesAfter = pendingWork().frames;
     });
     off();
+    // Nothing is left for the next frame, and the selection is not written out for a key.
+    expect(framesAfter).toBe(0);
+    expect(getState).not.toHaveBeenCalled();
+    getState.mockRestore();
     const next = cellEl("r4", "amount");
     expect(document.activeElement).toBe(next);
     expect(next.tabIndex).toBe(0);
