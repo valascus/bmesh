@@ -252,9 +252,14 @@ export const createScrollXController = (): ScrollXController => {
       if (next === scrollLeft) return;
       scrollLeft = next;
       for (const [element, known] of panes) {
-        if (known === undefined) element.setAttribute("data-bmesh-scrolled", "");
-        const driven = known ?? getComputedStyle(element).animationName?.startsWith("bmesh");
-        panes.set(element, driven);
+        let driven = known;
+        if (driven === undefined) {
+          element.setAttribute("data-bmesh-scrolled", "");
+          // The header moves itself; in the totals and the pinned rows the strips move.
+          const moving = element.querySelector(".bmesh-row-strip") ?? element;
+          driven = getComputedStyle(moving).animationName?.startsWith("bmesh") ?? false;
+          panes.set(element, driven);
+        }
         if (!driven) write(element);
       }
       for (const listener of listeners) listener(next);

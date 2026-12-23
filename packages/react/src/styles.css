@@ -219,7 +219,7 @@
   }
 }
 
-/* The header follows the Body's native x-scroll on the compositor: 1 px of scroll is 1 px of the
+/* The header, the totals and the pinned rows follow the Body's native x-scroll on the compositor: 1 px of scroll is 1 px of the
    animation range, so the keyframes need no width. Without scroll timelines, or when an app turns
    the animation off, `createScrollXController` writes the variable above instead. `!important`: a
    reduced-motion reset (`* { animation: none !important }`) must not detach the header. */
@@ -232,13 +232,15 @@
     scroll-timeline: --bmesh-body-x inline;
   }
 
-  .bmesh-header-inner[data-bmesh-scrolled] {
+  .bmesh-header-inner[data-bmesh-scrolled],
+  [data-bmesh-scrolled] .bmesh-row-strip {
     animation: bmesh-scroll-x linear both !important;
     animation-timeline: --bmesh-body-x !important;
     animation-range: 0px 1000000px !important;
   }
 
-  .bmesh-header-inner[data-bmesh-scrolled]:dir(rtl) {
+  .bmesh-header-inner[data-bmesh-scrolled]:dir(rtl),
+  [data-bmesh-scrolled] .bmesh-row-strip:dir(rtl) {
     animation-name: bmesh-scroll-x-rtl !important;
   }
 }
@@ -255,8 +257,9 @@
   }
 }
 
-/* Pinned-row panels sit outside the Body scroller: their strips follow the ONE `--bmesh-scroll-x`
-   write on the panel (amended D-5: "otherwise they follow with one write per pane container"). */
+/* Without the animation above: ONE `--bmesh-scroll-x` write on the panel moves its strips (amended D-5:
+   "otherwise they follow with one write per pane container"). It is inherited, so the browser then styles
+   the whole panel in each frame. */
 .bmesh-header-inner,
 :is(.bmesh-pinned-panel, .bmesh-totals) .bmesh-row-strip {
   transform: translateX(var(--bmesh-scroll-x, 0px));
