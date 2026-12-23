@@ -201,8 +201,8 @@ export interface FetchSchedulerDeps<TRow> {
   moveFocus(rowId: string): void;
   /** A landing answered a loaded flat row again: notifies the cells and the row that changed. */
   rowReplaced(rowId: string, previous: TRow, next: TRow): void;
-  /** Flat rows landed. */
-  rowsLanded?(rows: readonly TRow[]): void;
+  /** Flat rows landed. `offset`: the place of the first one in the list of the server. */
+  rowsLanded?(rows: readonly TRow[], scope: undefined, offset: number): void;
   /**
    * The coordinated data reset of an invalidate / refresh (`resetData(kind)` plus the store's
    * invalidated query state). The scheduler bumps the epoch and notes the reason first.
@@ -772,7 +772,7 @@ export const createFetchScheduler = <TRow>(
           view.cursors.set(flight.first + Math.floor(rows.length / bs), nextCursor);
         }
         rememberPainted(rows.map(ctx.getRowId));
-        deps.rowsLanded?.(rows);
+        deps.rowsLanded?.(rows, undefined, offset);
         blocksOf(flight).forEach((b, i) => {
           const key = blockKey(viewKey, b);
           // A capped page did not reach this block: it is asked again.

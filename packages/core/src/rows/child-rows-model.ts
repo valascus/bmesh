@@ -159,8 +159,8 @@ export interface ChildRows<TRow> {
    * one, before the frame that applies it. The same patch may come twice.
    */
   heard?(patch: LivePatch<TRow> | { readonly kind: "row-delete"; readonly rowId: string }): void;
-  /** Flat rows are about to be loaded. */
-  landed?(rows: readonly TRow[]): void;
+  /** Rows are about to be loaded. `offset`, of a flat view: the place of the first one. */
+  landed?(rows: readonly TRow[], offset?: number): void;
   /** `refresh()` that keeps the rows until the new ones land. */
   refreshed?(): void;
 }

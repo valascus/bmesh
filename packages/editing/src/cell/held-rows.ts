@@ -26,7 +26,6 @@ import {
   type ChildRowsDeps,
   type ChildRowsModel,
   type DataRenderRow,
-  type FlatGetRowsResponse,
   type GridApi,
   type ListRowsDeps,
   type LivePatch,
@@ -350,22 +349,16 @@ const create = <TRow>(
       else cache.setRows(below.key, below.start + count, below.rows.slice(count));
     }
   };
-  /** Where the pages that were answered start, by their first row. */
-  const offsets = new Map<string, number>();
   /**
    * Rows are about to land. What is out of date goes on before the first and behind the last of them that it
    * has: a row that was not loaded moved past it, and nobody knew by how much that shifts it. Else it is cut
    * at the wrong row, and while a row is held on screen it is not read again.
    */
-  const align = (landing: readonly TRow[]): void => {
+  const align = (landing: readonly TRow[], offset: number | undefined): void => {
+    // Without live patches, and while all is read again, `mend()` knows which edges are not sure.
+    const isLive = ctx.adapter().subscribe !== undefined;
+    if (offset === undefined || !isLive || reading || isByCursor()) return;
     const first = landing[0] === undefined ? "" : ctx.getRowId(landing[0]);
-    const offset = offsets.get(first);
-    // With the rest of a page that was cut short.
-    for (const [rowId, at] of offsets) {
-      if (at >= offset! && at < offset! + landing.length) offsets.delete(rowId);
-    }
-    // Without live patches `mend()` knows which edges are not sure.
-    if (offset === undefined || ctx.adapter().subscribe === undefined) return;
     const end = offset + landing.length;
     const lands = new Set(landing.map(ctx.getRowId));
     const all = blocks();
@@ -628,12 +621,6 @@ const create = <TRow>(
         // The user scrolled on, and what is on screen now waits for this page: the held rows go.
         const isOver = isNeeded(range) && [...apart.keys()].some((rowId) => !owner.isBusy(rowId));
         if (!reading && (isPast || isOver) && release()) return cancelled();
-        const got = answer.ok && (answer.value as Partial<FlatGetRowsResponse<TRow>>).rows?.[0];
-        if (got && range.kind === "offset") {
-          const rowId = ctx.getRowId(got);
-          offsets.set(rowId, range.offset);
-          signal?.addEventListener("abort", () => offsets.delete(rowId)); // it does not land
-        }
         return answer;
       }
       const page: Page = { isNeeded: () => isNeeded(range) };
@@ -777,9 +764,9 @@ const create = <TRow>(
         write(patch.rowId, (row) => ({ ...row, [patch.field]: patch.value }));
       }
     },
-    landed(all) {
-      under.landed?.(all);
-      align(all);
+    landed(all, offset) {
+      under.landed?.(all, offset);
+      align(all, offset);
       for (const row of all) write(ctx.getRowId(row), () => row);
     },
     halt() {
@@ -816,7 +803,6 @@ const create = <TRow>(
       before.clear();
       apart.clear();
       kept = [];
-      offsets.clear();
       reading = undefined;
       isLanding = hasGone = false;
       isRecheck = false;
