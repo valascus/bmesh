@@ -152,7 +152,10 @@ it("PF-PASTE the rows of a shorter list come with the drafts that took its room"
   await t.settle();
   const before = t.api.getSnapshot().rows.length;
   t.api.setViewport({ containerHeight: 200, containerWidth: 900 });
-  t.api._setDrafts({ count: 20, forcedVisibleColumns: [] });
+  const drafts = { count: 20, forcedVisibleColumns: [] };
+  t.api._setDrafts(drafts);
+  expect(t.api.getSnapshot().rows).toHaveLength(before); // they are not about the rows (INV-18)
+  t.api._setDrafts(drafts); // the band has taken its room
   const { rows } = t.api.getSnapshot();
   expect(rows.length).toBeLessThan(before);
   const later = vi.fn();

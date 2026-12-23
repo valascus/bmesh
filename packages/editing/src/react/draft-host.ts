@@ -27,11 +27,11 @@ export interface BandHost {
   /** The fields of a row were drawn: the focus may wait for one of them. */
   drawn(): void;
   /**
-   * There will be this many drafts: takes the room for them, and tells the grid how high its list is now.
-   * Then the commit that draws them draws the list as well; else the list would hear of it after the layout,
-   * and draw its rows again.
+   * There are this many drafts now. Before the commit that draws them it takes
+   * the room for those that are new, and tells the grid how high its list is. Then that commit draws the list
+   * as well; else the list would hear of it after the layout, and draw its rows again.
    */
-  grow(count: number): void;
+  count(drafts: number): void;
   /** Whether the draft with this number (from 1) will be near, as far as can be told before it is drawn. */
   isNear(number: number): boolean;
   /** Calls back once, when the row comes near to what is on screen; at once where nobody can tell. */
@@ -143,15 +143,43 @@ export const createBandHost = <TRow>(
   const fit = (): void => {
     const list = viewport();
     element.style.maxHeight = `${highest()}px`;
-    element.style.height = ""; // of `grow`: the rows are there
+    element.style.height = ""; // of `takeRoom`: the rows are there
     if (list === null) return;
     const bar = list.offsetWidth - list.clientWidth;
     const own = element.offsetWidth - element.clientWidth;
     element.style.setProperty("--bmesh-draft-gutter", `${Math.max(0, bar - own)}px`);
     align(list);
   };
-  /** How many there are, as `grow` heard last. */
+  /** How many there are, as `count` heard last. */
   let drafts = 0;
+  const tellRoom = (): void => {
+    const list = viewport();
+    if (list === null) return;
+    const { clientHeight: containerHeight, clientWidth: containerWidth } = list;
+    api.setViewport({ containerHeight, containerWidth });
+  };
+  /** The rows that the grid has go over all of its list. They do not while a far scroll loads. */
+  const isFilled = (): boolean => {
+    const { viewport: view, rowsStartOffset = 0, scrollHeight = 0, ...now } = api.getSnapshot();
+    const end = rowsStartOffset + (now.renderRowMetrics?.totalHeight ?? 0);
+    const { scrollTop, containerHeight } = view;
+    return (
+      rowsStartOffset <= scrollTop && end >= Math.min(scrollTop + containerHeight, scrollHeight)
+    );
+  };
+  const takeRoom = (): void => {
+    nearby = undefined;
+    const drawn = rows();
+    const more = drafts - drawn.length;
+    // Without a row the band is not in the page; with fewer the list hears of it by itself.
+    if (more <= 0 || drawn.length === 0 || signal.aborted) return;
+    const { offsetHeight, clientHeight, scrollHeight } = element;
+    const row = drawn.at(-1)!.offsetHeight;
+    element.style.height = `${offsetHeight - clientHeight + scrollHeight + more * row}px`;
+    tellRoom();
+    const { drafts: same } = api.getSnapshot();
+    if (same !== undefined && isFilled()) api._setDrafts(same);
+  };
   /** What `isNear` compares with. Read once for all the rows of a commit: it needs the layout. */
   let nearby: { readonly from: number; readonly to: number } | undefined;
   const listening = new AbortController();
@@ -275,19 +303,10 @@ export const createBandHost = <TRow>(
       if (!tryFocus()) rescue();
     },
     drawn: tryFocus,
-    grow(count) {
-      if (count === drafts) return; // each key comes here
-      drafts = count;
-      nearby = undefined;
-      const drawn = rows();
-      const list = viewport();
-      const more = count - drawn.length;
-      if (more <= 0 || drawn.length === 0 || list === null) return;
-      const { offsetHeight, clientHeight, scrollHeight } = element;
-      const row = drawn.at(-1)!.offsetHeight;
-      element.style.height = `${offsetHeight - clientHeight + scrollHeight + more * row}px`;
-      const { clientHeight: containerHeight, clientWidth: containerWidth } = list;
-      api.setViewport({ containerHeight, containerWidth });
+    count(now) {
+      if (now === drafts) return; // each key comes here
+      drafts = now;
+      takeRoom();
     },
     isNear(number) {
       if (nearby === undefined) {

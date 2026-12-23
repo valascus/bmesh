@@ -295,10 +295,9 @@ test("T-CR-24 the list keeps its place when items come and go without the focus"
   }
 });
 
-test("PF-PASTE 500 rows are one commit of React, the shorter list and the rows below included", async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
+/** React calls this hook on every commit; for the next load of the page. */
+const countCommits = (page: Page): Promise<unknown> =>
+  page.addInitScript(() => {
     const w = window as unknown as Record<string, unknown>;
     w.commits = 0;
     w.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
@@ -310,6 +309,11 @@ test("PF-PASTE 500 rows are one commit of React, the shorter list and the rows b
       onPostCommitFiberRoot: () => {},
     };
   });
+
+test("PF-PASTE 500 rows are one commit of React, the shorter list and the rows below included", async ({
+  page,
+}) => {
+  await countCommits(page);
   await page.reload();
   await expect(rows(page).first()).toBeVisible();
   await button(page, "New item").click();
@@ -419,4 +423,69 @@ test("PF-PASTE items that an app adds one by one take their room once", async ({
   });
   // The grid is never told of a list that is shorter than the one that it gets.
   expect(lowest).toBeGreaterThanOrEqual(0);
+});
+
+test("INV-18 new items while the list reads: the list has as many rows as without them", async ({
+  page,
+}) => {
+  await button(page, "New item").click();
+  await expect(field(page, 0, "payee")).toBeFocused();
+  await page.waitForTimeout(500);
+  const fewest = await page.evaluate(async () => {
+    const { draftSession, gridApi } = window as unknown as Shown;
+    const api = gridApi as unknown as {
+      refresh(): unknown;
+      setSort(sort: unknown): unknown;
+      subscribe(listener: () => void): () => void;
+      getSnapshot(): {
+        rows: unknown[];
+        rowsStartOffset?: number;
+        renderRowMetrics?: { totalHeight: number };
+        viewport: { scrollTop: number; containerHeight: number };
+      };
+    };
+    const list = document.querySelector(".bmesh-viewport")!;
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const ends: Record<string, number> = {};
+    const acts: Record<string, () => unknown> = {
+      refresh: () => api.refresh(),
+      sort: () => api.setSort([{ field: "payee", direction: "desc" }]),
+      // To the end of what is loaded, step by step: some windows are there in part.
+      ...Object.fromEntries(
+        Array.from({ length: 12 }, (_, i) => [
+          `scroll ${i}`,
+          async () => {
+            list.scrollTop = 2_000 + i * 700;
+            await new Promise((resolve) => {
+              list.addEventListener("scroll", resolve, { once: true });
+              setTimeout(resolve, 200);
+            });
+          },
+        ]),
+      ),
+    };
+    for (const [name, act] of Object.entries(acts)) {
+      await act();
+      const before = api.getSnapshot().rows.length;
+      let least = Infinity;
+      for (let i = 0; i < 3; i += 1) draftSession.source.add();
+      least = Math.min(least, api.getSnapshot().rows.length);
+      await Promise.resolve();
+      await Promise.resolve();
+      const { rows, rowsStartOffset = 0, renderRowMetrics, viewport } = api.getSnapshot();
+      least = Math.min(least, rows.length);
+      const end = rowsStartOffset + (renderRowMetrics?.totalHeight ?? 0);
+      const isWhole =
+        rowsStartOffset <= viewport.scrollTop &&
+        end >= viewport.scrollTop + viewport.containerHeight;
+      // Fewer rows only when they still go over the whole list.
+      if (least === 0 || (least < before && !isWhole)) ends[name] = least;
+      draftSession.source.removeAll(
+        (draftSession.source as unknown as { getRowIds(): string[] }).getRowIds().slice(1),
+      );
+      await wait(60);
+    }
+    return ends;
+  });
+  expect(fewest).toEqual({});
 });

@@ -383,8 +383,8 @@ export const DraftBand = <TRow,>({
     });
     setHost(own);
     const { source } = session;
-    // Before the session hears of it, so that the grid publishes both at once.
-    const offSource = source.subscribe(() => own.grow(source.getRowIds().length));
+    // Before the session hears of it, and React by it.
+    const offSource = source.subscribe(() => own.count(source.getRowIds().length));
     const detach = session.attach();
     return () => {
       offSource();

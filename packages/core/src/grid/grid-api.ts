@@ -551,7 +551,9 @@ export interface GridApi<TRow>
   ): boolean;
   /**
    * @internal Items are being created above the rows: they count in `aria-rowindex`, and these columns show
-   * although the view hides them (no `columnsChange`, not in the view state).
+   * although the view hides them (no `columnsChange`, not in the view state). The rows stay as they are.
+   * The same object again: the rows are projected now, and not in the next frame, for the room that
+   * `setViewport` told. Only for a window whose rows are here: one that loads would show without them.
    */
   _setDrafts(drafts: DraftsState | undefined): void;
   /** @internal Display rows of the grouped index space; -1 while any size is unknown (INV-18). */
