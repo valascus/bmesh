@@ -40,7 +40,12 @@ import { sameValue } from "./cell-values";
 interface Overlay<TRow> {
   row: DataRenderRow<TRow>;
   /** The rows around it, the nearest first; the first of them that is loaded says where it is drawn. */
-  beside: readonly { readonly rowId: string; readonly isAfter: boolean }[];
+  beside: readonly {
+    readonly rowId: string;
+    readonly isAfter: boolean;
+    /** It changes its place too: it counts only until the rows are here. */
+    readonly isMoving?: boolean;
+  }[];
   /** The rows of the block that it was drawn in, to count from its neighbour. */
   drawn?: readonly RenderRow<TRow>[];
 }
@@ -218,6 +223,7 @@ const create = <TRow>(
 
   const slotOf = (rowId: string) => {
     for (const each of apart.get(rowId)?.beside ?? []) {
+      if (each.isMoving && !reading) continue;
       const at = apart.has(each.rowId) ? undefined : locate(each.rowId); // not one of their own
       if (at) return { ...each, start: at.block.start };
     }
@@ -234,12 +240,12 @@ const create = <TRow>(
     ids.forEach((rowId, at) => {
       if (!own.has(rowId) || apart.has(rowId)) return;
       const beside: Overlay<TRow>["beside"][number][] = [];
-      for (let by = 1; by < ids.length && beside.length < NEIGHBOURS; by += 1) {
+      for (let by = 1, sure = 0; by < ids.length && sure < NEIGHBOURS; by += 1) {
         for (const isAfter of [false, true]) {
           const next = ids[at + (isAfter ? -by : by)];
-          if (next !== undefined && !isMoving.has(next) && !own.has(next)) {
-            beside.push({ rowId: next, isAfter });
-          }
+          if (next === undefined || own.has(next)) continue;
+          beside.push({ rowId: next, isAfter, isMoving: isMoving.has(next) });
+          if (!isMoving.has(next)) sure += 1;
         }
       }
       apart.set(rowId, { row: { kind: "data", rowId, row: cache.row(rowId)! }, beside });
@@ -308,8 +314,8 @@ const create = <TRow>(
       if (!isByCursor()) {
         /** Rows that are drawn apart at this edge, by the one that they stand beside. */
         const beside = new Map<string, Overlay<TRow>>();
-        for (const own of apart.values()) {
-          const near = own.beside.find(({ rowId }) => !apart.has(rowId) && locate(rowId));
+        for (const [rowId, own] of apart) {
+          const near = slotOf(rowId);
           if (near?.isAfter === isEnd) beside.set(near.rowId, own);
         }
         const first = ids.findIndex((rowId) => owner.isBusy(rowId) || beside.has(rowId));
