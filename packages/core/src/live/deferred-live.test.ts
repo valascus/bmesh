@@ -1149,3 +1149,32 @@ describe("deferred live mode: ranges, counts and actions (T-LV-37)", () => {
     g.grid.destroy();
   });
 });
+
+describe("a refresh that waited for another one", () => {
+  it("T-BC-46 does not run after an apply that has read everything", async () => {
+    const g = await openLive(
+      100,
+      { mode: "apply" },
+      { ...PAGED, groupBy: ["region"], inline: true },
+    );
+    g.server.rows = g.server.rows.map((row, i) => ({ ...row, region: `R${100 + i}` }));
+    g.grid.refresh();
+    await g.clock.run(1000);
+    g.grid.refresh({ mode: "revalidate" });
+    await g.clock.run(20); // on its way
+    g.grid.setLiveMode("defer");
+    g.server.emit([insert(g, "new", 50.5)]);
+    // Past the loaded groups: the newer list is to be read when the refresh has landed.
+    g.grid.setViewport({ scrollTop: 60 * ROW });
+    await g.clock.run(20);
+    const applied = g.grid.applyPending();
+    await g.clock.run(3000);
+    expect((await applied).ok).toBe(true);
+    expect(live(g).stale).toBe(false);
+    const reasons = g.log.filter((r) => !r.aborted).map(({ reason }) => reason);
+    expect(reasons.at(-1)).toMatchObject({ kind: "apply-pending" });
+    expect(reasons).not.toContainEqual(expect.objectContaining({ detail: "newer-list" }));
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+});
