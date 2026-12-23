@@ -1191,7 +1191,7 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
   };
   /** Nothing is on its way: the rows an action gets, the counts and the totals are the server's. */
   const checkQuiet = async (): Promise<void> => {
-    const { queryState, rows } = h.api.getSnapshot();
+    const { queryState } = h.api.getSnapshot();
     const isQuiet =
       h.api.status === "running" &&
       queryState.kind === "success" &&

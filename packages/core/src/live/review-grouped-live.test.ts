@@ -227,17 +227,17 @@ describe("T-RV-3b a value and the `group-update` for it, while an older list is 
     // Then a value that the view does not name, with the group row that it changed, as ADR-0003 asks.
     const value = cellUpdate(g, "r0", "v", 9);
     const pathKey = encodePathKey([{ field: "region", value: "R0" }]);
-    g.server.emit([value, { kind: "group-update", pathKey, meta: { last: 9 } }]);
+    g.server.emit([value, { kind: "group-update", pathKey, aggregates: { last: 9 } }]);
     await g.clock.run(20);
-    const meta = () => {
+    const last = () => {
       const row = g.grid.getSnapshot().rows.find((r) => r.kind === "group" && r.group.key === "R0");
-      return row?.kind === "group" ? row.group.meta : undefined;
+      return row?.kind === "group" ? row.group.aggregations["last"] : undefined;
     };
-    expect(meta()).toEqual({ last: 9 });
+    expect(last()).toBe(9);
     const before = listReads(g.log).length;
     await g.clock.run(10_000);
     // Either it is kept, or the groups were read again after it.
-    expect(meta() !== undefined || listReads(g.log).length > before).toBe(true);
+    expect(last() !== undefined || listReads(g.log).length > before).toBe(true);
   });
 });
 
@@ -455,5 +455,134 @@ describe("T-RV-14 what else reads the groups, during a stream", () => {
     // Either it waits and is not on screen, or it is on screen and nothing waits.
     const shows = counts(g)[2] === "R2:7";
     expect({ shows, waits: (live?.pendingCount ?? 0) > 0 }).toEqual({ shows, waits: !shows });
+  });
+});
+
+/** A clock whose frames stand still while the tab is hidden, and that may jump. */
+class TabClock extends Clock {
+  hidden = false;
+  jump = 0;
+  private held: (() => void)[] = [];
+  private readonly clock = new Clock();
+  override scheduleAfter = this.clock.scheduleAfter;
+  override run = (ms: number): Promise<void> => this.clock.run(ms);
+  override scheduleFrame = (run: () => void): (() => void) => {
+    let isOff = false;
+    const once = (): void => {
+      if (isOff) return;
+      if (this.hidden) this.held.push(once);
+      else run();
+    };
+    const cancel = this.clock.scheduleFrame(once);
+    return () => {
+      isOff = true;
+      cancel();
+    };
+  };
+  override now = (): number => this.clock.now() + this.jump;
+  show(): void {
+    this.hidden = false;
+    for (const run of this.held.splice(0)) run();
+  }
+}
+const onTab = async () => {
+  const g = await opened(1);
+  const tab = new TabClock();
+  const grid = createGrid<Item>({
+    adapter: g.connect(g.server),
+    getRowId: (r) => r.id,
+    scheduler: tab,
+    rowHeight: 32,
+    initialViewport: { containerHeight: 640, rowHeight: 32 },
+    initialState: g.grid.getState(),
+  });
+  const both = async (ms: number) => {
+    for (let i = 0; i < ms / 20; i += 1) {
+      await tab.run(20);
+      await g.clock.run(20);
+    }
+  };
+  await both(3_000);
+  const shown = () =>
+    grid
+      .getSnapshot()
+      .rows.flatMap((r) =>
+        r.kind === "group" ? [`${String(r.group.key)}:${r.group.rowCount}`] : [],
+      );
+  return { g, tab, grid, both, shown };
+};
+
+describe("T-RV-15 a tab that is hidden, and a clock that jumps", () => {
+  it("a minute of changes in a hidden tab: right after it shows, with a few reads", async () => {
+    const { g, tab, both, shown } = await onTab();
+    g.server.emit([cellUpdate(g, "r0", "region", "R1")]);
+    await both(200);
+    tab.hidden = true;
+    g.log.length = 0;
+    for (let i = 0; i < 60; i += 1) {
+      g.server.emit([cellUpdate(g, `r${i % 12}`, "region", `R${(i + 1) % 3}`)]);
+      await both(1_000);
+    }
+    tab.show();
+    await both(5_000);
+    const of = (key: string) => g.server.rows.filter((r) => r.region === key).length;
+    expect(shown()).toEqual(["R0", "R1", "R2"].map((key) => `${key}:${of(key)}`));
+  }, 30_000);
+  it("a clock that goes back an hour while a read waits: the read still comes", async () => {
+    const { g, tab, both, shown } = await onTab();
+    g.server.emit([cellUpdate(g, "r0", "region", "R1")]);
+    await both(200);
+    g.server.emit([cellUpdate(g, "r1", "region", "R2")]);
+    await both(100);
+    tab.jump = -3_600_000;
+    await both(10_000);
+    expect(shown()).toEqual(["R0:3", "R1:4", "R2:5"]);
+  }, 30_000);
+  it("a clock that goes an hour ahead", async () => {
+    const { g, tab, both, shown } = await onTab();
+    g.server.emit([cellUpdate(g, "r0", "region", "R1")]);
+    await both(200);
+    tab.jump = 3_600_000;
+    g.server.emit([cellUpdate(g, "r1", "region", "R2")]);
+    await both(5_000);
+    expect(shown()).toEqual(["R0:3", "R1:4", "R2:5"]);
+  }, 30_000);
+});
+
+describe("T-RV-16 a `previousRow` that is missing or wrong, for a row that is not loaded", () => {
+  it("missing: the groups are read", async () => {
+    const g = await opened(0);
+    const { row } = write(g, "r0", { region: "R1" });
+    g.server.emit([{ kind: "row-update", rowId: "r0", row } as never]);
+    await g.clock.run(5_000);
+    expect(counts(g)).toEqual(["R0:3", "R1:5", "R2:4"]);
+  });
+});
+
+describe("T-RV-17 destroy and start again", () => {
+  it("nothing is asked, and nothing is thrown, after a destroy during the wait", async () => {
+    const g = await opened(1);
+    g.server.emit([cellUpdate(g, "r0", "region", "R1")]);
+    await g.clock.run(200);
+    g.server.emit([cellUpdate(g, "r1", "region", "R2")]);
+    await g.clock.run(20);
+    g.log.length = 0;
+    g.grid.destroy();
+    await g.clock.run(5_000);
+    expect(g.log).toEqual([]);
+  });
+  it("another query and back while a read waits", async () => {
+    const g = await opened(1);
+    g.server.emit([cellUpdate(g, "r0", "region", "R1")]);
+    await g.clock.run(200);
+    g.server.emit([cellUpdate(g, "r1", "region", "R2")]);
+    await g.clock.run(20);
+    g.grid.setGroupBy([]);
+    await g.clock.run(30);
+    g.server.emit([cellUpdate(g, "r2", "region", "R0")]);
+    g.grid.setGroupBy([{ field: "region" }] as never);
+    await g.clock.run(5_000);
+    expect(counts(g)).toEqual(["R0:4", "R1:4", "R2:4"]);
+    expect(g.problems()).toEqual([]);
   });
 });

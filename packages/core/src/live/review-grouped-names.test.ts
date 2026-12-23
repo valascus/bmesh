@@ -9,8 +9,8 @@ import { ok } from "../adapter/errors";
 import type { Query } from "../adapter/query";
 import type { ColumnDef } from "../columns/column-def";
 import { Clock } from "../fetch/soak.harness";
-import { createGrid, type CreateGridOptions } from "../grid/create-grid";
-import type { GridApi } from "../grid/grid-api";
+import { createGrid } from "../grid/create-grid";
+import type { CreateGridOptions, GridApi } from "../grid/grid-api";
 import { querySurface } from "../query/query-surface";
 import type { LivePatch, PatchObserver } from "./patch";
 
