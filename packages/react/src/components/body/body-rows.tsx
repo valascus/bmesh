@@ -447,7 +447,7 @@ const BodyRowsImpl = <TRow,>({
       ariaRowIndex={computeAriaRowIndex(index, pinnedTopCount)}
       columnId={allColumns[0]?.id}
       colSpan={allColumns.length}
-      style={{ height, transform: `translateY(${top}px)` }}
+      style={{ height, top }}
       locale={env.locale}
       messages={env.messages}
       render={renderChildRowsStatus}
@@ -514,7 +514,7 @@ const BodyRowsImpl = <TRow,>({
           aria-hidden="true"
           className="bmesh-row-positioner"
           data-bmesh-placeholder-row={row.state}
-          style={{ height, transform: `translateY(${top}px)` }}
+          style={{ height, top }}
         >
           <div className="bmesh-loading-skeleton-row" style={{ blockSize: height }} />
         </div>

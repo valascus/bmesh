@@ -205,8 +205,8 @@ const VirtualRowImpl = ({
   // (P2 stream (c), `interactions/delegated-events.ts`).
 
   return (
-    // Placed without a transform: see .bmesh-row-placed in styles.css.
-    <div className="bmesh-row-positioner bmesh-row-placed" style={{ height, insetBlockStart: top }}>
+    // Placed without a transform: see .bmesh-row-positioner in styles.css.
+    <div className="bmesh-row-positioner" style={{ height, top }}>
       <div
         ref={setRef}
         role="row"
@@ -216,7 +216,7 @@ const VirtualRowImpl = ({
         className={tree === "line" ? "bmesh-row bmesh-child-row" : "bmesh-row"}
       >
         {/* A pane that changes kind gets a new element: React and the writer never share one. */}
-        <PinnedColumnPane key={`s${textPanes.start}`} side="start" height={height}>
+        <PinnedColumnPane key={`s${textPanes.start}`} side="start" style={{ height }}>
           {textPanes.start
             ? null
             : renderPaneCells(ctx, rowId, "start", layoutColumns.start, 0, tree)}
@@ -226,7 +226,7 @@ const VirtualRowImpl = ({
             {renderPaneCells(ctx, rowId, "main", mainColumns, mainFirst, tree)}
           </div>
         </div>
-        <PinnedColumnPane key={`e${textPanes.end}`} side="end" height={height}>
+        <PinnedColumnPane key={`e${textPanes.end}`} side="end" style={{ height }}>
           {textPanes.end ? null : renderPaneCells(ctx, rowId, "end", layoutColumns.end, 0, tree)}
         </PinnedColumnPane>
       </div>

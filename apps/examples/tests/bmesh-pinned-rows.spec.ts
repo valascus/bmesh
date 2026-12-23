@@ -1,11 +1,12 @@
 /**
- * Pinned panes lie over the strips of all rows (`.bmesh-row-placed` in styles.css; why:
+ * Pinned panes lie over the strips of all rows (`.bmesh-row-positioner` in styles.css; why:
  * docs/benchmarks/pinned-columns.md). On `perf-finance-split-grouped`: panes at both ends, group rows, and rows of
  * 28 px in a theme whose row boxes are at least 32 px high.
  */
 import { expect, test, type Page } from "@playwright/test";
 
 const GRID = ".bmesh";
+const DATA = ".bmesh-row-positioner:has(.bmesh-row-main)";
 
 /** Opens groups of the first grid until data rows show, and scrolls to where a group row follows them. */
 const openGroups = async (page: Page): Promise<void> => {
@@ -17,25 +18,23 @@ const openGroups = async (page: Page): Promise<void> => {
     await grid.locator(`.bmesh-group-row[aria-level="${level}"] button`).first().click();
     await expect(
       level === 3
-        ? grid.locator(".bmesh-row-placed").first()
+        ? grid.locator(DATA).first()
         : grid.locator(`.bmesh-group-row[aria-level="${level + 1}"]`).first(),
     ).toBeVisible();
   }
   const isThere = () =>
-    grid.evaluate((element) => {
+    grid.evaluate((element, dataRow) => {
       const viewport = element.querySelector(".bmesh-viewport")!;
       const { top } = viewport.getBoundingClientRect();
       const tops = (kind: string) =>
-        [...viewport.querySelectorAll(`.bmesh-row-positioner${kind}`)].map(
-          (row) => row.getBoundingClientRect().top - top,
-        );
-      const data = tops(".bmesh-row-placed");
-      const isBelowData = tops(":not(.bmesh-row-placed)").some(
+        [...viewport.querySelectorAll(kind)].map((row) => row.getBoundingClientRect().top - top);
+      const data = tops(dataRow);
+      const isBelowData = tops(".bmesh-row-positioner:not(:has(.bmesh-row-main))").some(
         (y) => y > 60 && y < 400 && data.some((of) => Math.abs(of + 28 - y) < 1),
       );
       if (!isBelowData) viewport.scrollTop += 250;
       return isBelowData;
-    });
+    }, DATA);
   await expect.poll(isThere, { intervals: [50], timeout: 15_000 }).toBe(true);
 };
 
@@ -56,7 +55,9 @@ for (const dir of ["ltr", "rtl"] as const) {
           viewport.scrollLeft = rtl ? -left : left;
           for (let i = 0; i < 3; i += 1) await new Promise(requestAnimationFrame);
           const view = viewport.getBoundingClientRect();
-          const rows = [...viewport.querySelectorAll<HTMLElement>(".bmesh-row-placed")];
+          const rows = [
+            ...viewport.querySelectorAll<HTMLElement>(".bmesh-row-positioner:has(.bmesh-row-main)"),
+          ];
           if (rows.length === 0) out.push("no data rows");
           for (const row of rows) {
             const place = row.getBoundingClientRect();
@@ -96,7 +97,7 @@ test("a data row makes no stacking context, and the last one does not make the g
     .first()
     .evaluate((grid) => {
       const { transform, contain, zIndex } = getComputedStyle(
-        grid.querySelector(".bmesh-row-placed")!,
+        grid.querySelector(".bmesh-row-positioner:has(.bmesh-row-main)")!,
       );
       const viewport = grid.querySelector(".bmesh-viewport")!;
       const spacer = grid.querySelector<HTMLElement>(".bmesh-viewport-spacer")!;

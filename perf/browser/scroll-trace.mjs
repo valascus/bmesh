@@ -201,9 +201,9 @@ const install = () => {
   const settle = (ms) => new Promise((r) => setTimeout(r, ms));
   const scroller = () => document.querySelector(".bmesh-viewport");
   const positioners = () => [...scroller().querySelectorAll(".bmesh-row-positioner")];
-  // Data rows have their place in `inset-block-start`; builds before 2026-12-23 in `transform`.
+  // Data rows have their place in `top`; builds before 2026-12-23 in `transform`.
   const topOf = (row) =>
-    parseFloat(row.style.insetBlockStart || /translateY\((.*?)px\)/.exec(row.style.transform)[1]);
+    parseFloat(row.style.top || /translateY\((.*?)px\)/.exec(row.style.transform)[1]);
   const nodesOf = (row) => {
     const walker = document.createTreeWalker(row, NodeFilter.SHOW_ALL);
     let count = 1;
@@ -215,6 +215,11 @@ const install = () => {
     async prepare(settled) {
       await window.__perf.mount({ rows: 100000 });
       await window.__perf.scrollTo("y", 200 * 28);
+      // A page that does not know its query would be measured as if it did.
+      const isPinned = [...document.querySelectorAll(".bmesh-row .bmesh-pane")].some(
+        (pane) => pane.firstElementChild !== null,
+      );
+      if (location.search && !isPinned) throw new Error(`no pinned column: ${location.search}`);
       if (settled) await settle(settled);
     },
     async scroll(steps, onStep) {
@@ -290,7 +295,7 @@ const install = () => {
       const live = positioners().sort((a, b) => topOf(a) - topOf(b));
       const next = clone ? rows : rows.map((row) => row.cloneNode(true));
       if (variant === "top" || variant === "both") {
-        for (const row of [...live, ...next]) row.style.insetBlockStart = `${topOf(row)}px`;
+        for (const row of [...live, ...next]) row.style.top = `${topOf(row)}px`;
       }
       let at = 0;
       el.addEventListener(
