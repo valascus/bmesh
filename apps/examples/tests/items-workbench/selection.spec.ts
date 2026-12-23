@@ -1,4 +1,5 @@
 /** Checkboxes, the bulk bar over all lists, and the acts on items (R-PRO-10 to R-PRO-14) on the Items page. */
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import {
   asked,
@@ -348,6 +349,59 @@ test("T-PX-10 R-PRO-10: the row menu of a matched item says why it cannot be spl
   await page.keyboard.press("Enter");
   await expect(panel(page)).toBeVisible();
 });
+
+test("T-PX-10 R-PRO-10: the open row menu of a matched item: right to left, one tab stop, in Firefox too", async ({
+  page,
+}) => {
+  await open(page);
+  const all = await items(page);
+  const matched = (await drawnIds(page, 15)).find(
+    (id) => all.find((i) => i.id === id)!.status === "matched",
+  )!;
+  await page.evaluate(() => (document.documentElement.dir = "rtl"));
+  const actions = cell(page, matched, "actions");
+  await cell(page, matched, "reference").click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowLeft");
+  await expect(actions.getByRole("menuitem", { name: "View details" })).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  const split = actions.getByRole("menuitem", { name: "Split" });
+  await expect(split).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(actions.getByRole("menuitem", { name: "View details" })).toBeFocused();
+  await expect(viewport(page).locator('[tabindex="0"]')).toHaveCount(1);
+  // A right click and the ContextMenu key say the same.
+  await page.keyboard.press("Escape");
+  const refused = page
+    .locator("[data-bmesh-context-menu]")
+    .getByRole("menuitem", { name: "Split" });
+  for (const ask of [
+    () => cell(page, matched, "reference").click({ button: "right" }),
+    () => cell(page, matched, "reference").press("ContextMenu"),
+  ]) {
+    await ask();
+    await expect(refused).toHaveAccessibleDescription("A matched item cannot be split");
+    await page.keyboard.press("Escape");
+    await expect(refused).toHaveCount(0);
+  }
+});
+
+for (const theme of ["light", "dark"]) {
+  test(`T-PX-10 R-PRO-10: the open row menu can be read, theme ${theme}`, async ({ page }) => {
+    await open(page);
+    const [first] = await drawnIds(page, 1);
+    await page
+      .locator(".iw-page")
+      .evaluate((element, name) => element.setAttribute("data-bmesh-theme", name), theme);
+    const actions = cell(page, first!, "actions");
+    await actions.getByRole("button", { name: /^More actions/ }).click();
+    await expect(actions.getByRole("menuitem", { name: "View details" })).toBeVisible();
+    const { violations } = await new AxeBuilder({ page }).include(".bmesh-actions-cell").analyze();
+    expect(violations.map(({ id }) => id)).toEqual([]);
+  });
+}
 
 test("T-PX-29 R-PRO-29: the bulk bar joins the selections of the lists on the screen", async ({
   page,
