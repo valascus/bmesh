@@ -237,6 +237,8 @@ export interface Config {
   counts?: boolean;
   /** The server does not count the rows of its groups (E-67). */
   uncounted?: boolean;
+  /** An approximate count is this many times the real one (1.1): below 1 it is too low. */
+  estimate?: number;
 }
 
 export interface Req {
@@ -308,7 +310,7 @@ export const adapterOn = (
       };
     };
     const counted = (n: number): number | undefined =>
-      config.count === "exact" ? n : config.count === "none" ? undefined : Math.ceil(n * 1.1);
+      config.count === "exact" ? n : config.count === "none" ? undefined : Math.ceil(n * (config.estimate ?? 1.1));
     if (path.length < groupBy.length) {
       const list = server.groups(all, groupBy, path, desc);
       const { slice, cursor } = page(
@@ -694,6 +696,9 @@ export const problems = (
     )
       out.push(`${row.rowId}: pos ${row.posInSet}/${row.setSize}, server ${w.pos}/${w.size}`);
   }
+  const loaded = grid.getLoadedRowIds().length;
+  if (!loose && config.count === "approximate" && (snap.totalCount ?? 0) < loaded)
+    out.push(`about ${snap.totalCount} rows, ${loaded} are loaded`);
   const lastShown = rowsStartIndex + rows.length - 1;
   if (at + rows.length - known < want.length && lastShown >= size - 1 && !flatCursor)
     out.push(`ends at ${lastShown}, server has ${want.length}`);

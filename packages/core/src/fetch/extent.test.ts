@@ -143,4 +143,21 @@ describe("extent", () => {
     page(x, 5, 400, 401, { count: 441 });
     expect(x.end).toBe(401);
   });
+
+  it("T-BC-38 an estimate that is too low: one slot after a full last page, until the end is seen", () => {
+    const x = createExtent();
+    page(x, 1, 0, 200, { count: 120 });
+    expect([knownEnd(x), knownEnd(x, 1)]).toEqual([120, 120]);
+    page(x, 2, 100, 200, { count: 120 });
+    expect([knownEnd(x), knownEnd(x, 1)]).toEqual([150, 151]);
+    page(x, 3, 150, 200, { count: 120 });
+    expect([knownEnd(x), knownEnd(x, 1)]).toEqual([200, 201]);
+    page(x, 4, 200, 200, { count: 120 });
+    expect([knownEnd(x), knownEnd(x, 1)]).toEqual([200, 200]);
+    // A refresh keeps what is on display until its first answer; then the estimate counts again.
+    reopenExtent(x);
+    expect(knownEnd(x, 1)).toBe(200);
+    page(x, 5, 0, 60, { count: 60 });
+    expect(knownEnd(x, 1)).toBe(60);
+  });
 });

@@ -3,7 +3,8 @@
  * of rules for every kind of view (D-P3-13, D-P3-22):
  *
  * - An exact count wins. Otherwise a count is an estimate, corrected by where pages really end: a
- *   short page is the end, an empty page only says that the end is before it.
+ *   short page is the end, an empty page only says that the end is before it, and a full page at the
+ *   estimate says that there may be more (D-P3-34).
  * - An answer never takes back what a request issued after it, or a live patch, has told.
  */
 export interface Extent {
@@ -98,13 +99,25 @@ export const notePage = (extent: Extent, page: PageFacts): void => {
     extent.back = 0;
     extent.found = page.last && newer ? past : Math.max(extent.found, past);
   }
-  extent.reached = seenEnd(extent) ?? (got > 0 ? Math.max : Math.min)(extent.reached, past);
+  extent.reached =
+    seenEnd(extent) ?? (got > 0 ? Math.max(extent.reached, past) : extent.found);
 };
 
-/** The end of the data, when it is known or estimated. */
-export const knownEnd = (extent: Extent): number | undefined =>
-  seenEnd(extent) ??
-  (extent.count === undefined ? undefined : Math.min(extent.count, extent.empty ?? Infinity));
+/**
+ * The end of the data, when it is known or estimated. Never less than what was seen; until the first
+ * answer after a refresh that is what was on display before it, so the rows on screen stay in place.
+ * With `slot` 1, one more after a full last page: the estimate says nothing about what follows, so
+ * the window asks for the next block when it gets there (D-P3-34).
+ */
+export const knownEnd = (extent: Extent, slot = 0): number | undefined => {
+  const { count, empty, found, reached } = extent;
+  return (
+    seenEnd(extent) ??
+    (count === undefined
+      ? undefined
+      : Math.min(Math.max(count, found ? found + slot : reached), empty ?? Infinity))
+  );
+};
 
 /**
  * A live patch, numbered `issued`, added or removed one item; without a number it moved nothing here,

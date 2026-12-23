@@ -21,6 +21,7 @@ import {
   R,
 } from "./group-fetch.harness";
 import type { LivePatch } from "../live/patch";
+import { scopedSelection } from "../selection/selection-store";
 import { open, ROW, type Config, type Item } from "./soak.harness";
 
 describe("rules shared by flat and grouped views (P4 review)", () => {
@@ -671,5 +672,123 @@ describe("patches that an earlier answer already contained (D-P3-30)", () => {
     await g.clock.run(60);
     g.server.emit([changes.insert!(g.server.rows, 0)]); // before that answer lands
     await expectWhole(g, 3);
+  });
+});
+
+describe("an estimate that is too low (D-P3-34)", () => {
+  type Grid = Awaited<ReturnType<typeof open>>;
+  const size = (g: Grid): number => g.grid._displayRows().size();
+  const low = { count: "approximate", estimate: 0.7, maxPage: 10 } as const;
+  /**
+   * To the end of the content, again and again, as with a scrollbar. The content only grows, the rows
+   * on screen stay where they are, the number is never less than what is loaded, and no step asks for
+   * anything once it is at rest.
+   */
+  const walk = async (g: Grid): Promise<number> => {
+    for (let step = 1; step <= 20; step += 1) {
+      const before = size(g);
+      g.grid.setViewport({ scrollTop: Math.max(0, before - 12) * ROW });
+      const { top } = g.grid.getScroll();
+      await g.clock.run(1000);
+      // `problems` compares the rows there. A last slot that was nothing takes its place with it.
+      const gone = Math.max(0, before - size(g)) * ROW;
+      expect([top, top - gone]).toContain(g.grid.getScroll().top);
+      expect(g.problems()).toEqual([]);
+      expect(size(g)).toBeGreaterThanOrEqual(before - 1); // the slot that was looked at
+      expect(g.grid.getSnapshot().totalCount).toBeGreaterThanOrEqual(
+        g.grid.getLoadedRowIds().length,
+      );
+      const sent = g.log.length;
+      await g.clock.run(3000);
+      expect(g.log).toHaveLength(sent);
+      if (size(g) <= before) return step;
+    }
+    throw new Error("the end was not found");
+  };
+
+  for (const rows of [97, 100]) {
+    it(`T-BC-38 flat: the end is where the rows end, ${rows} rows`, async () => {
+      const g = await open(many(rows), low);
+      expect(size(g)).toBe(Math.ceil(rows * 0.7));
+      await walk(g);
+      expect(g.shown().at(-1)).toBe(`r${rows - 1}`);
+      expect(size(g)).toBe(rows);
+      // A refresh there: the estimate is as low as before, and the rows stay on screen.
+      const shown = g.shown();
+      g.grid.refresh({ mode: "revalidate" });
+      for (let i = 0; i < 20; i += 1) {
+        await g.clock.run(16);
+        expect(g.shown().slice(0, 12)).toEqual(shown.slice(0, 12));
+      }
+      await g.clock.run(1000);
+      expect(size(g)).toBe(rows);
+      expect(g.problems()).toEqual([]);
+      g.grid.destroy();
+    });
+  }
+
+  it("T-BC-39 a list whose estimate is right costs no request more, but one at its end", async () => {
+    const asked = async (view: Partial<Config>, tops: readonly number[]): Promise<number[]> => {
+      const g = await open(many(200), { maxPage: 50, ...view });
+      const out: number[] = [];
+      for (const top of tops) {
+        await g.scroll(top);
+        out.push(g.log.length);
+      }
+      expect(g.problems()).toEqual([]);
+      g.grid.destroy();
+      return out;
+    };
+    const right = { count: "approximate", estimate: 1 } as const;
+    const away = Array.from({ length: 27 }, (_, i) => i * 6); // with the overscan up to row 188
+    expect(await asked(right, away)).toEqual(await asked({}, away));
+    const [exact] = await asked({}, [188]);
+    const [estimated] = await asked(right, [188]);
+    expect(estimated! - exact!).toBeLessThanOrEqual(1);
+  });
+
+  it("T-BC-40 a list of groups, and the rows of a group", async () => {
+    for (const native of [true, false]) {
+      const view = { ...low, groupBy: ["region"], native };
+      const region = (i: number) => `R${String(i).padStart(3, "0")}`;
+      const lists = await open(
+        many(60, (i) => ({ region: region(i) })),
+        view,
+      );
+      await walk(lists);
+      expect(size(lists)).toBe(60);
+      lists.grid.destroy();
+
+      const g = await open(
+        many(105, (i) => ({ region: region(i < 100 ? 0 : i) })),
+        view,
+      );
+      g.grid.toggleGroup(g.shown()[0]!);
+      await g.clock.run(1000);
+      await walk(g);
+      expect(size(g)).toBe(106);
+      g.grid.destroy();
+    }
+  });
+
+  it("T-BC-41 the numbers never say less than what is loaded", async () => {
+    for (const view of [{}, { groupBy: ["region"] }, { pagination: "cursor" }] as const) {
+      const g = await open(
+        many(100),
+        { ...low, ...view } as Partial<Config>,
+        { selection: scopedSelection() } as never,
+      );
+      if ("groupBy" in view) g.grid.toggleGroup(g.shown()[0]!);
+      await g.clock.run(1000);
+      for (let i = 0; i < 12; i += 1) await g.scroll(Math.max(0, size(g) - 12));
+      const { totalCount } = g.grid.getSnapshot();
+      expect(totalCount, JSON.stringify(view)).toBe(100);
+      g.grid.selectAllMatching();
+      expect(g.grid.getSelectionCount(), JSON.stringify(view)).toEqual({
+        value: 100,
+        precision: "approximate",
+      });
+      g.grid.destroy();
+    }
   });
 });

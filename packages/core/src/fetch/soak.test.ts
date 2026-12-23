@@ -140,6 +140,29 @@ const odd: Record<string, Config> = Object.fromEntries(
   }).map(([name, config]) => [`odd: ${name}`, { ...config, extended: true, odd: true }]),
 );
 
+/** An estimate that is too low must not hide rows (D-P3-34). */
+const low = { ...base, count: "approximate" as const, estimate: 0.8 };
+const tooLow: Record<string, Config> = Object.fromEntries(
+  Object.entries({
+    "flat offset": low,
+    "flat offset, one block per request, shared": { ...low, maxPage: 10, shared: true },
+    "flat offset, child rows": { ...low, lines: true },
+    "flat offset, late patches": { ...low, rows: 150, extended: true, counted: true },
+    "flat cursor": { ...low, pagination: "cursor" as const, rows: 150 },
+    "one level": { ...low, groupBy: ["region"], regions: 3 },
+    "one level, late patches": {
+      ...low,
+      groupBy: ["region"],
+      regions: 3,
+      extended: true,
+      counted: true,
+    },
+    "two levels": { ...low, groupBy: ["region", "account"] },
+    "two levels, scoped getRows": { ...low, groupBy: ["region", "account"], native: false },
+    "two levels, inline children": { ...low, groupBy: ["region", "account"], inline: true },
+  }).map(([name, config]) => [`${name}, approximate count, too low`, config]),
+);
+
 const three = { ...base, groupBy: ["region", "account", "desk"], regions: 8, accounts: 6 };
 /** Every reviewed view once more with late patches, moves, focus and stops, and the views it left out. */
 export const configs: Record<string, Config> = {
@@ -147,6 +170,7 @@ export const configs: Record<string, Config> = {
   ...lines,
   ...counted,
   ...odd,
+  ...tooLow,
   ...Object.fromEntries(
     Object.entries({
       ...reviewed,

@@ -394,7 +394,7 @@ export const createFetchScheduler = <TRow>(
   /** Rows of the view: counted, estimated, or (a view that grows) once its end was seen. */
   const knownTotal = (viewKey: string): number | undefined => {
     const of = views.get(viewKey);
-    return of && (grows() ? seenEnd(of) : knownEnd(of));
+    return of && (grows() ? seenEnd(of) : knownEnd(of, 1));
   };
 
   const notePinned = (viewKey: string, response: GetRowsResponse<TRow>): void => {
@@ -601,9 +601,8 @@ export const createFetchScheduler = <TRow>(
 
   /** After a shrink: drops what is cached past the end, so it is fetched again if the data grows. */
   const dropPastEnd = (viewKey: string): void => {
-    // An estimate may be low: only an exact count or an observed end removes rows.
-    const total =
-      ctx.capabilities().totalCount === "exact" ? knownTotal(viewKey) : seenEnd(viewOf(viewKey));
+    // An estimate may be low, but it is never less than what was seen since the last refresh.
+    const total = knownTotal(viewKey);
     if (total === undefined) return;
     const bs = geometry.blockSize;
     for (const { key, state, start, rows } of blockCache.blocks(viewKey, "root")) {
@@ -946,7 +945,8 @@ export const createFetchScheduler = <TRow>(
     const view = viewOf(viewKey);
     const total = knownTotal(viewKey);
     plannedTotal = total;
-    const blockCount = total && Math.ceil(total / bs);
+    // Only the window looks past an estimate: reading ahead ends there.
+    const blockCount = total && Math.ceil(knownEnd(view)! / bs);
     const totalRows = projection.scrollExtent(snap, { provisional: true });
     // Without a count there is nowhere to jump to yet: a view that grows starts at its top.
     const fresh = grows() && view.reached === 0;
