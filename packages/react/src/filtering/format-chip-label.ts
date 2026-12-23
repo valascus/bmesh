@@ -39,24 +39,12 @@ const withoutRowFormatter = <TRow>(column: NormalizedColumn<TRow>): NormalizedCo
   return { ...column, overlay };
 };
 
-const dateOnlyValue = (value: unknown): unknown => {
-  if (typeof value !== "string") return value;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) return value;
-  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-};
-
 const formatValueForChip = <TRow>(
   value: unknown,
   column: NormalizedColumn<TRow>,
   formatContext: FormatContext,
 ): string => {
-  const displayColumn = withoutRowFormatter(column);
-  const displayValue =
-    displayColumn.kind === "schema" && displayColumn.column.type === "date"
-      ? dateOnlyValue(value)
-      : value;
-  return defaultFormatValue(displayValue, {} as TRow, displayColumn, formatContext);
+  return defaultFormatValue(value, {} as TRow, withoutRowFormatter(column), formatContext);
 };
 
 export const formatChipLabel = <TRow>({
