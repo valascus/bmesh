@@ -101,11 +101,12 @@ export interface HeldRows<TRow> {
   drop(rowId: string): void;
   /** Without live patches: this save may have moved its row. */
   mayHaveMoved(save: Saved): void;
-  /** Reads a page of the list for the grid. */
+  /** Reads a page of the list for the grid. `isRename`: only because a row has another id now. */
   page<T>(
     range: Query<TRow>["range"],
     signal: AbortSignal | undefined,
     read: () => Promise<AdapterResult<T>>,
+    isRename?: boolean,
   ): Promise<AdapterResult<T>>;
   /** Reads a range of the list on screen, for a Shift range or a copy, as items with an id. */
   gap<T>(
@@ -168,7 +169,7 @@ const create = <TRow>(
         readonly since: number;
         readonly landed: number;
         /** The held rows go with it, but for those that are edited or saved when it lands. */
-        readonly isDue: boolean;
+        isDue: boolean;
         asked: number;
         /** Pages of it that failed: they wait for `retry()`, and the rest of it goes on. */
         readonly failed: Page[];
@@ -627,7 +628,7 @@ const create = <TRow>(
       }
       forget();
     },
-    async page(range, signal, read) {
+    async page(range, signal, read, isRename) {
       if (query.isGrouped()) return read();
       viewNow();
       const known = pending();
@@ -664,6 +665,11 @@ const create = <TRow>(
         return answer;
       }
       const page: Page = { range, isNeeded: () => isNeeded(range) };
+      if (isRename && reading.asked === 0 && !isByCursor()) {
+        // The same rows as before, so the held ones stay (the owner: until MORE rows have to load).
+        setApart(going);
+        reading.isDue = false;
+      }
       reading.asked += 1;
       const leave = (): void => {
         pages.delete(page);

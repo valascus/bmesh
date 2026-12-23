@@ -126,7 +126,10 @@ export const createEditChannel = <TRow>(): EditChannel<TRow> => {
           const rows = held.running();
           if (rows === undefined || !query || query.groupBy?.length) return read(query, ctx);
           const { range } = query;
-          if (reason?.kind !== "aux") return rows.page(range, signal, () => read(query, ctx));
+          if (reason?.kind !== "aux") {
+            const isRename = reason?.kind === "invalidate" && reason.detail === "row id";
+            return rows.page(range, signal, () => read(query, ctx), isRename);
+          }
           if (reason.op !== "resolve-range" || range.kind !== "offset") return read(query, ctx);
           let whole: GetRowsResponse<TRow> | undefined;
           return rows
