@@ -189,12 +189,8 @@ describe("exportData", () => {
 
     // The export now targets the cleared (empty) selection, never the stale break-matched set.
     const result = await grid.exportData({ format: "csv", scope: "selection" });
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      // Empty explicit selection -> header only, no break rows leaked from the stale scope.
-      expect(result.value.content).toBe("status,amount");
-      expect(result.value.content).not.toContain("break");
-    }
+    // Nothing is selected: no break rows leaked from the stale scope, and no file of every row.
+    expect(!result.ok && result.error.message).toBe("No row is selected.");
   });
   // DV-P1 review finding 1: one order-free definition of "same filter". Reordering the children
   // of an `or` is canonically the same filter: no fetch, the all-matching selection survives, and

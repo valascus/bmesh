@@ -1,4 +1,4 @@
-import type { BMeshMessages } from "@bmesh/core";
+import { pastedCell, splitCopied, type BMeshMessages } from "@bmesh/core";
 import { editingMessage } from "./messages";
 import { DEFAULT_MAX_CELL_CHARS, normaliseCell } from "./normalise";
 import type { PasteColumn, PasteError, PasteErrorCode, PasteGridResult } from "./types";
@@ -13,6 +13,11 @@ export interface ParsePasteGridContext {
   readonly startColumnId: string;
   /** BCP 47 locale: decimal and grouping separators, day/month order. */
   readonly locale: string;
+  /**
+   * The text is the copy of a grid, `isCopiedCells(event.clipboardData)`: its amounts have a point as decimal
+   * separator, and its quoted cells may have tabs and lines. Without it the text is read by the `locale`.
+   */
+  readonly copied?: boolean;
   /** Rows kept per paste; the excess sets `truncated`. Default 500. */
   readonly maxRows?: number;
   /** Characters kept per text cell; longer non-text cells fail. Default 200. */
@@ -95,8 +100,10 @@ const parse = (
     return wholePaste("no-creatable-columns", "editing.paste.noCreatableColumns");
   }
 
-  const lines = text.replace(/\r/g, "").split("\n");
-  while (lines.length > 0 && (lines[lines.length - 1] ?? "").trim() === "") lines.pop();
+  // What a grid copied has a point as decimal separator, whatever the locale of the page.
+  const from = context.copied ? "en-GB" : locale;
+  const lines = splitCopied(text, context.copied);
+  while (lines.length > 0 && lines.at(-1)!.every((cell) => cell.trim() === "")) lines.pop();
   const truncated = lines.length > maxRows;
   if (truncated) lines.length = maxRows;
 
@@ -105,8 +112,7 @@ const parse = (
   const errors: PasteError[] = [];
   let widest = 0;
   let droppedCells = 0;
-  for (const [rowIndex, line] of lines.entries()) {
-    const cells = line.split("\t");
+  for (const [rowIndex, cells] of lines.entries()) {
     const width = Math.min(cells.length, creatable.length);
     droppedCells += cells.length - width;
     widest = Math.max(widest, width);
@@ -114,8 +120,8 @@ const parse = (
     for (let col = 0; col < width; col += 1) {
       const column = creatable[col];
       if (!column) break;
-      const raw = cells[col] ?? "";
-      const result = normaliseCell(column, raw, { locale, maxCellChars });
+      const raw = pastedCell(cells[col] ?? "");
+      const result = normaliseCell(column, raw, { locale: from, maxCellChars });
       if (result.ok) {
         out.push(result.value);
         continue;

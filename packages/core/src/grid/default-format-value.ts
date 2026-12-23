@@ -121,10 +121,7 @@ export const defaultFormatValue = <TRow>(
     }
     case "enum":
       return overlay?.enumLabels?.[String(value)] ?? String(value);
-    case "string":
-      return String(value);
-    case "custom":
-      return overlay?.formatValue?.(value, row, column, ctx) ?? "";
+    case "custom": // it has no text without a `formatValue`, see above
     case "actions":
       return "";
     default:

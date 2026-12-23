@@ -54,10 +54,7 @@ const toSortKey = (value: unknown, decimal: boolean): SortKey => {
   if (value == null || value === "") return null;
   if (typeof value === "number") return Number.isNaN(value) ? null : value;
   if (typeof value === "bigint" || typeof value === "boolean") return value;
-  if (value instanceof Date) {
-    const time = value.getTime();
-    return Number.isNaN(time) ? null : time;
-  }
+  if (value instanceof Date) return toSortKey(value.getTime(), decimal);
   if (typeof value === "string") {
     if (decimal) {
       const parsed = parseDecimal(value);
@@ -83,22 +80,14 @@ const displayText = (value: unknown): string | null => {
 
 const toExport = (value: unknown): string | number | boolean | Date | null => {
   if (value == null) return null;
-  if (
-    typeof value === "string" ||
-    typeof value === "number" ||
-    typeof value === "boolean" ||
-    value instanceof Date
-  ) {
-    return value;
-  }
-  return String(value);
+  const isOther =
+    typeof value === "bigint" || (typeof value === "object" && !(value instanceof Date));
+  return isOther ? String(value) : (value as string);
 };
 
 const toCopy = (value: string | number | boolean | Date | null): string | number | null => {
-  if (value == null) return null;
   if (value instanceof Date) return value.toISOString();
-  if (typeof value === "boolean") return String(value);
-  return value;
+  return typeof value === "boolean" ? String(value) : value;
 };
 
 /** Resolves one column's value roles with the §7.15 defaults (master plan §7.15, D-24). */

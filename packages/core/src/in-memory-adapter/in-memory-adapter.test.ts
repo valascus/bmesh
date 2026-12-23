@@ -780,7 +780,8 @@ describe("InMemoryAdapter", () => {
     }
 
     const adapter = new InMemoryAdapter<ExportRow>({
-      rows: [{ id: "x", settledAt: new Date("2026-05-15T00:00:00.000Z"), note: null }],
+      // A day of the calendar is midnight on the clock of the user.
+      rows: [{ id: "x", settledAt: new Date(2026, 4, 15), note: null }],
       columns: [
         { id: "settledAt", field: "settledAt", type: "date" },
         { id: "note", field: "note", type: "string" },
@@ -794,9 +795,7 @@ describe("InMemoryAdapter", () => {
 
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value).toBe(
-        "settledAt,note,computed,blank\r\n2026-05-15T00:00:00.000Z,,'+formula,",
-      );
+      expect(result.value).toBe("settledAt,note,computed,blank\r\n2026-05-15,,'+formula,");
     }
   });
 

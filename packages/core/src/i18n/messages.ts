@@ -101,6 +101,22 @@ export const totalsMessages = {
   "totals.failed": "The totals could not be loaded.",
 } as const satisfies Record<string, BMeshMessageValue>;
 
+/** What `cellCopy()` says besides the messages of the grid. */
+export const copyMessages = {
+  "grid.copyReading": "Reading rows to copy…",
+  "grid.copyRefused": {
+    one: "Copy up to {limit} row at a time",
+    other: "Copy up to {limit} rows at a time",
+  },
+  "grid.copiedSaved": {
+    one: "Cells copied: {cellCount}. {unsavedCells} has a change that is not saved; its saved value was copied.",
+    other:
+      "Cells copied: {cellCount}. {unsavedCells} have changes that are not saved; their saved values were copied.",
+  },
+  "grid.copyDenied": "Copy was blocked by the browser",
+  "grid.copyFailed": "The rows could not be read. Nothing was copied.",
+} as const satisfies Record<string, BMeshMessageValue>;
+
 /** The messages of the packages around the grid. */
 const uiMessages = {
   // Toolbar + filter UI (base-ui: filter-messages.ts).
@@ -217,8 +233,16 @@ const uiMessages = {
 } as const satisfies Record<string, BMeshMessageValue>;
 
 /** The English catalog. */
-export const defaultMessages: typeof gridMessages & typeof totalsMessages & typeof uiMessages =
-  /* @__PURE__ */ Object.assign({}, gridMessages, totalsMessages, uiMessages);
+export const defaultMessages: typeof gridMessages &
+  typeof totalsMessages &
+  typeof copyMessages &
+  typeof uiMessages = /* @__PURE__ */ Object.assign(
+  {},
+  gridMessages,
+  totalsMessages,
+  copyMessages,
+  uiMessages,
+);
 
 export type GridMessageKey = keyof typeof gridMessages;
 export type TotalsMessageKey = keyof typeof totalsMessages;

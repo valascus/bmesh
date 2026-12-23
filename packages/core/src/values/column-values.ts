@@ -276,7 +276,8 @@ export const createColumnValues = <TRow>(
       applyColumnState: (patch, opts) => writeColumns(patch, opts?.origin ?? "api"),
       getNormalizedColumns: () => normalized,
       setMessages(next) {
-        if (deps.isDestroyed()) return err(gridError("lifecycle", "Grid is destroyed."));
+        const guard = notDestroyed();
+        if (guard) return guard;
         messages = next;
         // ADR-0012: silently update the snapshot (so newly-mounted cells + getSnapshot() readers
         // see the new messages) WITHOUT firing grid listeners, then re-format mounted cells via
@@ -289,7 +290,8 @@ export const createColumnValues = <TRow>(
         return ok(undefined);
       },
       setLocale(next) {
-        if (deps.isDestroyed()) return err(gridError("lifecycle", "Grid is destroyed."));
+        const guard = notDestroyed();
+        if (guard) return guard;
         if (next.length === 0) {
           return err(gridError("validation", "Locale must be a non-empty BCP-47 string."));
         }

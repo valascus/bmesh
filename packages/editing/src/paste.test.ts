@@ -315,3 +315,55 @@ describe("T-ED-28 exact decimals to 10 dp and timezone-free dates", () => {
     });
   });
 });
+
+describe("T-EX-01 what the grid copied is pasted back unchanged", () => {
+  const columns = [
+    { id: "note", kind: "text" as const },
+    { id: "amount", kind: "money" as const },
+    { id: "booked", kind: "date" as const },
+    { id: "status", kind: "select" as const, options: ["To do", "Done"] },
+  ];
+  const back = (text: string, locale = "en-GB", copied = false) =>
+    parsePasteGrid(text, { columns, startColumnId: "note", locale, copied });
+
+  it("reads quoted cells and takes the formula guard off again", () => {
+    const text = [
+      `'=1+1\t-1234.50\t2026-04-03\tTo do`,
+      `"a\tb"\t0.10\t2026-04-04\tDone`,
+      `"say ""x""\r\nand y"\t5\t2026-04-05\tDone`,
+      `''-5\t1\t2026-04-05\tDone`,
+    ].join("\r\n");
+    const { rows, errors } = back(text, "en-GB", true);
+    expect(errors).toEqual([]);
+    expect(rows).toEqual([
+      ["=1+1", "-1234.50", "2026-04-03", "To do"],
+      ["a\tb", "0.10", "2026-04-04", "Done"],
+      ['say "x"\r\nand y', "5", "2026-04-05", "Done"],
+      ["'-5", "1", "2026-04-05", "Done"],
+    ]);
+  });
+
+  it("keeps the quotes that a sheet did not add, and cells with an open one", () => {
+    expect(back('"a" b\t1\r\n"c"\t2\r\n"d\t3').rows).toEqual([
+      ['"a" b', "1"],
+      ['"c"', "2"],
+      ['"d', "3"],
+    ]);
+  });
+
+  it("does not take the point of a copied amount for a thousands separator", () => {
+    const text = "x\t1.234";
+    expect(back(text, "de-DE").rows).toEqual([["x", "1234"]]);
+    expect(back(text, "de-DE", true).rows).toEqual([["x", "1.234"]]);
+  });
+
+  it("reads a megabyte of quotes in no time", () => {
+    const start = performance.now();
+    for (const cell of ['"a\t', '"\t', '""\t', '"""x\t', '"a""\t']) {
+      for (const copied of [true, false]) {
+        back(cell.repeat(Math.floor(1_000_000 / cell.length)), "en-GB", copied);
+      }
+    }
+    expect(performance.now() - start).toBeLessThan(5_000);
+  });
+});

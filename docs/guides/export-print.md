@@ -10,7 +10,7 @@ prints the full grid by temporarily devirtualizing it. Export logic lives in
 Export is **viewport-independent**. The adapter seam is `exportRows?(request, ctx?)`,
 where `request` is an `ExportRequest<TRow>` that carries the active view shape
 (`filter`, `sort`, `groupBy`, `aggregations`) but **no `range`** — an export targets a
-*scope*, never a page:
+_scope_, never a page:
 
 ```ts
 export interface ExportRequest<TRow> {
@@ -105,8 +105,8 @@ import { buildExcelWorkbook } from "@bmesh/export-excel";
 const result = await api.exportData({
   format: "xlsx",
   scope: "all-filtered",
-  buildContent: ({ header, rawValues }) =>
-    buildExcelWorkbook({ sheetName: "Export", header, rows: rawValues }),
+  buildContent: ({ header, rawValues, columnTypes, timeZones }) =>
+    buildExcelWorkbook({ sheetName: "Export", header, rows: rawValues, columnTypes, timeZones }),
 });
 if (result.ok) {
   downloadBlob(
@@ -145,7 +145,15 @@ The print stylesheet ships from `@bmesh/themes/print.css`.
 ```tsx
 import { BMeshExportMenu } from "@bmesh/base-ui";
 
-<BMeshExportMenu api={api} fileName="rows" xlsxBuilder={buildExcelWorkbook} />;
+const buildXlsx = ({ header, rawValues, columnTypes, timeZones }) =>
+  buildExcelWorkbook({ header, rows: rawValues, columnTypes, timeZones });
+
+<BMeshExportMenu
+  api={api}
+  fileName="rows"
+  xlsxBuilder={buildXlsx}
+  onResult={(result) => !result.ok && toast(result.error.message)}
+/>;
 ```
 
 The CSV and Print items always render; the Excel item appears only when an

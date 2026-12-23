@@ -25,6 +25,9 @@ export type AuxRequest = <T>(
 /** Why a range is not selected although every request was answered. */
 export const rowsChanged = (): GridError => gridError("adapter", "The rows changed meanwhile.");
 
+/** Nothing is chosen: that is never sent, as a server takes "no filter" for every row. */
+export const NO_ROW_SELECTED = "No row is selected.";
+
 /** What reads the selection for an action says while a range is read, as the toolbar does. */
 export const rangePending = (): GridError =>
   gridError("validation", "A Shift-range is still being read.");
@@ -36,10 +39,11 @@ export interface RangeRun<TRow> {
   /** Why it ended early. */
   error: GridError | undefined;
   /**
-   * Rows that a live patch named since the gesture; `true` when it may have changed their place, or
-   * whether they are in the view.
+   * Rows that a live patch named since the gesture. 2: it may have changed their place, or whether they are in
+   * the view. 1: a whole row came, and what the query names is the same: it has another place only in an order
+   * of the server that no sort names. 0: a value changed.
    */
-  readonly heard: Map<string, boolean>;
+  readonly heard: Map<string, number>;
   /** One of them may have left its place. */
   moved: boolean;
   /** Rows deleted since the gesture; `true` for one that was not loaded, and may have been in a gap. */

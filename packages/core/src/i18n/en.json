@@ -40,6 +40,17 @@
   },
   "grid.copyEmpty": "Nothing selected to copy.",
   "grid.copyBlocked": "Cannot copy across unloaded rows. Scroll to load them first.",
+  "grid.copyReading": "Reading rows to copy…",
+  "grid.copyRefused": {
+    "one": "Copy up to {limit} row at a time",
+    "other": "Copy up to {limit} rows at a time"
+  },
+  "grid.copiedSaved": {
+    "one": "Cells copied: {cellCount}. {unsavedCells} has a change that is not saved; its saved value was copied.",
+    "other": "Cells copied: {cellCount}. {unsavedCells} have changes that are not saved; their saved values were copied."
+  },
+  "grid.copyDenied": "Copy was blocked by the browser",
+  "grid.copyFailed": "The rows could not be read. Nothing was copied.",
   "grid.selectAllExact": "Select all {count}",
   "grid.selectAllApproximate": "Select all ~{count}",
   "grid.selectAllMatching": "Select all matching rows",
