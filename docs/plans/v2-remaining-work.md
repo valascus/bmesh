@@ -156,7 +156,7 @@ The council asked for it before row mode. Go through the sessions branch by bran
 
 ### 5.3 Row mode of `@bmesh/editing`
 
-The design is in [`row-mode.md`](./row-mode.md), the price and the council's decision in [`row-mode-council.md`](./row-mode-council.md): 16,400 B gzip, provisional. The split of the texts has landed, and the two trials are done: [`row-mode-trials.md`](./row-mode-trials.md) says what they change in the design. Before it is built: the owner answers the questions of the design, and the place of the focused row is fixed in `@bmesh/react` (5.5).
+The design is in [`row-mode.md`](./row-mode.md), the price and the council's decision in [`row-mode-council.md`](./row-mode-council.md): 16,400 B gzip, provisional. The split of the texts has landed, and the two trials are done: [`row-mode-trials.md`](./row-mode-trials.md) says what they change in the design. Before it is built: the owner answers the questions of the design.
 
 **What it is for:** a form that shows its lines in a grid. The form library (for example react-hook-form) owns the values and the validation; the grid shows them and edits a row as a whole.
 
@@ -223,9 +223,7 @@ The owner wants these fixed before the rest of 5.4 (2026-12-23).
 
 Found on 2026-12-23, also open:
 
-- The menu behind the "⋮" button of an actions column is cut off by its own cell. Fixed on `landing/row-menu`, in review.
-- A composition (IME) in a cell breaks when its row is scrolled out of sight ("に日本" instead of "日本"), and an open native select closes. `body-rows.tsx` puts the focused row outside the window last in the list, so its element moves. The fix costs every grid 24 B gzip.
-- The row menu of the default action buttons: the keyboard opens it but does not reach its items, Escape leaves it open, and a click elsewhere does not close it.
+- A composition (IME) in a cell can still break in one rare case: a live change sends its row, while it is out of sight, to the other side of the window, and the user then scrolls there step by step.
 - A plain element that has the focus in a detail row loses Enter, Space, Home and the arrows to the grid. `data-bmesh-interactive` on it avoids that. No test yet.
 
 Found while the docs were written, in work on `work/optional-faults`: a bulk action with `requiresConfirm` runs without asking; a `date` column with text values throws without a `formatValue`; `useUrlState` keeps a filter on Back and overwrites `history.state` and the hash of a router; the REST adapter drops the search and `params` without a word, and its timeout ends as a network error; the finance texts are not translated by the i18next bridge.
