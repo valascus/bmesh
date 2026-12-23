@@ -135,6 +135,7 @@ const standalone = (numberFormat: Intl.NumberFormatOptions) => {
     diagnostics: createDiagnostics(),
     events: createGridEventChannels<Row>(),
     isLive: () => true,
+    named: () => undefined,
   } as GridContext<Row>;
   const store: ColumnValuesStore<Row> = {
     update: () => {},

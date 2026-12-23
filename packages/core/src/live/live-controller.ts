@@ -9,7 +9,6 @@ import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { FetchScheduler, GridContext, LiveController } from "../grid/internal/seams";
 import { changedFields } from "../grid/internal/equality";
 import { mergeLastChange } from "../grid/last-change";
-import { namesField } from "./names-field";
 import type { LastChange, LivePatch, PatchObserver } from "./patch";
 import { reportContradictions } from "./patch-check";
 import { createPatchQueue } from "./patch-queue";
@@ -240,8 +239,7 @@ export const createLiveController = <TRow>(
           const isOther = query.shows?.(of ?? fetch.askedFor?.()) === false;
           if (
             isOther &&
-            (patches.length === 0 ||
-              patches.some((patch) => !isSaved(patch) && namesField(patch, query.rowKey())))
+            (patches.length === 0 || patches.some((patch) => !isSaved(patch) && ctx.named(patch)))
           ) {
             // It reads the rows of the list again, and not those that are kept besides it.
             patches.forEach(deps.announced);

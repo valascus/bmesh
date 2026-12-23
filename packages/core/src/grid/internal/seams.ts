@@ -28,6 +28,7 @@ import type { SurfaceState } from "../../query/query-surface-model";
 import type { ExpansionDefault } from "../../group-tree/group-tree";
 import type { GroupScopePart } from "../../grouping/group-rows";
 import type { DeferredLive } from "../../live/live-model";
+import type { QueryNames } from "../../live/names-field";
 import type { LivePatch, LastChange, Patch } from "../../live/patch";
 import type { AuxRequest } from "../../selection/selection-host";
 import type { NormalizedColumn } from "../column-overlay";
@@ -90,6 +91,11 @@ export interface GridContext<TRow> {
   readonly events: GridEventChannels<TRow>;
   /** `started && !destroyed`. */
   isLive(): boolean;
+  /**
+   * Why a patch may change the rows of the committed query, their order or its groups; `counts`: how
+   * many match, or are in a group. Undefined when it does not (`live/names-field.ts`).
+   */
+  named(patch: LivePatch<TRow>, counts?: boolean): string | undefined;
   /** The deferred live mode, with the `live` option. */
   deferred?: DeferredLive<TRow> | undefined;
   /** No refresh is being answered: with the `openRow` option. */
@@ -161,6 +167,8 @@ export interface QueryController<TRow> extends Resettable {
   desired(): ViewQuery<TRow>;
   rowKey(): string;
   isGrouped(): boolean;
+  /** The fields that the committed query names; worked out once. */
+  names(): QueryNames;
   toQuery(range: Range): Query<TRow>;
   /** The query is the one on screen; true for none. */
   shows(of: ViewQuery<TRow> | undefined): boolean;

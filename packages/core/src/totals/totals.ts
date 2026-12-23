@@ -32,7 +32,7 @@ import { createOptionLock } from "../grid/internal/option-lock";
 import { createTaskScope } from "../grid/internal/task-scope";
 import { deepValueEquals } from "../grid/state-codec";
 import { lifecycleErr } from "../lifecycle/lifecycle";
-import { namesField } from "../live/names-field";
+import { namedBy, queryNames, type QueryNames } from "../live/names-field";
 import type { LivePatch } from "../live/patch";
 import { canonicalQueryKey } from "../query/canonical-key";
 import { programmaticFilterFieldIds } from "../query/state-refs";
@@ -86,7 +86,13 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
   let schema: readonly ColumnDef<TRow>[] | undefined;
   let rowKey: string | undefined;
   /** What the totals of the committed query are asked with; undefined when they cannot be. */
-  let wanted: { readonly key: string; readonly query: Omit<Query<TRow>, "range"> } | undefined;
+  let wanted:
+    | {
+        readonly key: string;
+        readonly query: Omit<Query<TRow>, "range">;
+        readonly names: QueryNames;
+      }
+    | undefined;
   /** The last answer; also of the query before this one, which may come back. */
   let last: Totals | undefined;
   let flight: AbortController | undefined;
@@ -206,7 +212,8 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
       aggregations: clauses,
     } as Omit<Query<TRow>, "range">;
     const key = canonicalQueryKey(of, { for: "totals" });
-    return key.ok ? { key: key.value, query: of } : undefined;
+    if (!key.ok) return undefined;
+    return { key: key.value, query: of, names: queryNames(of, ctx.schema(), true) };
   };
 
   // ─── The rule ───────────────────────────────────────────────────────────────
@@ -422,15 +429,8 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
     return shows(of);
   };
   /** A new value changes a total when the query or the sums name its field. */
-  const counts = (patch: LivePatch<TRow> | undefined): boolean => {
-    if (!patch || !wanted) return true;
-    const { key } = wanted;
-    const by = list(spec?.by).map((name) => {
-      const column = ctx.schema().find(({ id }) => id === name);
-      return column && isFieldBackedColumn(column) ? column.field : name;
-    });
-    return namesField(patch, key, `${key}|${by.join("|")}`);
-  };
+  const counts = (patch: LivePatch<TRow> | undefined): boolean =>
+    !patch || !wanted || namedBy(patch, wanted.names, api.getRow) !== undefined;
   Object.assign(selection, {
     announced(patch, waits) {
       announced(patch, waits);

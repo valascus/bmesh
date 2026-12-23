@@ -16,7 +16,7 @@
  */
 import { ascending } from "../grid/internal/equality";
 import type { LivePatch } from "../live/patch";
-import { changesMatch, namesField } from "../live/names-field";
+import { namedBy, type QueryNames } from "../live/names-field";
 import type { GetRowsResponse, GetRowsResult } from "../adapter/adapter";
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import { err, gridError, type AdapterResult, type GridError } from "../adapter/errors";
@@ -171,7 +171,7 @@ export interface FetchSchedulerDeps<TRow> {
   readonly ctx: GridContext<TRow>;
   readonly query: Pick<
     QueryController<TRow>,
-    "rowKey" | "toQuery" | "isGrouped" | "committed" | "shows"
+    "rowKey" | "toQuery" | "isGrouped" | "committed" | "names" | "shows"
   >;
   readonly tasks: TaskScope;
   readonly store: {
@@ -371,11 +371,13 @@ export const createFetchScheduler = <TRow>(
     pinned?: Pick<GetRowsResponse<T>, "pinnedTop" | "pinnedBottom">;
     /** Cursor views: the cursor that starts a block, learnt from the answer before it. */
     readonly cursors: Map<number, string>;
+    readonly names: QueryNames;
   }
   const views = new Map<string, FlatView<TRow>>();
   const viewOf = (viewKey: string): FlatView<TRow> => {
     let of = views.get(viewKey);
-    if (!of) views.set(viewKey, (of = { ...createExtent(), cursors: new Map() }));
+    if (!of)
+      views.set(viewKey, (of = { ...createExtent(), cursors: new Map(), names: query.names() }));
     return of;
   };
   /** Rows of the view: counted, estimated, or (a view that grows) once its end was seen. */
@@ -859,7 +861,9 @@ export const createFetchScheduler = <TRow>(
     const { rowId } = source;
     const current = query.rowKey();
     // The row may match another query now, or none. The current view keeps it until it is read again.
-    outdateViews((viewKey) => viewKey === current || !namesField(source, viewKey));
+    outdateViews(
+      (viewKey, { names }) => viewKey === current || !namedBy(source, names, blockCache.row),
+    );
     let awaited = false;
     for (const { viewKey, started, patched } of flights.all) {
       if (!started || viewKey !== current) continue;
@@ -1390,9 +1394,11 @@ export const createFetchScheduler = <TRow>(
    * Every cached flat view, or all but the current one, has to be read again: the rows of an earlier
    * query are kept for an undone change, and a refresh or a moved row concerns them as well.
    */
-  const outdateViews = (keeps: (viewKey: string) => boolean = () => false): void => {
+  const outdateViews = (
+    keeps: (viewKey: string, view: FlatView<TRow>) => boolean = () => false,
+  ): void => {
     for (const [viewKey, view] of views) {
-      if (keeps(viewKey)) continue;
+      if (keeps(viewKey, view)) continue;
       blockCache.markAllStale(viewKey);
       // The end is read again too: a shrink (E-24) must not be held up by the old one.
       reopenExtent(view);
@@ -1453,7 +1459,7 @@ export const createFetchScheduler = <TRow>(
     announced(patch) {
       const viewKey = query.rowKey();
       const view = views.get(viewKey);
-      if (view && (!patch || changesMatch(patch, viewKey))) view.doubt = flights.stamp();
+      if (view && (!patch || ctx.named(patch, true))) view.doubt = flights.stamp();
     },
     groupedTotal: () => groupFetch?.totalCount(),
     matches() {

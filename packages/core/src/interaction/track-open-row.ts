@@ -19,7 +19,6 @@ import type { GridContext, GridStore, QueryController } from "../grid/internal/s
 import { createTaskScope } from "../grid/internal/task-scope";
 import { deepValueEquals } from "../grid/state-codec";
 import type { GroupTreeController } from "../group-tree/group-tree-controller";
-import { namesField } from "../live/names-field";
 import type { LivePatch } from "../live/patch";
 import { interactionOf } from "./open-row";
 
@@ -217,7 +216,7 @@ const create = <TRow>(deps: OpenRowDeps<TRow>): void => {
       replace(rowId, row, patches);
     } else if (rows?.length !== 0) {
       return; // other rows than asked for: that says nothing
-    } else if (patches.some((patch) => namesField(patch, query.rowKey()))) {
+    } else if (patches.some((patch) => ctx.named(patch))) {
       // It may match since the server looked.
       if (!of.isAgain) reopen({ ...of, isAgain: true });
     } else tellMissing(rowId);

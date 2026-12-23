@@ -60,6 +60,7 @@ import type {
   TaskScope,
   ViewQuery,
 } from "../grid/internal/seams";
+import { queryNames, type QueryNames } from "../live/names-field";
 import { EMPTY_SELECTION_STATE } from "../selection/sel";
 import type { ColumnValuesModule } from "../values/column-values";
 import { canonicalQueryKey, rowBlockKey } from "./canonical-key";
@@ -531,8 +532,15 @@ export const createQueryController = <TRow>(
     },
   };
 
+  let named: { readonly of: unknown; readonly names: QueryNames } | undefined;
+
   return {
     api,
+    names() {
+      const of = committedState.viewQuery;
+      if (named?.of !== of) named = { of, names: queryNames(of, ctx.schema()) };
+      return named.names;
+    },
     committed: () => committedState.viewQuery as ViewQuery<TRow> & ViewQueryState<TRow>,
     desired: () => desiredState.viewQuery as ViewQuery<TRow> & ViewQueryState<TRow>,
     rowKey: () => committedState.key,

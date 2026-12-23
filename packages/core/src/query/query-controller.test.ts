@@ -46,6 +46,7 @@ const setup = (filterDebounceMs = 150) => {
     diagnostics,
     events: createGridEventChannels<Row>(),
     isLive: () => true,
+    named: () => undefined,
   };
   const columns = {
     columns: () => [],

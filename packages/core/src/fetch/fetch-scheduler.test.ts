@@ -9,6 +9,7 @@ import type { GridContext } from "../grid/internal/seams";
 import { createTaskScope } from "../grid/internal/task-scope";
 import type { LegacyProjection } from "../projection/projection";
 import { createManualScheduler } from "../testing/manual-scheduler";
+import { queryNames } from "../live/names-field";
 import type { ViewportController } from "../virtualizer/viewport-controller";
 import { createBlockCacheCore, DEFAULT_BLOCK_CACHE_POLICY } from "./block-cache";
 import { createFetchScheduler } from "./fetch-scheduler";
@@ -51,6 +52,7 @@ const setup = () => {
     diagnostics,
     events: createGridEventChannels<Row>(),
     isLive: () => true,
+    named: () => undefined,
   };
   let key = "k1";
   let visible = { firstIndex: 0, lastIndex: 49, firstVisibleIndex: 0, lastVisibleIndex: 9 };
@@ -71,6 +73,7 @@ const setup = () => {
       rowKey: () => key,
       toQuery: (range) => ({ range }),
       isGrouped: () => false,
+      names: () => queryNames<Row>({}, []),
       committed: () => ({}),
       shows: () => true,
     },

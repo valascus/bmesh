@@ -4,6 +4,7 @@ import { createDiagnostics } from "../diagnostics/diagnostics";
 import { createGridEventChannels } from "../grid/internal/events";
 import type { GridContext } from "../grid/internal/seams";
 import { createManualScheduler } from "../testing/manual-scheduler";
+import { namedBy, queryNames } from "./names-field";
 import { createLiveController, type LiveControllerDeps } from "./live-controller";
 import type { Patch, PatchObserver } from "./patch";
 
@@ -39,6 +40,12 @@ const setup = (size = 8, patchQueue: LiveControllerDeps<Row>["patchQueue"] = {})
     diagnostics: createDiagnostics(),
     events,
     isLive: () => true,
+    named: (patch) =>
+      namedBy(
+        patch,
+        queryNames<Row>(grouped ? { groupBy: [{ field: "amount" }] } : {}, []),
+        (rowId) => rows.find((r) => r.id === rowId),
+      ),
   } as GridContext<Row>;
 
   const rows: Row[] = Array.from({ length: size }, (_, i) => ({ id: `r${i}`, amount: i }));

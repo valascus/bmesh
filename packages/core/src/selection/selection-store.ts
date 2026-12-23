@@ -33,7 +33,6 @@ import type {
 } from "../grid/internal/seams";
 import type { GroupTreeController } from "../group-tree/group-tree-controller";
 import { encodePathKey, ROOT_PATH_KEY, type PathKey } from "../group-tree/path-key";
-import { changesMatch, namesField } from "../live/names-field";
 import type { LivePatch } from "../live/patch";
 import type { LegacyProjection } from "../projection/projection";
 import { programmaticFilterFieldIds } from "../query/state-refs";
@@ -803,7 +802,7 @@ const createSelectionStore = <TRow>(
     halt: restartRequests,
     announced(patch, waits) {
       // At once: the queue applies it with the next frame, and a count said to be exact is wrong now.
-      if (!patch || changesMatch(patch, query.rowKey())) outdate();
+      if (!patch || ctx.named(patch, true)) outdate();
       // An action gets the rows of the server, so a sum of before is not theirs any more.
       else if (waits) changedAt = clock += 1;
       for (const run of runs) {
@@ -814,7 +813,7 @@ const createSelectionStore = <TRow>(
           run.gone.set(patch.rowId, slotOf(patch.rowId) === undefined);
         } else {
           // A whole row may also have another place in an order of the server that no sort names.
-          const shapes = namesField(patch, query.rowKey()) ? 2 : +(patch.kind === "row-update");
+          const shapes = ctx.named(patch) ? 2 : +(patch.kind === "row-update");
           run.moved ||= shapes > 0 && patch.kind !== "row-insert";
           run.heard.set(patch.rowId, Math.max(shapes, run.heard.get(patch.rowId) ?? 0));
         }
@@ -870,7 +869,7 @@ const createSelectionStore = <TRow>(
         return;
       }
       const { rowId, kind } = patch;
-      if (changesMatch(patch, query.rowKey())) {
+      if (ctx.named(patch, true)) {
         if (told.has(rowId) || slotOf(rowId)) {
           told.set(rowId, told.get(rowId));
           doubts.add(rowId);
