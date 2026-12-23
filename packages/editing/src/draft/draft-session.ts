@@ -329,12 +329,12 @@ export const createDraftSession = <TRow>(
     readonly rules: CellEditor<TRow>;
   }
   let editables = new Map<string, Editable | undefined>();
-  let editablesOf: unknown;
+  let editablesOf: readonly unknown[] = [];
   /** How a column is filled in; undefined when it cannot be. */
   const editableOf = (column: NormalizedColumn<TRow>): Editable | undefined => {
     const all = api.getNormalizedColumns();
-    if (editablesOf !== all) {
-      editablesOf = all;
+    if (editablesOf[0] !== all || editablesOf[1] !== options.editors) {
+      editablesOf = [all, options.editors];
       editables = new Map();
     }
     if (editables.has(column.id)) return editables.get(column.id);

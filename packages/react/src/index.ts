@@ -13,6 +13,7 @@ export type {
 export { BMeshProvider, useGridApiContext } from "./hooks/use-grid-api-context";
 export { useGridMessages, type FormatGridMessage } from "./i18n/use-grid-messages";
 export { useGridSelector } from "./hooks/use-grid-selector";
+export { useColumnLayout } from "./hooks/use-column-layout";
 export { useGridLayout } from "./hooks/use-grid-layout";
 export { usePortalContainer, useTestId } from "./hooks/use-grid-options";
 export { rowCheckboxPart } from "./hooks/grid-options";

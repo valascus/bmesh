@@ -1,0 +1,203 @@
+/**
+ * The element of the draft rows, between the header of the grid and its list. It is outside of the list's
+ * scroller, so the virtual rows need no correction and the drafts stay in sight; it has a scroller of its own
+ * for many drafts, and goes left and right with the list.
+ *
+ * It also decides where the focus goes when a draft that had it leaves: never to the page (INV-12).
+ */
+import type { GridApi } from "@bmesh/core";
+import { DRAFT, FIELD } from "./draft-field";
+
+export interface FieldTarget {
+  readonly draftId: string;
+  readonly columnId?: string;
+}
+
+export interface BandHost {
+  readonly element: HTMLElement;
+  show(isShown: boolean): void;
+  /** Now, or once the field is drawn. */
+  focus(target: FieldTarget): void;
+  focused(target: FieldTarget): void;
+  /** These rows were created: the focus of a draft that leaves goes to the first of them. */
+  created(rowIds: readonly string[]): void;
+  /** Called after each commit of the rows. */
+  settle(): void;
+  /** Shows the error of the field with the focus below it, or nothing. */
+  explain(): void;
+  /** Moves the focus to the active cell of the grid. */
+  leave(): void;
+  dispose(): void;
+}
+
+export const createBandHost = <TRow>(
+  grid: HTMLElement,
+  api: GridApi<TRow>,
+  label: string,
+  /** The element of the message: in the top layer, where nothing clips it. */
+  tip: HTMLElement,
+): BandHost => {
+  const { ownerDocument: doc } = grid;
+  const element = doc.createElement("div");
+  // `bmesh-top-band` is what the geometry of the grid measures.
+  element.className = "bmesh-drafts bmesh-top-band";
+  element.setAttribute("role", "rowgroup");
+  element.setAttribute("aria-label", label);
+  let wanted: FieldTarget | undefined;
+  /** The field with the focus, and the place of its draft then. */
+  let last: { readonly target: FieldTarget; readonly index: number } | undefined;
+  let rowIds: readonly string[] = [];
+
+  const rows = (): HTMLElement[] => [...element.querySelectorAll<HTMLElement>(`[${DRAFT}]`)];
+  const fieldIn = (row: HTMLElement, columnId: string | undefined): HTMLElement | undefined => {
+    const fields = [...row.querySelectorAll<HTMLElement>(`[${FIELD}]`)];
+    return fields.find((field) => field.getAttribute(FIELD) === columnId) ?? fields[0];
+  };
+  const viewport = (): HTMLElement | null => grid.querySelector<HTMLElement>(".bmesh-viewport");
+
+  const leave = (): void => {
+    const stops = [...grid.querySelectorAll<HTMLElement>('[tabindex="0"]')];
+    const cell = stops.find((stop) => !element.contains(stop));
+    (cell ?? viewport() ?? grid).focus({ preventScroll: true });
+  };
+  const tryFocus = (): boolean => {
+    if (wanted === undefined || !element.isConnected) return false;
+    const { draftId, columnId } = wanted;
+    const row = rows().find((each) => each.getAttribute(DRAFT) === draftId);
+    const field = row && fieldIn(row, columnId);
+    if (field === undefined) return false;
+    wanted = undefined;
+    field.focus();
+    if (field instanceof doc.defaultView!.HTMLInputElement) field.select();
+    return true;
+  };
+
+  /** The focus was in a draft that is gone: the page has it now. */
+  const rescue = (): void => {
+    const { activeElement } = doc;
+    if (last === undefined || (activeElement !== null && activeElement !== doc.body)) return;
+    const { target, index } = last;
+    last = undefined;
+    const left = rows();
+    const near = left[Math.min(index, left.length - 1)];
+    const field = near && fieldIn(near, target.columnId);
+    if (field !== undefined) {
+      field.focus();
+      return;
+    }
+    leave(); // at once, so that no key is lost; then to the item itself, when it is there
+    const [first] = rowIds;
+    const { visibleStart, visibleMain } = api.getSnapshot().columnLayout;
+    const columnId = target.columnId ?? [...visibleStart, ...visibleMain][0]?.id;
+    if (first !== undefined && api.getRow(first) !== undefined) api.focusCell(first, columnId);
+  };
+
+  const explain = (): void => {
+    const active = doc.activeElement;
+    const field = active !== null && element.contains(active) ? active : undefined;
+    const id = field?.getAttribute("aria-describedby");
+    const text = (id && doc.getElementById(id)?.textContent) || "";
+    const content = tip.firstElementChild!;
+    if (content.textContent !== text) content.textContent = text;
+    tip.toggleAttribute("data-visible", text !== "");
+    const isOpen = tip.matches("[popover]") && typeof tip.showPopover === "function";
+    if (text === "") {
+      if (isOpen && tip.matches(":popover-open")) tip.hidePopover();
+      return;
+    }
+    if (isOpen && !tip.matches(":popover-open")) tip.showPopover();
+    const { innerWidth, innerHeight } = doc.defaultView!;
+    const box = field!.getBoundingClientRect();
+    const { width, height } = tip.getBoundingClientRect();
+    const isBelow = box.bottom + 2 + height <= innerHeight;
+    tip.style.top = `${isBelow ? box.bottom + 2 : Math.max(0, box.top - 2 - height)}px`;
+    tip.style.left = `${Math.max(0, Math.min(box.left, innerWidth - width))}px`;
+  };
+
+  // Both ways: a field that gets the focus is scrolled into view here, a gesture scrolls the list.
+  const follow = (): void => {
+    const list = viewport();
+    if (list !== null && element.scrollLeft !== list.scrollLeft) {
+      element.scrollLeft = list.scrollLeft;
+    }
+  };
+  const lead = (): void => {
+    const list = viewport();
+    if (list !== null && element.scrollLeft !== list.scrollLeft) {
+      list.scrollLeft = element.scrollLeft;
+    }
+  };
+  /** Half of the grid at most; the list needs the rest. The end panes line up with those of the list. */
+  const fit = (): void => {
+    const list = viewport();
+    const { rowHeight } = api.getSnapshot().viewport;
+    element.style.maxHeight = `${Math.max(2 * rowHeight, Math.floor(grid.clientHeight / 2))}px`;
+    if (list === null) return;
+    const bar = list.offsetWidth - list.clientWidth;
+    const own = element.offsetWidth - element.clientWidth;
+    element.style.setProperty("--bmesh-draft-gutter", `${Math.max(0, bar - own)}px`);
+    follow();
+  };
+  const onScroll = (event: Event): void => {
+    if (event.target === element) lead();
+    else if (event.target === viewport()) follow();
+    if (tip.hasAttribute("data-visible")) explain();
+  };
+  grid.addEventListener("scroll", onScroll, true);
+  // A `<select>` has no text to copy: the grid would copy its own cell.
+  const onCopy = (event: Event): void => event.stopPropagation();
+  element.addEventListener("copy", onCopy);
+  const onFocus = (): void => queueMicrotask(explain);
+  element.addEventListener("focusin", onFocus);
+  element.addEventListener("focusout", onFocus);
+  doc.defaultView!.addEventListener("scroll", onFocus, true);
+  const resize =
+    typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(() => fit());
+
+  return {
+    element,
+    show(isShown) {
+      if (isShown === element.isConnected) return;
+      if (isShown) {
+        const header = grid.querySelector(":scope > .bmesh-header");
+        if (header) header.after(element);
+        else grid.prepend(element);
+        resize?.observe(grid);
+        resize?.observe(element);
+        fit();
+        tryFocus();
+        return;
+      }
+      resize?.disconnect();
+      element.remove();
+      rescue();
+    },
+    focus(target) {
+      wanted = target;
+      tryFocus();
+    },
+    focused(target) {
+      const index = rows().findIndex((row) => row.getAttribute(DRAFT) === target.draftId);
+      last = { target, index };
+      wanted = undefined;
+    },
+    created(ids) {
+      rowIds = ids;
+    },
+    settle() {
+      fit();
+      if (!tryFocus()) rescue();
+    },
+    leave,
+    explain,
+    dispose() {
+      doc.defaultView?.removeEventListener("scroll", onFocus, true);
+      element.removeEventListener("focusin", onFocus);
+      element.removeEventListener("focusout", onFocus);
+      grid.removeEventListener("scroll", onScroll, true);
+      element.removeEventListener("copy", onCopy);
+      resize?.disconnect();
+      element.remove();
+    },
+  };
+};
