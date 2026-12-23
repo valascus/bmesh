@@ -466,10 +466,10 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
     });
   const editing = (over: Record<string, number> = {}) =>
     measured({
-      editingCellsGzipBytes: 23_330,
+      editingCellsGzipBytes: 26_604,
       editingItemsGzipBytes: 18_140,
       editingBothGzipBytes: 99_999, // reported only
-      editingCellsMinBytes: 68_534,
+      editingCellsMinBytes: 71_234,
       editingItemsMinBytes: 49_201,
       ...over,
     });

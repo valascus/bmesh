@@ -20,7 +20,7 @@ Nothing was published yet and nobody uses bmesh: what is built here is the first
 | Reference pages: Items page and Close summary                | done; the time to open the Items page waits for the quiet run |
 | Editing (a): cells                                           | done                                                          |
 | Editing (b): new items and paste                             | done                                                          |
-| Editing: a saved row goes to its place later                 | built on its own branch, **not ready** (section 5.1)          |
+| Editing: a saved row goes to its place later                 | done; what is open is in section 5.1                          |
 | Editing (c): row mode for form tables                        | **not started** (section 5.3)                                 |
 | Release preparation                                          | packaging and CI done; the rest in section 5.4                |
 
@@ -97,10 +97,10 @@ Adapt the number of parts to the computer. Measure sizes with the Bun version th
 | Core only                                                                  | 56,818 B (now 56,606)                   |
 | Product page                                                               | 139,264 B (136 KB), final (now 138,454) |
 | Column parts, over the product page                                        | 14,626 B                                |
-| Checkbox column                                                            | 2,953 B                                 |
-| Search / live updates / totals                                             | 3,796 / 7,383 / 4,640 B                 |
+| Checkbox column, **minified**                                              | 8,106 B                                 |
+| Search / live updates / totals, **minified** (council of 2026-12-23)       | 9,795 / 19,325 / 11,968 B               |
 | Opt-in parts, **minified**: block export, cell copy, open row, keep on top | 10,753 / 13,074 / 3,889 / 4,033 B       |
-| Editing cells / new items (provisional)                                    | 23,330 / 18,140 B                       |
+| Editing cells / new items (provisional)                                    | 26,604 / 18,140 B                       |
 
 - The room under the first two ceilings is for faults that users can see. No feature gets bytes there.
 - A fix for such a fault is never made weaker to save bytes. If it does not fit, the council decides the same day. A debt it allows is written into the allowances, is at most 150 B in all, and no feature lands while one is open.
@@ -135,11 +135,11 @@ No request for a re-render, a resize, a column move or a selection; no duplicate
 
 **What the owner decided:** a row that was edited stays where it is until the grid has to load more rows. Then it goes to its real place.
 
-**The design that is built** (branch of the held rows): the loaded blocks are always the server's list, asked for in whole blocks. A held row is only a matter of how that list is shown. With live patches the server's steps for held rows are kept in order and applied before the page that needs them. Without live patches the blocks on screen are read again with the new rows and land together, all or none. A row that is being edited or saved is drawn beside its old neighbours. When a held row above the window goes, the scroll offset takes in its height.
+**Done** (2026-12-23), after four reviews. **The design:** the loaded blocks are always the server's list, asked for in whole blocks. A held row is only a matter of how that list is shown. With live patches the server's steps for held rows are kept in order and applied before the page that needs them. Without live patches the blocks on screen are read again with the new rows and land together, all or none. A row that is being edited or saved is drawn beside its old neighbours. When a held row above the window goes, the scroll offset takes in its height.
 
 **Open:**
 
-1. Sizes: with the fixes of the fourth review cells are 26,346 B gzip and 70,400 B minified. The council decided on their ceiling: the size at the landing plus 3%, for the known faults only ([`cells-council.md`](./cells-council.md)).
+1. Sizes: cells stand at 26,346 B gzip and 70,400 B minified, under the ceilings of the council of 26,604 and 71,234 B ([`cells-council.md`](./cells-council.md)). What is left is for the known faults only.
 2. While pages that have landed wait for others that are on their way, nothing is published, also not the scroll offset (T-ED-29 seeds 9100204 and 80200104, T-ED-35 seeds 43000386 and 43000345: the test compares with an offset that the user has left). The rows of the new place come with the last page. Letting the offset through needs a few bytes in core.
 3. Found by the last seeds of the hunt, and older than it (the same on the commit before it):
    - T-ED-29 seed 90400552: a row whose save is on its way, and does not change its place, is lost from the loaded rows when another row that moved pushes it over the edge of a page that is read again. It was not on screen. To keep every such row apart is not the answer: that opens gaps (T-ED-35 seeds 90200408 and 41000456).

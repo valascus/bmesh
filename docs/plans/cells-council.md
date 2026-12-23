@@ -73,7 +73,7 @@ Three models from two vendors, each asked alone with this paper.
 
 | Question               | Decided                                                                                                                                                                                       | Votes                                                                                |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Cells                  | **Option A.** The ceilings are the size at the landing commit plus 3%, rounded down, and provisional. The 3% is for the known faults, not for features                                        | 3 of 3                                                                               |
+| Cells                  | **Option A.** The ceilings are the size in this paper plus 3%, rounded down: 26,604 B gzip and 71,234 B minified, provisional. The 3% is for the known faults, not for features               | 3 of 3                                                                               |
 | New items              | Their ceilings stay                                                                                                                                                                           | 1 for staying, 1 for lowering them to 3% over today, 1 said nothing                  |
 | Four parts of the page | **Minified plus 3% binds.** The gzip size may be 180 B over the old ceiling, which is the most that was seen to move without a cause; beyond that the build fails and the council looks at it | 3 of 3 for minified; 1 for such a second limit, 1 for a warning, 1 for a report only |
 
@@ -87,3 +87,5 @@ Three models from two vendors, each asked alone with this paper.
 - **The column parts** are the difference of two pages as well. They stay in gzip while they have room (about 400 B).
 
 **A smaller design?** Two members named the same one: when held rows go, drop every block that the read did not cover, and load it again on a scroll. Their guess is 1.8 to 3 KB minified. It costs requests and placeholders on the way back, and the first rule of this grid is not to read without a reason. Not taken.
+
+**At the landing.** One more review found a request that was repeated in every frame while the server failed, and random tests with failing reads found four more faults. Their fixes cost 516 B gzip and 1,240 B minified. The ceilings were not moved for them: cells stand at 26,346 and 70,400 B, and about a third of the 3% is left.
