@@ -481,3 +481,39 @@ it("T-QS-16 money and number columns filter by amount, not as text (INV-10)", ()
   expect(matching(Operator.Gt, "9007199254740993.00")).toEqual(["9007199254740993.01"]);
   expect(matching(Operator.Eq, "9007199254740993.00")).toEqual([]);
 });
+
+it("T-QS-22 what does not compare matches no comparison, and never every row", () => {
+  const matching = (
+    type: "currency" | "number" | "text",
+    cells: readonly unknown[],
+    op: Operator,
+    value: unknown,
+  ) =>
+    cells.filter((v) =>
+      evaluateFilter(
+        { kind: "predicate", predicate: { field: "v", op, value } },
+        { v },
+        {
+          columns: [{ id: "v", field: "v", type } as ColumnDef<{ v: unknown }>],
+          capabilities: defaultInMemoryCapabilities(),
+        },
+      ),
+    );
+  const comparisons = [Operator.Gt, Operator.Gte, Operator.Lt, Operator.Lte];
+  for (const type of ["currency", "number"] as const) {
+    for (const cells of [
+      [5, 2000, 0],
+      ["5.00", "2000.00", "0"],
+    ]) {
+      for (const text of ["1,000", "abc", Number.NaN]) {
+        for (const op of comparisons) expect(matching(type, cells, op, text)).toEqual([]);
+        expect(matching(type, cells, Operator.Between, [text, 10])).toEqual([]);
+        expect(matching(type, cells, Operator.Between, [0, text])).toEqual([]);
+      }
+    }
+    // A cell that is no amount is in no range either.
+    expect(matching(type, [Number.NaN, "n/a", 7], Operator.Gte, 1)).toEqual([7]);
+    expect(matching(type, [Number.NaN, "n/a", 7], Operator.Lte, 9)).toEqual([7]);
+  }
+  expect(matching("text", ["b", "a", "c"], Operator.Gte, "b")).toEqual(["b", "c"]);
+});

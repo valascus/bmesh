@@ -68,6 +68,13 @@ export interface Resettable {
   dispose(): void;
 }
 
+export interface AutoWidths {
+  /** Undefined while there is nothing to measure. */
+  width(columnId: string): number | undefined;
+  /** Another value once a width that was given, or not given, is another one now. */
+  epoch(): unknown;
+}
+
 export interface GridContext<TRow> {
   /** Never capture the result: P0's `setAdapter` swaps it in place. */
   adapter(): Adapter<TRow>;
@@ -85,6 +92,8 @@ export interface GridContext<TRow> {
   isLive(): boolean;
   /** The deferred live mode, with the `live` option. */
   deferred?: DeferredLive<TRow> | undefined;
+  /** The measured widths of `"auto"` columns, with the `viewState` option. */
+  autoWidth?: AutoWidths | undefined;
 }
 
 export interface ApiFragment<TRow, K extends keyof GridApi<TRow>> {
@@ -103,6 +112,8 @@ export interface GridStore<TRow> extends Omit<SubscriptionsStore<GridSnapshot<TR
    */
   updateOwed(updater: (prev: GridSnapshot<TRow>) => GridSnapshot<TRow>): void;
   flushOwed(): void;
+  /** Runs `run`; however often it updates the store, listeners hear about it once, at its end. */
+  batch<T>(run: () => T): T;
   readonly queryState: {
     dispatch(e: StateEvent<TRow>): void;
   };

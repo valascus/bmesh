@@ -54,6 +54,7 @@ export interface DensityHost {
    * is true the public setters fail with `validation` / `controlled-option`. Returns the removal.
    */
   setControlGuard(isControlled: (name: DensityOption) => boolean): () => void;
+  isControlled(name: DensityOption): boolean;
   /** The prop path: applies regardless of the guard. */
   applyDensity(density: DensityValue): AdapterResult<void>;
   applyLook(look: Partial<LookValue>): AdapterResult<void>;
@@ -159,9 +160,12 @@ export const createDensityHost = <TRow>(api: GridApi<TRow>): DensityHost => {
     return ok(undefined);
   };
 
+  const isControlled = (name: DensityOption): boolean => guard?.(name) === true;
+
   return {
+    isControlled,
     setDensity: (density) =>
-      guard?.("density") === true ? controlledError("density") : applyDensity(density),
+      isControlled("density") ? controlledError("density") : applyDensity(density),
     getDensity: resolve,
     subscribeDensity(listener) {
       densityListeners.add(listener);
@@ -169,7 +173,7 @@ export const createDensityHost = <TRow>(api: GridApi<TRow>): DensityHost => {
         densityListeners.delete(listener);
       };
     },
-    setLook: (patch) => (guard?.("look") === true ? controlledError("look") : applyLook(patch)),
+    setLook: (patch) => (isControlled("look") ? controlledError("look") : applyLook(patch)),
     getLook: () => look,
     isLookExplicit: () => lookExplicit,
     subscribeLook(listener) {

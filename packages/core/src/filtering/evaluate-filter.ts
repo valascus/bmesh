@@ -46,10 +46,13 @@ const equals = (left: unknown, right: unknown, numeric: boolean): boolean => {
   return Object.is(a, b);
 };
 
+/** `undefined` when the two do not compare: such a row matches no `gt`, `gte`, `lt`, `lte` or `between`. */
 const compare = (left: unknown, right: unknown, numeric: boolean): number | undefined => {
   const [a, b] = comparable(left, right, numeric);
   if (a == null || b == null) return undefined;
-  return a < b ? -1 : a > b ? 1 : 0;
+  // A number column compares amounts. Text that is still text here is none, such as "1,000".
+  if (numeric && (typeof a === "string" || typeof b === "string")) return undefined;
+  return a < b ? -1 : a > b ? 1 : a <= b ? 0 : undefined;
 };
 
 const evaluatePredicateValue = (

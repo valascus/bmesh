@@ -193,6 +193,8 @@ describe("query controller (P1 b2)", () => {
     const result = t.query.assign({
       programmaticFilter: undefined,
       columnFilters: undefined,
+      surface: undefined,
+      key: "by-amount",
       viewQuery: { sort: [{ field: "amount", direction: "desc" }] },
     });
     expect(result.facets).toEqual(["sort"]);

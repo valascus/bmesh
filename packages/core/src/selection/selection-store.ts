@@ -25,6 +25,7 @@ import type { SelectionChangeEvent, SelectionNarrowedEvent } from "../grid/event
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import { selectionsEqual } from "../grid/internal/equality";
 import type {
+  QueryCommit,
   GridContext,
   QueryController,
   SelectionStore,
@@ -170,12 +171,16 @@ export interface ScopedSelectionStore<TRow> extends SelectionStore<TRow> {
    */
   init(raw: unknown, widened: boolean): void;
   /**
-   * The query changed in `facets`: the policy decides what stays selected; with `saved`, that selection
+   * The query changed: the policy decides what stays selected; with `saved`, that selection
    * takes its place, or only its ticked ids when it describes rows of another query. `widened`: the
    * state lost a filter, so its query matches more than it did. Nothing is published: call the result
    * once the new query is.
    */
-  change(facets: readonly QueryFacet[], saved?: Selection<TRow>, widened?: boolean): () => void;
+  change(
+    commit: Pick<QueryCommit, "facets" | "filterChanged">,
+    saved?: Selection<TRow>,
+    widened?: boolean,
+  ): () => void;
   /** The selection part of an export request. */
   exportPayload(): AdapterResult<Pick<ExportRequest<TRow>, "selection" | "selectionFilter">>;
 }
@@ -879,18 +884,19 @@ const createSelectionStore = <TRow>(
       if (store.getSnapshot().selectionAnchorId === rowId) forgetAnchor();
       if (has(rowId)) write(removeIds(get(), [rowId]), "patch");
     },
-    onQueryCommitted({ facets, filterChanged }) {
-      // Another expression of a computed column that the filter reads is another filter.
-      const isSaid = facets.some((f) => f === "filter" || f === "search" || f === "params");
-      self.change(filterChanged && !isSaid ? [...facets, "filter"] : facets)();
-    },
+    onQueryCommitted: (commit) => self.change(commit)(),
     read: parse,
     init(raw, widened) {
       const saved = parse<TRow>(raw);
       const { lost: narrowed } = apply([], saved.ok ? saved.value : undefined, widened);
       owed = saved.ok ? narrowed : { dropped: ["base", "rules", "ids"] };
     },
-    change: (facets, saved, widened) => apply(facets, saved, widened).announce,
+    change({ facets, filterChanged }, saved, widened) {
+      // Another expression of a computed column that the filter reads is another filter.
+      const isSaid = facets.some((f) => f === "filter" || f === "search" || f === "params");
+      const read = filterChanged && !isSaid ? [...facets, "filter" as const] : facets;
+      return apply(read, saved, widened).announce;
+    },
     exportPayload() {
       if (store.getSnapshot().rangeResolving) return err(rangePending());
       const selection = get();

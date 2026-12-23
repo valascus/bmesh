@@ -146,7 +146,7 @@ export function resolveColumnValues<TRow>(column: ColumnDef<TRow>): ResolvedColu
 /** Resolved value roles for a column set, looked up by column id or field. */
 export interface ColumnValuesModel<TRow> {
   readonly columns: readonly ResolvedColumnValues<TRow>[];
-  /** Resolves a query field: a column id first, then a backing field. */
+  /** Resolves a query field: a backing field first, as a filter does, then a column id. */
   get(key: string): ResolvedColumnValues<TRow> | undefined;
 }
 
@@ -164,7 +164,7 @@ export function createColumnValuesModel<TRow>(
   }
   return {
     columns: resolved,
-    get: (key) => byId.get(key) ?? byField.get(key),
+    get: (key) => byField.get(key) ?? byId.get(key),
   };
 }
 

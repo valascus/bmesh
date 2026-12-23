@@ -481,6 +481,29 @@ describe("CellEditing", () => {
     expect(h.saves).toHaveLength(0);
   });
 
+  it("T-VS-01 a view under an open editor and a draft: nothing is sent, and the draft stays marked", async () => {
+    const h = await mount({ rows: 3, view: true });
+    open("r1", "name");
+    fireEvent.input(input(), { target: { value: "half" } });
+    act(() => h.session.park());
+    open("r0", "amount");
+    fireEvent.input(input(), { target: { value: "5" } });
+    const view = h.api.getViewState();
+    const apply = async (next: object): Promise<void> => {
+      act(() => void expect(h.api.applyViewState({ ...view, ...next }).ok).toBe(true));
+      await h.settled();
+    };
+    await apply({ sort: [{ columnId: "amount", direction: "desc" }] });
+    await eventually(() => expect(input().value).toBe("5"));
+    // The view hides the column of the editor: what was typed becomes a draft.
+    await apply({ columns: { ...view.columns, hidden: ["amount"] } });
+    expect(h.saves).toEqual([]);
+    expect(h.session.isDirty("r0")).toBe(true);
+    await apply({});
+    await eventually(() => expect(h.session.isDirty("r0")).toBe(true));
+    expect(h.saves).toEqual([]);
+  });
+
   it("T-ED-03 F2 on a locked cell: `editRejected`, no editor, aria-readonly", async () => {
     const h = await mount({ isRowLocked: ({ id }) => id === "r1" });
     const reasons: string[] = [];

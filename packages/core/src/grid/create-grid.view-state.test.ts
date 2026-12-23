@@ -113,7 +113,10 @@ describe("createGrid view state", () => {
       })(t.api.getViewState()),
     );
     await t.drain();
-    expect(result).toEqual({ ok: true, value: { dropped: [] } });
+    expect(result).toEqual({
+      ok: true,
+      value: { applied: t.api.getViewState(), dropped: [], ignored: [] },
+    });
     expect(t.fetchesSince(start)).toBe(1);
     const state = t.api.getState();
     expect(state.sort).toEqual([{ field: "amount", direction: "desc" }]);
@@ -291,7 +294,10 @@ describe("createGrid view state", () => {
 
     const result = t.api.resetViewState();
     await t.drain();
-    expect(result).toEqual({ ok: true, value: { dropped: [] } });
+    expect(result).toEqual({
+      ok: true,
+      value: { applied: t.api.getViewState(), dropped: [], ignored: [] },
+    });
     expect(t.api.getViewState()).toEqual(t.api.getDefaultViewState());
     const state = t.api.getState();
     expect(state.sort).toEqual([]);

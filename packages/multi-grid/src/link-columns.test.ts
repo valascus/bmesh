@@ -1,9 +1,13 @@
 import {
   createGrid,
+  diffViewState,
   InMemoryAdapter,
+  viewState,
   type ColumnDef,
   type ColumnsChangeEvent,
+  type CreateGridOptions,
   type GridApi,
+  type ViewStateChange,
 } from "@bmesh/core";
 import { createManualScheduler } from "@bmesh/core/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -21,7 +25,10 @@ afterEach(() => {
 const column = (id: string, extra: Partial<ColumnDef<Row>> = {}): ColumnDef<Row> =>
   ({ id, field: id, type: "string", ...extra }) as unknown as ColumnDef<Row>;
 
-const makeGrid = (columns: readonly (string | ColumnDef<Row>)[]) => {
+const makeGrid = (
+  columns: readonly (string | ColumnDef<Row>)[],
+  options: Partial<CreateGridOptions<Row>> = {},
+) => {
   const adapter = new InMemoryAdapter<Row>({
     rows: [{ id: "1" }],
     columns: columns.map((c) => (typeof c === "string" ? column(c) : c)),
@@ -29,7 +36,7 @@ const makeGrid = (columns: readonly (string | ColumnDef<Row>)[]) => {
   });
   const getRows = vi.spyOn(adapter, "getRows");
   const scheduler = createManualScheduler();
-  const api = createGrid<Row>({ adapter, getRowId: (row) => row.id, scheduler });
+  const api = createGrid<Row>({ adapter, getRowId: (row) => row.id, scheduler, ...options });
   grids.push(api);
   const events: ColumnsChangeEvent[] = [];
   api.events.columnsChange.subscribe((event) => events.push(event));
@@ -243,5 +250,54 @@ describe("linkColumns (§7.12, §8.8)", () => {
     linkColumns([a.api])();
     linkColumns([a.api, a.api])();
     expect(a.events).toEqual([]);
+  });
+
+  it("T-VS-05 a view of one grid is one change of the linked one, and no echo", async () => {
+    const a = makeGrid(["x", "y", "z"], { viewState: viewState() });
+    const b = makeGrid(["x", "y", "z"], { viewState: viewState() });
+    await Promise.all([a.settle(), b.settle()]);
+    linkColumns([a.api, b.api]);
+    a.getRows.mockClear();
+    b.getRows.mockClear();
+    const changes: Record<"a" | "b", ViewStateChange[]> = { a: [], b: [] };
+    a.api.subscribeViewState((_, change) => changes.a.push(change));
+    b.api.subscribeViewState((_, change) => changes.b.push(change));
+    const published = { a: 0, b: 0 };
+    a.api.subscribe(() => (published.a += 1));
+    b.api.subscribe(() => (published.b += 1));
+
+    const result = a.api.applyViewState({
+      version: 1,
+      columns: {
+        order: ["z", "x", "y"],
+        widths: { x: 222, y: "auto" },
+        hidden: ["y"],
+        pinned: { z: "start" },
+      },
+      sort: [{ columnId: "x", direction: "desc" }],
+    });
+    const facets = ["order", "widths", "hidden", "pinned"];
+    expect(result.ok).toBe(true);
+    expect(changes).toEqual({
+      a: [{ facets: [...facets, "sort"], origin: "api" }],
+      b: [{ facets, origin: "link" }],
+    });
+    expect(published).toEqual({ a: 1, b: 1 });
+    expect(b.columns()).toEqual(a.columns());
+    expect(result.ok && diffViewState(result.value.applied, a.api.getViewState())).toEqual([]);
+    await Promise.all([a.settle(), b.settle()]);
+    expect([a.getRows.mock.calls.length, b.getRows.mock.calls.length]).toEqual([1, 0]);
+  });
+
+  it("T-LK-09 what a link copied is not taken for a change of that grid later", () => {
+    const a = makeGrid(["x", "y"]);
+    const b = makeGrid(["x", "y"]);
+    linkColumns([a.api, b.api]);
+    a.api.setColumnWidth("x", 200);
+    // Set aside from the link, as another link would.
+    a.api.applyColumnState({ widths: { x: 300 } }, { origin: "link" });
+    b.api.setColumnWidth("y", 90);
+    expect(a.columns().widths).toEqual({ x: 300, y: 90 });
+    expect(b.columns().widths).toEqual({ x: 200, y: 90 });
   });
 });

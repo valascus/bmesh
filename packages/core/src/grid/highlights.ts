@@ -1,74 +1,36 @@
 export interface HighlightStore {
   add(rowIds: readonly string[], className: string): void;
-  /** One class, or all; with `rowIds` only from those rows. */
+  /** One class, or all. */
   clear(className?: string): void;
+  /** The classes by row id: the same object until a class is added or removed. */
   snapshot(): ReadonlyMap<string, ReadonlySet<string>>;
-  onChange(listener: () => void): () => void;
 }
 
 export const createHighlightStore = (): HighlightStore => {
-  // Forward: rowId -> set of classNames
-  let forward = new Map<string, Set<string>>();
-  // Inverse: className -> set of rowIds
-  let inverse = new Map<string, Set<string>>();
-  let snapshotRef: ReadonlyMap<string, ReadonlySet<string>> = forward;
-  const listeners = new Set<() => void>();
-
-  const notify = () => {
-    snapshotRef = new Map(forward);
-    for (const l of listeners) l();
-  };
+  let rows: ReadonlyMap<string, ReadonlySet<string>> = new Map();
 
   return {
     add(rowIds, className) {
-      let changed = false;
-      let invForClass = inverse.get(className);
-      if (!invForClass) {
-        invForClass = new Set();
-        inverse.set(className, invForClass);
-      }
-      for (const id of rowIds) {
-        let classes = forward.get(id);
-        if (!classes) {
-          classes = new Set();
-          forward.set(id, classes);
-        }
-        if (!classes.has(className)) {
-          classes.add(className);
-          invForClass.add(id);
-          changed = true;
-        }
-      }
-      if (changed) notify();
+      const added = rowIds.filter((id) => !rows.get(id)?.has(className));
+      if (added.length === 0) return;
+      rows = new Map([
+        ...rows,
+        ...added.map((id) => [id, new Set(rows.get(id)).add(className)] as const),
+      ]);
     },
     clear(className) {
-      if (className === undefined) {
-        if (forward.size === 0) return;
-        forward = new Map();
-        inverse = new Map();
-        notify();
-        return;
+      const left = [...rows].flatMap(([id, classes]) => {
+        const others = [...classes].filter((name) => className !== undefined && name !== className);
+        return others.length === classes.size
+          ? [[id, classes] as const]
+          : others.length > 0
+            ? [[id, new Set(others)] as const]
+            : [];
+      });
+      if (left.length < rows.size || left.some(([id, classes]) => rows.get(id) !== classes)) {
+        rows = new Map(left);
       }
-      const ids = inverse.get(className);
-      if (!ids || ids.size === 0) return;
-      for (const id of ids) {
-        const classes = forward.get(id);
-        ids.delete(id);
-        if (classes) {
-          classes.delete(className);
-          if (classes.size === 0) forward.delete(id);
-        }
-      }
-      notify();
     },
-    snapshot() {
-      return snapshotRef;
-    },
-    onChange(listener) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
+    snapshot: () => rows,
   };
 };

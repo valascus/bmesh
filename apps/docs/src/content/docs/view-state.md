@@ -6,8 +6,13 @@ order: 15
 ---
 
 A _view_ is what a user saves and shares: column order, widths, hidden and pinned columns, sort,
-groupBy and column filters. It excludes selection, expansion, scroll, focus and the app-scoped
-programmatic filter. See ADR-0023.
+groupBy with its default expansion, column filters, the filter slots `user` and `quick:*`, computed
+columns and density. See ADR-0023.
+
+Not part of a view: selection, focus, scroll, the groups a user opened or closed, the search, `params`,
+the programmatic filter, the `scope` slot, slots set with `{ persist: false }` (`FilterSlotOptions`), and
+system columns (`system: true`, and view-only action columns). Applying a view leaves all of these as
+they are; a system column keeps its place, width and pin.
 
 The grid reads and applies views; storing, naming and sharing them is up to the app.
 
@@ -22,7 +27,8 @@ const api = useGridApi({ adapter, getRowId, viewState: viewState({ initial: save
 ```
 
 `createGrid` takes the same option. `ViewStateOptions.initial` is the view to open with, as a
-`ViewState` or as `encodeViewState` wrote it; it is in the first request. `null` and `undefined` mean
+`ViewState`, as `encodeViewState` wrote it, or as a function that reads it (called once for each grid);
+it is in the first request. `null` and `undefined` mean
 that there is none. A view that is rejected, or that names columns the grid does not have, is reported
 on the console, in production too. `initial` is read once per `gridKey`: give a view that loads later to
 `applyViewState`.
@@ -32,6 +38,9 @@ Without the option (its type is `ViewStateModel`) `getViewState`, `getDefaultVie
 `resetViewState` return an error. An empty view would be worse: the app could save it over a real one.
 
 ## ViewState
+
+A facet that is still as the grid was created is left out, and `applyViewState` gives a facet that a view
+leaves out its default back.
 
 `ViewState` is `{ version: 1, columns, sort, groupBy, filters }` plus the optional facets
 `columns.labels`, `computedColumns`, `expansionDefaults`, `filterSlots` and `density`. A column
@@ -49,8 +58,14 @@ const defaults = api.getDefaultViewState();
 ## Codec and diff
 
 `encodeViewState` produces canonical versioned JSON. `decodeViewState` never throws: it returns an
-`AdapterResult` with the state and the `droppedKeys` it ignored. `diffViewState(a, b)` returns the
-facets that differ.
+`AdapterResult` with the state, the `droppedKeys` it ignored, and in `dropped` everything it left out. `diffViewState(a, b)` returns the
+facets that differ. Ticked values and the parts of an `and` or `or` have no order, and filter values
+compare as text, so a view equals its JSON. `encodeViewState` keeps the type of a `Date` or a bigint in a
+filter; plain `JSON.stringify` makes text of it.
+
+An older version is migrated, a newer one is an error, and so is anything that is no view. Version 0 is
+the view part of a saved `GridState` (`{ columns, sort, groupBy, columnFilters }`): to turn one into a
+view, apply it with `version: 0`.
 
 ```ts
 import { decodeViewState, diffViewState, encodeViewState } from "@bmesh/core";
@@ -120,23 +135,72 @@ const parsed = parseViewString(page, 3); // ok: { shell: [...], tokens: [tokenA,
 
 ## Applying a view
 
-`api.applyViewState(state, options)` applies the changed facets as a single update, so a sort,
-filter and groupBy change causes at most one fetch. `ApplyViewStateOptions.onUnknownRef` is
-`"report"` (default: drop unknown columns and return them) or `"error"` (reject the whole apply).
-Each `DroppedRef` names the `facet`, the `ref` and whether dropping it `widensResult`.
-`resetViewState()` applies the default.
+`api.applyViewState(state, options)` is one step: at most one request, one publication and one
+`viewApplied` event. A view that equals the one on screen asks for nothing. A search or filter that still
+waits for its debounce goes in the same request. A view that is refused changes nothing.
+
+It returns an `AppliedView`:
+
+- `applied`: the view as the grid has it now, with new columns appended in schema order.
+- `dropped`: what this grid cannot have, one `DroppedRef` each: a column that is gone, a filter that its
+  column cannot do or whose value does not fit it (`"1,000"` on a number column, no value at all, more
+  than 10,000 values), a slot whose filter does not fit, a level the adapter cannot group by, a
+  `lockVisible` column that the view hides, a size outside 8 to 1,000 px (heights) or 10,000 px (widths),
+  and keys that no view has (`facet: "unknown"`, for example the selection of a saved `GridState`). **With `widensResult: true` a filter was dropped: tell the
+  user that they see more rows than the view promised.**
+- `ignored`: facets that an option of the grid decides: `density` while the `density` option is set, and
+  `labels`, which belong to the `columns` option.
+
+`ApplyViewStateOptions.onUnknownRef` is `"report"` (the default) or `"error"`: refuse the view instead of
+dropping anything. `resetViewState()` applies the default.
 
 ```ts
-const result = api.applyViewState(saved, { onUnknownRef: "report" });
-if (result.ok) {
-  for (const d of result.value.dropped) console.warn(d.facet, d.ref, d.widensResult);
-}
+const result = api.applyViewState(saved);
+if (!result.ok) toast(result.error.message);
+else if (result.value.dropped.some((d) => d.widensResult))
+  toast("You see more rows than this view had.");
+
+const off = api.events.viewApplied?.subscribe(({ applied, dropped, ignored }) => {});
 ```
+
+`events.viewApplied` exists only with the `viewState` option.
+
+### Is the view changed?
+
+Compare with what `applyViewState` returned as `applied`, not with the view you saved. The saved one may
+lack a column that is new since, and would look changed at once.
+
+```ts
+const baseline = result.value.applied; // may be stored as JSON
+const isDirty = diffViewState(baseline, api.getViewState()).length > 0;
+```
+
+### Together with other options
+
+- **Selection**: a view that changes the query follows the selection policy, like any other new query.
+- **Deferred live changes**: a view of the columns leaves them waiting; a new query reads them.
+- **Linked tables**: the linked grids get the columns of a view as one change with origin `link`.
+- **Cell editing**: nothing is sent. An open editor stays open, or becomes a draft when the view hides its
+  column.
+
+## Automatic widths
+
+A column width can be `"auto"`: in a view, or with `api.setColumnWidth(id, "auto")`. The grid measures the
+header and the first rows once and keeps that width until another adapter comes. The view goes on saying
+`"auto"` until the user resizes the column.
+
+```ts
+viewState({ autoWidth: { min: 100, max: 600 } }); // AutoWidthOptions; default 40 and 1000
+```
+
+The text is measured, in `13px system-ui`. Give `measure` for another font, and a width in px to a column
+that draws more than its text. Without the `viewState` option `"auto"` is the default width.
 
 ## Change stream
 
 `subscribeViewState` takes a `ViewStateListener` called with the new state and a `ViewStateChange`
-(`facets` and `origin`, `"api"` or `"user"`). It fires once per effective view change, never on
+(`facets` and `origin`: `"api"` for `applyViewState`, `"link"` for the copy of a linked grid's change,
+`"columns"` when the grid got other columns and nobody changed the view, otherwise `"user"`). It fires once per effective view change, never on
 scroll, selection or data.
 
 ```ts
@@ -158,3 +222,36 @@ return (
   </button>
 );
 ```
+
+## Remembering the view on screen
+
+`createLocalStorageViewStorage(key)` makes a `ViewStorage` and `usePersistedViewState(storage, value)`
+saves to it. A page that does not import them does not bundle them.
+
+```tsx
+const storage = createLocalStorageViewStorage("items-v1"); // outside the component
+
+const api = useGridApi({ adapter, getRowId, viewState: viewState({ initial: storage.load }) });
+usePersistedViewState(storage, useViewState(api).viewState);
+```
+
+- Pass the function `storage.load`, not its result: it is read once for each grid, before the first
+  request. Neither the default view nor its request comes first.
+- The value is written 300 ms after the last change (`PersistedViewStateOptions.debounceMs`), and at once
+  when the page closes or the component goes. The value of the first render is not written.
+- A view that changed without the user is not written: one that lost a part when it was applied, or that
+  got the columns of a later adapter. What is stored stays whole until the user changes something. Code
+  that stores views in another way asks `viewToStore(view)` for the one to store.
+- **Two tabs**: a tab that only looks writes nothing. Of two that change the view, the last one wins; a
+  tab does not follow the other.
+- **A storage that is full, forbidden or holds garbage** never throws: the grid opens with the default
+  view, and `console.warn` says so once (`LocalStorageViewStorageOptions.onError` takes that over).
+- **Server rendering**: the server has no `localStorage`, so its HTML shows the default view, and with a
+  stored view React makes the grid again in the browser. To avoid that, render the grid only in the
+  browser, or write a `ViewStorage` (`load` and `save`) over something that the server can read, such as
+  a cookie.
+
+To keep more than the view, for example the layout of the page, pass a `ViewCodec` (`encode` and
+`decode`) as the second argument, and your own object as the value.
+
+The example `saved-views` has named views, the marker and a reload.

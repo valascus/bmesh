@@ -148,16 +148,18 @@ export const createColumnValues = <TRow>(
   };
 
   /** The last layout and what it was made of: each focus move asks for the visible columns. */
-  let known: readonly [unknown, unknown, ColumnLayoutState<TRow>] | undefined;
+  let known: readonly [unknown, unknown, unknown, ColumnLayoutState<TRow>] | undefined;
   const layoutOf = (
     state: ColumnsState<TRow> = columnsState,
     columns: readonly NormalizedColumn<TRow>[] = normalized,
   ): ColumnLayoutState<TRow> => {
-    if (known?.[0] !== state || known[1] !== columns) {
-      const layout = computeColumnLayout(columns, state, { defaultWidth: DEFAULT_COLUMN_WIDTH });
-      known = [state, columns, layout];
+    // An `"auto"` width is known later than the state that asks for it.
+    const epoch = ctx.autoWidth?.epoch();
+    if (known?.[0] !== state || known[1] !== columns || known[2] !== epoch) {
+      const defaults = { defaultWidth: DEFAULT_COLUMN_WIDTH, auto: ctx.autoWidth?.width };
+      known = [state, columns, epoch, computeColumnLayout(columns, state, defaults)];
     }
-    return known[2];
+    return known[3];
   };
 
   const validateVisible = (

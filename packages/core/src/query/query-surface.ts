@@ -14,7 +14,9 @@ import { isFieldBackedColumn, type ColumnDef, type Field } from "../columns/colu
 import type { QueryFacet } from "../diagnostics/fetch-reason";
 import { getColumnFilterOperators } from "../filtering/column-filter-model";
 import { validateFilter } from "../filtering/evaluate-filter";
-import { Operator } from "../filtering/operators";
+import { Operator, validOperatorsByColumnType } from "../filtering/operators";
+import { isFilterExpr } from "../filtering/is-filter-expr";
+import { MAX_FILTER_VALUES, typedOperand } from "../filtering/typed-operand";
 import { valueOrThrow } from "../grid/grid-config-error";
 import { filtersCanonicallyEqual } from "../grid/internal/equality";
 import type { ViewQuery } from "../grid/internal/seams";
@@ -89,11 +91,51 @@ const checkFilter = <TRow>(
   return key.ok ? ok(undefined) : key;
 };
 
+/** The filter with typed values; undefined when one does not fit its column. */
+const typedFilter = <TRow>(
+  filter: FilterExpr<TRow>,
+  columns: readonly ColumnDef<TRow>[],
+): FilterExpr<TRow> | undefined => {
+  switch (filter.kind) {
+    case "not": {
+      const child = typedFilter(filter.child, columns);
+      return child && { ...filter, child };
+    }
+    case "and":
+    case "or": {
+      const children = filter.children.flatMap((child) => typedFilter(child, columns) ?? []);
+      return children.length < filter.children.length ? undefined : { ...filter, children };
+    }
+    case "id-in":
+      return filter.ids.length > MAX_FILTER_VALUES ? undefined : filter;
+    case "false":
+      return filter;
+    case "predicate": {
+      const { field, value } = filter.predicate;
+      const column =
+        columns.find((c) => isFieldBackedColumn(c) && c.field === field) ??
+        columns.find((c) => namesOf(c).includes(field));
+      if (!column || value === undefined) return filter;
+      const typed = typedOperand(column, value);
+      return typed === undefined
+        ? undefined
+        : { ...filter, predicate: { ...filter.predicate, value: typed } };
+    }
+  }
+};
+
 const definitionOf = <TRow>({ id, type, header, source }: ColumnDef<TRow>): readonly unknown[] => [
   id,
   type,
   header ?? null,
   source?.expression ?? null,
+];
+
+const partsOf = ({ id, expression, dataType, header }: ComputedColumnDef): readonly unknown[] => [
+  id,
+  expression,
+  dataType,
+  header ?? null,
 ];
 
 const equal = (a: unknown, b: unknown): boolean =>
@@ -117,20 +159,24 @@ const createQuerySurface = <TRow>(
         schema: readonly ColumnDef<TRow>[];
       }
     | undefined;
+  /** `quick:*` slots that no view keeps. */
+  const passing = new Set<string>();
+  const inViews = (name: string): boolean =>
+    name === "user" || (name.startsWith("quick:") && !passing.has(name));
   /** The last search made: an equal one is the same object. */
   let spec: SearchSpec | undefined;
 
   // ─── Computed columns ─────────────────────────────────────────────────────────
-  const merge = ({
-    columns,
-    capabilities,
-  }: Adapter<TRow>): AdapterResult<readonly ColumnDef<TRow>[]> => {
-    if (catalogue === undefined) return ok(columns);
-    if (catalogue.length > 0 && capabilities.computedColumns !== true) {
+  const merge = (
+    { columns, capabilities }: Adapter<TRow>,
+    wanted = catalogue,
+  ): AdapterResult<readonly ColumnDef<TRow>[]> => {
+    if (wanted === undefined) return ok(columns);
+    if (wanted.length > 0 && capabilities.computedColumns !== true) {
       return invalid("This adapter does not support computed columns.");
     }
-    const defs = new Map(catalogue.map((def) => [def.id, def]));
-    if (defs.size < catalogue.length) return invalid("Two computed columns have the same id.");
+    const defs = new Map(wanted.map((def) => [def.id, def]));
+    if (defs.size < wanted.length) return invalid("Two computed columns have the same id.");
     const schema: ColumnDef<TRow>[] = [];
     for (const column of columns) {
       const def = defs.get(column.id);
@@ -141,7 +187,11 @@ const createQuerySurface = <TRow>(
       defs.delete(column.id);
     }
     for (const def of defs.values()) {
-      if (def.id === "" || def.dataType === "actions") {
+      if (
+        def.id === "" ||
+        def.dataType === "actions" ||
+        !Object.hasOwn(validOperatorsByColumnType, def.dataType)
+      ) {
         return invalid(`"${def.id}" cannot be a computed column.`);
       }
       schema.push(computedColumnDef(def));
@@ -341,6 +391,47 @@ const createQuerySurface = <TRow>(
     resolve,
     changed,
     matchesOther,
+    view: {
+      isFilter: (filter) => isFilterExpr(filter),
+      fit(name, filter) {
+        const fit = inViews(name) ? typedFilter(filter, schema()) : undefined;
+        return fit && checkFilter(fit, schema(), capabilitiesNow()).ok ? fit : undefined;
+      },
+      slots: ({ slots }) =>
+        Object.fromEntries(Object.entries(slots).filter(([name]) => inViews(name))),
+      withSlots: (state, slots) => ({
+        ...state,
+        slots: {
+          ...Object.fromEntries(Object.entries(state.slots).filter(([name]) => !inViews(name))),
+          ...slots,
+        },
+      }),
+      computed: () => catalogue,
+      stage(defs) {
+        const { columns } = host();
+        const previous = { catalogue, merged, normalized: columns.columns() };
+        const undo = (): void => {
+          ({ catalogue, merged } = previous);
+          columns.commit(previous.normalized);
+        };
+        const dropped: string[] = [];
+        const fit: ComputedColumnDef[] = [];
+        for (const def of defs ?? []) {
+          if (merge(ctx.adapter(), [...fit, def]).ok) fit.push({ ...def });
+          else dropped.push(def.id);
+        }
+        const same = equal(catalogue?.map(partsOf), defs && fit.map(partsOf));
+        if (same) return { dropped, undo() {} };
+        catalogue = defs && fit;
+        const normalized = columns.normalizeFor(schema());
+        if (!normalized.ok) {
+          undo();
+          return { dropped: (defs ?? []).map(({ id }) => id), undo() {} };
+        }
+        columns.commit(normalized.value);
+        return { dropped, undo };
+      },
+    },
     api: {
       setSearch(input) {
         const text = input.trim();
@@ -363,14 +454,27 @@ const createQuerySurface = <TRow>(
           const setter = name === "view" ? "setColumnFilter" : "setSearch";
           return invalid(`Use ${setter} for the "${name}" slot.`);
         }
+        const kept = inViews(name);
+        const wasPassing = passing.has(name);
+        const passes = (isPassing: boolean): void =>
+          void (isPassing ? passing.add(name) : passing.delete(name));
+        passes(o?.persist === false);
         const { [name]: previous, ...others } = surfaceState().slots;
         const [before, key] = [canonicalFilterKey(previous), canonicalFilterKey(filter)];
-        if (key.ok && before.ok && before.value === key.value && !isDestroyed()) {
+        if (
+          key.ok &&
+          before.ok &&
+          before.value === key.value &&
+          kept === inViews(name) &&
+          !isDestroyed()
+        ) {
           return ok(undefined);
         }
         const slots = filter === undefined ? others : { ...others, [name]: filter };
         const wait = host().options.filterDebounceMs ?? DEFAULT_FILTER_DEBOUNCE_MS;
-        return change({ slots }, o?.debounce === true ? wait : 0);
+        const applied = change({ slots }, o?.debounce === true ? wait : 0);
+        if (!applied.ok) passes(wasPassing);
+        return applied;
       },
       getFilterSlots: () => surfaceState().slots,
       validateFilter: (filter) => checkFilter(filter, schema(), capabilitiesNow()),

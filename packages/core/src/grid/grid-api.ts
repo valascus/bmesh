@@ -1,7 +1,11 @@
 import type { Adapter } from "../adapter/adapter";
 import type { ChildRowsApi, ChildRowsModel } from "../rows/child-rows-model";
 import type { ViewStateModel } from "../view-state/view-state-model";
-import type { QuerySurfaceApi, QuerySurfaceModel } from "../query/query-surface-model";
+import type {
+  QuerySurfaceApi,
+  QuerySurfaceModel,
+  SurfaceState,
+} from "../query/query-surface-model";
 import type { AdapterCapabilities, ExportFormat } from "../adapter/capabilities";
 import type { AdapterResult } from "../adapter/errors";
 import type { ColumnDef } from "../columns/column-def";
@@ -51,7 +55,12 @@ import type {
   SelectionPrunedEvent,
   SortChangeEvent,
 } from "./events";
-import type { ClearableGridStatePatch, GridState, PersistedGridState } from "./grid-state";
+import type {
+  ClearableGridStatePatch,
+  ColumnWidth,
+  GridState,
+  PersistedGridState,
+} from "./grid-state";
 import type { HighlightOptions, LiveApi, LiveModel } from "../live/live-model";
 import type { LastChange } from "../live/patch";
 import type { GridSnapshot, ScrollToRowOptions } from "./grid-snapshot";
@@ -61,8 +70,8 @@ import type { BlockCachePolicy } from "../fetch/block-cache";
 import type { RequestScheduler } from "../fetch/request-scheduler";
 import type { ViewportState } from "./viewport";
 import type {
+  AppliedView,
   ApplyViewStateOptions,
-  DroppedRef,
   ViewState,
   ViewStateListener,
 } from "../view-state/view-state";
@@ -207,6 +216,8 @@ export interface ApplyStateOptions {
    * whole apply on an unknown `filter`/`columnFilter` ref.
    */
   onUnknownRef?: "error" | "drop";
+  /** @internal The filter slots of a view, applied in the same step. */
+  surface?: SurfaceState<never> | undefined;
 }
 
 export interface GridApi<TRow>
@@ -286,6 +297,11 @@ export interface GridApi<TRow>
     /** A context menu opened on a group row (pointer or keyboard); `rowId` is the group id. */
     groupContextMenu: Observable<RowContextMenuEvent>;
     headerContextMenu: Observable<HeaderContextMenuEvent>;
+    /**
+     * After each `applyViewState` and `resetViewState` that was not refused: what the grid took, what it
+     * dropped and what it ignored. Only with the `viewState` option.
+     */
+    viewApplied?: Observable<AppliedView>;
   };
 
   /** Commits immediately; `{ debounce: true }` (filter editors) waits `filterDebounceMs`. */
@@ -322,7 +338,8 @@ export interface GridApi<TRow>
 
   setColumnOverlays(overlays: readonly ColumnOverlay<TRow>[]): AdapterResult<void>;
   setColumnOrder(order: readonly string[]): AdapterResult<void>;
-  setColumnWidth(columnId: string, width: number): AdapterResult<void>;
+  /** `"auto"` fits the column to its header and first rows, once; it needs the `viewState` option. */
+  setColumnWidth(columnId: string, width: ColumnWidth): AdapterResult<void>;
   setColumnVisibility(columnId: string, visible: boolean): AdapterResult<void>;
   setColumnPinning(columnId: string, pin: "start" | "end" | null): AdapterResult<void>;
   /**
@@ -354,17 +371,18 @@ export interface GridApi<TRow>
   /** The view state of a freshly configured grid, derived from the current columns. */
   getDefaultViewState(): ViewState;
   /**
-   * Apply a view as ONE partial `applyState` (at most one query-changed fetch; none for
-   * column-only changes; nothing at all when the view equals the current one). Unknown column
-   * refs are collected across every facet first: `'report'` (default) drops and returns them,
-   * `'error'` rejects and changes nothing. Session state is never touched.
+   * Applies a view as one step: at most one request (none for column-only changes) and one
+   * publication; nothing at all when the view equals the current one, and nothing when it is refused.
+   * What this grid cannot have is collected across every facet first: `'report'` (default) drops and
+   * returns it, `'error'` refuses the view. Tell the user about a dropped ref with `widensResult`: they
+   * see more rows than the view promised. Session state is never touched.
    */
   applyViewState(
     state: ViewState | unknown,
     options?: ApplyViewStateOptions,
-  ): AdapterResult<{ dropped: readonly DroppedRef[] }>;
+  ): AdapterResult<AppliedView>;
   /** `applyViewState(getDefaultViewState())`. */
-  resetViewState(): AdapterResult<{ dropped: readonly DroppedRef[] }>;
+  resetViewState(): AdapterResult<AppliedView>;
   /** Fires once per effective view change; never on scroll, selection, focus or data. */
   subscribeViewState(listener: ViewStateListener): () => void;
   /** @internal Columns the grid was constructed with, for sensitive-filter detection by useUrlState. */

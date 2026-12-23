@@ -3,136 +3,425 @@
  *
  * Reads the same fields `getState` reads (the desired query state), caches the projection so it
  * is referentially stable between view changes, and derives change notifications from store
- * publications (no extra publish points).
+ * publications. Applying a view is one step: everything is checked first, then one `applyState`
+ * inside one store batch writes it.
  */
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
-import type { GridApi } from "../grid/grid-api";
-import type { ClearableGridStatePatch, GridState } from "../grid/grid-state";
-import { getDefaultState as buildDefaultState } from "../grid/state-codec";
-import type { NormalizedColumn } from "../grid/column-overlay";
-import type { GridQueryController } from "../query/query-controller";
-import type { ColumnValuesModule } from "../values/column-values";
+import type { FilterExpr } from "../adapter/query";
+import { isFieldBackedColumn, type ColumnDef, type Field } from "../columns/column-def";
 import {
-  decodeViewState,
+  getColumnFilterOperators,
+  normalizeColumnFilterModel,
+  type ColumnFilterModel,
+} from "../filtering/column-filter-model";
+import { typedOperand } from "../filtering/typed-operand";
+import { createChannel } from "../grid/events";
+import type { ApplyStateOptions, GridApi } from "../grid/grid-api";
+import type { ClearableGridStatePatch } from "../grid/grid-state";
+import type { NormalizedColumn } from "../grid/column-overlay";
+import type { GridContext, GridStore } from "../grid/internal/seams";
+import { sameItems } from "../grid/internal/equality";
+import type { GroupTreeController } from "../group-tree/group-tree-controller";
+import type { GridQueryController } from "../query/query-controller";
+import type { QuerySurface } from "../query/query-surface-model";
+import type { ColumnValuesModule } from "../values/column-values";
+import { defaultHeaderHeight, densityOf, type DensityValue } from "../view/density";
+import { createAutoWidths, type AutoWidthOptions } from "./auto-width";
+import {
+  completeOrder,
+  decodeView,
   diffViewState,
+  pick,
   resolveViewStateRefs,
-  viewStateFromGridState,
+  shortestDefaults,
+  storeInstead,
   viewStateToPatch,
+  viewToStore,
+  type AppliedView,
+  type DroppedRef,
+  type SerializedFilterExpr,
+  type ViewDensity,
+  type ViewFacet,
   type ViewState,
+  type ViewStateChange,
   type ViewStateListener,
 } from "./view-state";
 import type { ViewStateApi, ViewStateModel } from "./view-state-model";
 
 export interface ViewStateControllerDeps<TRow> {
-  readonly columns: Pick<ColumnValuesModule<TRow>, "columns" | "columnsState">;
-  readonly query: Pick<GridQueryController<TRow>, "desired" | "columnFilters">;
-  readonly store: { subscribe(listener: () => void): () => void };
-  applyState(patch: ClearableGridStatePatch<TRow>, o: { partial: true }): AdapterResult<void>;
+  readonly ctx: GridContext<TRow>;
+  readonly columns: ColumnValuesModule<TRow>;
+  readonly query: Pick<
+    GridQueryController<TRow>,
+    "desired" | "columnFilters" | "flush" | "state" | "hasPending"
+  >;
+  readonly store: Pick<GridStore<TRow>, "batch" | "getSnapshot" | "subscribe" | "update">;
+  readonly surface: QuerySurface<TRow> | undefined;
+  readonly groupTree: Pick<GroupTreeController<TRow>, "expansion">;
+  loadedRows(): readonly TRow[];
+  /** Read when it is used: the grid is made after this. */
+  api(): GridApi<TRow>;
+  applyState(
+    patch: ClearableGridStatePatch<TRow>,
+    o: ApplyStateOptions & { partial: true },
+  ): AdapterResult<void>;
   isDestroyed(): boolean;
 }
 
+const COLUMN_FACETS: readonly ViewFacet[] = ["order", "widths", "hidden", "pinned"];
+
+/** Selection, actions and markers: the same rule as `linkColumns`. */
+const isSystemColumn = <TRow>(column: NormalizedColumn<TRow>): boolean =>
+  column.kind === "schema" ? column.column.system === true : column.overlay.type === "actions";
+
+const fieldOf = <TRow>(column: NormalizedColumn<TRow> | undefined): string | undefined =>
+  column?.kind === "schema" && isFieldBackedColumn(column.column) ? column.column.field : undefined;
+
+const listed = (dropped: readonly DroppedRef[]): string =>
+  dropped.map(({ facet, ref }) => `${facet}:${ref}`).join(", ");
+
+const isEmpty = (value: object): boolean => Object.keys(value).length === 0;
+
 const createViewStateController = <TRow>(
   deps: ViewStateControllerDeps<TRow>,
+  options: AutoWidthOptions | undefined,
 ): ViewStateApi<TRow> => {
-  const { columns, query } = deps;
-  let viewStateCache:
-    | {
-        columns: GridState<TRow>["columns"];
-        sort: unknown;
-        groupBy: unknown;
-        columnFilters: unknown;
-        normalized: readonly NormalizedColumn<TRow>[];
-        value: ViewState;
-      }
-    | undefined;
-  let defaultViewStateCache:
-    | { normalized: readonly NormalizedColumn<TRow>[]; value: ViewState }
-    | undefined;
-  const listeners = new Set<ViewStateListener>();
-  let storeUnsubscribe: (() => void) | undefined;
-  let lastNotified: ViewState | undefined;
-  let origin: "user" | "api" = "user";
-  const columnIdsForView = (): readonly string[] => columns.columns().map((c) => c.id);
+  const { columns, ctx, groupTree, query, store, surface } = deps;
+  const viewApplied = createChannel<AppliedView>();
+  ctx.events.viewApplied = viewApplied;
+
+  // ─── Columns ──────────────────────────────────────────────────────────────────
+  const defOf = (id: string): ColumnDef<TRow> | undefined => {
+    const column = columns.byId(id);
+    return column?.kind === "schema" ? column.column : undefined;
+  };
+  ctx.autoWidth = createAutoWidths<TRow>(
+    {
+      source: ctx.adapter,
+      rows: deps.loadedRows,
+      header: (id) => columns.byId(id)?.overlay?.header ?? defOf(id)?.header ?? id,
+      format: columns.format,
+      onPublished: (listener) => store.subscribe(listener),
+      relayout: () => store.update((s) => ({ ...s, columnLayout: columns.layout() })),
+    },
+    options,
+  );
+  // Restored widths may be "auto": they start to wait for rows.
+  columns.layout();
+
+  const userIds = (): readonly string[] =>
+    columns
+      .columns()
+      .filter((column) => !isSystemColumn(column))
+      .map(({ id }) => id);
+  /** The column that a query clause names: by its field, which may be the id of another one, or its id. */
+  const idOf = (name: string): string => {
+    const isNamed = (c: NormalizedColumn<TRow>): boolean => fieldOf(c) === name;
+    const own = columns.byId(name);
+    return own && isNamed(own) ? name : (columns.columns().find(isNamed)?.id ?? name);
+  };
+
+  // ─── Reading ──────────────────────────────────────────────────────────────────
+  const slotsNow = (): NonNullable<ViewState["filterSlots"]> =>
+    (surface?.view.slots(query.state().surface!) ?? {}) as never;
+  // What the grid was created with. A view leaves a facet out that is still so.
+  const { rowHeight } = store.getSnapshot().viewport;
+  const firstDensity: ViewDensity = { rowHeight };
+  const firstSlots = slotsNow();
+  const firstComputed = surface?.view.computed();
+
+  const densityNow = (): ViewDensity | undefined => {
+    const host = densityOf(deps.api());
+    const { explicit, rowHeight, headerHeight, groupRowHeight } = host.getDensity();
+    if (!explicit || host.isControlled("density")) return undefined;
+    const density: DensityValue = {
+      rowHeight,
+      ...(headerHeight !== defaultHeaderHeight(rowHeight) && { headerHeight }),
+      ...(groupRowHeight !== rowHeight && { groupRowHeight }),
+    };
+    return Object.keys(density).length === 1 && rowHeight === firstDensity.rowHeight
+      ? undefined
+      : density;
+  };
+
+  const density = () => densityOf(deps.api());
+
+  /** A view with its optional facets only where they are not empty, now or at the start. */
+  const viewOf = (
+    base: Omit<ViewState, "version">,
+    { computedColumns, expansionDefaults, filterSlots = {}, density }: Partial<ViewState>,
+  ): ViewState => ({
+    version: 1,
+    ...base,
+    ...((computedColumns?.length || firstComputed?.length) && {
+      computedColumns: computedColumns ?? [],
+    }),
+    ...(expansionDefaults?.length && { expansionDefaults }),
+    ...(!(isEmpty(filterSlots) && isEmpty(firstSlots)) && { filterSlots }),
+    ...(density && { density }),
+  });
+
+  // What a view is made of: it is made again when one of these is another object. The columns that the
+  // grid has are not the user's, nor are the filters, which another adapter normalises again.
+  const given = (): readonly unknown[] => [columns.columns(), query.columnFilters()];
+  const chosen = (): readonly unknown[] => [
+    columns.columnsState(),
+    query.desired().sort,
+    query.desired().groupBy,
+    groupTree.expansion(),
+    query.state().surface,
+    surface?.view.computed(),
+    density().getDensity(),
+    density().isControlled("density"),
+  ];
+  let cache: {
+    readonly given: readonly unknown[];
+    readonly chosen: readonly unknown[];
+    readonly value: ViewState;
+  };
+
+  const read = (): ViewState => {
+    const { order, widths, hidden, pinned } = columns.columnsState();
+    const ids = userIds();
+    const known = new Set(ids);
+    const isKnown = (id: string): boolean => known.has(id);
+    const { sort = [], groupBy = [] } = query.desired();
+    return viewOf(
+      {
+        columns: {
+          order: completeOrder(order, ids),
+          widths: pick(widths, isKnown),
+          hidden: hidden.filter(isKnown),
+          pinned: pick(pinned, isKnown),
+        },
+        sort: sort.map(({ field, direction }) => ({ columnId: idOf(field), direction })),
+        groupBy: groupBy.map(({ field, ...direction }) => ({
+          columnId: idOf(field),
+          ...direction,
+        })),
+        filters: { ...query.columnFilters() },
+      },
+      {
+        computedColumns: surface?.view.computed(),
+        expansionDefaults: shortestDefaults(groupTree.expansion().expansionDefaults),
+        filterSlots: slotsNow(),
+        density: densityNow(),
+      } as Partial<ViewState>,
+    );
+  };
 
   const getViewState = (): ViewState => {
-    const c = viewStateCache;
-    const desired = query.desired();
-    const columnFilters = query.columnFilters();
-    if (
-      c &&
-      c.columns === columns.columnsState() &&
-      c.sort === desired.sort &&
-      c.groupBy === desired.groupBy &&
-      c.columnFilters === columnFilters &&
-      c.normalized === columns.columns()
-    ) {
-      return c.value;
+    const now = { given: given(), chosen: chosen() };
+    const isSame = cache && sameItems(cache.chosen, now.chosen);
+    if (isSame && sameItems(cache.given, now.given)) return cache.value;
+    let value = read();
+    if (cache && diffViewState(cache.value, value).length === 0) value = cache.value;
+    else if (isSame && cache.given[0] !== now.given[0]) {
+      storeInstead(value, viewToStore(cache.value));
     }
-    const fresh = viewStateFromGridState<TRow>(
-      {
-        columns: columns.columnsState(),
-        sort: desired.sort,
-        ...(desired.groupBy !== undefined ? { groupBy: desired.groupBy } : {}),
-        ...(columnFilters !== undefined ? { columnFilters } : {}),
-      },
-      columnIdsForView(),
-    );
-    const value = c && diffViewState(c.value, fresh).length === 0 ? c.value : fresh;
-    viewStateCache = {
-      columns: columns.columnsState(),
-      sort: desired.sort,
-      groupBy: desired.groupBy,
-      columnFilters,
-      normalized: columns.columns(),
-      value,
-    };
+    cache = { ...now, value };
     return value;
   };
 
-  const notifyIfChanged = (): void => {
-    if (!lastNotified) return;
+  let defaults: { readonly of: unknown; readonly value: ViewState } | undefined;
+  const getDefaultViewState = (): ViewState => {
+    const of = columns.columns();
+    if (defaults?.of !== of) {
+      const has = (defs: typeof firstComputed, id: string) => defs?.some((def) => def.id === id);
+      const computed = surface?.view.computed();
+      const value = viewOf(
+        {
+          columns: {
+            // Computed columns that were added since are no part of it.
+            order: userIds().filter((id) => !has(computed, id) || has(firstComputed, id)),
+            widths: {},
+            hidden: [],
+            pinned: {},
+          },
+          sort: [],
+          groupBy: [],
+          filters: {},
+        },
+        { ...(firstComputed && { computedColumns: firstComputed }), filterSlots: firstSlots },
+      );
+      defaults = { of, value };
+    }
+    return defaults.value;
+  };
+
+  // ─── Changes ──────────────────────────────────────────────────────────────────
+  const listeners = new Set<ViewStateListener>();
+  let stopListening: (() => void) | undefined;
+  let lastNotified: ViewState | undefined;
+  let lastColumns: unknown;
+  let applying = false;
+
+  const notify = (origin: ViewStateChange["origin"], published = false): void => {
+    if (!lastNotified || applying) return;
     const next = getViewState();
     if (next === lastNotified) return;
     const facets = diffViewState(lastNotified, next);
+    // Column changes are published first; the `columnsChange` that follows says whose they are.
+    const columnsNow = columns.columnsState();
+    if (published && columnsNow !== lastColumns && facets.some((f) => COLUMN_FACETS.includes(f))) {
+      return;
+    }
     lastNotified = next;
+    lastColumns = columnsNow;
     if (facets.length === 0) return;
-    const change = { facets, origin };
+    const change = {
+      facets,
+      origin: origin === "user" && viewToStore(next) !== next ? ("columns" as const) : origin,
+    };
     for (const listener of Array.from(listeners)) listener(next, change);
   };
 
-  const getDefaultViewState = (): ViewState => {
-    if (defaultViewStateCache?.normalized !== columns.columns()) {
-      defaultViewStateCache = {
-        normalized: columns.columns(),
-        value: viewStateFromGridState<TRow>(
-          buildDefaultState(columns.columns()),
-          columnIdsForView(),
-        ),
-      };
-    }
-    return defaultViewStateCache.value;
+  const listen = (): void => {
+    lastNotified = getViewState();
+    lastColumns = columns.columnsState();
+    const stops = [
+      store.subscribe(() => notify("user", true)),
+      ctx.events.columnsChange.observable.subscribe(({ origin }) =>
+        notify(origin === "link" ? "link" : "user"),
+      ),
+      density().subscribeDensity(() => notify("user")),
+    ];
+    stopListening = () => {
+      for (const stop of stops) stop();
+      stopListening = undefined;
+      lastNotified = undefined;
+    };
+  };
+
+  // ─── Applying ─────────────────────────────────────────────────────────────────
+  /** The filter as the grid keeps it; undefined when its column cannot filter so. */
+  const filterFor = (id: string, model: ColumnFilterModel): ColumnFilterModel | undefined => {
+    const column = columns.byId(id);
+    if (column?.kind !== "schema" || fieldOf(column) === undefined) return undefined;
+    const operators = getColumnFilterOperators({ column, capabilities: ctx.capabilities() });
+    const { op, ...operand } = model;
+    const [[key, value] = []] = Object.entries(operand);
+    if (!operators.includes(op)) return undefined;
+    // An empty value filters nothing, and the grid does not keep it.
+    return (
+      normalizeColumnFilterModel({
+        op,
+        ...(key && { [key]: typedOperand(column.column, value) }),
+      }) ?? undefined
+    );
   };
 
   const applyViewState: GridApi<TRow>["applyViewState"] = (state, options) => {
     if (deps.isDestroyed()) return err(gridError("lifecycle", "Grid has been destroyed."));
-    const decoded = decodeViewState(state);
+    const decoded = decodeView(state, surface?.view.isFilter ?? (() => true));
     if (!decoded.ok) return decoded;
-    const { state: next, dropped } = resolveViewStateRefs(decoded.value.state, columnIdsForView());
+    const wanted = { ...getDefaultViewState(), ...decoded.value.state };
+    const before = getViewState();
+    const host = density();
+    const controlled = host.isControlled("density");
+    const ignored: ViewFacet[] = [];
+    if (!isEmpty(wanted.columns.labels ?? {})) ignored.push("labels");
+    if (controlled && wanted.density) ignored.push("density");
+
+    // The columns and filters of the view may be about its computed columns: those come first.
+    const staged = surface?.view.stage(decoded.value.state.computedColumns ?? firstComputed);
+    const fail = (error: AdapterResult<never>): AdapterResult<never> => {
+      staged?.undo();
+      return error;
+    };
+    const noComputed = surface ? staged!.dropped : (wanted.computedColumns ?? []).map((c) => c.id);
+    const { grouping } = ctx.capabilities();
+    const resolved = resolveViewStateRefs(wanted, userIds(), {
+      isSystem(id) {
+        const column = columns.byId(id);
+        return column !== undefined && isSystemColumn(column);
+      },
+      isLocked: (id) => defOf(id)?.lockVisible === true,
+      canSort: (id) => defOf(id) !== undefined,
+      canGroup: (id, level) =>
+        grouping.enabled &&
+        level < (grouping.maxDepth ?? Infinity) &&
+        fieldOf(columns.byId(id)) !== undefined,
+      filter: filterFor,
+    });
+    const dropped: DroppedRef[] = [
+      ...decoded.value.dropped,
+      ...noComputed.map((ref) => ({ facet: "computedColumns", ref, widensResult: false }) as const),
+      ...resolved.dropped,
+    ];
+    const slots: [string, SerializedFilterExpr][] = [];
+    for (const [ref, expr] of Object.entries(wanted.filterSlots ?? {})) {
+      const fit = surface?.view.fit(ref, expr as FilterExpr<TRow>);
+      if (fit) slots.push([ref, fit as SerializedFilterExpr]);
+      else dropped.push({ facet: "filterSlots", ref, widensResult: true });
+    }
+    const filterSlots = Object.fromEntries(slots);
     if (dropped.length > 0 && options?.onUnknownRef === "error") {
-      const refs = dropped.map((d) => `${d.facet}:${d.ref}`).join(", ");
-      return err(gridError("validation", `View state references unknown columns (${refs}).`));
+      return fail(
+        err(gridError("validation", `This grid cannot have all of the view (${listed(dropped)}).`)),
+      );
     }
-    const facets = diffViewState(getViewState(), next);
-    if (facets.length === 0) return ok({ dropped });
-    origin = "api";
+
+    const { columns: layout, sort, groupBy, filters } = resolved.state;
+    const next = viewOf(
+      {
+        columns: layout,
+        sort,
+        groupBy,
+        filters,
+      },
+      {
+        ...(surface && { computedColumns: surface.view.computed() ?? [] }),
+        expansionDefaults: shortestDefaults(wanted.expansionDefaults),
+        filterSlots,
+        ...(!controlled && wanted.density && { density: wanted.density }),
+      },
+    );
+    // Also against the grid with the computed columns of the view: it may know a width for one of them.
+    const facets = [...new Set([...diffViewState(before, next), ...diffViewState(read(), next)])];
+    const inState = facets.filter((facet) => facet !== "density");
+    const write = (): AdapterResult<void> => {
+      if (inState.length === 0) {
+        query.flush(); // like any other call of the api: what waits for a debounce goes now
+      } else {
+        const allIds = columns.columns().map(({ id }) => id);
+        const applied = deps.applyState(
+          viewStateToPatch<TRow>(
+            next,
+            inState,
+            columns.columnsState(),
+            allIds,
+            (id) => (fieldOf(columns.byId(id)) ?? id) as Field<TRow>,
+          ),
+          {
+            partial: true,
+            surface: surface?.view.withSlots(
+              query.state().surface!,
+              filterSlots as never,
+            ) as ApplyStateOptions["surface"],
+          },
+        );
+        if (!applied.ok) return applied;
+      }
+      return facets.includes("density")
+        ? host.setDensity(next.density ?? firstDensity)
+        : ok(undefined);
+    };
+    applying = true;
     try {
-      const applied = deps.applyState(viewStateToPatch<TRow>(next, facets), { partial: true });
-      if (!applied.ok) return applied;
-      notifyIfChanged();
+      const written = store.batch(write);
+      if (!written.ok) return fail(written);
     } finally {
-      origin = "user";
+      applying = false;
     }
-    return ok({ dropped });
+    notify("api");
+    const result: AppliedView = { applied: getViewState(), dropped, ignored };
+    // Not over what is stored: that still has what was dropped here.
+    if (dropped.length > 0 && result.applied !== before) {
+      storeInstead(result.applied, viewToStore(before));
+    }
+    viewApplied.emit(result);
+    return ok(result);
   };
 
   return {
@@ -143,17 +432,10 @@ const createViewStateController = <TRow>(
     subscribeViewState(listener) {
       if (deps.isDestroyed()) return () => {};
       listeners.add(listener);
-      if (!storeUnsubscribe) {
-        lastNotified = getViewState();
-        storeUnsubscribe = deps.store.subscribe(notifyIfChanged);
-      }
+      if (!stopListening) listen();
       return () => {
         listeners.delete(listener);
-        if (listeners.size === 0 && storeUnsubscribe) {
-          storeUnsubscribe();
-          storeUnsubscribe = undefined;
-          lastNotified = undefined;
-        }
+        if (listeners.size === 0) stopListening?.();
       };
     },
   };
@@ -161,29 +443,45 @@ const createViewStateController = <TRow>(
 
 export interface ViewStateOptions {
   /**
-   * The view to open with, as saved: a `ViewState` or what `encodeViewState` wrote. `null` and
-   * `undefined`: there is none. Read once; a view that arrives later goes through `applyViewState`.
+   * The view to open with, as saved: a `ViewState`, what `encodeViewState` wrote, or a function that
+   * reads it (`storage.load`), called once for each grid. `null` and `undefined`: there is none. A view
+   * that arrives later goes through `applyViewState`.
    */
   readonly initial?: unknown;
+  /** How `"auto"` column widths are measured. */
+  readonly autoWidth?: AutoWidthOptions;
 }
 
 /**
  * Views of a grid: `createGrid({ viewState: viewState({ initial }) })`, and the same option of
  * `useGridApi`. A grid without it cannot read or apply views, and does not bundle them.
  */
-export const viewState = ({ initial }: ViewStateOptions = {}): ViewStateModel => ({
+export const viewState = ({ initial, autoWidth }: ViewStateOptions = {}): ViewStateModel => ({
   initial,
-  create: createViewStateController,
+  create: (deps) => createViewStateController(deps, autoWidth),
   open(api) {
-    if (initial === undefined || initial === null) return;
     // Nobody can listen to the grid yet, and a view that is left out shows other rows than the user
     // saved: said on the console, in production too.
-    const applied = api.applyViewState(initial);
-    const lost = applied.ok ? applied.value.dropped.map((d) => `${d.facet}:${d.ref}`) : [];
-    if (!applied.ok) {
-      console.error(`[bmesh] viewState.initial was rejected: ${applied.error.message}`);
-    } else if (lost.length > 0) {
-      console.error(`[bmesh] viewState.initial names unknown columns: ${lost.join(", ")}`);
+    const say = (what: string, cause: unknown = ""): void =>
+      console.error(`[bmesh] viewState.initial ${what}`, cause);
+    let saved: unknown = initial;
+    try {
+      if (typeof initial === "function") saved = initial();
+    } catch (cause) {
+      say("could not be read:", cause);
+      return;
+    }
+    if (saved == null) return;
+    const result = api.applyViewState(saved);
+    if (!result.ok) {
+      say(`was rejected: ${result.error.message}`);
+      return;
+    }
+    const { applied, dropped } = result.value;
+    const whole = decodeView(saved, () => true);
+    if (dropped.length > 0 && whole.ok) {
+      storeInstead(applied, whole.value.state);
+      say(`has parts that this grid cannot have: ${listed(dropped)}`);
     }
   },
 });

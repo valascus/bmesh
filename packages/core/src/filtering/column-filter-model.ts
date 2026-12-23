@@ -43,7 +43,7 @@ export const isColumnFilterOperator = (op: Operator): op is ColumnFilterModel["o
  * - `value: undefined`, `null`, or `Number.NaN` normalizes to `null`
  * - `between` normalizes to `null` unless both tuple positions are non-empty
  * - `in` and `notIn` normalize to `null` when `values.length === 0`
- * - Duplicate `in` / `notIn` values are removed by `Object.is` equality
+ * - Duplicate `in` / `notIn` values are removed
  * - `isNull` and `isNotNull` carry no value and always normalize to themselves
  */
 export const normalizeColumnFilterModel = (
@@ -65,25 +65,9 @@ export const normalizeColumnFilterModel = (
     if (model.values.length === 0) {
       return null;
     }
-    // Remove duplicates using Object.is equality
-    const deduped: ColumnFilterValue[] = [];
-    for (const value of model.values) {
-      let isNew = true;
-      for (const existing of deduped) {
-        if (Object.is(existing, value)) {
-          isNew = false;
-          break;
-        }
-      }
-      if (isNew) {
-        deduped.push(value);
-      }
-    }
-    // Return as-is if no deduplication occurred, or with new array if it did
-    if (deduped.length === model.values.length) {
-      return { op: filterOp, values: model.values };
-    }
-    return { op: filterOp, values: deduped };
+    // The same array when nothing was twice.
+    const once = [...new Set<ColumnFilterValue>(model.values)];
+    return { op: filterOp, values: once.length < model.values.length ? once : model.values };
   }
 
   // Handle between operator

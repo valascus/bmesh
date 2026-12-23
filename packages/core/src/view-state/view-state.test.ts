@@ -221,6 +221,7 @@ describe("full §7.13 facets", () => {
     for (const bad of [
       { columns: { widths: { a: "wide" } } },
       { groupBy: [{ columnId: "a", direction: "up" }] },
+      { groupBy: [{ columnId: "a", direction: 0 }] },
       { expansionDefaults: ["open"] },
       { filterSlots: [] },
       { computedColumns: [{ id: "x" }] },
