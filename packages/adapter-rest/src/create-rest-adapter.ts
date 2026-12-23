@@ -19,6 +19,7 @@ import {
 import { defaultMapResponse, type RestResponseEnvelope } from "./map-response";
 import {
   defaultEncodeFilter,
+  paramsOf,
   planRequest,
   type PlanRequestContext,
   type RequestPlan,
@@ -32,10 +33,16 @@ export interface RestAdapterConfig<TRow> {
   fetch?: typeof globalThis.fetch;
   headers?: () => Record<string, string> | Promise<Record<string, string>>;
   encodeFilter?: (filter: FilterExpr<TRow>) => unknown;
+  /** What the body says for a search. Default: as it is, with `capabilities.search`. */
+  encodeSearch?: PlanRequestContext<TRow>["encodeSearch"];
+  /** What the body says for the `params` of a query. Without it a query with params is refused. */
+  encodeParams?: PlanRequestContext<TRow>["encodeParams"];
   planRequest?: (query: Query<TRow>, ctx: PlanRequestContext<TRow>) => RequestPlan;
   mapResponse?: (raw: unknown, query: Query<TRow>) => ReturnType<typeof defaultMapResponse<TRow>>;
   timeoutMs?: number;
 }
+
+const refused = (message: string) => err(gridError("validation", message));
 
 const toResponse = <TRow>(
   envelope: RestResponseEnvelope<TRow>,
@@ -68,7 +75,7 @@ const toResponse = <TRow>(
  * a `Query` into a {@link RequestPlan} (POST a serialized query to `config.url`),
  * calls `fetch`, maps non-OK HTTP statuses to typed `GridError`s, and normalizes
  * the JSON body through `mapResponse` + the kit's group-tree reconstruction.
- * Every seam (`encodeFilter`, `planRequest`, `mapResponse`, `fetch`, `headers`,
+ * Every seam (`encodeFilter`, `encodeSearch`, `encodeParams`, `planRequest`, `mapResponse`, `fetch`, `headers`,
  * `mode`, `timeoutMs`) is overridable.
  */
 export const createRestAdapter = <TRow>(config: RestAdapterConfig<TRow>): Adapter<TRow> => {
@@ -82,14 +89,38 @@ export const createRestAdapter = <TRow>(config: RestAdapterConfig<TRow>): Adapte
     pagination: config.mode ?? config.capabilities?.pagination ?? "offset",
   };
 
+  const planContext: PlanRequestContext<TRow> = {
+    url: config.url,
+    encodeFilter,
+    ...(config.encodeSearch ? { encodeSearch: config.encodeSearch } : {}),
+    ...(config.encodeParams ? { encodeParams: config.encodeParams } : {}),
+  };
+
   return createCallbackAdapter<TRow>({
     columns: config.columns,
     capabilities,
     getRows: async (query, ctx) => {
-      const requestPlan = plan(query, { url: config.url, encodeFilter });
+      // Never left out in silence (INV-5). A `planRequest` of the app gets the whole query.
+      if (!config.planRequest) {
+        if (query.search !== undefined && capabilities.search === undefined) {
+          return refused("This adapter has no `capabilities.search`: the search cannot be sent.");
+        }
+        if (paramsOf(query) !== undefined && !config.encodeParams) {
+          return refused("This adapter has no `encodeParams`: the params cannot be sent.");
+        }
+      }
+      const requestPlan = plan(query, planContext);
       const resolvedHeaders = config.headers ? await config.headers() : {};
       const headers = { ...resolvedHeaders, ...requestPlan.headers };
       const signal = composeSignals([ctx.signal], config.timeoutMs);
+
+      /** Why the signal ended the request; undefined when it did not (INV-14). */
+      const stopped = () => {
+        if (ctx.signal?.aborted) return err(gridError("aborted", "The query was aborted."));
+        if (!signal?.aborted) return undefined;
+        const timeout = gridError("timeout", "The request timed out.", signal.reason);
+        return err({ ...timeout, retryable: true });
+      };
 
       let httpResponse: Response;
       try {
@@ -98,10 +129,7 @@ export const createRestAdapter = <TRow>(config: RestAdapterConfig<TRow>): Adapte
         if (signal) init.signal = signal;
         httpResponse = await fetchImpl(new Request(requestPlan.url, init));
       } catch (cause) {
-        if (ctx.signal?.aborted) {
-          return err(gridError("aborted", "The query was aborted."));
-        }
-        return err(gridError("network", "REST request failed.", cause));
+        return stopped() ?? err(gridError("network", "REST request failed.", cause));
       }
 
       if (!httpResponse.ok) {
@@ -109,6 +137,8 @@ export const createRestAdapter = <TRow>(config: RestAdapterConfig<TRow>): Adapte
         try {
           body = await httpResponse.json();
         } catch {
+          const stop = stopped();
+          if (stop) return stop;
           body = undefined;
         }
         return err(
@@ -120,10 +150,9 @@ export const createRestAdapter = <TRow>(config: RestAdapterConfig<TRow>): Adapte
       try {
         raw = (await httpResponse.json()) as unknown;
       } catch (cause) {
-        if (ctx.signal?.aborted) {
-          return err(gridError("aborted", "The query was aborted."));
-        }
-        return err(gridError("adapter", "REST response body was not valid JSON.", cause));
+        return (
+          stopped() ?? err(gridError("adapter", "REST response body was not valid JSON.", cause))
+        );
       }
       const mapped = mapResponse(raw, query);
       if (!mapped.ok) {

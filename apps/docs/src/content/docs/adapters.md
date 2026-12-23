@@ -63,12 +63,18 @@ const adapter = createRestAdapter<Row>({
 
 - A page without filter, grouping and sums is a `GET` with `skip`, `take` and `sort` (JSON) in the URL.
   Anything else is a `POST` with a JSON body: `skip` and `take` (or `range` for cursors), `filter`, `sort`,
-  `groupBy` and `aggregations`. The search and `params` of a query are not sent.
+  `groupBy` and `aggregations`.
+- **Search.** With `capabilities: { search: { fields: "any" } }` the body has `search`: `text`, `fields` and `mode`, or
+  what `encodeSearch` makes of them. Without it the grid sends a search as a filter (`contains`), and refuses one when
+  the adapter has no such filter.
+- **Params.** The body has `params` as `encodeParams` maps them: `encodeParams: (params) => params` sends them as they
+  are. Without it a query with `params` gives a `validation` error, and nothing is requested.
 - The answer is `{ rows, totalCount? }`, or `{ groups, groupCount?, totalCount? }` for a grouped query, with
   `nextCursor` and `prevCursor` for cursor pages (`mode: "cursor"`).
-- `RestAdapterConfig` can replace each step: `planRequest`, `encodeFilter`, `mapResponse`, `fetch`. It also takes
-  `timeoutMs`.
-- A status that is not a success and a failed request are errors of the result.
+- `RestAdapterConfig` can replace each step: `planRequest`, `encodeFilter`, `mapResponse`, `fetch`. A
+  `planRequest` of your own gets the whole query, with the search and the params: nothing is refused for it then.
+- A status that is not a success and a failed request are errors of the result. After `timeoutMs` it is a `timeout`
+  error with `retryable: true`; an abort is `aborted`.
 
 ## DevExtreme DataSourceLoader
 

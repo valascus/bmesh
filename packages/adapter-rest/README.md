@@ -55,12 +55,17 @@ response carries the T0.9 split: `totalCount` is the logical leaf-row count and
 Every seam is replaceable:
 
 - `encodeFilter(filter)` — rewrite the filter tree (defaults to verbatim JSON).
+- `encodeSearch(search)` — what the body says for a search (defaults to verbatim JSON). A search is sent only with
+  `capabilities.search`, e.g. `{ fields: "any" }`; without it the grid sends the search as a filter.
+- `encodeParams(params)` — what the body says for the `params` of a query. Without it, and without a
+  `planRequest`, a query with params is refused with a `validation` error before the request.
 - `planRequest(query, ctx)` — produce a custom `RequestPlan` (method/url/headers/body).
 - `mapResponse(raw, query)` — normalize a non-standard response envelope.
 - `fetch` — inject a custom fetch (also where retry/backoff belongs).
 - `headers()` — resolve per-request headers (sync or async; e.g. auth tokens).
 - `mode` — `"offset"` (default) or `"cursor"`.
-- `timeoutMs` — per-request timeout composed with the caller's `AbortSignal`.
+- `timeoutMs` — per-request timeout composed with the caller's `AbortSignal`. It ends as a `timeout` error with
+  `retryable: true`.
 
 `flattenFilterParams(filter)` is an opt-in helper for backends that prefer
 dotted query parameters (`filter.<field>.<op>=value`) over a JSON body; it covers
