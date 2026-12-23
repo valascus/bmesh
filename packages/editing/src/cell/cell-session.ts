@@ -436,6 +436,11 @@ export const createEditSession = <TRow>(
   let viewLocale = "";
 
   const context = (): TextContext => contextOf(api);
+  const say = (
+    key: Parameters<typeof cellMessage>[0],
+    vars: Parameters<typeof cellMessage>[1] = {},
+    count?: number,
+  ): string => cellMessage(key, vars, context(), count);
   const emit = (event: EditSessionEvent): void => {
     for (const listener of Array.from(eventListeners)) listener(event);
   };
@@ -449,11 +454,10 @@ export const createEditSession = <TRow>(
     return own ?? resolveGridMessage(messages, "grid.rowNameFallback", locale);
   };
   const labelOf = (column: NormalizedColumn<TRow>, row: TRow): string =>
-    cellMessage("editing.cellLabel", { header: headerOf(column), row: nameOf(row) }, context());
+    say("editing.cellLabel", { header: headerOf(column), row: nameOf(row) });
   const failureText = (error: unknown): string => {
-    const ctx = context();
-    const message = messageOf(error) ?? cellMessage("editing.saveFailedUnknown", {}, ctx);
-    return cellMessage("editing.saveFailed", { message }, ctx);
+    const message = messageOf(error) ?? say("editing.saveFailedUnknown");
+    return say("editing.saveFailed", { message });
   };
 
   // ── What is on display ──
@@ -505,7 +509,7 @@ export const createEditSession = <TRow>(
     const rest = { message: undefined, draft: undefined };
     if (doubt !== undefined) return { ...rest, phase: "unknown", value: doubt.value };
     if (outside.get(cell.rowId) === cell.columnId) {
-      const message = cellMessage("editing.leftFilter", {}, context());
+      const message = say("editing.leftFilter");
       return {
         ...rest,
         phase: "outside",
@@ -896,12 +900,10 @@ export const createEditSession = <TRow>(
     const { rowId, columnId } = cell;
     if (!isShown(rowId, columnId) || (open?.rowId === rowId && open.columnId === columnId)) return;
     const said = isKept ? "editing.saved" : "editing.serverHas";
-    const message = cellMessage(said, { value: formatted(cell, value) }, context());
+    const message = say(said, { value: formatted(cell, value) });
     const row = ledger.latest(rowId);
     announce(
-      row !== undefined && leavesFilter(row)
-        ? `${message}. ${cellMessage("editing.leftFilter", {}, context())}`
-        : message,
+      row !== undefined && leavesFilter(row) ? `${message}. ${say("editing.leftFilter")}` : message,
     );
   };
 
@@ -952,7 +954,7 @@ export const createEditSession = <TRow>(
       const { beside, name } = leaves;
       const next = beside.find((rowId) => isShown(rowId));
       leaves = undefined;
-      announce(cellMessage("editing.rowWent", { row: name }, context()));
+      announce(say("editing.rowWent", { row: name }));
       if (next === undefined) return;
       api.focusCell(next, columnId, true); // `CellEditing` moves the DOM focus: the grid would scroll to it
       emit({ kind: "focus-moved", rowId: next, columnId });
@@ -969,7 +971,7 @@ export const createEditSession = <TRow>(
   // ── Saving ──
 
   const enqueue = (cell: Cell<TRow>, commit: Commit): void => {
-    announce(cellMessage("editing.saving", {}, context()));
+    announce(say("editing.saving"));
     cell.draft = undefined;
     if (cell.flying === undefined) fly(cell, commit);
     else {
@@ -1112,7 +1114,7 @@ export const createEditSession = <TRow>(
         if (isGone) {
           // A live patch took the row out of the view: because of this edit, or because it is gone.
           const key = leavesFilter(row) ? "editing.leftFilter" : "editing.rowRemoved";
-          announce(cellMessage(key, {}, context()));
+          announce(say(key));
         } else if (isSettled(topOf(cell))) announceSaved(cell, value, isKept);
         changed(rowId, columnId);
       }
@@ -1178,9 +1180,7 @@ export const createEditSession = <TRow>(
       else failed(error.reason);
       moveRows();
     };
-    const timer = afterTimeout(() =>
-      settle({ reason: cellMessage("editing.noAnswer", {}, context()) }),
-    );
+    const timer = afterTimeout(() => settle({ reason: say("editing.noAnswer") }));
     const answered = (error?: { readonly reason: unknown }, row?: TRow): void => {
       clearTimeout(timer);
       controllers.delete(controller);
@@ -1249,7 +1249,7 @@ export const createEditSession = <TRow>(
     const isLocked =
       /^(row-locked|column-not-editable)$/.test(String(seams.rejectReason(rowId, columnId))) ||
       (row !== undefined && options.isRowLocked?.(row) === true);
-    return isLocked ? cellMessage("editing.rowLocked", {}, context()) : undefined;
+    return isLocked ? say("editing.rowLocked") : undefined;
   };
 
   const verdictOf = (
@@ -1395,12 +1395,7 @@ export const createEditSession = <TRow>(
     if (cell?.failed === undefined && cell?.draft === undefined && rules.same(now, previous)) {
       return undefined;
     }
-    const ctx = context();
-    return cellMessage(
-      "editing.changedRemotely",
-      { value: rules.format(now, row, ctx) || "\u2013" },
-      ctx,
-    );
+    return say("editing.changedRemotely", { value: rules.format(now, row, context()) || "\u2013" });
   };
 
   const openEditor = (
@@ -1515,7 +1510,7 @@ export const createEditSession = <TRow>(
     held.delete(rowId);
     list()?.drop(rowId);
     setOutside(rowId, undefined);
-    const message = cellMessage("editing.rowRemoved", {}, context());
+    const message = say("editing.rowRemoved");
     let isLoss = open?.rowId === rowId;
     if (isLoss) park(message);
     for (const cell of cellsOf(rowId)) {
@@ -1578,7 +1573,7 @@ export const createEditSession = <TRow>(
     needsMove = false;
     held.clear();
     for (const set of [outside, reading, doubted, tries, leaving, missing, ledger]) set.clear();
-    if (isLoss) announce(cellMessage("editing.discarded", {}, context()));
+    if (isLoss) announce(say("editing.discarded"));
   };
 
   /** When the saves were sent that may have moved this row, or taken it out of the filter. */
@@ -1738,7 +1733,7 @@ export const createEditSession = <TRow>(
     notify();
     if (isMore) {
       const count = hidden.length;
-      announce(cellMessage("editing.hidden", { count }, context(), count));
+      announce(say("editing.hidden", { count }, count));
     }
   };
 
@@ -1768,11 +1763,8 @@ export const createEditSession = <TRow>(
 
   const phaseText = (phase: CellMark["phase"], message: string | undefined): string | undefined => {
     if (message !== undefined || phase === "saved" || phase === "error") return message;
-    const ctx = context();
-    if (phase === "draft") return cellMessage("editing.draft", {}, ctx);
-    return phase === "saving"
-      ? cellMessage("editing.saving", {}, ctx)
-      : cellMessage("editing.unknown", {}, ctx);
+    if (phase === "draft") return say("editing.draft");
+    return phase === "saving" ? say("editing.saving") : say("editing.unknown");
   };
 
   const buildView = (): CellEditView<TRow> => {
@@ -1959,7 +1951,7 @@ export const createEditSession = <TRow>(
       const isWaiting = cell.doubt !== undefined && cell.flying === undefined;
       if ((draft ?? next ?? failed) === undefined && !isWaiting) return false;
       const isDropped = (draft ?? next ?? failed) !== undefined;
-      announce(cellMessage(isDropped ? "editing.discarded" : "editing.unknown", {}, context()));
+      announce(say(isDropped ? "editing.discarded" : "editing.unknown"));
       if (draft !== undefined) cell.draft = undefined;
       else if (next !== undefined) {
         cell.next = undefined;

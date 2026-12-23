@@ -64,7 +64,7 @@ export interface Saved {
   readonly fields: readonly string[] | undefined;
 }
 /** What the edit session knows. */
-export interface HeldRowsOwner<TRow> {
+export interface HeldRowsOwner {
   /** It is being edited or saved. */
   isBusy(rowId: string): boolean;
   /** Without live patches: the saves on their way. */
@@ -85,7 +85,7 @@ export interface HeldRowsOwner<TRow> {
 
 export interface HeldRows<TRow> {
   /** Until the returned function is called; the rows go then. */
-  own(owner: HeldRowsOwner<TRow>): () => void;
+  own(owner: HeldRowsOwner): () => void;
   /**
    * The server says that a row comes, goes or changes its place; returns what the grid gets now. `sentAt`: when
    * the saves of the user were sent that may be the cause; undefined for the change of a colleague. `isExit`: it
@@ -136,8 +136,7 @@ const create = <TRow>(
 ): { readonly model: ChildRows<TRow>; readonly rows: HeldRows<TRow> } => {
   const { ctx, fetch, query } = deps;
   const { blockCache: cache } = fetch;
-  let owner: Partial<Pick<HeldRowsOwner<TRow>, "viewport">> &
-    Omit<HeldRowsOwner<TRow>, "viewport"> = NOBODY;
+  let owner: Partial<Pick<HeldRowsOwner, "viewport">> & Omit<HeldRowsOwner, "viewport"> = NOBODY;
   /** In display order. */
   const apart = new Map<string, Overlay<TRow>>();
   /** With live patches: what the server said about the held rows, in its order. */
