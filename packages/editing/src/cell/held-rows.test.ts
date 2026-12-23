@@ -8,7 +8,7 @@ import {
   createInteractionHost,
   deferredLive,
   keepOnTop,
-  namesField,
+  querySurface,
   rangeEndpoint,
   readCells,
   resolveRange,
@@ -309,7 +309,6 @@ describe("held rows and the rest of the grid", () => {
       expect(removed).toEqual([]);
       expect(host.getOpenRow()).toBe("k3");
       expect(host.getOpenRowData()).toMatchObject({ id: "k3", rank: "150.5" });
-      host.dispose();
     });
 
     it(`T-ED-36 (H06) stop and start, and a detach and attach (StrictMode) (${how(live)})`, async () => {
@@ -360,19 +359,57 @@ describe("held rows and the rest of the grid", () => {
     });
   }
 
-  it("T-ED-36 a computed column in the query can use any field: the row may have moved", async () => {
-    const h = await mountHeld();
-    h.api.setSort(byNote);
-    await h.settle();
-    await h.save(h.screen()[2]!, "rank", "80.5"); // not named, and no computed column
+  /** The reasons of what is read when the user goes far away. */
+  const readsFar = async (h: Mounted): Promise<string[]> => {
     h.server.log.length = 0;
     await h.scroll(30);
-    expect(h.server.log.map(({ reason }) => reason)).toEqual(["window"]);
-    // The key of a query with one does not say which fields it reads.
-    const patch = { kind: "row-update", rowId: "k3", row: { rank: 1 }, previousRow: { rank: 2 } };
-    expect(namesField(patch as never, "v1|c=|s=note")).toBe(false);
-    expect(namesField(patch as never, "v1|c=sum|s=note")).toBe(true);
+    return h.server.log.map(({ reason }) => reason);
+  };
+
+  it("T-ED-36 a computed column in the query can use any field: the row may have moved", async () => {
+    const twice = { id: "twice", expression: "rank * 2", dataType: "number" } as const;
+    for (const computes of both) {
+      const h = await mountHeld({
+        computes,
+        grid: computes ? { querySurface: querySurface({ computedColumns: [twice] }) } : {},
+      });
+      h.api.setSort(byNote);
+      await h.settle();
+      await h.save(h.screen()[2]!, "rank", "80.5"); // no other part of the query names it
+      expect(await readsFar(h)).toEqual([computes ? "invalidate" : "window"]);
+    }
   });
+
+  it("T-ED-36 a column that the query names by the key of the server: the row may have moved", async () => {
+    const h = await mountHeld({ rankKey: "sort_rank" });
+    h.api.setSort([{ field: "sort_rank" as "rank", direction: "asc" }]);
+    await h.settle();
+    await h.save("k3", "rank", "80.5");
+    expect(await readsFar(h)).toEqual(["invalidate"]);
+    expect(h.screen()).toEqual(h.wanted());
+  });
+
+  for (const isNamed of both) {
+    const [own, other] = isNamed ? [byRank, byNote] : [byNote, byRank];
+    it(`T-ED-36 a save that ends while another sort is asked for: the view of before goes by its own names (${isNamed ? "" : "not "}named)`, async () => {
+      const h = await mountHeld();
+      h.api.setSort(own);
+      await h.settle();
+      const id = h.screen()[2]!;
+      await h.save(id, "rank", "80.5", true);
+      h.server.state.isSlow = true;
+      h.api.setSort(other);
+      await h.settle();
+      h.saves.get(id)!.ok();
+      await h.settle();
+      h.api.setSort(own); // the rows of before are on screen again
+      h.server.state.isSlow = false;
+      for (const ask of h.server.asks.slice()) ask.answer();
+      await h.settle();
+      expect((await readsFar(h)).at(-1)).toBe(isNamed ? "invalidate" : "window");
+      await expectWhole(h);
+    });
+  }
 
   it("T-ED-36 a save that was lost can have moved its row: the list is read as one state", async () => {
     const h = await mountHeld();

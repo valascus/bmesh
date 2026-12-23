@@ -19,7 +19,6 @@
 import {
   err,
   gridError,
-  namesField,
   noChildRowsApi,
   type AdapterResult,
   type Block,
@@ -34,6 +33,7 @@ import {
   type Query,
   type RenderRow,
 } from "@bmesh/core";
+import { sameValue } from "./cell-values";
 
 /** A held row that is drawn apart from the blocks. */
 interface Overlay<TRow> {
@@ -175,10 +175,24 @@ const create = <TRow>(
       .filter(({ block }) => block.key.queryKey === query.rowKey())
       .at(-1);
   /** Rows whose saves are on their way, and may move them. */
-  const saving = (): string[] => {
-    const key = query.rowKey();
-    return Array.from(owner.saving()).flatMap((patch) =>
-      namesField(patch, key) ? [patch.rowId] : [],
+  const saving = (): string[] =>
+    Array.from(owner.saving()).flatMap((patch) => (ctx.named(patch) ? [patch.rowId] : []));
+  /** What the views that were read name: one of before can still be on screen, or come back. */
+  const namesOf = new Map<string, ReturnType<typeof query.names>>();
+  /** May this new value move its row in the view? `ctx.named` says it of the query of now only. */
+  const isNamed = (patch: LivePatch<TRow> & { readonly rowId: string }, key: string): boolean => {
+    const names = namesOf.get(key);
+    if (key === query.rowKey() || !names) return ctx.named(patch) !== undefined;
+    const has = (field: string): boolean => names.has(field) || names.has(""); // "": any field
+    if (patch.kind === "cell-update") return has(patch.field);
+    if (patch.kind !== "row-update") return true;
+    const next = patch.row as Record<string, unknown>;
+    return [patch.previousRow, cache.row(patch.rowId)].some(
+      (row) =>
+        row !== undefined &&
+        Object.keys({ ...row, ...next }).some(
+          (field) => has(field) && !sameValue((row as typeof next)[field], next[field]),
+        ),
     );
   };
   /** Rows that the server may have elsewhere than the blocks. */
@@ -430,7 +444,7 @@ const create = <TRow>(
     mayHaveMoved(patch) {
       if (query.isGrouped()) return;
       for (const key of new Set([query.rowKey(), cache.displayKey() ?? ""])) {
-        if (!namesField(patch, key)) continue;
+        if (!isNamed(patch, key)) continue;
         if (!moved.has(key)) moved.set(key, new Map());
         moved.get(key)!.set(patch.rowId, (clock += 1));
       }
@@ -442,6 +456,8 @@ const create = <TRow>(
     },
     async page(range, signal, read) {
       if (query.isGrouped()) return read();
+      for (const key of namesOf.keys()) if (cache.blocks(key).length === 0) namesOf.delete(key);
+      namesOf.set(query.rowKey(), query.names());
       const before = pending();
       owner.loads(isNeeded(range));
       // The first page of another query: there is nothing that it has to fit to.

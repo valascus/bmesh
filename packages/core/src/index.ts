@@ -625,7 +625,6 @@ export type {
   ListRowsDeps,
 } from "./rows/child-rows-model";
 export { noChildRowsApi } from "./rows/child-rows-model";
-export { namesField } from "./live/names-field";
 export { totals } from "./totals/totals";
 export { formatTotal, formatTotalIn } from "./totals/format-total";
 export type { FormatTotalOptions } from "./totals/format-total";

@@ -40,6 +40,10 @@ export interface ServerOptions {
   readonly cap?: number;
   /** An `offset` that is no multiple of this is refused. */
   readonly step?: number;
+  /** The server's own name of the column `rank`. */
+  readonly rankKey?: string;
+  /** It can work out columns. */
+  readonly computes?: boolean;
 }
 export interface Ask {
   readonly query: Query<Row>;
@@ -85,7 +89,9 @@ export const createServer = (options: ServerOptions = {}) => {
     if (sort !== undefined) {
       const sign = sort.direction === "desc" ? -1 : 1;
       const of = (row: Row): number | string =>
-        sort.field === "rank" ? Number(row.rank) : row[sort.field as keyof Row];
+        ["rank", options.rankKey].includes(sort.field)
+          ? Number(row.rank)
+          : row[sort.field as keyof Row];
       out.sort((a, b) => {
         const [x, y] = [of(a), of(b)];
         return sign * (x < y ? -1 : x > y ? 1 : 0) || Number(a.id.slice(1)) - Number(b.id.slice(1));
@@ -119,12 +125,16 @@ export const createServer = (options: ServerOptions = {}) => {
       ...(range.kind === "cursor" && !isEnd ? { nextCursor: items.at(-1)!.id } : {}),
     });
   };
+  const { rankKey } = options;
   const adapter: Adapter<Row> = {
-    columns,
+    columns: columns.map((column) =>
+      rankKey !== undefined && column.id === "rank" ? { ...column, serverKey: rankKey } : column,
+    ),
     capabilities: {
       ...defaultInMemoryCapabilities(pagination),
       totalCount: count,
       liveUpdates: live,
+      ...(options.computes ? { computedColumns: true } : {}),
       ...(options.maxPageSize ? { maxPageSize: options.maxPageSize } : {}),
     },
     getRows(query, ctx) {

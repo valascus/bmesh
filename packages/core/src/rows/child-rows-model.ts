@@ -13,6 +13,7 @@ import type {
   FetchScheduler,
   GridContext,
   GroupedRows,
+  QueryController,
   ResetKind,
 } from "../grid/internal/seams";
 import { refuses, warnsMissing } from "../grid/internal/missing-option";
@@ -86,7 +87,8 @@ export interface ChildRowsDeps<TRow> {
  * edit channel of `@bmesh/editing` (`Adapter.over`).
  */
 export interface ListRowsDeps<TRow> extends ChildRowsDeps<TRow> {
-  readonly query: ChildRowsDeps<TRow>["query"] & { rowKey(): string };
+  readonly ctx: ChildRowsDeps<TRow>["ctx"] & Pick<GridContext<TRow>, "named">;
+  readonly query: ChildRowsDeps<TRow>["query"] & Pick<QueryController<TRow>, "rowKey" | "names">;
   readonly fetch: ChildRowsDeps<TRow>["fetch"] & {
     readonly blockCache: Pick<
       BlockCacheCore<TRow>,
