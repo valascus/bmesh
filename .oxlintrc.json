@@ -5,7 +5,8 @@
     "coverage/**",
     "playwright-report/**",
     "test-results/**",
-    "bun.lock"
+    "bun.lock",
+    "apps/docs/public/api/**"
   ],
   "rules": {}
 }

@@ -9,5 +9,11 @@
       "@bmesh/react/styles.css": ["../../packages/react/src/styles.css"]
     }
   },
-  "include": ["../../packages/core/src", "../../packages/react/src"]
+  "include": ["../../packages/core/src", "../../packages/react/src"],
+  "exclude": [
+    "../../packages/*/src/**/*.test.ts",
+    "../../packages/*/src/**/*.test.tsx",
+    "../../packages/*/src/**/*.harness.tsx",
+    "../../packages/react/src/__perf__"
+  ]
 }
