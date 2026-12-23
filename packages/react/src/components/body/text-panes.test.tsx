@@ -8,7 +8,13 @@
 import { StrictMode, useState } from "react";
 import { createPortal } from "react-dom";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
-import { createGrid, InMemoryAdapter, type ColumnOverlay, type GridApi } from "@bmesh/core";
+import {
+  createGrid,
+  InMemoryAdapter,
+  scopedSelection,
+  type ColumnOverlay,
+  type GridApi,
+} from "@bmesh/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { BMesh } from "../bmesh";
 
@@ -62,6 +68,7 @@ const setup = async (
   const api: GridApi<Row> = createGrid<Row>({
     adapter,
     getRowId: (row) => row.id,
+    selection: scopedSelection(),
     ...(overlay ? { columns: [overlay] } : {}),
   });
   const grid = <BMesh api={api} />;
@@ -227,7 +234,7 @@ describe("a main pane with text cells and app renderers", () => {
 });
 
 describe("app renderers of one grid share their portal handlers", () => {
-  it("an event inside a portal selects from the cell and row that rendered it", async () => {
+  it("an event inside a portal is of the cell and row that rendered it", async () => {
     const portal = document.body.appendChild(document.createElement("div"));
     const { api, change } = await setup({
       overlay: {
@@ -240,6 +247,7 @@ describe("app renderers of one grid share their portal handlers", () => {
     api.events.cellContextMenu.subscribe((event) => {
       menus.push([event.rowId, event.columnId]);
     });
+    await change(() => void api.selectRows(["r0"]));
     for (const rowId of ["r1", "r3"]) {
       const inside = portal.querySelector(`[data-portal-of="${rowId}"]`)!;
       await change(() => void fireEvent.contextMenu(inside, { clientX: 1, clientY: 1 }));
@@ -247,6 +255,12 @@ describe("app renderers of one grid share their portal handlers", () => {
     expect(menus).toEqual([
       ["r1", "status"],
       ["r3", "status"],
+    ]);
+    // `contextMenuSelection` is "preserve" by default, also for what is drawn elsewhere.
+    expect(["r0", "r1", "r3"].map((rowId) => api.isRowSelected(rowId))).toEqual([
+      true,
+      false,
+      false,
     ]);
     portal.remove();
   });

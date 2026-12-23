@@ -129,6 +129,10 @@ aggregates exactly, and numbers by their shortest text. A value that cannot be r
   in which case the adapter declares `"db-default"`.
 - **Value model.** Sort, filter, search and CSV export use the resolved roles. A derived column is
   sortable or filterable by its id when it declares `sortValue` or `filterValue`.
+- **Dates with a time.** A `date` column compares its values as they are. That is right for days (`"2026-03-05"`). For
+  text with a time, a filter on a day misses the rows of that day, and texts with different time zones sort as text.
+  Say the values on the column: `filterValue: (row) => row.on.slice(0, 10)` and
+  `sortValue: (row) => Date.parse(row.on)`.
 - **Search.** `Query.search` (and `ExportRequest.search`) is a case-insensitive substring after
   trim over the query's `fields`. The adapter has no notion of visibility, so the grid's field list
   decides. It declares `capabilities.search: { fields: "any" }`.

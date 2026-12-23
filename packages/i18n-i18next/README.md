@@ -60,12 +60,26 @@ resolves), the bridge defaults the locale to `en-US` and re-syncs once the first
 Binds `api` to the i18next instance `i18n`. Returns a dispose function that
 detaches the `languageChanged` listener.
 
-| Option                | Type                           | Default               | Description                                                                |
-| --------------------- | ------------------------------ | --------------------- | -------------------------------------------------------------------------- |
-| `namespace`           | `string`                       | none                  | Read keys as `${namespace}:${key}`.                                        |
-| `keyPrefix`           | `string`                       | none                  | Prefix keys as `${keyPrefix}.${key}` (applied before the namespace).       |
-| `syncLocale`          | `boolean`                      | `true`                | When `false`, only messages are pushed; the grid locale is left untouched. |
-| `mapLanguageToLocale` | `(language: string) => string` | `mapLanguageToLocale` | Override how an i18next language is mapped to a BCP-47 locale.             |
+| Option                | Type                           | Default               | Description                                                                   |
+| --------------------- | ------------------------------ | --------------------- | ----------------------------------------------------------------------------- |
+| `namespace`           | `string`                       | none                  | Read keys as `${namespace}:${key}`.                                           |
+| `keyPrefix`           | `string`                       | none                  | Prefix keys as `${keyPrefix}.${key}` (applied before the namespace).          |
+| `syncLocale`          | `boolean`                      | `true`                | When `false`, only messages are pushed; the grid locale is left untouched.    |
+| `mapLanguageToLocale` | `(language: string) => string` | `mapLanguageToLocale` | Override how an i18next language is mapped to a BCP-47 locale.                |
+| `catalog`             | `BMeshMessages`                | none                  | More texts to translate, with their defaults, e.g. `financeProgressMessages`. |
+
+The catalogue of core does not hold the texts of `@bmesh/finance`. Hand them over, and they are read from i18next
+too, under their own keys (`finance.value.none`, …):
+
+```ts
+import { financeProgressMessages } from "@bmesh/finance";
+
+bindGridToI18next(grid, i18next, { catalog: financeProgressMessages });
+```
+
+The `messages` that you gave the grid stay: such a text is used where i18next has none for its key, and a key that
+only your `messages` have is looked up as well. That also holds for a later `setMessages`, from the next language
+change on.
 
 ### `mapLanguageToLocale(language: string): string`
 

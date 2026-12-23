@@ -10,24 +10,14 @@ import type { NormalizedColumn, FormatContext } from "./column-overlay";
  */
 const EMPTY_OPTIONS: Readonly<Record<string, never>> = /* @__PURE__ */ Object.freeze({});
 
-export interface IntlFormatterCache {
-  numbers: WeakMap<object, Map<string, Intl.NumberFormat>>;
-  dates: WeakMap<object, Map<string, Intl.DateTimeFormat>>;
-  /** Drop every cached formatter (a memory reset: keys are locale-scoped). */
-  clear(): void;
+interface Formatter {
+  format(value: number | Date): string;
 }
 
-export const createIntlFormatterCache = (): IntlFormatterCache => {
-  const cache: IntlFormatterCache = {
-    numbers: new WeakMap(),
-    dates: new WeakMap(),
-    clear() {
-      cache.numbers = new WeakMap();
-      cache.dates = new WeakMap();
-    },
-  };
-  return cache;
-};
+/** By what the formatter depends on beside the options, then by those. `clear()` is a memory reset. */
+export type IntlFormatterCache = Map<string, WeakMap<object, Formatter>>;
+
+export const createIntlFormatterCache = (): IntlFormatterCache => new Map();
 
 const sharedCache = /* @__PURE__ */ createIntlFormatterCache();
 
@@ -39,17 +29,26 @@ export const clearIntlFormatterCaches = (): void => {
   sharedCache.clear();
 };
 
-const cached = <T>(
-  formatters: WeakMap<object, Map<string, T>>,
+const cached = (
+  cache: IntlFormatterCache,
   opts: object,
   key: string,
-  make: () => T,
-): T => {
-  let byKey = formatters.get(opts);
-  if (!byKey) formatters.set(opts, (byKey = new Map()));
-  let formatter = byKey.get(key);
-  if (!formatter) byKey.set(key, (formatter = make()));
+  make: () => Formatter,
+): Formatter => {
+  let byOptions = cache.get(key);
+  if (!byOptions) cache.set(key, (byOptions = new WeakMap()));
+  let formatter = byOptions.get(opts);
+  if (!formatter) byOptions.set(opts, (formatter = make()));
   return formatter;
+};
+
+/** A day, its time and in that the time zone. Other text is no date. */
+const DATE_TEXT = /^(\d{4}-\d\d-\d\d)(T[\d:.]+(Z|[+-][\d:]+)?)?$/;
+
+/** @internal The label of an enum value, or the value: a "constructor" finds nothing that is inherited. */
+export const enumLabel = <T>(labels: Record<string, string> | undefined, value: T): string | T => {
+  const key = String(value);
+  return labels && Object.hasOwn(labels, key) ? labels[key]! : value;
 };
 
 export const defaultFormatValue = <TRow>(
@@ -61,48 +60,64 @@ export const defaultFormatValue = <TRow>(
 ): string => {
   if (value == null) return "";
 
-  if (column.kind === "view-only") {
-    if (column.overlay.type === "actions") return "";
-    return column.overlay.formatValue?.(value, row, column, ctx) ?? "";
+  const { overlay } = column;
+  const schema = column.kind === "view-only" ? undefined : column.column;
+  const { locale } = ctx;
+  if (overlay?.formatValue && overlay.type !== "actions") {
+    return overlay.formatValue(value, row, column, ctx);
   }
 
-  const { column: schema, overlay } = column;
-  const { locale } = ctx;
-  if (overlay?.formatValue) return overlay.formatValue(value, row, column, ctx);
-
-  switch (schema.type) {
+  switch (schema?.type) {
     case "number":
     case "currency": {
       const opts = overlay?.numberFormat ?? EMPTY_OPTIONS;
       // Only of a currency column: what else an app writes into its columns says nothing here.
-      const currency = (schema.type === "currency" && schema.currency) || undefined;
+      const currency = schema.type === "currency" && schema.currency;
       return cached(
-        cache.numbers,
+        cache,
         opts,
-        currency === undefined ? locale : `${locale}|${currency}`,
+        `${locale}|${currency}`,
         () =>
-          new Intl.NumberFormat(
-            locale,
-            currency === undefined ? opts : { style: "currency", currency, ...opts },
-          ),
+          new Intl.NumberFormat(locale, {
+            ...(currency && { style: "currency", currency }),
+            ...opts,
+          }),
       ).format(Number(value));
     }
     case "date": {
       const opts = overlay?.dateFormat ?? EMPTY_OPTIONS;
-      return cached(cache.dates, opts, locale, () => new Intl.DateTimeFormat(locale, opts)).format(
-        value as Date,
-      );
+      const isText = typeof value === "string";
+      const [, day, time, zone] = (isText && DATE_TEXT.exec(value)) || [];
+      // Text without a zone means that day and hour everywhere: it is read and written as UTC.
+      const isEverywhere = day && !zone;
+      const date = new Date(time && !zone ? `${value}Z` : (value as Date));
+      // What is no date stays as it is. Chrome makes March 3 of February 31.
+      if (Number.isNaN(+date) || (isText && !new Date(day!).toJSON()?.startsWith(day!))) {
+        return String(value);
+      }
+      return cached(cache, opts, `${locale}/${isEverywhere}`, () => {
+        const { timeStyle } = opts;
+        return new Intl.DateTimeFormat(locale, {
+          ...opts,
+          ...(isEverywhere && {
+            timeZone: "UTC",
+            // The styles "long" and "full" name the zone too, and the text has none.
+            timeZoneName: undefined,
+            timeStyle: timeStyle && (timeStyle === "short" ? timeStyle : "medium"),
+          }),
+        });
+      }).format(date);
     }
     case "boolean": {
-      const labels = overlay?.booleanLabels;
-      if (labels) return value ? labels.true : labels.false;
+      const is = value ? "true" : "false";
       // Read here and not with `resolveGridMessage`, which would bring the catalogue into a page without `react`.
-      const word = ctx.messages[value ? "grid.yes" : "grid.no"];
+      const word = overlay?.booleanLabels?.[is] ?? ctx.messages[value ? "grid.yes" : "grid.no"];
       return typeof word === "string" ? word : value ? "Yes" : "No";
     }
     case "enum":
-      return overlay?.enumLabels?.[String(value)] ?? String(value);
-    case "custom": // it has no text without a `formatValue`, see above
+      return String(enumLabel(overlay?.enumLabels, value));
+    case undefined: // these have no text without a `formatValue`, see above
+    case "custom":
     case "actions":
       return "";
     default:

@@ -1,4 +1,5 @@
 import { Operator, type FilterExpr, type Query } from "@bmesh/core";
+import { UnsupportedQueryError } from "@bmesh/adapter-kit";
 import { describe, expect, it } from "vitest";
 import { defaultEncodeFilter, flattenFilterParams, planRequest } from "./request-plan";
 
@@ -101,5 +102,79 @@ describe("flattenFilterParams", () => {
       "filter.status.eq": "break",
       "filter.amount.gt": "10",
     });
+  });
+
+  const is = (op: Operator, value?: unknown, field: keyof Row = "status"): FilterExpr<Row> => ({
+    kind: "predicate",
+    predicate: { field, op, ...(value === undefined ? {} : { value }) },
+  });
+  const open = is(Operator.Eq, "open");
+
+  it.each<[string, FilterExpr<Row>]>([
+    ["or", { kind: "or", children: [open, is(Operator.Eq, "done")] }],
+    ["not", { kind: "not", child: open }],
+    ["an or within an and", { kind: "and", children: [open, { kind: "or", children: [] }] }],
+    ["false", { kind: "false" }],
+    ["id-in", { kind: "id-in", ids: ["1"] }],
+    ["a kind of a later version", { kind: "later" } as never],
+    [
+      "the same condition twice",
+      { kind: "and", children: [is(Operator.Neq, "a"), is(Operator.Neq, "b")] },
+    ],
+    ["null as a value", is(Operator.Eq, null)],
+    ["no value", is(Operator.Eq)],
+    ["an empty list", is(Operator.In, [])],
+    ["a list with a comma in a value", is(Operator.In, ["a,b", "c"])],
+    ["a list with null", is(Operator.In, ["a", null])],
+    ["a number that JSON does not have", is(Operator.Gt, Number.NaN)],
+    ["an object", is(Operator.Eq, { a: 1 })],
+  ])("INV-5 refuses %s, which would give other rows", (_name, filter) => {
+    expect(() => flattenFilterParams(filter)).toThrow(UnsupportedQueryError);
+  });
+
+  it("flattens what means the same without its brackets", () => {
+    const and: FilterExpr<Row> = {
+      kind: "and",
+      children: [
+        { kind: "or", children: [open] },
+        { kind: "and", children: [is(Operator.Gte, 1, "amount"), is(Operator.Lte, 5, "amount")] },
+        is(Operator.IsNotNull),
+      ],
+    };
+    expect(flattenFilterParams(and)).toEqual({
+      "filter.status.eq": "open",
+      "filter.amount.gte": "1",
+      "filter.amount.lte": "5",
+      "filter.status.isNotNull": "",
+    });
+    expect(flattenFilterParams({ kind: "and", children: [] })).toEqual({});
+    expect(flattenFilterParams(open)).toEqual({ "filter.status.eq": "open" });
+    expect(flattenFilterParams(is(Operator.In, ["a", "b"]))).toEqual({ "filter.status.in": "a,b" });
+    const day = new Date(Date.UTC(2026, 2, 5));
+    expect(flattenFilterParams(is(Operator.Gt, day))).toEqual({
+      "filter.status.gt": "2026-03-05T00:00:00.000Z",
+    });
+  });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, 5n, undefined])(
+    "INV-5 the body refuses the value %s, which JSON would lose",
+    (value) => {
+      const filter: FilterExpr<Row> = { kind: "not", child: is(Operator.In, [1, value]) };
+      expect(() => defaultEncodeFilter(filter)).toThrow(UnsupportedQueryError);
+    },
+  );
+
+  it("the body has every node as it is", () => {
+    const filter: FilterExpr<Row> = {
+      kind: "or",
+      children: [
+        { kind: "not", child: open },
+        { kind: "false" },
+        { kind: "id-in", ids: ["1"] },
+        is(Operator.Eq, null),
+        is(Operator.IsNull),
+      ],
+    };
+    expect(defaultEncodeFilter(filter)).toBe(filter);
   });
 });

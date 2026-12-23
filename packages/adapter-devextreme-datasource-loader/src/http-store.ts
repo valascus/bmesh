@@ -1,4 +1,4 @@
-import { composeSignals } from "@bmesh/adapter-kit";
+import { composeSignals, releaseSignal } from "@bmesh/adapter-kit";
 import type { DataSourceLoaderStore, LoadOptions, LoadResultObject } from "./load-options";
 
 /**
@@ -52,17 +52,21 @@ export const createHttpDataSourceLoaderStore = (
       };
       if (signal) init.signal = signal;
 
-      const response = await fetchImpl(new Request(options.url, init));
-      if (!response.ok) {
-        let body: unknown;
-        try {
-          body = await response.json();
-        } catch {
-          body = undefined;
+      try {
+        const response = await fetchImpl(new Request(options.url, init));
+        if (!response.ok) {
+          let body: unknown;
+          try {
+            body = await response.json();
+          } catch {
+            body = undefined;
+          }
+          throw new DataSourceLoaderHttpError(response.status, response.statusText, body);
         }
-        throw new DataSourceLoaderHttpError(response.status, response.statusText, body);
+        return (await response.json()) as LoadResultObject;
+      } finally {
+        releaseSignal(signal);
       }
-      return (await response.json()) as LoadResultObject;
     },
   };
 };

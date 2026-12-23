@@ -416,7 +416,8 @@ const openWithConfirm = async (page: Page): Promise<void> => {
   await page.route("**/examples/actions.tsx*", async (route) => {
     const response = await route.fetch();
     const text = await response.text();
-    const body = text.replace(
+    // The toolbar and the context menu take it too, and only the grid reads `actionsDisplayMax`.
+    const body = text.replaceAll(
       "requestConfirm: confirm.request",
       "actionsDisplayMax: 1, requestConfirm: confirm.request",
     );

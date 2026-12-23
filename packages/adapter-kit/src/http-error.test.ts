@@ -1,12 +1,34 @@
 import { describe, expect, it } from "vitest";
-import { mapHttpError } from "./http-error";
+import { mapHttpError, mapServerHttpError } from "./http-error";
 
 describe("mapHttpError", () => {
-  it("maps 4xx (except 408/429) to a validation error", () => {
-    const error = mapHttpError({ status: 400, statusText: "Bad Request" });
-    expect(error.kind).toBe("validation");
-    expect(error.message).toContain("400");
-    expect(error.message).toContain("Bad Request");
+  it.each([
+    [400, "validation", false],
+    [401, "auth", false],
+    [403, "forbidden", false],
+    [404, "not-found", false],
+    [408, "network", true],
+    [409, "adapter", false],
+    [422, "validation", false],
+    [429, "network", true],
+    [500, "network", true],
+    [0, "unknown", false],
+  ])("tells %i apart: %s, and both functions say the same", (status, kind, retryable) => {
+    const error = mapHttpError({ status });
+    expect(error).toMatchObject({ kind, status, retryable });
+    expect(mapServerHttpError(status)).toEqual(error);
+  });
+
+  it("says what the server says, with its code, and else the status with its text", () => {
+    const body = { error: { code: "Denied", message: "No access to this account" } };
+    expect(mapHttpError({ status: 403 }, body)).toMatchObject({
+      message: "No access to this account",
+      code: "Denied",
+      cause: body,
+    });
+    expect(mapHttpError({ status: 400, statusText: "Bad Request" }).message).toContain(
+      "HTTP 400 Bad Request",
+    );
   });
 
   it("maps 5xx to a network error", () => {
@@ -30,5 +52,16 @@ describe("mapHttpError", () => {
 
   it("omits the cause when no body is given", () => {
     expect(mapHttpError({ status: 500 })).not.toHaveProperty("cause");
+  });
+
+  it("keeps the message for the user short and free of a stack trace", () => {
+    const stack = Array.from({ length: 400 }, (_, line) => `   at Orders.Read() line ${line}`);
+    const message = ["Object reference not set", ...stack].join("\n");
+    const body = { error: { message } };
+    const error = mapHttpError({ status: 500 }, body);
+    // All of it is in the cause.
+    expect(error.cause).toBe(body);
+    expect(error.message).not.toContain("at Orders.Read()");
+    expect(error.message.length).toBeLessThanOrEqual(1_000);
   });
 });

@@ -1,4 +1,4 @@
-import { decodeOffsetCursor, resolveCursorWindow } from "@bmesh/adapter-kit";
+import { decodeOffsetCursor, resolveCursorWindow, UnsupportedQueryError } from "@bmesh/adapter-kit";
 import type { AggregationClause, AggregationFunction, Query } from "@bmesh/core";
 import type {
   GroupDescriptor,
@@ -15,8 +15,15 @@ const summaryTypeFor = (fn: AggregationFunction): SummaryType => fn;
 
 const toSummaryDescriptor = <TRow>(clause: AggregationClause<TRow>): SummaryDescriptor => {
   const summaryType = summaryTypeFor(clause.function);
-  if (clause.function === "count" || clause.field === undefined) {
+  if (clause.by !== undefined && clause.by.length > 0) {
+    throw new UnsupportedQueryError("Load options have no sums by a dimension.", clause);
+  }
+  // A count is of rows, whatever its field.
+  if (clause.function === "count") {
     return { summaryType };
+  }
+  if (clause.field === undefined) {
+    throw new UnsupportedQueryError(`The aggregation "${clause.as}" names no field.`, clause);
   }
   return { selector: String(clause.field), summaryType };
 };
@@ -31,6 +38,9 @@ const toSummaryDescriptor = <TRow>(clause: AggregationClause<TRow>): SummaryDesc
  * offset-cursor codec (a `next` page starts at the decoded offset; a `prev` page
  * walks back by the limit, clamped to zero). A malformed cursor throws, surfacing
  * as a `validation` error in the adapter.
+ *
+ * What load options cannot say throws an `UnsupportedQueryError` instead of being left out (INV-5):
+ * `nulls: "first"`, sums by a dimension, computed columns, and the filters that `translateFilter` refuses.
  */
 export const translateQuery = <TRow>(query: Query<TRow>): LoadOptions => {
   const options: LoadOptions = { requireTotalCount: true };
@@ -47,7 +57,17 @@ export const translateQuery = <TRow>(query: Query<TRow>): LoadOptions => {
     options.take = window.value.take;
   }
 
+  if (query.computedColumns?.length) {
+    throw new UnsupportedQueryError(
+      "Load options have no computed columns.",
+      query.computedColumns,
+    );
+  }
+
   if (query.sort?.length) {
+    if (query.sort.some(({ nulls }) => nulls === "first")) {
+      throw new UnsupportedQueryError("Load options cannot place nulls in a sort.", query.sort);
+    }
     options.sort = query.sort.map(
       (clause): SortDescriptor => ({
         selector: String(clause.field),
@@ -66,7 +86,11 @@ export const translateQuery = <TRow>(query: Query<TRow>): LoadOptions => {
   const grouped = !!query.groupBy?.length;
   if (grouped && query.groupBy) {
     options.group = query.groupBy.map(
-      (clause): GroupDescriptor => ({ selector: String(clause.field), isExpanded: false }),
+      ({ field, direction }): GroupDescriptor => ({
+        selector: String(field),
+        ...(direction === "desc" ? { desc: true } : {}),
+        isExpanded: false,
+      }),
     );
     options.requireGroupCount = true;
   }

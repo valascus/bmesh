@@ -78,6 +78,8 @@ export { createActionRunner } from "./interactions/action-runner";
 export type { ActionRunner, ActionRunnerOptions } from "./interactions/action-runner";
 export { renderRowActions } from "./components/render-row-actions";
 export { isRowLocked, unlessRowLocked } from "./interactions/row-lock";
+export { runBulkActionWithConfirm } from "./interactions/run-bulk-action";
+export type { RequestBulkConfirm, RunBulkActionOptions } from "./interactions/run-bulk-action";
 export { runRowActionWithConfirm } from "./interactions/run-row-action";
 export type {
   ConfirmTone,
@@ -93,7 +95,12 @@ export { useCellValue } from "./hooks/use-cell-value";
 export { useContextMenuState } from "./hooks/use-context-menu-state";
 export { useConfirmDialogState } from "./hooks/use-confirm-dialog-state";
 export type { ContextMenuState, OpenContextMenu } from "./hooks/use-context-menu-state";
-export type { ConfirmDialogState, ConfirmRequest } from "./hooks/use-confirm-dialog-state";
+export type {
+  ConfirmDialogState,
+  ConfirmRequest,
+  ConfirmSelection,
+  PendingConfirm,
+} from "./hooks/use-confirm-dialog-state";
 export { downloadBlob } from "./exports/download-blob";
 export { cellCopy } from "./interactions/cell-copy";
 export type { CellCopyOptions } from "./interactions/cell-copy";

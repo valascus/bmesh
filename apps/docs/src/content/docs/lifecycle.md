@@ -25,7 +25,9 @@ starting and starts the grid in a layout effect, so StrictMode double mounts are
 `LifecycleApi` is the part of `GridApi` that drives the status.
 
 ```ts
-const api = createGrid({ adapter, columns, getRowId, enabled: false });
+import { createGrid } from "@bmesh/core";
+
+const api = createGrid({ adapter, getRowId, enabled: false });
 api.start(); // created | stopped -> running, idempotent
 api.stop(); // running -> stopped, aborts in-flight requests, keeps state and cache
 api.setAdapter(nextAdapter); // in-place swap, see below
@@ -36,6 +38,35 @@ api.destroy(); // any -> destroyed, idempotent
 and view state and expansion, scrolls to the top and issues one fetch when running. An incompatible
 schema returns a `validation` error. Do not create the adapter during render: the `adapter-churn`
 dev warning (see [Diagnostics](/bmesh/diagnostics/)) fires on repeated swaps.
+
+## Options of a grid
+
+`createGrid` takes `CreateGridOptions`; `useGridApi` takes the same and more. `adapter` and `getRowId` are
+required. The ones that an app sets most:
+
+| Option                            | What it does                                                                         |
+| --------------------------------- | ------------------------------------------------------------------------------------ |
+| `columns`                         | Column overlays: how columns look and behave.                                        |
+| `initialState`                    | A saved state (`PersistedGridState`) to start with.                                  |
+| `enabled`                         | `false`: nothing is fetched until `start()`. `createGrid` starts at once without it. |
+| `locale`, `messages`              | See [Internationalization](../i18n/).                                                |
+| `rowHeight`                       | The height of a row in px.                                                           |
+| `prefetchRows`, `overscanRows`    | Rows read ahead (50), and rows drawn above and below the visible ones (10).          |
+| `scrollOnQueryChange`             | After another sort, filter or grouping: `"top"` (default) or `"keep"`.               |
+| `filterDebounceMs`                | How long typed filters wait (150 ms).                                                |
+| `clock`                           | What `now()` of a format returns, for tests or another time zone.                    |
+| `initialRange`, `initialViewport` | The first range that is asked for, and a first size (`ViewportState`).               |
+| `scheduler`                       | The timers of the grid (`Scheduler`: `scheduleFrame`, `scheduleAfter`, `now`).       |
+
+`createDefaultScheduler()` makes the one that a grid uses without the option. A test can pass its own, so that
+it decides when timers run.
+
+```ts
+import { createDefaultScheduler, createGrid } from "@bmesh/core";
+
+const grid = createGrid({ adapter, getRowId, scheduler: createDefaultScheduler() });
+grid.destroy();
+```
 
 ## Machine and errors
 
@@ -60,5 +91,7 @@ carried by the `created` `LifecycleDiagnostic`. Without it there is one grid per
 maps to `start()`/`stop()` and an `adapter` identity change maps to `setAdapter`.
 
 ```tsx
-const api = useGridApi({ gridKey: `orders:${tenantId}`, adapter, columns, getRowId });
+import { useGridApi } from "@bmesh/react";
+
+const api = useGridApi({ gridKey: `orders:${tenantId}`, adapter, getRowId });
 ```

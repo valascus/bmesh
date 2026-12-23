@@ -1,15 +1,10 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createGrid, InMemoryAdapter, viewState, type GridApi } from "@bmesh/core";
 import { BMesh } from "../components/bmesh";
 import { settleReal } from "../hooks/test-adapters";
-import {
-  effectiveLayout,
-  effectiveWidth,
-  getMoneyFloor,
-  setMoneyFloorMeasure,
-} from "./money-floor";
+import { effectiveLayout, getMoneyFloor, setMoneyFloorMeasure } from "./money-floor";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -61,14 +56,6 @@ const settle = async () => {
   });
 };
 
-describe("effectiveWidth", () => {
-  it("raises a width below the floor and never lowers one above it", () => {
-    expect(effectiveWidth("amount", 60, 98)).toBe(98);
-    expect(effectiveWidth("amount", 200, 98)).toBe(200);
-    expect(effectiveWidth("amount", 60, undefined)).toBe(60);
-  });
-});
-
 describe("money width floor (R-PRO-02, E-158)", () => {
   it("T-CP-16 a width applied below the floor renders at the floor; ViewState.widths and columnsChange are untouched", async () => {
     const api = makeApi(makeRows(30));
@@ -100,8 +87,13 @@ describe("money width floor (R-PRO-02, E-158)", () => {
     // Core state is unchanged and nothing was emitted.
     expect(api.getViewState().columns.widths.amount).toBe(50);
     expect(columnsChanges).toBe(0);
-    // Same object while no floor binds: identity-based memoisation keeps working.
+    // Same object while nothing changes: identity-based memoisation keeps working.
     expect(effectiveLayout(api, snapshot)).toBe(layout);
+    expect(effectiveLayout(api, { ...snapshot, rows: [...snapshot.rows] })).toBe(layout);
+    // A width above the floor is not lowered, and the layout is the one of the state.
+    api.setColumnWidth("amount", floor + 100);
+    const wider = api.getSnapshot();
+    expect(effectiveLayout(api, wider)).toBe(wider.columnLayout);
     api.destroy();
   });
 
@@ -158,6 +150,43 @@ describe("money width floor (R-PRO-02, E-158)", () => {
     setMoneyFloorMeasure(api, measure);
     await settle();
     expect(getMoneyFloor(api, "name")).toBeUndefined();
+    api.destroy();
+  });
+
+  it("gives a layout again after a formatter of the app threw once", async () => {
+    const api = makeApi(makeRows(3));
+    setMoneyFloorMeasure(api, measure);
+    api.start();
+    await settle();
+    const format = vi.spyOn(api, "getFormattedCellValue").mockImplementationOnce(() => {
+      throw new Error("a formatter of the app");
+    });
+    const snapshot = api.getSnapshot();
+    expect(() => effectiveLayout(api, snapshot)).toThrow("a formatter of the app");
+    // An error boundary that tries again gets here with the same rows and columns.
+    expect(effectiveLayout(api, snapshot)?.visibleMain).toEqual(snapshot.columnLayout.visibleMain);
+    format.mockRestore();
+    api.destroy();
+  });
+
+  it("T-CP-16 measures every row when the formatter threw for one after the first", async () => {
+    const api = makeApi(makeRows(3, 1));
+    setMoneyFloorMeasure(api, measure);
+    api.start();
+    await settle();
+    const snapshot = api.getSnapshot();
+    const real = api.getFormattedCellValue;
+    let calls = 0;
+    const format = vi.spyOn(api, "getFormattedCellValue").mockImplementation((...of) => {
+      calls += 1;
+      if (calls === 2) throw new Error("a formatter of the app");
+      return real(...of);
+    });
+    expect(() => effectiveLayout(api, snapshot)).toThrow("a formatter of the app");
+    // The first row is measured, and the wide second one is the one that threw.
+    expect(effectiveLayout(api, snapshot).widths.amount).toBe(real("1", "amount").length * 10 + 18);
+    expect(calls).toBe(4);
+    format.mockRestore();
     api.destroy();
   });
 });

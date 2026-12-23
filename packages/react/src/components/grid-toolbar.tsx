@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
-import { useMemo, useReducer } from "react";
+import { useMemo, useReducer, useRef } from "react";
 import type { BulkAction, GridApi } from "@bmesh/core";
 import { resolveBulkActionState } from "@bmesh/core";
 import { createActionRunner } from "../interactions/action-runner";
-import { isWholeMatch, shownCount } from "../selection/shown-count";
+import { runBulkActionWithConfirm, type RequestBulkConfirm } from "../interactions/run-bulk-action";
+import { isWholeMatch, shownCount, type ShownCount } from "../selection/shown-count";
 import { readMessage } from "../i18n/read-message";
 import { formatContextOf } from "../rendering/format-context";
 import { formatLiveAnnouncement } from "../interactions/live-announcements";
@@ -20,6 +21,11 @@ export interface BMeshToolbarProps<TRow> {
   bulkActions?: readonly BulkAction<TRow>[];
   /** When supplied, a bulk action's completion is announced through this live-region setter. */
   onAnnounce?: (message: string) => void;
+  /**
+   * A bulk action with `requiresConfirm` awaits this before it runs, e.g.
+   * `useConfirmDialogState(api).request` with `BMeshConfirmDialog`. Without it the action runs at once.
+   */
+  requestConfirm?: RequestBulkConfirm | undefined;
   renderStart?: (context: GridToolbarContext<TRow>) => ReactNode;
   renderEnd?: (context: GridToolbarContext<TRow>) => ReactNode;
 }
@@ -28,6 +34,7 @@ export const BMeshToolbar = <TRow,>({
   api,
   bulkActions = [],
   onAnnounce,
+  requestConfirm,
   renderStart,
   renderEnd,
 }: BMeshToolbarProps<TRow>) => {
@@ -51,6 +58,7 @@ export const BMeshToolbar = <TRow,>({
     () => createActionRunner<TRow>({ api, onPendingChange: () => bump() }),
     [api],
   );
+  const confirmingRef = useRef(new Set<string>());
   const messages: MessageReader = (key, fallback) => readMessage(snapshot.messages, key, fallback);
   const { count, precision } = snapshot;
   const ctxRow = { gridApi: api, refresh: () => api.refresh(), closeMenu: () => {} };
@@ -75,23 +83,36 @@ export const BMeshToolbar = <TRow,>({
     selection,
     bulkActions,
     runBulkAction: (action, closeMenu) => {
-      void runner
-        .runBulk(action, api.getSnapshot().selection, closeMenu ?? (() => {}))
-        .then((succeeded) => {
-          // Only announce success when the action actually completed. A rejected onClick already
-          // emits an `action-failed` warning via the runner; announcing success too would be a lie.
-          if (!succeeded) return;
-          onAnnounce?.(
-            formatLiveAnnouncement(
-              {
-                kind: "bulkActionRun",
-                label: action.label,
-                rowCount: precision === "exact" ? count : undefined,
-              },
-              { messages: snapshot.messages, locale: snapshot.locale },
-            ),
-          );
-        });
+      let ran: ShownCount | undefined;
+      void runBulkActionWithConfirm({
+        api,
+        runner,
+        action: {
+          ...action,
+          onClick: (rows, ctx) => {
+            // As it was when it started: the action may clear the selection.
+            ran = shownCount(api);
+            return action.onClick(rows, ctx);
+          },
+        },
+        closeMenu,
+        requestConfirm,
+        confirming: confirmingRef.current,
+      }).then((succeeded) => {
+        // Only announce success when the action actually completed. A rejected onClick already
+        // emits an `action-failed` warning via the runner; announcing success too would be a lie.
+        if (!succeeded) return;
+        onAnnounce?.(
+          formatLiveAnnouncement(
+            {
+              kind: "bulkActionRun",
+              label: action.label,
+              rowCount: ran?.precision === "exact" ? ran.count : undefined,
+            },
+            { messages: snapshot.messages, locale: snapshot.locale },
+          ),
+        );
+      });
     },
     // Until a Shift-range is known, an action would run on the rows from before it.
     resolveBulkAction: (action) => {

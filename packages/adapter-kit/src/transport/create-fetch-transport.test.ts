@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridError } from "@bmesh/core";
-import { createFetchTransport, mapServerHttpError } from "./create-fetch-transport";
+import { mapServerHttpError } from "../http-error";
+import { createFetchTransport } from "./create-fetch-transport";
 import type { GridTransportRequest } from "./grid-transport";
 
 afterEach(() => {
@@ -22,8 +23,11 @@ describe("T-AU-12 error mapping", () => {
     [401, undefined, "auth", false],
     [403, undefined, "forbidden", false],
     [404, undefined, "not-found", false],
-    [400, undefined, "adapter", false],
-    [422, undefined, "adapter", false],
+    [400, undefined, "validation", false],
+    [409, undefined, "adapter", false],
+    [422, undefined, "validation", false],
+    [408, undefined, "network", true],
+    [429, undefined, "network", true],
     [500, undefined, "network", true],
     [503, undefined, "network", true],
   ];
@@ -300,5 +304,21 @@ describe("T-AU-17 transport behaviour", () => {
     });
     const r = await t.send(mkReq());
     expect(!r.ok && r.error.kind).toBe("network");
+  });
+
+  it("waits as long as Retry-After of a 429 says", async () => {
+    vi.useFakeTimers();
+    // `if (!response.ok) throw response`: the status and the headers are those of the server.
+    const execute = vi.fn(() =>
+      Promise.reject(new Response(null, { status: 429, headers: { "retry-after": "30" } })),
+    );
+    const t = createFetchTransport({ execute, retry: { maxRetries: 2, baseDelayMs: 200 } });
+    const caller = new AbortController();
+    const sent = t.send(mkReq({ signal: caller.signal }));
+    await vi.advanceTimersByTimeAsync(29_000);
+    const tries = execute.mock.calls.length;
+    caller.abort();
+    await sent;
+    expect(tries).toBe(1);
   });
 });

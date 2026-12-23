@@ -1,4 +1,4 @@
-import { encodeOffsetCursor } from "@bmesh/adapter-kit";
+import { encodeOffsetCursor, UnsupportedQueryError } from "@bmesh/adapter-kit";
 import { Operator, type Query } from "@bmesh/core";
 import { describe, expect, it } from "vitest";
 import { translateQuery } from "./translate-query";
@@ -106,5 +106,60 @@ describe("translateQuery", () => {
       range: { kind: "cursor", direction: "next", limit: 7, cursor: "not-a-cursor" },
     };
     expect(() => translateQuery(query)).toThrow();
+  });
+
+  describe("INV-5 nothing of a query gets lost", () => {
+    const range = { kind: "offset", offset: 0, limit: 10 } as const;
+
+    it("sends the direction of the groups", () => {
+      const groupBy = [{ field: "status", direction: "desc" }, { field: "amount" }] as const;
+      expect(translateQuery<Row>({ range, groupBy }).group).toEqual([
+        { selector: "status", desc: true, isExpanded: false },
+        { selector: "amount", isExpanded: false },
+      ]);
+    });
+
+    it.each<[string, Partial<Query<Row>>]>([
+      ["nulls first", { sort: [{ field: "amount", direction: "asc", nulls: "first" }] }],
+      [
+        "sums by a dimension",
+        { aggregations: [{ function: "sum", field: "amount", as: "s", by: "status" }] },
+      ],
+      ["a sum of nothing", { aggregations: [{ function: "sum", as: "s" }] }],
+      ["computed columns", { computedColumns: [{ id: "x", expression: "1", dataType: "number" }] }],
+      ["id-in", { filter: { kind: "id-in", ids: ["1"] } }],
+      ["false", { filter: { kind: "false" } }],
+      [
+        "a list",
+        {
+          filter: {
+            kind: "predicate",
+            predicate: { field: "status", op: Operator.In, value: ["a"] },
+          },
+        },
+      ],
+      [
+        "no value",
+        { filter: { kind: "predicate", predicate: { field: "status", op: Operator.Eq } } },
+      ],
+      [
+        "NaN",
+        {
+          filter: {
+            kind: "predicate",
+            predicate: { field: "amount", op: Operator.Gt, value: Number.NaN },
+          },
+        },
+      ],
+    ])("refuses %s", (_name, part) => {
+      expect(() => translateQuery<Row>({ range, ...part })).toThrow(UnsupportedQueryError);
+    });
+
+    it("nulls last is what a missing `nulls` means, and is sent as such", () => {
+      const sort = [{ field: "amount", direction: "asc", nulls: "last" }] as const;
+      expect(translateQuery<Row>({ range, sort }).sort).toEqual([
+        { selector: "amount", desc: false },
+      ]);
+    });
   });
 });

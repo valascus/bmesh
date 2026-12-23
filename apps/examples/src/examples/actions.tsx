@@ -6,6 +6,7 @@ import {
   BMeshSelectAllBanner,
   DefaultFilterChipBar,
 } from "@bmesh/base-ui";
+import type { BulkAction } from "@bmesh/core";
 import {
   BMesh,
   BMeshToolbar,
@@ -26,6 +27,21 @@ import {
   type Row,
 } from "./fixtures";
 import { ExampleShell, GridFrame, visuallyHiddenLiveStyle } from "./example-shell";
+
+const allBulkActions: readonly BulkAction<Row>[] = [
+  ...bulkActions,
+  {
+    id: "archive",
+    label: "Archive",
+    scope: "bulk",
+    tone: "danger",
+    requiresConfirm: true,
+    onClick: (selection) => {
+      // eslint-disable-next-line no-console
+      console.info(`Archiving ${selection.include.size} rows`);
+    },
+  },
+];
 
 /**
  * Actions: the actions column + right-click/keyboard context menu + bulk toolbar + a confirm
@@ -66,7 +82,8 @@ export const ActionsExample = () => {
     <ExampleShell title="bmesh — actions, context menu & bulk">
       <BMeshToolbar
         api={api}
-        bulkActions={bulkActions}
+        bulkActions={allBulkActions}
+        requestConfirm={confirm.request}
         onAnnounce={setLiveMessage}
         renderStart={(context) => <DefaultFilterChipBar context={context} />}
         renderEnd={(context) => <BMeshBulkToolbar context={context} />}

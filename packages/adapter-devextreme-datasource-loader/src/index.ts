@@ -1,5 +1,8 @@
 export { createDataSourceLoaderAdapter } from "./create-data-source-loader-adapter";
-export type { DataSourceLoaderAdapterConfig } from "./create-data-source-loader-adapter";
+export type {
+  DataSourceLoaderAdapterConfig,
+  LoadOptionsAddition,
+} from "./create-data-source-loader-adapter";
 export { createHttpDataSourceLoaderStore, DataSourceLoaderHttpError } from "./http-store";
 export type { HttpDataSourceLoaderStoreOptions } from "./http-store";
 export { isGroupItem } from "./load-options";

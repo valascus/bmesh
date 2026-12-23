@@ -39,7 +39,7 @@ export const cycleColumnSort = <TRow>(
     cycleSort({
       sort: api.getState().sort,
       field,
-      multi: options.multi ?? false,
+      multi: options.multi === true && api.getCapabilities().sorting.multi,
     }),
   );
 
@@ -63,7 +63,8 @@ export const setColumnSortDirection = <TRow>(
   const hasColumnSort = sort.some((clause) => clause.field === field);
   const next = hasColumnSort
     ? sort.map((clause) => (clause.field === field ? { ...clause, direction } : clause))
-    : [...sort, { field, direction }];
+    : // The adapter may take one sort only (INV-23).
+      [...(api.getCapabilities().sorting.multi ? sort : []), { field, direction }];
 
   return api.setSort(next);
 };

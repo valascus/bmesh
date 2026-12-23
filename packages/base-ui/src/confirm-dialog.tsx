@@ -14,7 +14,8 @@ export const BMeshConfirmDialog = ({
   confirmLabel,
   cancelLabel,
 }: BMeshConfirmDialogProps) => {
-  const format = useShellMessages();
+  const format = useShellMessages(state.api);
+  const rows = state.pending?.rows;
   const open = state.pending !== undefined;
   return (
     <AlertDialog.Root
@@ -27,7 +28,25 @@ export const BMeshConfirmDialog = ({
         <AlertDialog.Backdrop data-bmesh-confirm-backdrop="" />
         <AlertDialog.Popup data-bmesh-confirm-dialog="">
           <AlertDialog.Title>{title ?? format("bmesh.confirm.title")}</AlertDialog.Title>
-          <AlertDialog.Description>{state.pending?.label}</AlertDialog.Description>
+          <AlertDialog.Description>
+            {state.pending?.label}
+            {rows === undefined ? null : (
+              <>
+                {": "}
+                {rows.count === undefined
+                  ? format(
+                      rows.isAllMatching ? "bmesh.bulk.allMatching" : "grid.selectedRowsUnknown",
+                    )
+                  : format(
+                      rows.precision === "exact"
+                        ? "grid.selectedRows"
+                        : "grid.selectedRowsApproximate",
+                      { rowCount: rows.count },
+                      rows.count,
+                    )}
+              </>
+            )}
+          </AlertDialog.Description>
           <div className="bmesh-confirm-actions">
             <button type="button" onClick={() => state.resolve(false)}>
               {cancelLabel ?? format("bmesh.confirm.cancel")}

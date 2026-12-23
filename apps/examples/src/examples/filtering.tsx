@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { ColumnDef } from "@bmesh/core";
 import {
   BMeshColumnFilterControl,
   BMeshColumnHeaderControls,
@@ -22,13 +23,18 @@ import {
 } from "./fixtures";
 import { ExampleShell, GridFrame } from "./example-shell";
 
+/** The dates of the rows are days as text: `updatedAt` as a date column gets the date fields of the filter. */
+const filterColumns = columns.map((column) =>
+  column.id === "updatedAt" ? ({ ...column, type: "date" } as ColumnDef<Row>) : column,
+);
+
 /**
  * Filtering: per-column filter controls (text/number/enum) + the filter chip bar in the toolbar.
  * bmesh-filtering.spec drives the `Filter: <label>` popovers, asserts `columnFilters` state and
  * AND-merged adapter queries (via `queryLog`), and clears all chips. DEV globals exposed.
  */
 export const FilteringExample = () => {
-  const [adapter] = useState(() => makeAdapter({ rows: sampleRows, columns }));
+  const [adapter] = useState(() => makeAdapter({ rows: sampleRows, columns: filterColumns }));
   const rowsRef = useRef<readonly Row[]>(sampleRows);
   const api = useGridApi<Row>({ adapter, getRowId });
 

@@ -2,6 +2,7 @@ import type { ColumnDef } from "../columns/column-def";
 import { gridError, type GridError } from "../adapter/errors";
 import type { ColumnLayoutState } from "../grid/column-layout";
 import type { NormalizedColumn } from "../grid/column-overlay";
+import { enumLabel } from "../grid/default-format-value";
 import { resolveColumnValues } from "../values/column-values-model";
 
 /** A column of a file, or of copied text. */
@@ -30,10 +31,7 @@ export const outputColumn = <TRow>(of: NormalizedColumn<TRow>): OutputColumn<TRo
     header: overlay?.header ?? column.header ?? id,
     column,
     of,
-    value: (row) => {
-      const value = exportValue(row);
-      return labels?.[String(value)] ?? value;
-    },
+    value: (row) => enumLabel(labels, exportValue(row)),
   };
 };
 

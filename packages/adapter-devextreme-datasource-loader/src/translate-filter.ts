@@ -1,3 +1,4 @@
+import { assertJsonFilter, UnsupportedQueryError } from "@bmesh/adapter-kit";
 import { Operator, type FilterExpr, type Predicate } from "@bmesh/core";
 import type { LoadFilter } from "./load-options";
 
@@ -5,15 +6,13 @@ import type { LoadFilter } from "./load-options";
  * Thrown when a filter cannot be expressed in the target loadOptions dialect. Callers that must fail
  * closed (INV-5) catch it and turn it into a `validation` error before any request is sent.
  */
-export class FilterTranslationError extends Error {
+export class FilterTranslationError extends UnsupportedQueryError {
   readonly code: string;
-  readonly node: unknown;
 
   constructor(message: string, options: { readonly code?: string; readonly node?: unknown } = {}) {
-    super(message);
+    super(message, options.node);
     this.name = "FilterTranslationError";
     this.code = options.code ?? "unsupported";
-    this.node = options.node;
   }
 }
 
@@ -78,6 +77,13 @@ const defaultOperatorTokens: Readonly<Record<string, string>> = {
   [Operator.EndsWith]: "endswith",
 };
 
+/** What the stock dialect can say of a column. */
+export const defaultLoadOperators: ReadonlySet<string> = new Set([
+  ...Object.keys(defaultOperatorTokens),
+  Operator.IsNull,
+  Operator.IsNotNull,
+]);
+
 /** The stock DevExtreme.AspNet.Data dialect used when no dialect is given. */
 export const defaultLoadFilterDialect: LoadFilterDialect = {
   operators: defaultOperatorTokens,
@@ -102,7 +108,8 @@ const translatePredicate = <TRow>(
       node: predicate,
     });
   }
-  return [selector, token, predicate.value ?? null];
+  assertJsonFilter({ kind: "predicate", predicate });
+  return [selector, token, predicate.value];
 };
 
 /** Interleave `separator` between operands: `[a, "and", b, "and", c]`; one operand is returned unwrapped. */

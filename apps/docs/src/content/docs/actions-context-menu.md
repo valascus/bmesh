@@ -51,6 +51,7 @@ const Items = () => {
       <BMeshToolbar
         api={api}
         bulkActions={bulkActions}
+        requestConfirm={confirm.request}
         renderStart={(toolbar) => <BMeshBulkToolbar context={toolbar} />}
       />
       <BMesh api={api} aria-label="Items" requestConfirm={confirm.request} />
@@ -80,9 +81,10 @@ const Items = () => {
   [Conditional formatting](../conditional-formatting/).
 - While the promise of `onClick` runs, its button is busy and does not run it again. A rejected promise gives the
   warning `action-failed`.
-- **Confirm.** A row action with `requiresConfirm` waits for `requestConfirm`. Pass it to `BMesh` and to
-  `BMeshContextMenu`: **without it the action runs at once**. `useConfirmDialogState(api)` gives the request,
-  and drops it with the warning `action-confirm-dismissed` when its row is removed meanwhile.
+- **Confirm.** An action with `requiresConfirm` waits for `requestConfirm`. Pass it to `BMesh` and
+  `BMeshContextMenu` for the row actions, and to `BMeshToolbar` for the bulk actions: **without it the action runs
+  at once**. `useConfirmDialogState(api)` gives the request, and drops it with the warning
+  `action-confirm-dismissed` when its row is removed meanwhile, or when nothing is selected any more.
 - **Context menu.** A right-click, the ContextMenu key and Shift+F10 emit `cellContextMenu`, `rowContextMenu`,
   `groupContextMenu` or `headerContextMenu` of `api.events`, with the place (`anchor`). `useContextMenuState`
   keeps the one that is open. A listener of your own sets `event.preventDefault = true` to keep the menu of the
@@ -92,6 +94,86 @@ const Items = () => {
 
 `resolveRowActionState` and `resolveBulkActionState` of `@bmesh/core` say whether an action is visible and
 disabled, for controls of your own.
+
+## Your own buttons, menu and dialog
+
+`ActionsCell` of `@bmesh/react` is the cell that shows row actions, as a component. Use it in a `renderCell` of
+your own, or outside of a grid. Its props (`ActionsCellProps`) are `api`, `row`, `rowId`, `actions` and
+`displayMax`, and optionally `requestConfirm`, `rowName` (the buttons then say "Delete: INV-7") and
+`renderKebab`, which draws your own menu from `actions`, `run` and `isPending`.
+
+```tsx
+import type { RowAction } from "@bmesh/core";
+import { ActionsCell, type ReactColumnOverlay } from "@bmesh/react";
+
+const actions: RowAction<Row>[] = [{ id: "open", label: "Open", scope: "row", onClick: openRow }];
+
+const columns: ReactColumnOverlay<Row>[] = [
+  {
+    id: "actions",
+    renderCell: ({ row, rowId, ctx }) => (
+      <ActionsCell
+        api={ctx.gridApi}
+        row={row}
+        rowId={rowId}
+        actions={actions}
+        displayMax={2}
+        rowName={row.reference}
+      />
+    ),
+  },
+];
+```
+
+For a button or menu that looks like nothing of the above, `createActionRunner({ api, onPendingChange })` runs
+actions as the grid does. `runRowActionWithConfirm` also asks first.
+
+```ts
+import type { RowAction } from "@bmesh/core";
+import { createActionRunner, runRowActionWithConfirm, type RequestConfirm } from "@bmesh/react";
+
+const busy = new Set<string>();
+const runner = createActionRunner<Row>({
+  api,
+  onPendingChange: (actionId, pending) =>
+    void (pending ? busy.add(actionId) : busy.delete(actionId)),
+});
+
+const press = (action: RowAction<Row>, row: Row, requestConfirm: RequestConfirm<Row>) =>
+  runRowActionWithConfirm({
+    runner,
+    action,
+    row,
+    rowId: row.id,
+    closeMenu: () => {},
+    requestConfirm,
+  });
+```
+
+A runner (`ActionRunner`, `ActionRunnerOptions`) has `runRow`, `runBulk` and `isPending`. `runRow` and `runBulk`
+resolve `true` when `onClick` finished. They resolve `false` when it failed, which also gives the warning
+`action-failed`, or when the same action is still running. `runBulk` also does nothing while a Shift-range is
+being read.
+
+A row in markup of your own reports a right-click with `handleRowContextMenu(api, rowId, event)`,
+`handleCellContextMenu(api, rowId, columnId, event)` or `handleHeaderContextMenu(api, columnId, event)`. They
+emit the event of `api.events`, and keep the menu of the browser away when a listener asks for that. The row
+and cell handlers select a row only when [`contextMenuSelection`](../interaction/) says so, as the grid does.
+
+| Type                        | What it is                                                                                                                            |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `Action`, `ActionBase`      | A row or bulk action; the fields that both have (`id`, `label`, `icon`, `tone`, `requiresConfirm`).                                   |
+| `ResolvedActionState`       | `visible`, `disabled` and, if said, `reason`.                                                                                         |
+| `ContextMenuState`          | What `useContextMenuState` returns: `menu` and `close()`.                                                                             |
+| `OpenContextMenu`           | The open `menu`: `target` (`"cell"`, `"row"`, `"group"`, `"header"`), the ids and the `anchor` (`ContextMenuAnchor`: `x`, `y`, size). |
+| `CellContextMenuEvent` etc. | `CellContextMenuEvent`, `RowContextMenuEvent`, `HeaderContextMenuEvent`: the payloads, with `preventDefault` to set.                  |
+| `ConfirmDialogState`        | `pending`, `request()`, `resolve(yes)` and `dismiss()`: what a dialog of your own reads and calls.                                    |
+| `ConfirmRequest`            | `actionId`, `label`, and optionally `tone` and `rowId`.                                                                               |
+| `ConfirmTone`               | The five tones.                                                                                                                       |
+| `RequestConfirm`            | The function that `requestConfirm` takes: it resolves `true` to run.                                                                  |
+| `RunRowActionOptions`       | The argument of `runRowActionWithConfirm`; `confirming`, a `Set` that you keep, stops a second dialog for the same action.            |
+| `BMeshContextMenuProps`     | `api`, `menu`, `close`, `resolveRowActions(rowId)` and `requestConfirm`.                                                              |
+| `BMeshConfirmDialogProps`   | `state`, and optionally `title`, `confirmLabel` and `cancelLabel`.                                                                    |
 
 ## Locked rows
 
@@ -146,8 +228,19 @@ typed, on its way or refused is not in them.
 
 `BMeshToolbar` gives its slots a context with the `selection` (`count`, `precision`, `isAllMatching`,
 `resolving`, `clear()`), `runBulkAction` and `isBulkActionPending`, for a bar of your own. With `onAnnounce` it
-says for a screen reader that an action ran; a failed one gives `action-failed` instead. **At present
-`requiresConfirm` of a bulk action is not acted on:** ask in `onClick`.
+says for a screen reader that an action ran; a failed one gives `action-failed` instead.
+
+A bulk action with `requiresConfirm` asks through the `requestConfirm` of `BMeshToolbar`, also when a bar of your own
+calls `runBulkAction`. `BMeshConfirmDialog` says how many rows it is about: "12 rows selected", "About 12 rows
+selected" when the number is not certain, or no number when it is not known. The number follows the selection while the
+dialog is open. A dialog of your own gets `selection()` in the request, which gives `count`, `precision` and
+`isAllMatching`; when the selection changed after it was last called, the action does not run and you are asked again. After the yes, `visible` and `disabled` are asked once more. A dialog
+that rejects is a no.
+
+A control outside the toolbar uses `runBulkActionWithConfirm({ api, runner, action, requestConfirm })`, with
+`runner` from `createActionRunner`. `runner.runBulk` and `runner.runRow` never ask. The types are
+`RequestBulkConfirm`, `RunBulkActionOptions`, `ConfirmSelection` (what `selection()` gives) and `PendingConfirm` (what a
+dialog reads from `confirm.pending`: `label`, `tone` and, of a bulk action, `rows`).
 
 A bulk action does not ask `isRowLocked`: a select-all or a ticked group holds rows that the grid never read, so it
 cannot say how many of them are locked. Let the server refuse those, and say what it answered.
@@ -176,3 +269,33 @@ tooltip. While an action runs its button is `aria-disabled` and `aria-busy`, and
 When the bar goes away with the focus in it, after Clear or after an action that clears the selection, the
 focus goes to the active cell of the grid. In a bar of your own, call `api.focusCell` with the cell of
 `api.getSnapshot().focusedCell`.
+
+## The toolbar slots
+
+`BMeshToolbar` of `@bmesh/react` has no look of its own. Its props (`BMeshToolbarProps`) are `api`,
+`bulkActions`, `onAnnounce`, and the slots `renderStart` and `renderEnd`. Each slot gets a `GridToolbarContext`:
+
+| Field                                            | What it has                                                       |
+| ------------------------------------------------ | ----------------------------------------------------------------- |
+| `selection`                                      | `GridToolbarSelectionContext`: also the `selection` value itself. |
+| `bulkActions`                                    | The actions that you passed.                                      |
+| `runBulkAction`, `resolveBulkAction`             | Run one; say whether it is visible and disabled.                  |
+| `isBulkActionPending`                            | Whether one is running.                                           |
+| `columnLayout`, `columnFilters`, `formatContext` | What chips and column pickers need.                               |
+| `clearAllColumnFilters`                          | Removes the column filters.                                       |
+| `messages`                                       | A `MessageReader`: `messages(key, fallback)`.                     |
+| `portalContainer`                                | Where your menus and popovers should render.                      |
+
+`columnLayout` is a `ColumnLayoutState`, as in `api.getSnapshot()`: the columns in `visibleStart`,
+`visibleMain`, `visibleEnd` and `hidden`, their `widths` and the `totalWidth`.
+
+`@bmesh/base-ui` has parts that fit. `BMeshBulkToolbar` takes the context (`BMeshBulkToolbarProps`).
+`DefaultFilterChipBar` shows a chip with a remove button for each column filter, and "Clear all filters"
+(`DefaultFilterChipBarProps`: `context`). `DefaultBMeshToolbar` is `BMeshToolbar` with those chips; it takes
+`api` and `renderEnd` (`DefaultBMeshToolbarProps`).
+
+```tsx
+import { BMeshExportMenu, DefaultBMeshToolbar } from "@bmesh/base-ui";
+
+const toolbar = <DefaultBMeshToolbar api={api} renderEnd={() => <BMeshExportMenu api={api} />} />;
+```
