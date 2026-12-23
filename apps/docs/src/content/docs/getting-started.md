@@ -52,6 +52,12 @@ export const Example = () => {
 };
 ```
 
+`getRowId` gives the id of a row. **An id has to be unique, and has to stay the same for as long as the row
+exists**: the selection, the open row, details and editing find their row by it. So do not use the index, or a
+number that is given anew when a row goes. A row that gets another id by a live change is shown with it, but it is a
+new row: its tick is gone, and under a select-all it is selected like any other. See
+[Selection](../selection-v2/).
+
 That grid is fully functional and headless. Add `@bmesh/themes` CSS imports and the
 `@bmesh/base-ui` controls when you want a styled, batteries-included experience —
 see [Headless vs batteries-included](../headless-vs-batteries/).
