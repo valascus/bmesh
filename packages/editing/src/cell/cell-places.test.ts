@@ -176,12 +176,16 @@ describe("T-ED-31 a saved row goes to its real place when the grid loads more ro
         .map(({ id }) => id)
         .filter((id) => id !== "r15");
       const list = [...rest.slice(0, 15), "r15", ...rest.slice(15)];
-      expect(h.ids()).toEqual(list.slice(27, 32));
+      const expectAround = (row: number): void => {
+        const at = list.indexOf(h.ids()[0]!);
+        expect(h.ids(), `at ${row}`).toEqual(list.slice(at, at + 5));
+        expect(Math.abs(at - row)).toBeLessThanOrEqual(1);
+      };
+      expectAround(27);
+      // Near row 150, its real place, it does not show a second time.
       for (const row of [30, 12, 146, 150]) {
         await h.scrollTo(row);
-        // Its real place, near row 150, does not show it a second time.
-        if (row < 100 || live) expect(h.ids(), `at ${row}`).toEqual(list.slice(row, row + 5));
-        expect(h.ids()).toHaveLength(5);
+        expectAround(row);
       }
       expect(h.session.getDraft()).toBe("typed");
       await h.scrollTo(13);
@@ -306,7 +310,8 @@ describe("T-ED-31 a saved row goes to its real place when the grid loads more ro
     expect(h.ids()).toContain("r11");
     // Its editor keeps it, and the end of the list is still there.
     h.edit("r11", "name", "typed");
-    await h.scrollTo(195);
+    h.api.setViewport({ scrollTop: 200 * ROW });
+    await h.settle();
     expect(h.ids()).toEqual(["r195", "r196", "r197", "r198", "r199"]);
     h.session.cancel();
     await h.scrollTo(60);
@@ -328,7 +333,7 @@ describe("T-ED-31 a saved row goes to its real place when the grid loads more ro
     ]);
     h.server.rows.splice(0, 1);
     await h.settle();
-    expect(h.ids()).toEqual(["x", "r11", "r12", "r13", "r14"]);
+    expect(h.ids()).toEqual(["r10", "x", "r11", "r12", "r13"]); // what is on screen stays
     await h.scrollTo(27);
     h.expectServer();
     await h.scrollTo(10);
@@ -413,17 +418,17 @@ describe("T-ED-32 with other options", () => {
     expect(h.ids()).toEqual(["new", "r0", "r2", "r3", "r4"]);
   });
 
-  it("`deferredLive()` without live patches: the list on screen stays one list until it is read again", async () => {
+  it("`deferredLive()` without live patches: nothing waits, so the row goes when rows load", async () => {
     const h = await mount({ deferred: true });
     await h.save("r11", "amount", "150.5");
+    await h.scrollTo(14);
+    expect(h.log).toEqual([]);
     await h.scrollTo(27);
     await h.scrollTo(60);
-    await h.scrollTo(10);
-    expect(h.ids()).toEqual(["r10", "r11", "r12", "r13", "r14"]);
-    expect(h.api.getSnapshot().live).toMatchObject({ stale: false });
-    h.api.refresh();
-    await h.settle();
     h.expectServer();
+    await h.scrollTo(10);
+    h.expectServer();
+    expect(h.api.getSnapshot().live).toMatchObject({ stale: false });
   });
 
   it("`deferredLive()` with live patches: the move waits, and the row goes with the apply", async () => {

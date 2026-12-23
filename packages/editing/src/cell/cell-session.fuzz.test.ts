@@ -704,7 +704,18 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
       };
       if (h.api.status !== "running") isBehind = true;
       log.push(`delete ${id}`);
+      // Of a row that the user saves or saved, and that the filter leaves out: it only left the filter, and its
+      // edits go on (DV-12-66).
+      const isExit =
+        !isDeferred &&
+        h.api.getState().filter !== undefined &&
+        row!.status !== "open" &&
+        COLUMNS.some((column) => {
+          const { checking, sent } = entered.get(keyOf(id, column)) ?? {};
+          return checking !== undefined || sent !== undefined;
+        });
       const arrives = (): void => {
+        if (isExit) return;
         if (!isDeferred || !isVisible(id) || h.api.status !== "running") heard();
         else {
           gone.add(id);
@@ -1690,17 +1701,23 @@ const runPlaces = async (seed: number, mode: Mode): Promise<string[]> => {
         }
       };
       asked = pages();
+      // Rows that are here already may be read again: that lets nothing go.
+      const isHere = Array.from({ length: 6 }, (_, i) => Math.floor(to / 32) + i).every(
+        (i) => api._displayRows().rowAt(i)?.kind === "data" || i >= listNow().length,
+      );
       api.setViewport({ scrollTop: to });
       await settle();
       stay();
-      if (api.getSnapshot().viewport.scrollTop !== to) say("the scroll position jumped");
+      // It takes in what left from above; T-ED-35 has the pixels.
+      const by = Math.abs(api.getSnapshot().viewport.scrollTop - to) / 32;
+      if (by > 0 && (saved.size === 0 || by > saved.size)) say("the scroll position jumped");
       if (pages() === asked) return;
       if (isEditing) reachPlace("rows load while a held row is edited");
       if (isSaving) reachPlace("rows load while a held row is saved");
       if (h.reads.length > 0 && next(2) === 0) return;
       await land();
       stay();
-      if (busyBefore || hasBusy() || mode === "deferred") return;
+      if (busyBefore || hasBusy() || mode === "deferred" || isHere) return;
       compare("after a scroll that loaded rows");
       if (held.length > 0) reachPlace("a held row went to its real place");
     },

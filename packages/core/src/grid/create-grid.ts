@@ -13,7 +13,7 @@ import {
   type GroupTreeController,
 } from "../group-tree/group-tree-controller";
 import type { PathKey } from "../group-tree/path-key";
-import { noChildRowsApi, type ChildRows } from "../rows/child-rows-model";
+import { noChildRowsApi, type ChildRows, type ListRowsDeps } from "../rows/child-rows-model";
 import { createProjection, type LegacyProjection } from "../projection/projection";
 import { nothingSelected, EMPTY_SELECTION_STATE } from "../selection/sel";
 import { noSelection } from "../selection/no-selection";
@@ -313,8 +313,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     children: () => childRows,
   });
 
+  const rowsModel = options.keepOnTop?.over(options.childRows) ?? options.childRows;
   const childRows: ChildRows<TRow> | undefined = (
-    options.keepOnTop?.over(options.childRows) ?? options.childRows
+    adapter.over?.(rowsModel) ?? rowsModel
   )?.create<TRow>({
     ctx,
     query,
@@ -324,7 +325,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     rowReplaced,
     news: (patch) => selection.notePatch(patch),
     isDestroyed,
-  });
+  } satisfies ListRowsDeps<TRow>);
 
   const projection: LegacyProjection<TRow> = createProjection<TRow>({
     ctx,
@@ -653,15 +654,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       if (!lifecycle.destroy()) return;
       destroyed = true;
       diagnostics.emitLifecycle({ kind: "destroyed", gridId: diagnostics.gridId });
-      started = false;
       // Aborts row-range AND group-children requests (INV-13).
       haltActivity();
-      query.dispose();
       viewport.dispose();
       live.dispose();
       store.destroy();
       groupTree.dispose();
-      fetch.dispose();
       diagnostics.dispose(); // INV-13: 0 listeners after destroy
     },
     ...viewport.api,

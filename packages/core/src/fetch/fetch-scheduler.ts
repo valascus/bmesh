@@ -1570,10 +1570,5 @@ export const createFetchScheduler = <TRow>(
       blockCache.clear();
     },
     reset,
-    dispose: () => {
-      tasks.cancelAll();
-      cancelSettle = undefined;
-      requestScheduler.cancelOwner(owner);
-    },
   };
 };

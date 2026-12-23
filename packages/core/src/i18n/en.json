@@ -251,6 +251,7 @@
   "editing.rowRemoved": "This item was removed",
   "editing.rowLocked": "This item can no longer be edited",
   "editing.leftFilter": "Item no longer matches the filter",
+  "editing.rowWent": "{row} went to its place in the list",
   "editing.changedRemotely": "Changed by someone else: now {value}",
   "editing.draft": "Not saved yet",
   "editing.unknown": "Checking what the server has",

@@ -10,16 +10,20 @@
  */
 import {
   gridError,
+  ok,
   type Adapter,
-  type AdapterResult,
   type FetchReason,
+  type GetRowsResponse,
   type GetRowsResult,
+  type GridApi,
   type LivePatch,
   type OffsetRange,
   type PatchObserver,
   type Query,
   type RowIdResolverCapability,
 } from "@bmesh/core";
+
+import { createHeldRows, type HeldRows } from "./held-rows";
 
 /** What an edit session hears of the adapter. */
 export interface PatchTap<TRow> {
@@ -30,20 +34,6 @@ export interface PatchTap<TRow> {
    * when it failed, or answered with groups.
    */
   reading(): (rows: readonly TRow[]) => void;
-  /**
-   * The grid asks for rows of the list, which can differ from the server's while saved rows are held.
-   * `read` asks the server, for this range or another one.
-   */
-  rows(
-    query: Query<TRow>,
-    ctx: RequestContext | undefined,
-    read: (query: Query<TRow>) => Promise<GetRowsResult<TRow>>,
-  ): Promise<GetRowsResult<TRow>>;
-  /** The same for ids. */
-  ids(
-    range: OffsetRange,
-    read: (range: OffsetRange) => Promise<AdapterResult<readonly string[]>>,
-  ): Promise<AdapterResult<readonly string[]>>;
 }
 export interface RequestContext {
   readonly signal?: AbortSignal;
@@ -66,6 +56,8 @@ export interface EditChannel<TRow> {
   isLive(): boolean;
   /** @internal Reads one row by id, whatever the filter; undefined when the server has none. */
   readRow(rowId: string, getRowId: (row: TRow) => string): Promise<TRow | undefined>;
+  /** @internal The saved rows of this grid that stay where they are; undefined when it was not made with `connect`. */
+  heldRows(api: GridApi<TRow>): HeldRows<TRow> | undefined;
   /** @internal One session per channel. */
   tap(tap: PatchTap<TRow>): () => void;
 }
@@ -76,6 +68,12 @@ export const createEditChannel = <TRow>(): EditChannel<TRow> => {
     | { readonly observer: PatchObserver<TRow>; readonly adapter: Adapter<TRow> }
     | undefined;
   let activeTap: PatchTap<TRow> | undefined;
+  const push = (patches: readonly LivePatch<TRow>[]): boolean => {
+    if (current === undefined) return false;
+    if (patches.length > 0) current.observer.onPatches?.(patches);
+    return true;
+  };
+  const held = createHeldRows<TRow>(push);
 
   const subscribeTo =
     (adapter: Adapter<TRow>) =>
@@ -123,10 +121,29 @@ export const createEditChannel = <TRow>(): EditChannel<TRow> => {
       "getRows",
       (method: GetRows): GetRows => {
         const read = heard(method as never) as unknown as GetRows;
-        return (query, ctx) =>
-          activeTap === undefined
-            ? read(query, ctx)
-            : activeTap.rows(query, ctx, (of) => read(of, ctx));
+        return (query, ctx) => {
+          const { reason, signal } = ctx ?? {};
+          const rows = held.running();
+          if (rows === undefined || !query || query.groupBy?.length) return read(query, ctx);
+          const { range } = query;
+          if (reason?.kind !== "aux") return rows.page(range, signal, () => read(query, ctx));
+          if (reason.op !== "resolve-range" || range.kind !== "offset") return read(query, ctx);
+          let whole: GetRowsResponse<TRow> | undefined;
+          return rows
+            .gap(range, undefined, async (of) => {
+              const answer = await read({ ...query, range: of }, ctx);
+              if (!answer.ok) return answer;
+              whole = answer.value;
+              return ok(whole.kind === "flat" ? whole.rows : []);
+            })
+            .then((answer) =>
+              answer.ok && whole?.kind === "flat"
+                ? ok({ ...whole, rows: answer.value })
+                : answer.ok
+                  ? ok(whole!)
+                  : answer,
+            );
+        };
       },
     ],
     [
@@ -135,7 +152,7 @@ export const createEditChannel = <TRow>(): EditChannel<TRow> => {
         (request) => {
           const read = (range: OffsetRange) =>
             method({ ...request, range, query: { ...request.query, range } });
-          return activeTap === undefined ? method(request) : activeTap.ids(request.range, read);
+          return held.running()?.gap(request.range, (rowId) => rowId, read) ?? method(request);
         },
     ],
   ]);
@@ -158,6 +175,7 @@ export const createEditChannel = <TRow>(): EditChannel<TRow> => {
           if (key === "subscribe") {
             return isOpen || current?.adapter !== adapter ? subscribe : undefined;
           }
+          if (key === "over") return held.over;
           const target = adapter;
           const value: unknown = Reflect.get(target, key, target);
           if (typeof value !== "function") return value;
@@ -178,11 +196,8 @@ export const createEditChannel = <TRow>(): EditChannel<TRow> => {
       return proxy;
     },
     isConnected: () => current !== undefined,
-    push(patches) {
-      if (current === undefined) return false;
-      if (patches.length > 0) current.observer.onPatches?.(patches);
-      return true;
-    },
+    push,
+    heldRows: held.of,
     isLive: () => current?.adapter.subscribe !== undefined,
     async readRow(rowId, getRowId) {
       if (current === undefined) throw gridError("lifecycle", "The grid is not running.");

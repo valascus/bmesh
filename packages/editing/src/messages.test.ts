@@ -11,7 +11,7 @@ const parts = {
   field: [fieldMessage, fieldMessages],
 } as const;
 
-describe("review: the texts of editing in three parts (DV-12-62)", () => {
+describe("T-ED-34 the texts of editing in three parts (DV-12-62)", () => {
   it("every text of `editing.` is in exactly one part, and is the text of the whole catalog", () => {
     const all = Object.keys(defaultMessages).filter((key) => key.startsWith("editing."));
     const own = [fieldMessages, cellEditingMessages, draftMessages].flatMap((part) =>

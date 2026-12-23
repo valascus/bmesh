@@ -65,6 +65,9 @@ export type ResetKind = "query" | "invalidate" | "refresh" | "adapter-swap";
 
 export interface Resettable {
   reset(kind: ResetKind): void;
+}
+/** Has more to drop at the end than `reset` and `halt` do. */
+export interface Disposable extends Resettable {
   dispose(): void;
 }
 
@@ -309,7 +312,7 @@ export interface ColumnValues<TRow> extends ApiFragment<
 
 // ─── Live ──────────────────────────────────────────────────────────────────────
 
-export interface LiveController<TRow> extends Resettable {
+export interface LiveController<TRow> extends Disposable {
   attach(): void;
   detach(): void;
   lastChange(rowId: string, col: string): LastChange | undefined;
@@ -377,7 +380,7 @@ export interface GroupedRows<TRow> {
 
 export interface GroupTree<TRow>
   extends
-    Resettable,
+    Disposable,
     ApiFragment<
       TRow,
       | "toggleGroup"

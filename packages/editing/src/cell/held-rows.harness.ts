@@ -1,7 +1,7 @@
 /**
- * Test-only, for the review of held rows (DV-12-23): a server of its own, written without a look at
- * `cell.harness.ts`. It pages by offset or cursor, can cap its pages, can count exactly, about, or not at
- * all, and tells live patches as the steps between two lists.
+ * Test-only: a server for the tests of held rows (DV-12-23), written apart from `cell.harness.ts`. It pages
+ * by offset or cursor, can cap its pages, can count exactly, about, or not at all, and tells live patches as
+ * the steps between two lists.
  */
 import {
   createGrid,
@@ -114,7 +114,8 @@ export const createServer = (options: ServerOptions = {}) => {
     return ok({
       kind: "flat",
       rows: items,
-      ...(count === "none" ? {} : { totalCount: all.length }),
+      // About: a few rows too many, as an estimate of a database is.
+      ...(count === "none" ? {} : { totalCount: all.length + (count === "exact" ? 0 : 7) }),
       ...(range.kind === "cursor" && !isEnd ? { nextCursor: items.at(-1)!.id } : {}),
     });
   };
@@ -322,7 +323,7 @@ export const mountHeld = async (
       const { rowIdByIndex, rowsStartIndex, viewport } = api.getSnapshot();
       const first = Math.floor(viewport.scrollTop / HEIGHT) - rowsStartIndex;
       return rowIdByIndex
-        .slice(first, first + shown)
+        .slice(Math.max(0, first), Math.max(0, first + shown))
         .map((id) => (id.startsWith("root#") ? "-" : id));
     },
     wanted() {

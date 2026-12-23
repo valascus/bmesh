@@ -3,7 +3,8 @@
  * and what the rest of the grid asks of it. A grid without the option bundles only this file.
  */
 import type { AdapterResult } from "../adapter/errors";
-import type { Block } from "../fetch/block-cache";
+import type { FetchReason } from "../diagnostics/fetch-reason";
+import type { Block, BlockCacheCore } from "../fetch/block-cache";
 import type { FlightsDeps } from "../fetch/flights";
 import type { Query } from "../adapter/query";
 import type { GridApi } from "../grid/grid-api";
@@ -78,6 +79,27 @@ export interface ChildRowsDeps<TRow> {
   /** A row has other values than before: notifies the cells that changed. */
   rowReplaced(rowId: string, previous: TRow, next: TRow): void;
   isDestroyed(): boolean;
+}
+
+/**
+ * What `create-grid.ts` passes in fact, for a model that also decides when the list is read again: the
+ * edit channel of `@bmesh/editing` (`Adapter.over`).
+ */
+export interface ListRowsDeps<TRow> extends ChildRowsDeps<TRow> {
+  readonly query: ChildRowsDeps<TRow>["query"] & { rowKey(): string };
+  readonly fetch: ChildRowsDeps<TRow>["fetch"] & {
+    readonly blockCache: Pick<
+      BlockCacheCore<TRow>,
+      "blocks" | "displayKey" | "locate" | "row" | "setRows"
+    >;
+    refresh(mode: "revalidate", reason: FetchReason): void;
+    totals(): { readonly known: number | undefined };
+  };
+  projection(): ReturnType<ChildRowsDeps<TRow>["projection"]> & {
+    readonly api: Pick<GridApi<TRow>, "getRow">;
+    serverRange(range: VisibleRange): VisibleRange;
+    renderRow(rowId: string): RenderRow<TRow> | undefined;
+  };
 }
 
 /** Calls `visit` with every loaded block of a flat view, its render rows and their first index. */

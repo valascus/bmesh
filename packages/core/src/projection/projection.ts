@@ -669,7 +669,6 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
         }
       }
     },
-    dispose() {},
     api,
   };
   return projection;

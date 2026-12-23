@@ -513,7 +513,6 @@ export const createViewportController = <TRow>(
     dispose() {
       scrollListeners.clear();
       unsubscribeStore?.();
-      unsubscribeStore = undefined;
       heights.clear();
     },
   };

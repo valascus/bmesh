@@ -244,11 +244,17 @@ test("T-ED-31 a saved row stays until rows load, then it is in its real place; t
       () => document.activeElement?.closest<HTMLElement>("[data-bmesh-row-id]")?.dataset.bmeshRowId,
     );
   expect(await focused()).toBe(before[2]);
-  // Past the rows that are loaded: the row goes, and the one in its place has the focus. No scroll.
-  for (const to of [1_200, 3_200, 4_800]) {
+  const rowHeight = (await cell(page, third, "amount").boundingBox())!.height;
+  // Past the rows that are loaded: the row goes, and the one in its place has the focus. What is on screen stays
+  // where it is: the offset takes in the row that left from above, once (DV-12-64).
+  for (const [to, by] of [
+    [1_200, 1],
+    [3_200, 0],
+    [4_800, 0],
+  ] as const) {
     await viewport.evaluate((element, y) => (element.scrollTop = y), to);
     await page.waitForTimeout(300);
-    expect(await top()).toBe(to);
+    expect(Math.abs((await top()) - (to - by * rowHeight))).toBeLessThanOrEqual(1);
   }
   expect(await focused()).toBe(before[3]);
   await viewport.evaluate((element) => (element.scrollTop = 0));

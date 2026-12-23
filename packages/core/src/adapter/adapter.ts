@@ -7,6 +7,7 @@ import type { ColumnDef } from "../columns/column-def";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { GroupRow, GroupScopePart } from "../grouping/group-rows";
 import type { PatchObserver } from "../live/patch";
+import type { ChildRowsModel } from "../rows/child-rows-model";
 import type { RowIdResolverCapability } from "./selection-filter";
 
 export interface GetRowsRequest<TRow> {
@@ -98,6 +99,11 @@ export interface Adapter<TRow> extends RowIdResolverCapability<TRow> {
   /** A row's number of child rows; default `row.childCount ?? 0`. */
   childCount?(row: TRow): number;
   subscribe?(observer: PatchObserver<TRow>): () => void;
+  /**
+   * @internal A model on the seam of the child rows that the first adapter of a grid brings along: the
+   * edit channel of `@bmesh/editing` shows saved rows where the user edited them.
+   */
+  over?(rows: ChildRowsModel | undefined): ChildRowsModel;
   exportRows?(
     request: ExportRequest<TRow>,
     ctx?: { signal?: AbortSignal; reason?: FetchReason },

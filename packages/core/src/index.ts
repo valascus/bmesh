@@ -626,7 +626,17 @@ export type {
   LiveState,
 } from "./live/live-model";
 export type { ChildRowsOptions } from "./rows/child-rows";
-export type { ChildRowsApi, ChildRowsModel, ChildRowsState } from "./rows/child-rows-model";
+export type {
+  BlockWalk,
+  ChildRows,
+  ChildRowsApi,
+  ChildRowsDeps,
+  ChildRowsModel,
+  ChildRowsState,
+  ListRowsDeps,
+} from "./rows/child-rows-model";
+export { noChildRowsApi } from "./rows/child-rows-model";
+export { namesField } from "./live/names-field";
 export { totals } from "./totals/totals";
 export { formatTotal, formatTotalIn } from "./totals/format-total";
 export type { FormatTotalOptions } from "./totals/format-total";

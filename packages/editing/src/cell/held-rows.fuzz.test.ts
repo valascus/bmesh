@@ -1,14 +1,22 @@
 /**
- * Review of DV-12-23: random edits, scrolls and changes of a colleague against a server of its own
- * (`held-rows-review.harness.ts`). `BMESH_REVIEW_SEED` repeats one sequence, `BMESH_REVIEW_FROM` and
- * `BMESH_REVIEW_RUNS` choose others.
+ * T-ED-35: random edits, scrolls and changes of a colleague around saved rows that stay where they are, against
+ * a server of its own (`held-rows.harness.ts`): pages of one block, pages that are cut short, few blocks kept,
+ * counts that are missing or about, cursors, and live patches or none.
+ *
+ * In every window that the grid publishes: no row twice; between two rows that nobody saved nothing is
+ * missing; and the first row on screen keeps its place in pixels, but for the scroll of the user. At the end
+ * the list is the server's, place by place, and can be reached to its last row.
+ *
+ * `BMESH_HELD_SEED` repeats one sequence, `BMESH_HELD_FROM` and `BMESH_HELD_RUNS` choose others,
+ * `BMESH_HELD_KIND` one kind.
  */
 import { describe, expect, it } from "vitest";
-import { mountHeld, onlyOpen, HEIGHT } from "./held-rows-review.harness";
+import { mountHeld, onlyOpen, HEIGHT } from "./held-rows.harness";
 
-const RUNS = Number(process.env.BMESH_REVIEW_RUNS ?? 60);
-const FROM = Number(process.env.BMESH_REVIEW_FROM ?? 1);
-const ONE = process.env.BMESH_REVIEW_SEED;
+const RUNS = Number(process.env.BMESH_HELD_RUNS ?? 60);
+const FROM = Number(process.env.BMESH_HELD_FROM ?? 1);
+const ONE = process.env.BMESH_HELD_SEED;
+const KIND = process.env.BMESH_HELD_KIND;
 
 const random = (seed: number): ((below: number) => number) => {
   let a = (seed * 0x9e3779b1) >>> 0;
@@ -23,6 +31,8 @@ const random = (seed: number): ((below: number) => number) => {
 interface Kind {
   readonly name: string;
   readonly live: boolean;
+  /** A colleague changes the list, and without live patches nobody says so: there can be gaps then. */
+  readonly isShared?: boolean;
   readonly options?: Parameters<typeof mountHeld>[0];
 }
 const KINDS: readonly Kind[] = [
@@ -36,6 +46,16 @@ const KINDS: readonly Kind[] = [
   { name: "live, few blocks kept", live: true, options: { maxBlocks: 4 } },
   { name: "polled, no count", live: false, options: { count: "none" } },
   { name: "live, no count", live: true, options: { count: "none" } },
+  { name: "polled, about counted", live: false, options: { count: "approximate" } },
+  { name: "live, about counted", live: true, options: { count: "approximate" } },
+  { name: "polled, by cursor", live: false, options: { pagination: "cursor", count: "none" } },
+  { name: "polled, with a colleague", live: false, isShared: true },
+  {
+    name: "polled, a colleague, no count",
+    live: false,
+    isShared: true,
+    options: { count: "none", maxPageSize: 5 },
+  },
 ];
 
 const run = async (seed: number, kind: Kind): Promise<string[]> => {
@@ -60,15 +80,56 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
   /** Saved since the list was read as a whole: these may be elsewhere. */
   const saved = new Set<string>();
   const typed = { id: "", text: "" };
+  /** A colleague changes the list in this step: rows shift as they always did. */
+  let isOthers = false;
+  /** Another query was asked for: until its answer the rows of before are on screen. */
+  let isAsking = false;
   const isBusy = (id: string): boolean => session.getView().editor?.rowId === id || h.saves.has(id);
   // Every published window, not only the last one of a step.
+  // Whatever goes above it, the first row on screen keeps its place in pixels, but for the scroll (DV-12-64).
+  let was: { ids: Map<string, number>; top: number } = { ids: new Map(), top: 0 };
+  /** What the user scrolled and the grid has not published. */
+  let scrolled = 0;
+  const steady = (): void => {
+    const { rowIdByIndex, rowsStartIndex, viewport } = api.getSnapshot();
+    const { scrollTop: top } = viewport;
+    const ids = new Map<string, number>();
+    rowIdByIndex.forEach((id, i) => {
+      const at = rowsStartIndex + i;
+      const y = at * HEIGHT - top;
+      if (!id.startsWith("root#") && y > -HEIGHT && y < SHOWN * HEIGHT) ids.set(id, at);
+    });
+    const [first, before = 0] = [...was.ids][0] ?? [];
+    const after = first === undefined ? undefined : ids.get(first);
+    const moved = top - was.top;
+    const own = after === undefined ? moved : (after - before) * HEIGHT;
+    // At the ends of the list there is no room to give. Without a count it ends with what was read.
+    const size = Math.min(api._displayRows().size(), server.list().length);
+    const last = (size - SHOWN - 1) * HEIGHT;
+    const isEnd = top === 0 || top >= last;
+    // The user scrolled up, and the rows there are still to be drawn: nothing says what is at the top.
+    const isBehind = before * HEIGHT > top + HEIGHT;
+    const isFixed = !isBehind && first !== undefined && !saved.has(first) && !isOthers && !isEnd;
+    if (Math.abs(moved - own) < 1) {
+      // Whatever moved, it was the list.
+    } else if (Math.abs(moved - own - scrolled) < 1) scrolled = 0;
+    else if (isFixed && after !== undefined) {
+      const by = (own - moved + scrolled) / HEIGHT;
+      say(`${first} moved by ${by}: ${[...was.ids.keys()].join()} to ${[...ids.keys()].join()}`);
+    } else scrolled = 0;
+    was = { ids, top };
+  };
   api.subscribe(() => {
+    // With nothing held, a colleague's change shifts the rows as it always did.
+    if (!kind.isShared && !(live && saved.size === 0)) steady();
     const ids = h.screen().filter((id) => id !== "-");
     if (new Set(ids).size < ids.length) say(`a frame with a double: ${h.screen().join()}`);
     // With live patches the grid hears of a change one frame later.
-    if (!live) contiguous("a frame with ");
+    if (!live && !kind.isShared && !isAsking) contiguous("a frame with ");
   });
   const quiet = (): boolean => server.asks.length === 0;
+  /** No scroller goes past the end of the list, and that of one without a count is what was read. */
+  const lastTop = (): number => Math.max(0, api._displayRows().size() - SHOWN);
   const land = async (): Promise<void> => {
     await h.settle();
     for (let i = 0; i < 40 && !quiet(); i += 1) {
@@ -108,6 +169,7 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     }
   };
   const step = async (): Promise<void> => {
+    const before = server.log.length;
     const kindOf = next(12);
     const rows = h.screen().filter((id) => id !== "-");
     if (kindOf <= 2 && rows.length > 0) {
@@ -146,8 +208,9 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
       log.push(`${isLost ? "fail" : "answer"} ${id}`);
       if (isLost) h.saves.get(id)!.fail();
       else h.saves.get(id)!.ok();
-    } else if (kindOf === 6 && live) {
+    } else if (kindOf === 6 && (live || kind.isShared)) {
       const row = pick(server.all());
+      isOthers = true;
       const what = next(3);
       if (what === 0) {
         log.push("insert");
@@ -166,27 +229,31 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     } else if (kindOf === 9 && next(5) === 0) {
       const isOn = api.getState().filter === undefined;
       log.push(`filter ${isOn}`);
+      isAsking = isOthers = true;
       api.setFilter(isOn ? onlyOpen : undefined);
       await land();
+      isAsking = false;
       saved.clear();
       for (const id of h.saves.keys()) saved.add(id);
     } else {
-      const max = Math.max(0, server.list().length - SHOWN - 2);
+      const max = lastTop();
       const now = api.getSnapshot().viewport.scrollTop / HEIGHT;
       const to = next(5) === 0 ? next(max + 1) : Math.max(0, Math.min(max, now + next(11) - 4));
       log.push(`scroll ${to}`);
+      scrolled = to * HEIGHT - api.getSnapshot().viewport.scrollTop;
       await h.scroll(to);
-      const { viewport, totalCount } = api.getSnapshot();
-      // Without a count there is no place yet past what was read.
-      if (viewport.scrollTop !== to * HEIGHT && kind.options?.count !== "none") {
-        say(`the scroll position jumped to ${viewport.scrollTop / HEIGHT} of ${totalCount}`);
-      }
     }
     await h.settle();
-    contiguous();
+    if (!kind.isShared) contiguous();
     editorKept();
+    const asked = server.log.length - before;
+    if (asked > 40) say(`${asked} requests in one step`);
   };
-  for (let i = 0; i < 45 && problems.length === 0; i += 1) await step();
+  for (let i = 0; i < 45 && problems.length === 0; i += 1) {
+    if (quiet()) isOthers = false; // else its pages are still to land
+    await step();
+    if (quiet()) scrolled = 0;
+  }
 
   if (problems.length === 0) {
     log.push("the end");
@@ -195,18 +262,24 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     await land();
     for (const save of Array.from(h.saves.values())) save.ok();
     await land();
+    if (kind.isShared) {
+      api.refresh();
+      await land();
+    }
     // Far away and back, so that rows load: then every place is the server's.
     const last = Math.max(0, server.list().length - SHOWN - 2);
     const before = server.log.length;
     for (const to of [0, last, 0]) {
       for (let row = to; row >= 0 && row <= last; row += to === 0 ? 5 : -5) {
-        await h.scroll(row);
+        was.ids.clear();
+        await h.scroll(Math.min(row, lastTop()));
         await land();
       }
     }
-    if (server.log.length > before && kind.options?.count !== "none") {
+    if (server.log.length > before) {
       for (let row = 0; row <= last; row += 4) {
-        await h.scroll(row);
+        was.ids.clear();
+        await h.scroll(Math.min(row, lastTop()));
         await land();
         const [screen, wanted] = [h.screen().join(), h.wanted().join()];
         if (screen !== wanted) say(`at ${row}: ${screen}, not ${wanted}`);
@@ -217,8 +290,8 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
   return problems.length === 0 ? [] : [`seed ${seed} ${kind.name}`, ...problems, ...log];
 };
 
-describe("review: a saved row and the rows around it, against another server", () => {
-  for (const kind of KINDS) {
+describe("T-ED-35 a saved row and the rows around it, against a server of its own", () => {
+  for (const kind of KINDS.filter(({ name }) => KIND === undefined || name === KIND)) {
     it(`no gap, no double, no lost editor (${kind.name})`, async () => {
       const failed: string[][] = [];
       const seeds = ONE ? [Number(ONE)] : Array.from({ length: RUNS }, (_, i) => FROM + i);

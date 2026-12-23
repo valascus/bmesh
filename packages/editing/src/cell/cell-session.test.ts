@@ -799,11 +799,8 @@ describe("where the row stays after a save (OD-6)", () => {
     expect(amountOf(h)).toBe("120.5");
   });
 
-  it("T-ED-16 a live delete during the save: the answer tells a deleted row from one that left the filter", async () => {
-    for (const [filtered, message] of [
-      [true, "Item no longer matches the filter"],
-      [false, "This item was removed"],
-    ] as const) {
+  it("T-ED-16 a live delete during the save: a row that was deleted goes, one that left the filter stays", async () => {
+    for (const filtered of [true, false]) {
       const h = await mountCells({ rows: 5, live: true });
       if (filtered) {
         h.api.setFilter({
@@ -818,12 +815,17 @@ describe("where the row stays after a save (OD-6)", () => {
       if (!filtered) h.server.rows.splice(0, 1);
       h.emit([{ kind: "row-delete", rowId: "r0", row: answer, index: 0 }]);
       await h.settle();
-      expect(h.session.getView().hidden).toMatchObject([{ rowId: "r0", phase: "saving" }]);
+      const { hidden, marks } = h.session.getView();
+      expect(filtered ? marks : hidden).toMatchObject([{ rowId: "r0", phase: "saving" }]);
+      expect(ids(h).includes("r0")).toBe(filtered);
       h.saves[0]!.answer(answer);
       await h.settle();
       expect(h.session.getView().hidden).toEqual([]);
-      expect(h.said.at(-1)).toBe(message);
-      expect(ids(h)).not.toContain("r0");
+      expect(ids(h).includes("r0")).toBe(filtered);
+      if (filtered) {
+        expect(h.session.getView().marks).toMatchObject([{ rowId: "r0", phase: "outside" }]);
+        expect(h.said.at(-1)).toBe("Saved. Item no longer matches the filter");
+      } else expect(h.said.at(-1)).toBe("This item was removed");
     }
   });
 

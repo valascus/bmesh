@@ -24,7 +24,6 @@ import {
   evaluateFilter,
   getColumnValue,
   gridError,
-  ok,
   resolveGridMessage,
   type GridError,
   type AdapterResult,
@@ -32,12 +31,9 @@ import {
   type EditorBinding,
   type EditTrigger,
   type Field,
-  type GetRowsResponse,
   type GridApi,
   type LivePatch,
   type NormalizedColumn,
-  type OffsetRange,
-  type Query,
 } from "@bmesh/core";
 import { cellMessage } from "../messages";
 import {
@@ -54,8 +50,8 @@ import {
   type CellEditorSpec,
   type TextContext,
 } from "./cell-values";
-import type { EditChannel, PatchTap } from "./edit-channel";
-import { createHeldRows } from "./held-rows";
+import type { EditChannel } from "./edit-channel";
+import type { HeldRows } from "./held-rows";
 import { createRowLedger, type Disputed } from "./row-ledger";
 
 export interface CellCommitRequest<TRow> {
@@ -356,6 +352,10 @@ interface Cell<TRow> {
 }
 
 type Column<TRow> = NormalizedColumn<TRow>;
+type Structural<TRow> = Extract<
+  LivePatch<TRow>,
+  { kind: "row-insert" | "row-delete" | "row-move" }
+>;
 type Lost = { -readonly [K in keyof HiddenEdit]: HiddenEdit[K] } & {
   readonly value: unknown;
   /** Its text now: a number is written in the locale of today. */
@@ -375,8 +375,6 @@ export const SAVE_TIMEOUT = 30_000;
 export const MAX_TIMEOUT = 2 ** 31 - 1;
 /** The longest pause between two reads of a row that changes all the time. */
 const MAX_PAUSE = 30_000;
-
-const NOTHING = { items: [] };
 
 const keyOf = (rowId: string, columnId: string): string => `${rowId}\u0000${columnId}`;
 
@@ -408,13 +406,9 @@ export const createEditSession = <TRow>(
   const controllers = new Set<AbortController>();
   const listeners = new Set<() => void>();
   const eventListeners = new Set<(event: EditSessionEvent) => void>();
-  /** "hold": rows that were saved since rows were loaded last. They keep their place. */
-  const held = new Set<string>();
-  /** Those of them that may have moved, when no live patch says so: the query names what was saved. */
-  const unplaced = new Map<string, TRow>();
-  /** The list as the grid asked for it last. */
-  let listQuery: Query<TRow> | undefined;
-  /** When the last request for rows of the list ended. */
+  /** "hold": rows that were saved since rows had to be loaded last, and when. They keep their place. */
+  const held = new Map<string, number>();
+  /** When the last page of the list was answered. */
   let loadedAt = 0;
   /** "hold": saved rows that do not match the filter any more, and the cell that says so. */
   const outside = new Map<string, string>();
@@ -452,13 +446,13 @@ export const createEditSession = <TRow>(
   const columnOf = (columnId: string) => columnIn(api, columnId);
   const rulesOf = (column: NormalizedColumn<TRow>): CellEditor<TRow> | undefined =>
     cellEditorOf(column, options.editors?.[column.id]);
-  const labelOf = (column: NormalizedColumn<TRow>, row: TRow): string => {
-    const ctx = context();
-    const name =
-      options.rowName?.(row) ??
-      resolveGridMessage(ctx.messages, "grid.rowNameFallback", ctx.locale);
-    return cellMessage("editing.cellLabel", { header: headerOf(column), row: name }, ctx);
+  const nameOf = (row: TRow | undefined): string => {
+    const { messages, locale } = context();
+    const own = row === undefined ? undefined : options.rowName?.(row);
+    return own ?? resolveGridMessage(messages, "grid.rowNameFallback", locale);
   };
+  const labelOf = (column: NormalizedColumn<TRow>, row: TRow): string =>
+    cellMessage("editing.cellLabel", { header: headerOf(column), row: nameOf(row) }, context());
   const failureText = (error: unknown): string => {
     const ctx = context();
     const message = messageOf(error) ?? cellMessage("editing.saveFailedUnknown", {}, ctx);
@@ -923,79 +917,39 @@ export const createEditSession = <TRow>(
     }
     return false;
   };
-  /** The order of the list, or which rows it has, depends on this field; undefined: nobody knows. */
-  const isNamed = (field: string | undefined): boolean => {
-    const { range: _, ...query }: Partial<Query<TRow>> = listQuery ?? {};
-    return (
-      field === undefined ||
-      query.computedColumns !== undefined ||
-      JSON.stringify(query).includes(JSON.stringify(field))
-    );
-  };
-  const isHolding = (): boolean => options.afterEdit !== "move" && !isGrouped();
+  /** Of a grid that was made with `channel.connect`: else nothing can stay anywhere. */
+  const list = (): HeldRows<TRow> | undefined => channel.heldRows(api);
+  const isHolding = (): boolean =>
+    options.afterEdit !== "move" && !isGrouped() && list() !== undefined;
   const isBusy = (rowId: string): boolean => open?.rowId === rowId || isSaving(rowId);
-  const places = createHeldRows<TRow>({
-    api,
-    push: (patches) => void channel.push(patches),
-    unplaced() {
-      const rows = new Set(unplaced.keys());
-      if (!channel.isLive()) {
-        for (const { rowId, flying, column } of cells.values()) {
-          if (flying !== undefined && isNamed(fieldOf(column))) rows.add(rowId);
-        }
-      }
-      return rows;
-    },
-    isBusy,
-    maxRows: () => api.getCapabilities().maxPageSize ?? Infinity,
-    isOut: (rowId) => {
-      const row = ledger.latest(rowId) ?? unplaced.get(rowId);
-      return row !== undefined && leavesFilter(row);
-    },
-    screen() {
-      const { scrollTop, containerHeight, rowHeight } = api.getSnapshot().viewport;
-      const tops = api.getKeepOnTopIds?.() ?? [];
-      const rows = api._displayRows();
-      const shown: (string | number)[] = [];
-      for (
-        let i = Math.floor(scrollTop / rowHeight);
-        i * rowHeight < scrollTop + containerHeight;
-        i += 1
-      ) {
-        const row = rows.rowAt(i);
-        // The id of a place that is not loaded has its index: `root#120`. Past all that is loaded there
-        // is not even that.
-        if (row === undefined) shown.push(i);
-        else if (row.kind === "placeholder") shown.push(Number.parseInt(row.rowId.slice(5), 10));
-        else if (row.kind === "data" && !tops.includes(row.rowId)) shown.push(row.rowId);
-      }
-      return shown;
-    },
-    sideOf(rowId) {
-      const { scrollTop, containerHeight, rowHeight } = api.getSnapshot().viewport;
-      const top = (api._displayRows().indexOf(rowId) ?? NaN) * rowHeight;
-      if (top + rowHeight <= scrollTop) return "above";
-      return top >= scrollTop + containerHeight ? "below" : undefined;
-    },
-    released(rowIds) {
-      for (const rowId of rowIds) {
-        unplaced.delete(rowId);
-        setOutside(rowId, undefined);
-      }
-    },
-  });
+  /** A value of this row was saved, or may have been. Without live patches nobody says where it is then. */
+  const savedPatch = (
+    cell: Cell<TRow>,
+    value: unknown,
+  ): LivePatch<TRow> & { readonly rowId: string } => {
+    const { rowId, column } = cell;
+    const field = fieldOf(column) as Field<TRow> | undefined;
+    return field === undefined
+      ? { kind: "row-move", rowId, fromIndex: 0, toIndex: 0 } // of any field
+      : { kind: "cell-update", rowId, field, value, previousValue: undefined };
+  };
+  const mayHaveMoved = (patch: LivePatch<TRow> & { readonly rowId: string }): void => {
+    if (isHolding() && !channel.isLive()) list()!.mayHaveMoved(patch);
+  };
   /** The row with the focus is about to go, and these come after and before it. */
-  let leaves: { readonly rowId: string; readonly beside: readonly string[] } | undefined;
+  let leaves:
+    | { readonly rowId: string; readonly beside: readonly string[]; readonly name: string }
+    | undefined;
   const watchFocus = (): void => {
     const rowId = api.getSnapshot().focusedCell?.rowId;
     const rows = api._displayRows();
     const at = rowId === undefined ? undefined : rows.indexOf(rowId);
-    if (rowId === undefined || at === undefined || !(held.has(rowId) || places.has(rowId))) return;
+    if (rowId === undefined || at === undefined) return;
     const beside = [1, -1, 2, -2].flatMap((by) => {
       const row = rows.rowAt(at + by);
       return row?.kind === "data" ? row.rowId : [];
     });
-    leaves = { rowId, beside };
+    leaves = { rowId, beside, name: nameOf(api.getRow(rowId)) };
   };
   /** INV-12: the focus goes with the row, or else to the row that is in its place now. No scroll. */
   const keepFocus = (): void => {
@@ -1004,60 +958,16 @@ export const createEditSession = <TRow>(
     if (focusedCell.rowId !== leaves.rowId) leaves = undefined;
     else if (!isShown(leaves.rowId)) {
       const { columnId } = focusedCell;
-      const next = leaves.beside.find((rowId) => isShown(rowId));
+      const { beside, name } = leaves;
+      const next = beside.find((rowId) => isShown(rowId));
       leaves = undefined;
+      announce(cellMessage("editing.rowWent", { row: name }, context()));
       if (next === undefined) return;
       api.focusCell(next, columnId, true); // `CellEditing` moves the DOM focus: the grid would scroll to it
       emit({ kind: "focus-moved", rowId: next, columnId });
       notify(); // drawn in one commit with the rows
     }
   };
-  /** The rows are read in the order of the server again. */
-  const forgetPlaces = (): void => {
-    for (const set of [held, unplaced, places]) set.clear();
-  };
-  /** Rows of the list, for the grid: with the held rows where the user has them, or after they went. */
-  const readList: PatchTap<TRow>["rows"] = async (query, { reason, signal } = {}, read) => {
-    const { range } = query;
-    // Changes that wait are placed by the grid itself; the rows go with the apply.
-    const goes = !isDeferred() && !/^(aux|invalidate)$/.test(reason?.kind ?? "");
-    const isPage = reason?.kind !== "aux";
-    if (isPage) listQuery = query;
-    try {
-      if (goes && (held.size > 0 || places.isHolding())) {
-        await undefined; // the grid is in the middle of its plan
-        watchFocus();
-        places.release(range.kind === "cursor");
-        for (const rowId of held) if (!isBusy(rowId)) held.delete(rowId);
-        // It asks for these rows together with those that have shifted.
-        if (signal?.aborted) return err(gridError("aborted", "Request cancelled."));
-      }
-      if (range.kind === "cursor") return await read(query);
-      let whole: GetRowsResponse<TRow> | undefined;
-      const ask = async (of: OffsetRange) => {
-        const result = await read({ ...query, range: of });
-        if (!result.ok) return result;
-        whole = result.value;
-        return ok(whole.kind === "flat" ? { items: whole.rows, count: whole.totalCount } : NOTHING);
-      };
-      const isLanding = isPage && !channel.isLive();
-      const answer = await places.page<TRow>(
-        range,
-        api.getRowId,
-        api.getRow,
-        ask,
-        signal,
-        isLanding,
-      );
-      if (!answer.ok) return answer;
-      if (whole?.kind !== "flat") return ok(whole!);
-      const { items: rows, count } = answer.value;
-      return ok({ ...whole, rows, ...(count === undefined ? {} : { totalCount: count }) });
-    } finally {
-      if (isPage) loadedAt = ledger.tick();
-    }
-  };
-
   /** "move" without live patches: one refresh for all saves, and not under an editor. */
   const moveRows = (): void => {
     if (!needsMove || open !== undefined || isSaving()) return;
@@ -1175,12 +1085,12 @@ export const createEditSession = <TRow>(
 
       if (options.afterEdit === "move") needsMove ||= !channel.isLive();
       else {
-        held.add(rowId);
-        const isChanged = ([key, now]: [string, unknown]): boolean =>
-          !sameValue((base as Record<string, unknown>)[key], now) && isNamed(key);
-        if (!channel.isLive() && (!isTold || Object.entries(said as object).some(isChanged))) {
-          unplaced.set(rowId, row);
-        }
+        held.set(rowId, flight.sentAt);
+        mayHaveMoved(
+          isTold
+            ? { kind: "row-update", rowId, row: { ...base, ...said }, previousRow: base }
+            : savedPatch(cell, value),
+        );
       }
       if (!inDoubt) {
         cell.doubt = undefined;
@@ -1192,8 +1102,7 @@ export const createEditSession = <TRow>(
       // A. Without a row in the answer only the field is known.
       if (isGone) settleCell(cell);
       else {
-        const isWhole = answer !== undefined || flight.isEchoed;
-        push(rowId, isWhole ? row : said, new Set(fieldsIn(column, row)));
+        push(rowId, answer !== undefined ? row : said, new Set(fieldsIn(column, row)));
       }
       dispute(
         rowId,
@@ -1217,9 +1126,7 @@ export const createEditSession = <TRow>(
       passEcho(cell, flight);
       if (!isUnclear) cell.mine = cell.mine.filter((each) => each !== commit);
       const wasPast = isPast();
-      if (isUnclear && !channel.isLive() && isHolding() && isNamed(fieldOf(column))) {
-        unplaced.set(rowId, base);
-      }
+      if (isUnclear) mayHaveMoved(savedPatch(cell, commit.value));
       if (isUnclear && !cell.out.has(flight)) {
         cell.isUnsure = true;
         // The user went on, and it may have been stored after all.
@@ -1283,7 +1190,6 @@ export const createEditSession = <TRow>(
       if (from === generation) cell.pending -= 1;
       cell.quietSince = ledger.tick();
       settle(error, row);
-      if (detach === undefined) places.release();
       readAgain(rowId); // C: what waited for the end of this request
     };
 
@@ -1609,6 +1515,7 @@ export const createEditSession = <TRow>(
   /** A live patch deleted the row. What was entered there stays, and shows if the row comes back. */
   const rowRemoved = (rowId: string): void => {
     held.delete(rowId);
+    list()?.drop(rowId);
     setOutside(rowId, undefined);
     const message = cellMessage("editing.rowRemoved", {}, context());
     let isLoss = open?.rowId === rowId;
@@ -1671,15 +1578,49 @@ export const createEditSession = <TRow>(
       changed(cell.rowId, cell.columnId);
     }
     needsMove = false;
-    forgetPlaces();
+    held.clear();
     for (const set of [outside, reading, doubted, tries, leaving, missing, ledger]) set.clear();
     if (isLoss) announce(cellMessage("editing.discarded", {}, context()));
   };
 
-  /** Listens to the patches. They all go on to the grid, but for one: see below. */
+  /**
+   * "hold" (OD-6): the server moves a saved row, or takes it out of the filter, and it stays where it is.
+   * Such steps are kept until rows are needed, or another row changes its place: they come before that.
+   */
+  const stepOf = (patch: Structural<TRow>, isExit: boolean): readonly LivePatch<TRow>[] => {
+    const { rowId } = patch;
+    const rows = isHolding() && !isDeferred() ? list() : undefined;
+    if (rows === undefined || rows.isApart(rowId)) return [patch];
+    const sentAt = [held.get(rowId), ...cellsOf(rowId).map(({ flying }) => flying?.sentAt)];
+    const isOwn = sentAt.some((at) => at !== undefined) || isSaving(rowId);
+    const isBack = patch.kind === "row-insert" && !rows.isKept(rowId);
+    if (!isOwn || isBack || (patch.kind === "row-delete" && !isExit)) {
+      return [...rows.takeKept(), patch];
+    }
+    // Rows that were loaded since the save was sent may be from after this step: the blocks get it now.
+    if (sentAt.some((at) => at !== undefined && at < loadedAt)) {
+      rows.setApart([rowId]);
+      return [...rows.takeKept(), patch];
+    }
+    rows.keep(patch);
+    return [];
+  };
+  /** The server's row does not match the filter, with what the user saved: it is not deleted. */
+  const isExitOf = ({ rowId, row }: { readonly rowId: string; readonly row: TRow }): boolean => {
+    const saved = { ...row, ...ledger.latest(rowId) } as Record<string, unknown>;
+    let isOwn = held.has(rowId);
+    for (const { flying, column } of cellsOf(rowId)) {
+      const field = fieldOf(column);
+      if (flying === undefined) continue;
+      isOwn = true;
+      if (field !== undefined) saved[field] = flying.value;
+    }
+    return isOwn && isHolding() && !isDeferred() && leavesFilter(saved as TRow);
+  };
+  /** Listens to the patches. They all go on to the grid, but for the steps above. */
   const hear = (patches: readonly LivePatch<TRow>[]): readonly LivePatch<TRow>[] => {
     const removed = new Set<string>();
-    const hearOne = (patch: LivePatch<TRow>): LivePatch<TRow> | undefined => {
+    const hearOne = (patch: LivePatch<TRow>): readonly LivePatch<TRow>[] => {
       // What waits has to be known when the user edits the row later.
       if (isDeferred() && patch.kind !== "group-update") {
         ledger.follow(patch.rowId);
@@ -1694,7 +1635,7 @@ export const createEditSession = <TRow>(
       const isEcho = isCostly && !hasFailedGroups() && ledger.isEcho(patch, flight?.field);
       if (isEcho && flight) flight.flying.isEchoed = true;
       let disputed = ledger.patch(patch, isEcho);
-      if (patch.kind === "group-update") return patch;
+      if (patch.kind === "group-update") return [patch];
       // While a query loads core shows a row that went and came back as it was: read it.
       if (isLate && before !== undefined && ledger.isFollowed(patch.rowId)) {
         const isNews = ([field, value]: [string, unknown]): boolean =>
@@ -1702,19 +1643,12 @@ export const createEditSession = <TRow>(
         disputed = new Map(Object.entries(patch.row as object).filter(isNews));
       }
       const { rowId } = patch;
-      if (patch.kind === "row-move") {
-        // "hold" (OD-6): the server moved a saved row, and it stays.
-        const isOwn = places.has(rowId) || held.has(rowId) || isSaving(rowId);
-        if (!isOwn || !isHolding() || isDeferred()) return places.step(patch);
-        places.hold(patch);
-        // Rows that were loaded since its save was sent may be from after the move.
-        const isLate = cellsOf(rowId).some(({ flying }) => flying && flying.sentAt < loadedAt);
-        if (isLate) queueMicrotask(() => places.confirm(rowId));
-        return undefined;
-      }
+      if (patch.kind === "row-move") return stepOf(patch, false);
       // Of several in one batch the last one counts.
-      if (patch.kind === "row-delete") removed.add(rowId);
-      else {
+      const isExit = patch.kind === "row-delete" && isExitOf(patch);
+      if (patch.kind === "row-delete") {
+        if (!isExit) removed.add(rowId);
+      } else {
         if (patch.kind === "row-insert") {
           removed.delete(rowId);
           leaving.delete(rowId);
@@ -1727,12 +1661,12 @@ export const createEditSession = <TRow>(
         if (outside.has(rowId) && row && !leavesFilter(row)) setOutside(rowId, undefined);
         if (open?.rowId === rowId) rowChanged();
       }
-      if (isEcho) return undefined;
+      if (isEcho) return [];
       return patch.kind === "row-insert" || patch.kind === "row-delete"
-        ? places.step(patch)
-        : patch;
+        ? stepOf(patch, isExit)
+        : [patch];
     };
-    const passed = patches.flatMap((patch) => hearOne(patch) ?? []);
+    const passed = patches.flatMap(hearOne);
     // A delete that waits is not in the list yet: see `published`.
     for (const rowId of removed) {
       if (isDeferred() && isOnScreen(rowId)) leaving.add(rowId);
@@ -1793,6 +1727,10 @@ export const createEditSession = <TRow>(
   /** After every publication. */
   const published = (): void => {
     keepFocus();
+    for (const rowId of isAtRest() ? outside.keys() : []) {
+      const row = ledger.latest(rowId);
+      if (!isShown(rowId) || (row && !leavesFilter(row))) setOutside(rowId, undefined);
+    }
     if (!isTrimmed && api.getSnapshot().live?.stale !== true) {
       isTrimmed = true;
       ledger.trim((rowId) => open?.rowId === rowId || cellsOf(rowId).length > 0);
@@ -1909,26 +1847,24 @@ export const createEditSession = <TRow>(
       const attached = seams.attachEditController(controller);
       if (!attached.ok) throw new Error(attached.error.message);
       seams.setRowLockedPredicate(options.isRowLocked);
+      const offRows = list()?.own({
+        isBusy,
+        *saving() {
+          if (channel.isLive() || !isHolding()) return;
+          for (const cell of cells.values()) {
+            if (cell.flying !== undefined) yield savedPatch(cell, cell.flying.value);
+          }
+        },
+        viewport: () => api.getSnapshot().viewport,
+        loads(isNeeded) {
+          for (const rowId of held.keys()) if (isNeeded && !isBusy(rowId)) held.delete(rowId);
+        },
+        loaded: () => void (loadedAt = ledger.tick()),
+        leaving: watchFocus,
+        left: () => published(),
+      });
       const offTap = channel.tap({
         filter: hear,
-        rows: (query, ctx, read) =>
-          options.afterEdit === "move" ||
-          isGrouped() ||
-          (ctx?.reason?.kind === "aux" && ctx.reason.op !== "resolve-range")
-            ? read(query)
-            : readList(query, ctx, read),
-        async ids(range, read) {
-          const answer = await places.page<string>(
-            range,
-            (rowId) => rowId,
-            (rowId) => rowId,
-            async (of) => {
-              const result = await read(of);
-              return result.ok ? ok({ items: result.value }) : result;
-            },
-          );
-          return answer.ok ? ok(answer.value.items) : answer;
-        },
         reading() {
           const startedAt = ledger.tick();
           const from = generation;
@@ -1950,14 +1886,11 @@ export const createEditSession = <TRow>(
               ? reason.source !== "row"
               : /^(query-changed|refresh|initial|apply-pending)$/.test(reason.kind);
           if (phase === "start" && isRead) {
-            // The rows are read in the order of the server again.
-            forgetPlaces();
+            held.clear(); // the rows are read in the order of the server again
             needsMove = false;
-            for (const rowId of outside.keys()) setOutside(rowId, undefined);
           }
         } else if (event.kind === "started") {
           leaving.clear(); // the list is read again; nobody told whether the row came back meanwhile
-          if (channel.isLive()) forgetPlaces(); // with live patches all of it is read again
           queueMicrotask(resume);
         } else if (event.kind === "adapter-swapped" || event.kind === "destroyed") forgetRows();
       });
@@ -1965,8 +1898,7 @@ export const createEditSession = <TRow>(
       const off = (): void => {
         if (detach !== off) return;
         park();
-        // Nobody hears the steps of the server from here on. Without them a save on its way may still tell.
-        places.release(channel.isLive());
+        offRows?.(); // nobody hears where they are from here on
         detach = undefined;
         // From here on nobody hears what else is said about their rows.
         for (const { flying } of cells.values()) if (flying !== undefined) flying.isUnsure = true;
@@ -2124,7 +2056,7 @@ export const createEditSession = <TRow>(
       for (const cell of cells.values()) cell.release();
       cells.clear();
       lost.clear();
-      forgetPlaces();
+      held.clear();
       for (const set of [outside, reading, doubted, tries, leaving, missing, ledger]) set.clear();
       view = undefined;
     },
