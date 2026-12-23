@@ -3,7 +3,7 @@
 import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { Activity, StrictMode, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { GridApi } from "@bmesh/core";
+import { createRequestScheduler, type Adapter, type GridApi } from "@bmesh/core";
 import { BMesh } from "../components/bmesh";
 import { gridOptionsOf } from "./grid-options";
 import { stubViewportSize, type ViewportStub } from "./test-viewport";
@@ -335,6 +335,48 @@ describe("useGridApi option classes (§7.6)", () => {
       warn.mock.calls.filter(([m]) => String(m).includes("option-ignored:blockCache")),
     ).toHaveLength(1);
     expect(channel.get("blockCache")).toEqual({ blockSize: 100 });
+  });
+});
+
+describe("T-LC-12 requestScheduler and blockCache reach the core", () => {
+  it("two grids on one scheduler have no more requests at once than it allows", async () => {
+    const requestScheduler = createRequestScheduler({ maxConcurrent: 1 });
+    let running = 0;
+    let most = 0;
+    const limits: number[] = [];
+    const slow = (): Adapter<TestRow> => {
+      const { adapter } = makeCountingAdapter();
+      return {
+        capabilities: adapter.capabilities,
+        columns: adapter.columns,
+        getRows: async (request, ctx) => {
+          limits.push(request.range.limit);
+          most = Math.max(most, (running += 1));
+          await settleReal();
+          running -= 1;
+          return adapter.getRows(request, ctx);
+        },
+      };
+    };
+    const [left, right] = [slow(), slow()];
+    const { unmount } = renderHook(() => {
+      const shared = {
+        getRowId: testGetRowId,
+        requestScheduler,
+        blockCache: { blockSize: 7 },
+        prefetchRows: 0,
+        initialViewport: { containerHeight: 100 },
+      };
+      useGridApi<TestRow>({ adapter: left, ...shared });
+      useGridApi<TestRow>({ adapter: right, ...shared });
+    });
+    await act(async () => {
+      for (let i = 0; i < 8; i += 1) await settleReal();
+    });
+    expect(limits.length).toBeGreaterThanOrEqual(2);
+    expect(most).toBe(1);
+    expect(limits.every((limit) => limit % 7 === 0)).toBe(true);
+    unmount();
   });
 });
 
