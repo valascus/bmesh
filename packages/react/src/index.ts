@@ -32,6 +32,43 @@ export {
   ungroupColumn,
   unpinColumn,
 } from "./column-ui/column-actions";
+export {
+  canMoveColumn,
+  columnWidthFacts,
+  focusColumnHeader,
+  insertColumnAfter,
+  isSystemColumn,
+  listColumns,
+  moveColumn,
+  moveColumnTo,
+  neighbourOf,
+  resetColumns,
+  resizeColumn,
+  showColumn,
+} from "./column-ui/column-model";
+export type {
+  ColumnDefaults,
+  ColumnEntry,
+  ColumnWidthFacts,
+  ColumnWidthOptions,
+  ColumnZone,
+} from "./column-ui/column-model";
+export { useColumnChooser } from "./column-ui/use-column-chooser";
+export type {
+  ColumnChooserItem,
+  ColumnChooserModel,
+  ColumnChooserOptions,
+} from "./column-ui/use-column-chooser";
+export { useToolbarModel } from "./toolbar/use-toolbar-model";
+export type {
+  ToolbarFilter,
+  ToolbarFilterItem,
+  ToolbarGroupColumn,
+  ToolbarModel,
+  ToolbarModelOptions,
+  ToolbarSortColumn,
+} from "./toolbar/use-toolbar-model";
+export { useGridAnnouncer } from "./components/parts";
 export { createActionRunner } from "./interactions/action-runner";
 export type { ActionRunner, ActionRunnerOptions } from "./interactions/action-runner";
 export { runRowActionWithConfirm } from "./interactions/run-row-action";
@@ -51,6 +88,8 @@ export { useConfirmDialogState } from "./hooks/use-confirm-dialog-state";
 export type { ContextMenuState, OpenContextMenu } from "./hooks/use-context-menu-state";
 export type { ConfirmDialogState, ConfirmRequest } from "./hooks/use-confirm-dialog-state";
 export { downloadBlob } from "./exports/download-blob";
+export { cellCopy } from "./interactions/cell-copy";
+export type { CellCopyOptions } from "./interactions/cell-copy";
 export { printGrid } from "./exports/print-grid";
 export type { PrintGridOptions } from "./exports/print-grid";
 export { formatChipLabel } from "./filtering/format-chip-label";

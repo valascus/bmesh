@@ -152,6 +152,15 @@ const useRootRuntime = (part: string): RootRuntime => {
   return runtime;
 };
 
+/**
+ * Says a message through the grid's announcer (its live region, or the `announcer` option). Does
+ * nothing outside `<BMesh.Root>`.
+ */
+export const useGridAnnouncer = (): ((message: string) => void) => {
+  const announce = useContext(RootRuntimeContext)?.announce;
+  return useCallback((message) => announce?.(message), [announce]);
+};
+
 const useGridRuntime = (part: string): GridRuntime => {
   const runtime = useContext(GridRuntimeContext);
   if (runtime === null) throw new Error(`<BMesh.${part}> must be rendered inside <BMesh.Grid>.`);

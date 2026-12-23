@@ -1,23 +1,21 @@
-import { sanitizeFormula, type GridApi, type GridSnapshot, type RangeSelection } from "@bmesh/core";
-import { visibleColumnsOf } from "../columns/column-facts";
+import {
+  cellText,
+  type OutputType,
+  type GridApi,
+  type GridSnapshot,
+  type RangeSelection,
+} from "@bmesh/core";
+import { columnTypeOf, visibleColumnsOf } from "../columns/column-facts";
 
 export type CopyTsvResult =
   | {
       ok: true;
       tsv: string;
       cellCount: number;
-      rowCount: number;
-      columnCount: number;
-      skippedRowCount?: number;
+      skippedRowCount: number;
     }
-  | {
-      ok: false;
-      reason: "unloaded-row";
-    }
-  | {
-      ok: false;
-      reason: "missing-column";
-    };
+  /** A corner of the range is not loaded, or its column is not shown. */
+  | { ok: false };
 
 export interface BuildTsvForRangeInput<TRow> {
   api: GridApi<TRow>;
@@ -25,39 +23,25 @@ export interface BuildTsvForRangeInput<TRow> {
   range: RangeSelection;
 }
 
-const sanitizeTsvValue = (value: string): string => value.replace(/\t|\r\n|\r|\n/g, " ");
-
 export const buildTsvForRange = <TRow>({
   api,
   snapshot,
   range,
 }: BuildTsvForRangeInput<TRow>): CopyTsvResult => {
   const columns = visibleColumnsOf(snapshot.columnLayout);
-  const anchorColumnIndex = columns.findIndex((column) => column.id === range.anchor.columnId);
-  const focusColumnIndex = columns.findIndex((column) => column.id === range.focus.columnId);
-  if (anchorColumnIndex === -1 || focusColumnIndex === -1) {
-    return { ok: false, reason: "missing-column" };
-  }
+  const columnIds = columns.map(({ id }) => id);
+  /** Both ends, the lower one first; -1 for one that is not there. */
+  const ends = (ids: readonly string[], key: "rowId" | "columnId") =>
+    [range.anchor, range.focus].map((corner) => ids.indexOf(corner[key])).sort((a, b) => a - b);
+  const [columnStart = -1, columnEnd = -1] = ends(columnIds, "columnId");
+  const [rowStart = -1, rowEnd = -1] = ends(snapshot.rowIdByIndex, "rowId");
+  if (columnStart < 0 || rowStart < 0) return { ok: false };
 
-  const anchorRowOffset = snapshot.rowIdByIndex.indexOf(range.anchor.rowId);
-  const focusRowOffset = snapshot.rowIdByIndex.indexOf(range.focus.rowId);
-  if (anchorRowOffset === -1 || focusRowOffset === -1) {
-    return { ok: false, reason: "unloaded-row" };
-  }
-
-  const rowStart = Math.min(anchorRowOffset, focusRowOffset);
-  const rowEnd = Math.max(anchorRowOffset, focusRowOffset);
-  const columnsInRange = columns.slice(
-    Math.min(anchorColumnIndex, focusColumnIndex),
-    Math.max(anchorColumnIndex, focusColumnIndex) + 1,
-  );
+  const columnsInRange = columns.slice(columnStart, columnEnd + 1);
   // Group, detail and loading rows have no cells to copy.
   const rowIds = snapshot.rowIdByIndex
     .slice(rowStart, rowEnd + 1)
     .filter((_, index) => snapshot.rows[rowStart + index]?.kind === "data");
-  const skippedRowCount = rowEnd - rowStart + 1 - rowIds.length;
-  const rowCount = rowIds.length;
-  const columnCount = columnsInRange.length;
   return {
     ok: true,
     tsv: rowIds
@@ -65,15 +49,16 @@ export const buildTsvForRange = <TRow>({
         columnsInRange
           .map((column) =>
             column.copyable
-              ? sanitizeTsvValue(sanitizeFormula(api.getFormattedCellValue(rowId, column.id)))
+              ? cellText(
+                  api.getFormattedCellValue(rowId, column.id),
+                  columnTypeOf(column) as OutputType,
+                ).replace(/\t|\r?\n|\r/g, " ")
               : "",
           )
           .join("\t"),
       )
       .join("\r\n"),
-    rowCount,
-    columnCount,
-    cellCount: rowCount * columnCount,
-    ...(skippedRowCount > 0 ? { skippedRowCount } : {}),
+    cellCount: rowIds.length * columnsInRange.length,
+    skippedRowCount: rowEnd - rowStart + 1 - rowIds.length,
   };
 };

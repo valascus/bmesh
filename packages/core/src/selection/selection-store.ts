@@ -63,7 +63,13 @@ import {
   type SelectionPolicy,
   type SerializedSelection,
 } from "./sel";
-import { rangePending, registerSelectionHost, rowsChanged, type RangeRun } from "./selection-host";
+import {
+  NO_ROW_SELECTED,
+  rangePending,
+  registerSelectionHost,
+  rowsChanged,
+  type RangeRun,
+} from "./selection-host";
 
 /** Delay before the requests of the selection (§8.4.6). */
 const ASK_DELAY_MS = 150;
@@ -799,9 +805,9 @@ const createSelectionStore = <TRow>(
           run.gone.set(patch.rowId, slotOf(patch.rowId) === undefined);
         } else {
           // A whole row may also have another place in an order of the server that no sort names.
-          const shapes = patch.kind === "row-update" || namesField(patch, query.rowKey());
-          run.moved ||= shapes && patch.kind !== "row-insert";
-          run.heard.set(patch.rowId, shapes || run.heard.get(patch.rowId) === true);
+          const shapes = namesField(patch, query.rowKey()) ? 2 : +(patch.kind === "row-update");
+          run.moved ||= shapes > 0 && patch.kind !== "row-insert";
+          run.heard.set(patch.rowId, Math.max(shapes, run.heard.get(patch.rowId) ?? 0));
         }
       }
     },
@@ -901,14 +907,17 @@ const createSelectionStore = <TRow>(
       if (store.getSnapshot().rangeResolving) return err(rangePending());
       const selection = get();
       const { base, rules, include, exclude } = selection;
-      if (!needsMaterialisation(selection)) {
+      const filter = toFilter(selection);
+      // Never sent: a server takes "no filter" for every row.
+      if (filter.kind === "false") return invalid(NO_ROW_SELECTED);
+      if (filter.idsOnly) {
         return ok({ selection: { kind: "explicit", rowIds: [...include.keys()] } });
       }
       if (base === "all" && rules.size + include.size === 0) {
         return ok({ selection: { kind: "all-matching", excludedRowIds: [...exclude.keys()] } });
       }
       return ctx.capabilities().exportSelectionFilter
-        ? ok({ selectionFilter: toFilter(selection) })
+        ? ok({ selectionFilter: filter })
         : invalid("Adapter cannot export a selection that contains whole groups.");
     },
     api: {

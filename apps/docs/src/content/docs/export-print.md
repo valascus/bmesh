@@ -1,17 +1,155 @@
 ---
 title: Export and print
-summary: CSV/TSV copy and Excel export of the current result set.
+summary: Files and copied cells with the real values of every row, loaded or not.
 group: features
 order: 15
 ---
 
-Export and print (CSV/TSV copy and Excel export via `@bmesh/export-excel`) are documented in
-Phase 15. The full guide lives at `docs/guides/export-print.md` and is owned by that phase's docs
-DoD.
+What leaves the grid goes on into spreadsheets and other systems. Two options make it exact: `blockExport()`
+for files, `cellCopy()` for Ctrl+C. A grid without them bundles neither.
 
-## Values that are not saved
+```tsx
+import { blockExport } from "@bmesh/core";
+import { cellCopy, useGridApi } from "@bmesh/react";
+
+const exporter = blockExport();
+const copier = cellCopy({ onCopy: ({ outcome, cells }) => toast(outcome, cells) });
+
+const api = useGridApi({ adapter, getRowId, exporter, copier });
+```
+
+Both are read once, when the grid is created (`ApiExtension`).
+
+## Export a file
+
+```ts
+const abort = new AbortController();
+const result = await api.exportData({
+  format: "csv",
+  scope: "all-filtered", // or "selection", "loaded"
+  csv: { bom: true }, // Excel reads UTF-8 only with it
+  signal: abort.signal,
+  onProgress: ({ exported, total }) => setProgress(exported, total),
+});
+if (!result.ok) showError(result.error);
+else if (result.value.kind === "job") showQueued(result.value.jobId);
+else downloadBlob(result.value.content, "payments.csv", "text/csv;charset=utf-8");
+```
+
+- **Rows.** Every row that matches, loaded or not, in the order of the view and of its groups. No group
+  headers, totals or lines under a row. `scope: "selection"` has the rows that an action would get: a
+  select-all without its exceptions, whole groups, and ticked rows that the filter hides. When nothing is
+  selected it is an error and nothing is asked for, as a server takes "no filter" for every row.
+- **Columns.** The visible ones in display order, pinned first, with their headers. `columns: "all"` adds the
+  hidden ones, and a list of ids picks them. Checkbox, action and marker columns (`system`) are never there.
+- **Values.** `exportValue` of the column, else the label of a status (`enumLabels`), else the raw value, with
+  decimal strings as they are. `values: "formatted"` writes what the screen shows.
+- **Dates.** What a `date` column has is a day: `yyyy-mm-dd`, the one that the grid shows (`dateFormat.timeZone`,
+  else the clock of the user). When its `dateFormat` shows a time, it is a moment: ISO, in UTC. Files, copies
+  and workbooks do the same.
+- **Formulas.** Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a `'` in front, so that
+  a sheet does not run it. An amount never does, in any format. In a `custom` column, which can have anything,
+  only a plain decimal string like `-12.50` is an amount.
+
+The result has `rowCount` (`-1` for a file of a server that does not say it), `columnIds`, and `missingRowIds`
+for ticked rows that the server does not have any more. `readAt` is the time, in ms since 1970, at which the
+last answer came.
+
+### Who makes the file
+
+An adapter with `exportRows` for the format makes it, and is asked for the ids of the `columns`. The grid
+reads the rows itself, `blockSize` (`BlockExportOptions`, 1,000) at a time, when the adapter has no
+`exportRows`, answers from memory (`local`), or when you pass `buildContent` or `values: "formatted"`. That
+needs the row selection model, which `useGridApi` always passes (`createGrid`: `selection: scopedSelection()`).
+
+A queued job can have `omitsHiddenRows`: the server applies the filter to ticked rows as well, so those that
+it hides are not in the file. The background export of server (`exportJob`) does that.
+
+### A file is of one moment
+
+| While the file is read                                  | What happens                                                |
+| ------------------------------------------------------- | ----------------------------------------------------------- |
+| A live message says that a value changed                | That row is read again, until none changed since            |
+| A row comes, goes or moves, or `refresh()` is called    | All rows are read again, three times at most, then an error |
+| The sort, filter, groups or adapter change, or it stops | An `aborted` error: "The view changed during the export."   |
+| A block fails                                           | The whole export fails with that error                      |
+| Columns, scroll position or selection change            | Nothing: the file is as asked for                           |
+
+Changes that nobody tells the grid are found when two blocks do not fit together: each block starts with the
+last row of the one before, and the server has to count the same rows each time. A value that changes without
+a word cannot be noticed, and neither can one whose message comes after the last answer: the file has what was
+changed and told until `readAt`. Show that time with the file when it matters. When live changes wait ([`deferredLive()`](../live-updates/)), the file has the
+rows of the server and `newerThanScreen` is `true`; `api.applyPending()` first makes both the same.
+
+### Values that are not saved
 
 With [cell editing](../editing/) a value can be on screen that the server does not have: typed, on its way,
-refused or being checked. An export never has it. It takes the rows of the server or of the grid, and says
-nothing about it. Check `session.getEditing().length` first when your users have to know. A copy gives what is
-on screen.
+refused or being checked. An export never has it, and says nothing about it. Check
+`session.getEditing().length` first when your users have to know.
+
+### Excel
+
+`buildContent` gets all rows at once, with `rawValues` (numbers and dates as such) and the `columnTypes`, which
+the workbook needs to tell amounts from text, and days from moments:
+
+```ts
+import { buildExcelWorkbook } from "@bmesh/export-excel";
+
+const result = await api.exportData({
+  format: "xlsx",
+  buildContent: ({ header, rawValues, columnTypes, timeZones }) =>
+    buildExcelWorkbook({ header, rows: rawValues, columnTypes, timeZones }),
+});
+if (result.ok && result.value.textAmounts) warn(result.value.textAmounts);
+```
+
+An amount that is a decimal string becomes a number cell with the same decimals, so that a sum in the sheet
+has it. A number cell keeps 15 digits: an amount with more stays text, exact, and **a sum leaves it out**.
+`textAmounts` of the result names these cells (`rowId`, `columnId`); the bytes of a builder say it by their
+places (`TextAmounts`). `columnTypes` are of `OutputType`, a `ColumnType` or `datetime`; without the `exporter`
+option pass `columns.map((column) => column.type)`, with `datetime` for a `date` column that shows a time.
+
+A sheet has no time zones, so a moment has the date and time that the grid shows: on the clock of the user, or in
+the `timeZone` of the column's `dateFormat` (`timeZones`). A CSV file and a copy have it as ISO text in UTC.
+
+The grid works in pieces of a few milliseconds; a builder works in one.
+
+## Copy cells
+
+With `cellCopy()` Ctrl+C (Cmd+C) copies the cell range, or the focused cell, as tab-separated text: `copyValue`
+of the column, else what an export has. The text has every column of the range as it is on screen: one without
+a value, such as the actions, is an empty cell. Cells with a tab or a line end are quoted, as sheets do it, and
+[`parsePasteGrid`](../editing/) reads the text back unchanged. Groups and details in the range are left out and
+counted (`skippedRows`).
+
+Rows of the range that are not loaded are read first. More than `limit` (`CellCopyOptions`, 5,000) rows are
+refused, never cut. A value that changes meanwhile is read again, and of two copies the last one wins. `onCopy` gets a `CopyCellsResult`, and the grid says the same to screen readers:
+
+| `outcome` (`CopyOutcome`) | When                                                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `copied`                  | `cells` and `rows` say how much, `unsavedCells` how many show another value than the saved one          |
+| `blocked`                 | The browser has no clipboard (a page without https), refused it, or lost the focus. `text` has the text |
+| `refused`                 | More rows than `limit`                                                                                  |
+| `empty`                   | No cell has the focus, or the range has no values                                                       |
+| `failed`                  | The rows could not be read, or changed meanwhile; see `error`                                           |
+| `aborted`                 | A newer copy took its place, or the view changed                                                        |
+
+`api.copyCells({ signal, onProgress, announce })` (`CopyCellsOptions`) does the same from a button. Text that is
+selected on the page, and what is typed in an editor, stays with the browser.
+
+Without the option Ctrl+C copies the text on screen, as before, and only of loaded rows. That text is **rounded
+as the screen is**: a cell that shows £1,235.57 for 1235.567 is copied as £1,235.57.
+
+### Without React
+
+`readCells(api, range, options)` (`ReadCellsOptions`) gives the text of a range as a `ReadCellsResult`, at once
+when its rows are loaded, else as a promise. A long range drops the rows at its start from the cache: pass
+`endpointOf: rememberCorners(api)`, made when the grid is made. When you
+fill the clipboard in a `copy` event, set `COPIED_TYPE` next to the text, as `cellCopy()` does where the browser
+lets it (Chrome and Edge): `isCopiedCells(event.clipboardData)` then tells a paste that it is the copy of a grid,
+until something else is copied. `splitCopied` and `pastedCell` take copied text apart. `cellText(value, type)` writes one value as a file has it. `copyMessages`
+are the texts that `cellCopy()` adds to the catalog.
+
+## Print
+
+`printGrid(api)` renders every loaded row, opens the print dialog and restores the grid.

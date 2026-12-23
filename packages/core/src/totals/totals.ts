@@ -17,24 +17,26 @@
  * Without pushes nobody tells that the data moved between two answers. The exact counts of the rows and
  * of the totals are compared then; a change that leaves the count alone is not noticed until a refresh.
  */
+import type { GetRowsResponse } from "../adapter/adapter";
 import type { AdapterResult } from "../adapter/errors";
 import { err, gridError, ok } from "../adapter/errors";
 import type { AggregationClause, ComputedColumnRequest, Query, Range } from "../adapter/query";
 import type { FetchReason } from "../diagnostics/fetch-reason";
-import { encodePathKey } from "../group-tree/path-key";
+import { pathKeyOf } from "../group-tree/path-key";
 import type { AggregateValue } from "../aggregates/aggregates";
 import { isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
 import { validateAggregations } from "../grid/group-validation";
 import { valueOrThrow } from "../grid/grid-config-error";
 import { definedProps } from "../grid/internal/defined-props";
+import { createOptionLock } from "../grid/internal/option-lock";
 import { createTaskScope } from "../grid/internal/task-scope";
 import { deepValueEquals } from "../grid/state-codec";
-import { formatGridMessage } from "../i18n/resolve-message";
+import { lifecycleErr } from "../lifecycle/lifecycle";
 import { namesField } from "../live/names-field";
 import type { LivePatch } from "../live/patch";
 import { canonicalQueryKey } from "../query/canonical-key";
 import { programmaticFilterFieldIds } from "../query/state-refs";
-import { formatTotal, markUnknown } from "./format-total";
+import { formatTotalIn, markUnknown } from "./format-total";
 import type { TotalsDeps, TotalsModel, TotalsSpec, TotalsState } from "./totals-model";
 
 /** One query is summed at most this often, whatever happens. */
@@ -70,7 +72,7 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
 
   let spec: TotalsSpec | undefined;
   let clauses: readonly AggregationClause<TRow>[] = [];
-  let controlled = false;
+  const refusal = createOptionLock("totals", "it");
   let state: TotalsState = {
     status: "idle",
     columns: [],
@@ -193,7 +195,7 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
         dataType: type,
         expression: source!.expression,
       })) as ComputedColumnRequest[];
-    return used.length > 0 ? used.sort((a, b) => (a.id < b.id ? -1 : 1)) : undefined;
+    return used.length > 0 ? used : undefined;
   };
   const readQuery = (): typeof wanted => {
     if (!supports(clauses)) return undefined;
@@ -217,8 +219,7 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
     return rows.every((row) => {
       if (row.kind === "data") return locate(row.rowId).at(-1)?.block.state === "ready";
       if (row.kind !== "group") return true;
-      const path = row.group.path.map(({ field, key }) => ({ field, value: key }));
-      return tree?.listOf(encodePathKey(path))?.state === "ready";
+      return tree?.listOf(pathKeyOf(row.group))?.state === "ready";
     });
   };
   const judge = (isOwed = false): void => {
@@ -241,8 +242,7 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
       } else if (Object.keys(own.values).length > 0) {
         doubted = undefined;
         // Asked for on a snapshot that did not have the new count of the rows yet.
-        cancelAsk?.();
-        cancelAsk = undefined;
+        cancel();
         publish({ status: "ready", ...shownOf(own) }, isOwed);
         return;
       }
@@ -268,6 +268,11 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
     queryKey,
     countPrecision: count === undefined ? "none" : ctx.capabilities().totalCount,
   });
+  /** The request that is planned is not needed any more. */
+  const cancel = (): void => {
+    cancelAsk?.();
+    cancelAsk = undefined;
+  };
   let isSoon = false;
   /** After what is happening now: a refresh marks its rows next. */
   const judgeSoon = (): void => {
@@ -283,8 +288,7 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
   const drop = (): void => {
     flight?.abort();
     flight = undefined;
-    cancelAsk?.();
-    cancelAsk = undefined;
+    cancel();
   };
   /** Within a frame, once for everything that happens in it; later when it was asked just now. */
   const ask = (): void => {
@@ -326,7 +330,9 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
       .then((answer) => {
         if (flight !== own) return; // another query, a stop or another adapter
         flight = undefined;
-        const { aggregates = {}, totalCount = undefined } = answer.ok ? answer.value : {};
+        const { aggregates = {}, totalCount }: Partial<GetRowsResponse<TRow>> = answer.ok
+          ? answer.value
+          : {};
         const values: Record<string, AggregateValue> = {};
         for (const { as } of clauses) {
           const value = aggregates[as];
@@ -482,14 +488,11 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
   Object.assign(api, {
     setTotals(next, byOption = false) {
       if (api.status === "destroyed") {
-        return err(gridError("lifecycle", "Grid has been destroyed."));
+        return lifecycleErr(api.status);
       }
-      controlled ||= byOption;
+      const refused = refusal(byOption);
       if (deepValueEquals(next, spec)) return ok(undefined);
-      if (controlled && !byOption) {
-        const message = '"totals" is controlled by the useGridApi option; change it there.';
-        return err({ ...gridError("validation", message), code: "controlled-option" });
-      }
+      if (refused) return refused;
       const made = clausesOf(next, ctx.schema());
       if (!made.ok) return made;
       const showsSubtotals = query.isGrouped() && ctx.isLive();
@@ -513,13 +516,8 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
       const others = query.committed().aggregations ?? [];
       const isOwn = ({ as }: AggregationClause<TRow>): boolean => as === columnId;
       if (!clauses.some(isOwn) || others.some(isOwn)) return undefined;
-      const { locale = "en-US", messages } = store.getSnapshot();
-      return formatTotal(value, {
-        locale,
-        emptyLabel: formatGridMessage(messages, "bmesh.group.empty", locale),
-        unknownLabel: formatGridMessage(messages, "totals.unknown", locale),
-        showCode: true,
-      }).join(", ");
+      const { locale, messages } = store.getSnapshot();
+      return formatTotalIn(messages, value, locale, true).join(", ");
     },
   } satisfies Partial<TotalsDeps<TRow>["api"]>);
 

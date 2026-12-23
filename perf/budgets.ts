@@ -74,6 +74,8 @@ export const BUNDLE_CAPS = {
    * the checkbox column and totals are in it, then 136, provisional.
    */
   productPageGzipBytes: 129 * 1024,
+  /** The product page plus every part of P8-d (`s-product-columns`; council r8, Z3): 144,026 plus 1%. */
+  productColumnsGzipBytes: 145_466,
   /** Canary: a `useGridApi`-only import with `@bmesh/core` external. */
   canaryReactGzipBytes: 3.5 * 1024,
   /** Canary: a `GridConfigError`-only import from `@bmesh/core`. */
@@ -435,16 +437,28 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     id: "PF-BUNDLE-PAGE",
     metric: "Gzip size of a product page: core and react with all parts a product uses",
     budget:
-      "<= 129 KB until the checkbox column and totals are in it, then 136 (council r8, Z3: provisional, stops growth and approves nothing); the size of each part is reported, and search and live updates grow by at most 3%, totals too as soon as they are back under it",
+      "<= 129 KB until the checkbox column and totals are in it, then 136 (council r8, Z3: provisional, stops growth and approves nothing); the size of each part is reported, and search, live updates and totals grow by at most 3%",
     unit: "bytes",
     limits: {
       productPageGzipBytes: BUNDLE_CAPS.productPageGzipBytes,
       search: partLimit(3.6),
       "live-updates": partLimit(7.0),
+      // 4,640 B. Totals are not in the page yet: they are measured as the page with them less the page.
+      totals: partLimit(4.4),
     },
-    // Totals are over what r8 allows (4,698 B on 2026-12-23, limit partLimit(4.4) = 4,640): their limit
-    // binds from the landing that saves the difference.
-    reported: ["saved-views", "child-rows", "totals"],
+    reported: ["saved-views", "child-rows"],
+    regressionKey: null,
+    measuredBy: ["T-BN-07"],
+    gatePhase: "P8",
+    gating: true,
+  },
+  {
+    id: "PF-BUNDLE-COLUMNS",
+    metric: "Gzip size of the product page plus column menu, chooser and toolbar with their models",
+    budget:
+      "<= 142.1 KB (measured 140.7 when P8-d landed, on the page of council r8, plus 1%), provisional",
+    unit: "bytes",
+    limits: { productColumnsGzipBytes: BUNDLE_CAPS.productColumnsGzipBytes },
     regressionKey: null,
     measuredBy: ["T-BN-07"],
     gatePhase: "P8",

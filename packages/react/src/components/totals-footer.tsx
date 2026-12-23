@@ -2,16 +2,10 @@
  * The totals row (master plan §7.10, §8.6, R-PRO-22). A part of its own: `<BMesh.Footer>` only counts, so
  * a grid without totals does not bundle this file. The sums come from the `totals()` option.
  */
-import {
-  useCallback,
-  useSyncExternalStore,
-  type CSSProperties,
-  type ReactElement,
-  type ReactNode,
-} from "react";
+import { useCallback, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 import {
   formatGridMessage,
-  formatTotal,
+  formatTotalIn,
   formatTotalsMessage,
   type AggregateValue,
   type GridApi,
@@ -23,7 +17,7 @@ import { effectiveLayout } from "../columns/money-floor";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { useTestId } from "../hooks/use-grid-options";
 import { shallowEqual, useSnapshotSelector } from "../hooks/use-grid-selector";
-import { mainPrefixOf, useScrollXPane } from "./horizontal-window";
+import { buildColumnPrefix, useScrollXPane } from "./horizontal-window";
 import { BMeshParts, useAriaRows } from "./parts";
 import { PinnedColumnPane } from "./pinned-column-pane";
 
@@ -39,9 +33,9 @@ export interface TotalsFooterProps {
   }) => ReactNode;
 }
 
-const widthOf = (widths: Readonly<Record<string, number>>, id: string): number => widths[id] ?? 120;
-
 const TotalsRow = <TRow,>({ renderTotal }: TotalsFooterProps): ReactElement | null => {
+  // It renders when its totals, columns or texts change, and hardly ever otherwise: nothing to keep.
+  "use no memo";
   const api = useGridApiContext<TRow>() as GridApi<TRow>;
   const select = useCallback(
     (snapshot: GridSnapshot<TRow>) => ({
@@ -122,16 +116,11 @@ const TotalsRow = <TRow,>({ renderTotal }: TotalsFooterProps): ReactElement | nu
     { count: items?.toLocaleString(locale) ?? "" },
     items,
   );
-  const prefix = mainPrefixOf(layout);
-  const cell = (column: NormalizedColumn<TRow>, style: CSSProperties): ReactNode => {
+  const cell = (column: NormalizedColumn<TRow>, marginInlineStart: number): ReactNode => {
     const { id } = column;
     if (!isSummed(column)) return null;
     const value = values[id]!;
-    const lines = formatTotal(value, {
-      locale,
-      emptyLabel: formatGridMessage(messages, "bmesh.group.empty", locale),
-      unknownLabel: formatGridMessage(messages, "totals.unknown", locale),
-    });
+    const lines = formatTotalIn(messages, value, locale);
     return (
       <div
         key={id}
@@ -140,7 +129,7 @@ const TotalsRow = <TRow,>({ renderTotal }: TotalsFooterProps): ReactElement | nu
         className="bmesh-cell bmesh-total"
         data-bmesh-total={id}
         data-bmesh-column-type={columnTypeOf(column)}
-        style={{ ...style, inlineSize: widthOf(layout.widths, id) }}
+        style={{ marginInlineStart, inlineSize: layout.widths[id] }}
       >
         {renderTotal?.({ columnId: id, value, lines }) ??
           lines.map((line) => <div key={line}>{line}</div>)}
@@ -152,25 +141,30 @@ const TotalsRow = <TRow,>({ renderTotal }: TotalsFooterProps): ReactElement | nu
       </div>
     );
   };
+  const prefixOf = (of: readonly NormalizedColumn<TRow>[]) =>
+    buildColumnPrefix(
+      of.map(({ id }) => id),
+      layout.widths,
+    );
   /** Cells at their place in a pane as wide as its columns. */
-  const pane = (of: readonly NormalizedColumn<TRow>[]): ReactNode => {
-    let offset = 0;
-    const cells = of.map((column) => {
-      const start = offset;
-      offset += widthOf(layout.widths, column.id);
-      return cell(column, { marginInlineStart: start });
-    });
-    return of.length === 0 ? null : (
-      <div className="bmesh-totals-strip" style={{ inlineSize: offset }}>
-        {cells}
+  const strip = (of: readonly NormalizedColumn<TRow>[], className: string): ReactNode => {
+    const { offsets, totalWidth } = prefixOf(of);
+    return (
+      <div className={className} style={{ inlineSize: totalWidth }}>
+        {of.map((column) => cell(column, offsets[column.id]!))}
       </div>
     );
   };
+  const pinned = (side: "start" | "end", of: readonly NormalizedColumn<TRow>[]): ReactNode => (
+    <PinnedColumnPane side={side}>
+      {of.length > 0 && strip(of, "bmesh-totals-strip")}
+    </PinnedColumnPane>
+  );
   // The label may be as wide as the columns before the first sum; it covers what scrolls under it.
   const { visibleStart, visibleMain, visibleEnd } = layout;
   const space =
     first < visibleStart.length + visibleMain.length
-      ? columns.slice(0, first).reduce((sum, { id }) => sum + widthOf(layout.widths, id), 0)
+      ? prefixOf(columns.slice(0, first)).totalWidth
       : undefined;
   return (
     <div
@@ -192,18 +186,11 @@ const TotalsRow = <TRow,>({ renderTotal }: TotalsFooterProps): ReactElement | nu
         </div>
       )}
       <div className="bmesh-totals-panes">
-        <PinnedColumnPane side="start">{pane(visibleStart)}</PinnedColumnPane>
+        {pinned("start", visibleStart)}
         <div className="bmesh-row-main">
-          <div
-            className="bmesh-totals-strip bmesh-row-strip"
-            style={{ inlineSize: prefix.totalWidth }}
-          >
-            {visibleMain.map((column) =>
-              cell(column, { marginInlineStart: prefix.offsets[column.id] ?? 0 }),
-            )}
-          </div>
+          {strip(visibleMain, "bmesh-totals-strip bmesh-row-strip")}
         </div>
-        <PinnedColumnPane side="end">{pane(visibleEnd)}</PinnedColumnPane>
+        {pinned("end", visibleEnd)}
       </div>
     </div>
   );

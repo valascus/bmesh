@@ -1,6 +1,6 @@
 import { err, gridError, type AdapterResult } from "../adapter/errors";
 import type { GridApi } from "../grid/grid-api";
-import { encodePathKey } from "../group-tree/path-key";
+import { pathKeyOf } from "../group-tree/path-key";
 import { groupToggleTarget, setGroup } from "./sel";
 import { selectionHostOf } from "./selection-host";
 
@@ -28,8 +28,8 @@ export const toggleGroupSelection = <TRow>(
     // An id of this group that is not known to be in it would keep its state.
     return err(gridError("validation", "The groups of the selected rows are still being read."));
   }
-  const { path, rowCount } = row.group;
-  const pathKey = encodePathKey(path.map((p) => ({ field: String(p.field), value: p.key })));
+  const { rowCount } = row.group;
+  const pathKey = pathKeyOf(row.group);
   // A count that a refresh is about to replace, or from before a patch, is not one of this generation.
   const current = groupTree.isListed(pathKey) && !fetch.isOutdated() && areGroupsCurrent();
   const node = { pathKey, rowCount: rowCount ?? null, dataVersion: current ? version() : -1 };

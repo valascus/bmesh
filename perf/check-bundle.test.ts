@@ -84,6 +84,7 @@ describe("PF-BUNDLE v2 baseline and allowances (R-NFR-07)", () => {
     expect(BUNDLE_CAPS.bCoreOnlyGzipBytes).toBe(60 * 1024);
     expect(BUNDLE_CAPS.aTypicalGzipBytes).toBe(110 * 1024);
     expect(BUNDLE_CAPS.productPageGzipBytes).toBe(129 * 1024);
+    expect(BUNDLE_CAPS.productColumnsGzipBytes).toBe(145_466); // council r8, Z3: provisional
     expect(BUNDLE_CAPS.canaryReactGzipBytes).toBe(3.5 * 1024);
     expect(BUNDLE_CAPS.canaryCoreGzipBytes).toBe(0.5 * 1024);
   });

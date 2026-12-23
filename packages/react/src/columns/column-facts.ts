@@ -1,4 +1,4 @@
-import type { ColumnLayoutState, NormalizedColumn } from "@bmesh/core";
+import type { ColumnLayoutState, GridApi, NormalizedColumn } from "@bmesh/core";
 
 /** Type of a column; a view-only column without one is `custom`. */
 export const columnTypeOf = <TRow>(column: NormalizedColumn<TRow>): string => {
@@ -11,6 +11,14 @@ export const columnHeaderOf = <TRow>(column: NormalizedColumn<TRow>): string =>
   column.overlay?.header ??
   (column.kind === "schema" ? column.column.header : undefined) ??
   column.id;
+
+/** Every column id in the order of the state; ids that the state does not name come last. */
+export const columnOrderOf = <TRow>(api: GridApi<TRow>): string[] => [
+  ...new Set([
+    ...api.getState().columns.order,
+    ...api.getNormalizedColumns().map((column) => column.id),
+  ]),
+];
 
 /** Every visible column in display order: pinned to the start, main, pinned to the end. */
 export const visibleColumnsOf = <TRow>(

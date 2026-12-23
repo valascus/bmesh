@@ -4,6 +4,7 @@ import { BasicExample } from "./basic";
 import { BatteriesExample } from "./batteries";
 import { ChildRowsExample } from "./child-rows";
 import { ColumnUiExample } from "./column-ui";
+import { ColumnsExample } from "./columns";
 import { ConditionalExample } from "./conditional";
 import { DetailExample } from "./detail";
 import { EditingExample } from "./editing";
@@ -16,6 +17,7 @@ import { ItemsExample } from "./items";
 import { LiveExample } from "./live";
 import { MultiGridExample } from "./multi-grid";
 import { NestedGridsExample } from "./nested-grids";
+import { OutputExample } from "./output";
 import { PerfMemoryExample } from "./perf-memory";
 import { PerfFinanceSplitExample, PerfFinanceSplitGroupedExample } from "./perf-finance-split";
 import { FinanceExample } from "./finance";
@@ -163,6 +165,13 @@ export const examples: ExampleManifest = [
     component: ColumnUiExample,
   },
   {
+    id: "columns",
+    title: "Columns",
+    summary: "The column chooser, the column menu and the + that inserts a hidden column.",
+    usesBatteries: true,
+    component: ColumnsExample,
+  },
+  {
     id: "sticky-pinned",
     title: "Sticky and pinned",
     summary: "Pinned columns and sticky summary rows.",
@@ -190,6 +199,14 @@ export const examples: ExampleManifest = [
     summary: "CSV / TSV copy and an Excel export of the current result set.",
     usesBatteries: true,
     component: ExportExample,
+  },
+  {
+    id: "output",
+    title: "Output",
+    summary:
+      "A file read from the server in blocks, with progress and a stop, and Ctrl+C for a sheet.",
+    usesBatteries: true,
+    component: OutputExample,
   },
   {
     id: "virtualization",

@@ -84,9 +84,8 @@ describe("buildTsvForRange", () => {
       tsv:
         "Cash Main\t$1 200\t\tmatched ready\tview-only\r\n" +
         "Brokerage\t$2 300\t\tpending review\tcustom",
-      rowCount: 2,
-      columnCount: 5,
       cellCount: 10,
+      skippedRowCount: 0,
     });
     expect(getFormattedCellValue).not.toHaveBeenCalledWith("r2", "actions");
     expect(getFormattedCellValue).not.toHaveBeenCalledWith("r3", "actions");
@@ -107,9 +106,8 @@ describe("buildTsvForRange", () => {
     expect(result).toEqual({
       ok: true,
       tsv: "r2:amount\t\tr2:status\r\nr3:amount\t\tr3:status",
-      rowCount: 2,
-      columnCount: 3,
       cellCount: 6,
+      skippedRowCount: 0,
     });
   });
 
@@ -129,7 +127,7 @@ describe("buildTsvForRange", () => {
       range: range(["r10", "amount"], ["r12", "status"]),
     });
 
-    expect(result).toEqual({ ok: false, reason: "unloaded-row" });
+    expect(result).toEqual({ ok: false });
     expect(getFormattedCellValue).not.toHaveBeenCalled();
   });
 
@@ -163,8 +161,6 @@ describe("buildTsvForRange", () => {
     expect(result).toEqual({
       ok: true,
       tsv: "r2:account\tr2:amount",
-      rowCount: 1,
-      columnCount: 2,
       cellCount: 2,
       skippedRowCount: 1,
     });
@@ -218,8 +214,6 @@ describe("buildTsvForRange", () => {
     expect(result).toEqual({
       ok: true,
       tsv: "r2:account\tr2:amount\r\nr3:account\tr3:amount",
-      rowCount: 2,
-      columnCount: 2,
       cellCount: 4,
       skippedRowCount: 1,
     });

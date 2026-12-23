@@ -136,7 +136,8 @@ The grid cannot know of a change that nothing told it: without live patches, som
 shows with the next refresh. A request that was given up and still reaches the server later is not
 noticed either; let the server check `token` or `previous`.
 
-A copy gives what is on screen, also for a value that is not saved. An export has the grid's rows, so only
+A copy gives what is on screen, also for a value that is not saved; with the `copier` option it gives the
+saved value and says how many cells have another one on screen (`unsavedCells`). An export has the grid's rows, so only
 saved values. So have `api.getRow`, the counts, the totals and the rows for a bulk action
 (`materialiseSelection`). Nothing says so by itself: ask `session.getEditing()` before an export or an action
 and tell your users, or do not start it while the list is not empty.
@@ -283,7 +284,14 @@ column over the visible creatable columns. The `PasteGridResult` has:
   `unknown-start-column` and `no-creatable-columns`. Messages come from the core catalog
   (`editing.paste.*`).
 
-A clipboard header row is data; the app can strip it. Quoted TSV fields are not interpreted.
+A clipboard header row is data; the app can strip it. The quote that the formula guard put before `=`, `+`, `-`
+or `@` is taken off.
+
+Pass `copied: isCopiedCells(event.clipboardData)` for what [`cellCopy()`](../export-print/) wrote: its amounts have
+a point as decimal separator, whatever the `locale` says, and its quoted cells may have tabs and line ends. All
+other text is read by the `locale`, so `1.234` is 1234 for a German user. There a quoted cell of several lines is
+one cell only when that is certain, as in the text of Excel, or when the lines make a table no other way. In
+doubt each line stays a row.
 
 ## Normalisers
 

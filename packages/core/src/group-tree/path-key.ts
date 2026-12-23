@@ -125,6 +125,12 @@ export const decodePathKey = (key: PathKey): GroupPath => {
   return path;
 };
 
+/** The key of a group row. */
+export const pathKeyOf = (group: {
+  readonly path: readonly { readonly field: unknown; readonly key: unknown }[];
+}): PathKey =>
+  encodePathKey(group.path.map((part) => ({ field: String(part.field), value: part.key })));
+
 /** True iff `ancestor` is a strict ancestor of `descendant` (master plan §7.2). The root is an ancestor of every non-root key. */
 export const isAncestorKey = (ancestor: PathKey, descendant: PathKey): boolean =>
   descendant.length > ancestor.length && descendant.startsWith(ancestor);

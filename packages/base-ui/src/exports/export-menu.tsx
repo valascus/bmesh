@@ -1,6 +1,8 @@
 import { Menu } from "@base-ui/react/menu";
 import {
   defaultMessages,
+  type AdapterResult,
+  type ExportDataResult,
   type ExportContentBuilder,
   type ExportFormat,
   type GridApi,
@@ -14,8 +16,13 @@ export interface BMeshExportMenuProps<TRow> {
   fileName?: string;
   /** Export scope passed to `api.exportData`. Default "all-filtered". */
   scope?: "all-filtered" | "selection" | "loaded";
-  /** Supply to enable an Excel item; e.g. `buildExcelWorkbook` from @bmesh/export-excel. */
+  /** Supply to enable an Excel item, with `buildExcelWorkbook` from @bmesh/export-excel for one. */
   xlsxBuilder?: ExportContentBuilder<TRow>;
+  /**
+   * After each export, whatever came of it. The menu itself only downloads a file that is ready: the app tells
+   * the user that one was refused or failed, or where the file of a job will be.
+   */
+  onResult?: (result: AdapterResult<ExportDataResult>) => void;
 }
 
 const MIME: Record<ExportFormat, string> = {
@@ -45,6 +52,7 @@ export const BMeshExportMenu = <TRow,>({
   fileName,
   scope,
   xlsxBuilder,
+  onResult,
 }: BMeshExportMenuProps<TRow>) => {
   const messages = api.getSnapshot().messages;
   const readLabel = (key: keyof typeof exportMenuMessageFallbacks): string => {
@@ -60,11 +68,13 @@ export const BMeshExportMenu = <TRow,>({
         scope: scope ?? "all-filtered",
         ...(format === "xlsx" && xlsxBuilder ? { buildContent: xlsxBuilder } : {}),
       });
-      if (result.ok) {
+      // A queued job has no file yet.
+      if (result.ok && result.value.content !== undefined) {
         downloadBlob(result.value.content, `${fileName ?? "export"}.${EXT[format]}`, MIME[format]);
       }
+      onResult?.(result);
     },
-    [api, scope, xlsxBuilder, fileName],
+    [api, scope, xlsxBuilder, fileName, onResult],
   );
 
   const runPrint = useCallback(() => {

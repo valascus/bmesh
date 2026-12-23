@@ -181,7 +181,7 @@ export { createGrid, GridConfigError } from "./grid/create-grid";
 export type { GridLifecycleStatus, LifecycleApi, LifecycleMachine } from "./lifecycle/lifecycle";
 export { createLifecycleMachine, lifecycleError } from "./lifecycle/lifecycle";
 export { defaultFormatValue } from "./grid/default-format-value";
-export { BMESH_MESSAGE_KEYS, defaultMessages, gridMessages } from "./i18n/messages";
+export { BMESH_MESSAGE_KEYS, copyMessages, defaultMessages, gridMessages } from "./i18n/messages";
 export type { GridMessageKey, TotalsMessageKey } from "./i18n/messages";
 export type {
   BMeshMessageKey,
@@ -205,7 +205,16 @@ export {
 } from "./export/extract-row-values";
 export { buildCsv } from "./export/build-csv";
 export type { BuildCsvInput, CsvBuilderOptions } from "./export/build-csv";
+export { cellText } from "./export/cell-text";
+export type { OutputType } from "./export/cell-text";
 export { sanitizeFormula } from "./export/sanitize-formula";
+export { blockExport } from "./export/block-export";
+export { exportFormatsOf } from "./export/export-formats";
+export { readCells, rememberCorners } from "./export/read-cells";
+export type { ReadCellsOptions, ReadCellsResult } from "./export/read-cells";
+export { COPIED_TYPE, isCopiedCells, pastedCell, splitCopied } from "./export/copied-text";
+export type { BlockExportOptions } from "./export/block-export";
+export type { CopyCellsOptions, CopyCellsResult, CopyOutcome } from "./export/copy-model";
 export type { GridDiagnosticEvent } from "./grid/diagnostic";
 export type {
   DevWarning,
@@ -255,6 +264,7 @@ export type {
   SortChangeEvent,
 } from "./grid/events";
 export type {
+  ApiExtension,
   ApplyStateOptions,
   CreateGridOptions,
   ExportContentBuilder,
@@ -264,6 +274,7 @@ export type {
   FilterChangeOptions,
   GridApi,
   RefreshOptions,
+  TextAmounts,
 } from "./grid/grid-api";
 export type {
   ClearableGridStatePatch,
@@ -601,6 +612,6 @@ export type {
 export type { ChildRowsOptions } from "./rows/child-rows";
 export type { ChildRowsApi, ChildRowsModel, ChildRowsState } from "./rows/child-rows-model";
 export { totals } from "./totals/totals";
-export { formatTotal } from "./totals/format-total";
+export { formatTotal, formatTotalIn } from "./totals/format-total";
 export type { FormatTotalOptions } from "./totals/format-total";
 export type { TotalsApi, TotalsModel, TotalsSpec, TotalsState } from "./totals/totals-model";

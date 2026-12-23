@@ -60,20 +60,20 @@
 
 **Authority:** [`2026-12-21-bmesh-finance-workspace-master-plan.md`](./2026-12-21-bmesh-finance-workspace-master-plan.md) (council FINAL). Phase plans use `YYYY-MM-DD-phase-v2-NN-<slug>.md`, record subagent model/effort and numbered deviations, and are executed on branch `feat/v2-execution`.
 
-| #       | Phase                                  | Plan                                                                      | Status                                                           |
-| ------- | -------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| P0      | Baseline, diagnostics, lifecycle       | [phase-v2-00](./2026-12-21-phase-v2-00-baseline-diagnostics-lifecycle.md) | ☑ landed                                                         |
-| P1      | Core decomposition and seams           | [phase-v2-01](./2026-12-21-phase-v2-01-core-decomposition.md)             | ☑ landed (2 gate items open, see Results)                        |
-| P6      | Server adapter parity                   | [phase-v2-06](./2026-12-21-phase-v2-06-server-adapter.md)                  | ☑ landed                                                         |
-| P3      | Fetch policy, scheduler                | [phase-v2-03](./2026-12-21-phase-v2-03-fetch-policy-scheduler.md)         | ☑ landed                                                         |
-| P2      | Render layer, composition, interaction | [phase-v2-02](./2026-12-21-phase-v2-02-render-layer.md)                   | ☑ landed                                                         |
-| P4      | Group tree                             | [phase-v2-04](./2026-12-21-phase-v2-04-group-tree.md)                     | ☑ landed                                                         |
-| P5      | Selection                              | [phase-v2-05](./2026-12-21-phase-v2-05-selection.md)                      | ⌛ (a), (b), (c) landed; (d) checkbox column open                |
-| P7      | Query surface                          | [phase-v2-07](./2026-12-21-phase-v2-07-query-surface.md)                  | ⌛ all streams landed; its gate closes with the Items page (P9)     |
-| P8      | Views, linking, live, output           | [phase-v2-08](./2026-12-21-phase-v2-08-views-linking-live-output.md)      | ⌛ (a), (b), (c) landed                                             |
-| P9      | Reference pages                        | [phase-v2-09](./2026-12-21-phase-v2-09-reference-pages.md)                | ⌛ (b0) landed                                                   |
-| P10–P11 | an app migration                    | see master plan §11                                                       | out of scope (owner, 2026-12-22)                                 |
-| P12     | Editing                                | [phase-v2-12](./2026-12-21-phase-v2-12-editing.md)                        | ⌛ (p0), (a) landed                                              |
+| #       | Phase                                  | Plan                                                                      | Status                                                                            |
+| ------- | -------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| P0      | Baseline, diagnostics, lifecycle       | [phase-v2-00](./2026-12-21-phase-v2-00-baseline-diagnostics-lifecycle.md) | ☑ landed                                                                          |
+| P1      | Core decomposition and seams           | [phase-v2-01](./2026-12-21-phase-v2-01-core-decomposition.md)             | ☑ landed (2 gate items open, see Results)                                         |
+| P6      | Server adapter parity                   | [phase-v2-06](./2026-12-21-phase-v2-06-server-adapter.md)                  | ☑ landed                                                                          |
+| P3      | Fetch policy, scheduler                | [phase-v2-03](./2026-12-21-phase-v2-03-fetch-policy-scheduler.md)         | ☑ landed                                                                          |
+| P2      | Render layer, composition, interaction | [phase-v2-02](./2026-12-21-phase-v2-02-render-layer.md)                   | ☑ landed                                                                          |
+| P4      | Group tree                             | [phase-v2-04](./2026-12-21-phase-v2-04-group-tree.md)                     | ☑ landed                                                                          |
+| P5      | Selection                              | [phase-v2-05](./2026-12-21-phase-v2-05-selection.md)                      | ⌛ (a), (b), (c) landed; (d) checkbox column open                                 |
+| P7      | Query surface                          | [phase-v2-07](./2026-12-21-phase-v2-07-query-surface.md)                  | ⌛ all streams landed; its gate closes with the Items page (P9)                   |
+| P8      | Views, linking, live, output           | [phase-v2-08](./2026-12-21-phase-v2-08-views-linking-live-output.md)      | ⌛ all streams landed; its gate is open: PF-PATCH, open row, range drag, ADR-0023 |
+| P9      | Reference pages                        | [phase-v2-09](./2026-12-21-phase-v2-09-reference-pages.md)                | ⌛ (b0) landed                                                                    |
+| P10–P11 | an app migration                    | see master plan §11                                                       | out of scope (owner, 2026-12-22)                                                  |
+| P12     | Editing                                | [phase-v2-12](./2026-12-21-phase-v2-12-editing.md)                        | ⌛ (p0), (a) landed                                                               |
 
 ---
 

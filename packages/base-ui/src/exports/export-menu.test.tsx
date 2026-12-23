@@ -80,6 +80,26 @@ describe("BMeshExportMenu", () => {
     );
   });
 
+  it("tells the app what came of an export: a file, a refusal, a job", async () => {
+    const results = [
+      { ok: true, value: { kind: "download", format: "csv", content: "a", rowCount: 1 } },
+      { ok: false, error: { kind: "validation", message: "No row is selected." } },
+      { ok: true, value: { kind: "job", format: "csv", jobId: "7" } },
+    ];
+    const onResult = vi.fn();
+    const api = makeApi();
+    for (const result of results) {
+      vi.mocked(api.exportData).mockResolvedValueOnce(result as never);
+      const { unmount } = render(<BMeshExportMenu api={api} onResult={onResult} />);
+      fireEvent.click(screen.getByRole("button", { name: /export/i }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: /csv/i }));
+      await vi.waitFor(() => expect(onResult).toHaveBeenLastCalledWith(result));
+      unmount();
+    }
+    expect(onResult).toHaveBeenCalledTimes(3);
+    expect(downloadBlob).toHaveBeenCalledTimes(1);
+  });
+
   it("calls printGrid when Print is chosen", async () => {
     const api = makeApi();
     render(<BMeshExportMenu api={api} />);
