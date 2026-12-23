@@ -82,8 +82,9 @@ test("REV-H10 in no frame is a row there twice, and the scroll position and a fo
 }) => {
   await open(page, 120);
   const before = await shown(page);
-  await save(page, before[2]!, "4000.5");
   await save(page, before[4]!, "1.5");
+  // The cell with the focus of the grid goes to a place that is not loaded.
+  await save(page, before[2]!, "4000.5");
   const button = page.getByRole("button", { name: "Refresh" });
   await button.focus();
   await page.evaluate(() => {
