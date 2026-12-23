@@ -1287,7 +1287,18 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
       for (const column of COLUMNS) {
         const key = keyOf(row.rowId, column);
         if (isMarked.has(key)) continue;
-        const since = Math.max(own.get(key) ?? 0, told.get(key) ?? 0);
+        const saved = own.get(key) ?? 0;
+        // Nobody confirmed that save, and the user dropped it. What someone else wrote over it waits, and
+        // the list says that it is out of date: it has the value from before both.
+        const last = history.get(key)!.at(-1)!;
+        const isDropped =
+          isDeferred &&
+          (answered.get(key) ?? 0) < saved &&
+          !entered.get(key)?.sent &&
+          last.at > saved &&
+          others.has(`${key}=${last.value}`) &&
+          h.api.getSnapshot().live?.stale === true;
+        const since = Math.max(isDropped ? 0 : saved, told.get(key) ?? 0);
         if (!isAtRest && own.has(key)) reach("a query loads after a save");
         const versions = history.get(key)!;
         const allowed = versions.filter(
@@ -1435,6 +1446,7 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
 /** Seeds beyond the usual ones that found a bug once. */
 const FOUND = [
   12260, 18539, 22816, 701325, 712367, 805472, 809241, 811037, 820365, 826772, 835694, 852789,
+  910554, 913121, 914090, 919630,
 ];
 
 // `saveTimeout`; promises, frames and `setImmediate` are real.

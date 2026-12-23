@@ -206,6 +206,8 @@ user saves does not:
   what the server has" and its row is read.
 - That row can then be newer than the list around it: a value that nothing had told yet shows at once, and
   what waits goes on waiting.
+- When the answer of a save was lost, the user discards it, and a colleague has written over it meanwhile,
+  the cell shows the value of the list again and the colleague's value waits.
 - Entering the value that waits is a save like any other: the user has not seen it in the list yet.
 - An open editor starts from the value in the list. When a newer one waits, it says "Changed by someone else:
   now …". A delete, a move or a lock of its row takes effect when the user applies: the editor goes along

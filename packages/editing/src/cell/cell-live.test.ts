@@ -129,6 +129,24 @@ describe("editing next to live changes", () => {
     expect([h.shown("r1", "name"), live(h)]).toEqual(["Item 1", { stale: true, pendingCount: 1 }]);
   });
 
+  it("T-LV-68 a save that was lost and dropped, written over by a colleague: that waits, and the apply shows it", async () => {
+    const h = await mount();
+    save(h, "r1", "amount", "50");
+    h.saves[0]!.handle();
+    h.saves[0]!.fail(new Error("network"));
+    await h.settle();
+    h.emit([write(h, "r1", { amount: "70" })]);
+    h.session.discard("r1", "amount");
+    await h.settle();
+    expect(h.session.getEditing()).toEqual([]);
+    expect([h.api.getRow("r1")!.amount, live(h)]).toEqual([
+      "2.00",
+      { stale: true, pendingCount: 1 },
+    ]);
+    await h.api.applyPending();
+    expect(h.api.getRow("r1")!.amount).toBe("70");
+  });
+
   it("T-LV-65 one read fails while the filter hides the row: the doubt ends once the server is quiet", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const h = await mount({ deferred: false });
