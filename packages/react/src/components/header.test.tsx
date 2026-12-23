@@ -130,6 +130,28 @@ describe("<Header>", () => {
     expect(document.querySelector("[id^=bmesh-sort], [aria-describedby]")).toBeNull();
   });
 
+  it("a direction chosen in the menu sorts by that column alone (master plan §8.1.3)", () => {
+    const sorted = makeApi([
+      { field: "status", direction: "asc" },
+      { field: "amount", direction: "asc" },
+    ]);
+    render(
+      <BMeshProvider value={{ api: sorted, customRenderers: {} } as never}>
+        <Header<Row>
+          slots={{
+            renderColumnHeaderControls: ({ label, actions }) => (
+              <button type="button" onClick={() => actions.setSort("desc")}>
+                {`${label} down`}
+              </button>
+            ),
+          }}
+        />
+      </BMeshProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "amount down" }));
+    expect(sorted.setSort).toHaveBeenCalledWith([{ field: "amount", direction: "desc" }]);
+  });
+
   it("passes header slot context with a messages reader", () => {
     const slotApi = makeApi([]);
     const renderColumnHeaderControls: NonNullable<BMeshSlots<Row>["renderColumnHeaderControls"]> = (
