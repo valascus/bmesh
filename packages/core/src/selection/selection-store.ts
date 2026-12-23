@@ -746,13 +746,15 @@ const createSelectionStore = <TRow>(
       selection = { ...empty<TRow>(scope, groupBy), include };
     }
     const narrowed = dropped.some((part) => part !== "range");
-    const isOther = saved !== undefined && saved.source !== sourceOf(ctx.adapter());
+    // Of any source: which rows it stands for cannot be said.
+    const hasReserved = saved !== undefined && isReserved(saved);
+    const isOther = saved !== undefined && !hasReserved && saved.source !== sourceOf(ctx.adapter());
     const lostParts = narrowed
       ? {
           dropped,
           ...(isOther
             ? { reason: "other-source" as const }
-            : (undescribed || (saved && isReserved(saved))) && {
+            : (undescribed || hasReserved) && {
                 reason: "search-or-params" as const,
               }),
         }
