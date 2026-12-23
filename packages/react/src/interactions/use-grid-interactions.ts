@@ -115,7 +115,7 @@ const getNavigableRowIds = <TRow>(snapshot: GridSnapshot<TRow>): readonly string
  * The body's index space: absolute display indices, so Ctrl+End, PageDown and a focused row outside
  * the window reach every row (§8.20: an off-window target scrolls in and fetches one window).
  */
-interface BodyModel<TRow> {
+interface BodyModel {
   readonly count: number;
   /** -1 when the row is not on display. */
   indexOf(rowId: string): number;
@@ -125,7 +125,7 @@ interface BodyModel<TRow> {
   skips(index: number): boolean;
 }
 
-const bodyModelOf = <TRow>(api: GridApi<TRow>, snapshot: GridSnapshot<TRow>): BodyModel<TRow> => {
+const bodyModelOf = <TRow>(api: GridApi<TRow>, snapshot: GridSnapshot<TRow>): BodyModel => {
   const rows = api._displayRows();
   return {
     get count() {
@@ -148,7 +148,7 @@ const bodyModelOf = <TRow>(api: GridApi<TRow>, snapshot: GridSnapshot<TRow>): Bo
 };
 
 /** The row a move to `index` lands on; -1 is the header. Turns back at the end of the body. */
-const landingOf = <TRow>(model: BodyModel<TRow>, index: number, from: number): number => {
+const landingOf = (model: BodyModel, index: number, from: number): number => {
   const step = index < from ? -1 : 1;
   let at = index;
   while (model.skips(at)) at += step;
@@ -481,7 +481,7 @@ export const createGridInteractions = <TRow>(
     command: GridCommand,
     target: FocusTarget,
     snapshot: GridSnapshot<TRow>,
-    model: BodyModel<TRow>,
+    model: BodyModel,
     columnIds: readonly string[],
     controls: readonly string[],
     element: HTMLElement | null,

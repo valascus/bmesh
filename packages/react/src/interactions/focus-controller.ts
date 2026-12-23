@@ -143,7 +143,6 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
   let lastRowIndex = 0;
   let lastStart: number | undefined;
   let lastColumnId: string | undefined;
-  let widget = false;
   /** The cell of a running move: `current` and `stop` already say so when its focusin comes. */
   let moving: HTMLElement | undefined;
   /** Tasks of the listeners of a running `focus()` call. */
@@ -227,7 +226,6 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
       }
       return false;
     }
-    widget = false;
     remember(target);
     // The browser computes style and layout inside both calls. They come before the row composer
     // writes the new state (`held`), so there is next to nothing to compute: the frame does it once.
@@ -319,11 +317,6 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
       if (element === moving && element === stop) return current;
       const resolved = targetOfElement(element);
       if (resolved === undefined) return undefined;
-      // Focus landed on a nested control: widget mode inside that cell.
-      widget =
-        element !== resolved.cell &&
-        resolved.cell.contains(element) &&
-        element.closest(GROUP_TOGGLE) === null;
       let { target } = resolved;
       // A group's label cell spans columns: keep the column the user came from, so moving on
       // vertically returns to it.
@@ -379,12 +372,10 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
           element !== stop && !element.hasAttribute("disabled") && !element.matches(GROUP_TOGGLE),
       );
       if (control === undefined) return false;
-      widget = true;
       control.focus();
       return true;
     },
     exitWidget() {
-      widget = false;
       stop?.focus({ preventScroll: true });
     },
     sweepNested(roots) {
