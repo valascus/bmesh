@@ -3,7 +3,10 @@ import { BMesh, type ColumnHeaderSlotContext } from "@bmesh/react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StrictMode, type ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Menu } from "@base-ui/react/menu";
+import { Popover } from "@base-ui/react/popover";
 import { BMeshColumnHeaderControls } from "./column-header-controls";
+import { EVENTS } from "./late-trigger";
 import { BMeshToolbarPopover } from "./toolbar-popover";
 
 /** How often the parts of Base UI were mounted. */
@@ -153,5 +156,27 @@ describe("late menus and dialogs", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
+  it("T-LM-06: the button hands on every event that a trigger of Base UI listens to", async () => {
+    const heard = new Set<string>();
+    const trigger = (props: object) => {
+      for (const name of Object.keys(props)) if (/^on[A-Z]/.test(name)) heard.add(name);
+      return <button {...props} />;
+    };
+    for (const isOpen of [false, true]) {
+      render(
+        <>
+          <Menu.Root modal={false} open={isOpen}>
+            <Menu.Trigger render={trigger}>Menu</Menu.Trigger>
+          </Menu.Root>
+          <Popover.Root open={isOpen}>
+            <Popover.Trigger render={trigger}>Dialog</Popover.Trigger>
+          </Popover.Root>
+        </>,
+      );
+    }
+    await waitFor(() => expect(heard.size).toBeGreaterThan(4));
+    expect([...heard].filter((name) => !(EVENTS as readonly string[]).includes(name))).toEqual([]);
   });
 });

@@ -19,8 +19,8 @@ type ButtonProps = ComponentPropsWithoutRef<"button">;
 type TriggerProps = HTMLProps<unknown>;
 type Handler = (event: SyntheticEvent) => void;
 
-/** All that a trigger of Base UI listens to. */
-const EVENTS = [
+/** All that a trigger of Base UI listens to; T-LM-06 fails when a new version listens to more. */
+export const EVENTS = [
   "onPointerEnter",
   "onPointerDown",
   "onMouseDown",
@@ -29,6 +29,7 @@ const EVENTS = [
   "onKeyDown",
   "onKeyUp",
   "onFocus",
+  "onBlur",
 ] as const;
 const PRESSES: ReadonlySet<string> = new Set(["pointerdown", "mousedown", "click", "keydown"]);
 
@@ -47,7 +48,7 @@ const Adopt = ({ props, adopt }: { props: TriggerProps; adopt: (props: TriggerPr
   return null;
 };
 
-export interface LateTriggerProps extends Omit<ButtonProps, "id" | "popup"> {
+export interface LateTriggerProps extends Omit<ButtonProps, "id" | (typeof EVENTS)[number]> {
   ref?: RefObject<HTMLButtonElement | null>;
   popup: "menu" | "dialog";
   /** Mounts the popup at once: it is open from the start. */
