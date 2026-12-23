@@ -40,16 +40,21 @@ const useSelected = <S, T>(
 
 /**
  * Internal: a slice of the raw `GridSnapshot`. Kept for the pre-v2 chrome (GridView, Header,
- * pending intents) until stream (b) moves it onto {@link useGridSelector}. Not public.
+ * pending intents) until stream (b) moves it onto {@link useGridSelector}. Not public. Only a
+ * selector that `readsFocus` hears of a mere move of the focused cell: one for each arrow key.
  */
 export const useSnapshotSelector = <TRow, T>(
   api: GridApi<TRow>,
   selector: (snapshot: GridSnapshot<TRow>) => T,
   isEqual: EqualityFn<T> = Object.is,
+  readsFocus = false,
 ): T => {
   const subscribe = useCallback(
-    (listener: () => void) => api.subscribe(listener, { render: true }),
-    [api],
+    (listener: () => void) =>
+      readsFocus
+        ? api.subscribe(listener, { render: true })
+        : gridSourceOf(api).subscribeSnapshot(listener),
+    [api, readsFocus],
   );
   return useSelected(subscribe, api.getSnapshot, selector, isEqual);
 };

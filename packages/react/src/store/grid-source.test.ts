@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { Sel, createGrid, scopedSelection, type GridApi } from "@bmesh/core";
+import { Sel, createGrid, interactionOf, scopedSelection, type GridApi } from "@bmesh/core";
 import { createManualScheduler, type ManualScheduler } from "@bmesh/core/testing";
 import { makeCountingAdapter, testGetRowId, type TestRow } from "../hooks/test-adapters";
 import { gridSourceOf } from "./grid-source";
@@ -131,6 +131,63 @@ describe("gridSourceOf (snapshot adapter)", () => {
     expect(source.getRowState("2")).toMatchObject({ open: false, editing: false, band: "data" });
     off1();
     off2();
+  });
+
+  it("a focus move tells its two rows and the chrome, and works nothing else out again", async () => {
+    const { api, scheduler } = await startedGrid();
+    const source = gridSourceOf(api);
+    const calls = { structure: vi.fn(), chrome: vi.fn(), scroll: vi.fn() };
+    const rows = ["1", "2", "3"].map(() => vi.fn());
+    const offs = [
+      source.subscribeStructure(calls.structure),
+      source.subscribeChrome(calls.chrome),
+      source.subscribeScroll(calls.scroll),
+      ...rows.map((call, i) => source.subscribeRowState(`${i + 1}`, call)),
+    ];
+    api.setSelection(Sel.fromIds(["3"]));
+    api.focusCell("1", "amount", true);
+    await drain(scheduler);
+    for (const call of [...Object.values(calls), ...rows]) call.mockClear();
+    const before = source.getSelectorState();
+    const getState = vi.spyOn(api, "getState");
+    const isSelected = vi.spyOn(api, "isRowSelected");
+
+    api.focusCell("2", "amount", true);
+    expect(rows.map((call) => call.mock.calls.length)).toEqual([1, 1, 0]);
+    expect(source.getRowState("1").focusedColumnId).toBeUndefined();
+    expect(source.getRowState("2").focusedColumnId).toBe("amount");
+    expect(calls.structure).not.toHaveBeenCalled();
+    expect(calls.chrome).toHaveBeenCalledTimes(1);
+    expect(getState).not.toHaveBeenCalled();
+    const after = source.getSelectorState();
+    expect(after).toEqual({ ...before, focusedCell: { rowId: "2", columnId: "amount" } });
+    expect(after.search).toBeUndefined();
+    expect(before.focusedCell).toEqual({ rowId: "1", columnId: "amount" });
+    isSelected.mockRestore();
+
+    // What changes after it, or with it, is not missed.
+    api.setSearch("x");
+    api.setSelection(Sel.fromIds(["1"]));
+    api.focusCell("3", "amount", true);
+    await drain(scheduler);
+    expect(source.getSelectorState().search).toEqual(api.getSearch());
+    expect(source.getSelectorState().selectionCount.value).toBe(1);
+    expect(source.getRowState("1").selected).toBe(true);
+    expect(source.getRowState("3")).toMatchObject({ selected: false, focusedColumnId: "amount" });
+    for (const off of offs) off();
+  });
+
+  it("a focus move shows the row that was opened meanwhile", async () => {
+    const { api, scheduler } = await startedGrid();
+    const source = gridSourceOf(api);
+    const off = source.subscribeChrome(() => {});
+    api.focusCell("1", "amount", true);
+    await drain(scheduler);
+    source.getSelectorState();
+    interactionOf(api).setOpenRow("1");
+    api.focusCell("2", "amount", true);
+    expect(source.getSelectorState().openRowId).toBe("1");
+    off();
   });
 
   it("derives one GridSelectorState per snapshot, with documented defaults for later facets", async () => {

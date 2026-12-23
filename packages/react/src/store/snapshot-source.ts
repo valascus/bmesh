@@ -40,14 +40,20 @@ const sameStructuralRows = <TRow>(
     a.every((row, i) => row === b[i] || (row.kind === "data" && b[i]!.kind === "data")));
 
 /**
- * True when `b` is `a` with another viewport (a scroll that moves no row, a resize). A snapshot with
- * nothing new in it announces what is not in it: a search or filter that waits for its debounce.
+ * True when `b` is `a` with another `facet`: another viewport (a scroll that moves no row, a resize)
+ * or focused cell. A snapshot with nothing new in it announces what is not in it: a search or filter
+ * that waits for its debounce.
  */
-const movedViewportOnly = <TRow>(a: GridSnapshot<TRow>, b: GridSnapshot<TRow>): boolean => {
+const changedOnly = <TRow>(
+  a: GridSnapshot<TRow>,
+  b: GridSnapshot<TRow>,
+  facet: "viewport" | "focusedCell",
+): boolean => {
+  if (a[facet] === b[facet]) return false;
   for (const key in { ...a, ...b }) {
-    if (key !== "viewport" && a[key as "rows"] !== b[key as "rows"]) return false;
+    if (key !== facet && a[key as "rows"] !== b[key as "rows"]) return false;
   }
-  return a.viewport !== b.viewport && a.viewport.rowHeight === b.viewport.rowHeight;
+  return a.viewport.rowHeight === b.viewport.rowHeight;
 };
 
 /** The open row from the core interaction host (`interactionOf(api)`, §7.7, R-PRO-24). */
@@ -68,12 +74,15 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
     const snapshot = api.getSnapshot();
     if (structure !== undefined && structureSnapshot === snapshot) return structure;
     structureSnapshot = snapshot;
-    const windowRowIds = snapshot.rows.map((row) => row.rowId);
+    const prev = structure;
+    const windowRowIds =
+      prev !== undefined && structureRows === snapshot.rows
+        ? prev.windowRowIds
+        : snapshot.rows.map((row) => row.rowId);
     const firstIndex = snapshot.rowsStartIndex;
     const startOffset = snapshot.rowsStartOffset ?? firstIndex * snapshot.viewport.rowHeight;
     const scrollHeight =
       snapshot.scrollHeight ?? snapshot.rowIdByIndex.length * snapshot.viewport.rowHeight;
-    const prev = structure;
     if (
       prev !== undefined &&
       prev.columnLayout === snapshot.columnLayout &&
@@ -125,33 +134,44 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
     memo.set(name, { json, value });
     return value;
   };
-  const getSelectorState = (): GridSelectorState<TRow> => {
-    const snapshot = api.getSnapshot();
-    if (selectorState !== undefined && selectorSnapshot === snapshot) return selectorState;
-    selectorSnapshot = snapshot;
+  /** The facets that take work to read; a focus move changes none of them. */
+  const facetsOf = () => {
     const state = api.getState();
-    const selection = snapshot.selection;
-    const total = snapshot.totalCount;
-    selectorState = {
-      status: snapshot.queryState.kind,
-      totalCount: total,
-      totalCountPrecision: total === undefined ? "none" : "exact",
-      selection,
+    return {
       selectionCount: stable("selectionCount", api.getSelectionCount()),
-      focusedCell: stable("focusedCell", snapshot.focusedCell),
-      openRowId: openRowOf(api as GridApi<unknown>),
-      columns: snapshot.columnLayout,
       sort: stable("sort", state.sort ?? []),
       groupBy: stable("groupBy", state.groupBy ?? []),
       expansion: stable("expansion", {
         expandedGroups: state.expandedGroups,
         expandedDetail: state.expandedDetail,
       }),
+      effectiveFilter: stable("filter", state.filter),
+    };
+  };
+  let facets: ReturnType<typeof facetsOf> | undefined;
+  /** The snapshot before the current one, when only the focused cell differs. */
+  let movedFrom: Snap | undefined;
+  const getSelectorState = (): GridSelectorState<TRow> => {
+    const snapshot = api.getSnapshot();
+    if (selectorState !== undefined && selectorSnapshot === snapshot) return selectorState;
+    // `getState` writes out the whole selection: not for each arrow key.
+    if (!facets || snapshot !== seen || selectorSnapshot !== movedFrom) facets = facetsOf();
+    selectorSnapshot = snapshot;
+    const selection = snapshot.selection;
+    const total = snapshot.totalCount;
+    selectorState = {
+      ...facets,
+      status: snapshot.queryState.kind,
+      totalCount: total,
+      totalCountPrecision: total === undefined ? "none" : "exact",
+      selection,
+      focusedCell: stable("focusedCell", snapshot.focusedCell),
+      openRowId: openRowOf(api as GridApi<unknown>),
+      columns: snapshot.columnLayout,
       // Read when a selector asks: most grids have no search and no slots.
       get search() {
         return stable("search", api.getSearch());
       },
-      effectiveFilter: stable("filter", state.filter),
       get filterSlots() {
         return api.getFilterSlots();
       },
@@ -188,6 +208,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
   const structureListeners = new Set<() => void>();
   const chromeListeners = new Set<() => void>();
   const scrollListeners = new Set<() => void>();
+  const snapshotListeners = new Set<() => void>();
   let seen: Snap | undefined;
   let listenerCount = 0;
   let unsubscribeApi: (() => void) | undefined;
@@ -196,16 +217,24 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
     const pending: (() => void)[] = [];
     const previous = seen;
     seen = api.getSnapshot();
+    // A focus move changes the state of two rows at most, and no structure.
+    const isFocusMove = previous !== undefined && changedOnly(previous, seen, "focusedCell");
+    movedFrom = isFocusMove ? previous : undefined;
+    if (!isFocusMove) pending.push(...snapshotListeners);
     // Nothing but the scroll channel depends on the offsets: a scroll derives nothing else.
-    if (previous === undefined || !movedViewportOnly(previous, seen)) {
-      if (structureListeners.size > 0) {
+    if (previous === undefined || !changedOnly(previous, seen, "viewport")) {
+      if (structureListeners.size > 0 && !isFocusMove) {
         const next = getStructure();
         if (next !== notifiedStructure) {
           notifiedStructure = next;
           pending.push(...structureListeners);
         }
       }
-      rowState.publish();
+      rowState.publish(
+        isFocusMove
+          ? [previous.focusedCell?.rowId ?? "", seen.focusedCell?.rowId ?? ""]
+          : undefined,
+      );
       if (chromeListeners.size > 0) {
         const next = getSelectorState();
         if (next !== notifiedSelector) {
@@ -235,6 +264,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
   const retain = (): void => {
     listenerCount += 1;
     if (unsubscribeApi === undefined) {
+      seen = undefined; // publications went by unheard
       unsubscribeApi = api.subscribe(onSnapshot, { render: true });
       // An open-row change re-publishes row state (only the old and new open rows re-render).
       unsubscribeOpenRow = interactionOf(api).subscribeOpenRow(onSnapshot);
@@ -299,6 +329,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
         groupSeen.delete(pathKey);
       });
     },
+    subscribeSnapshot: (cb) => addTo(snapshotListeners, cb),
     getScroll,
     subscribeScroll(cb) {
       notifiedScroll = getScroll();

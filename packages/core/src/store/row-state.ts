@@ -29,8 +29,11 @@ export interface RowState {
 export interface RowStateChannel {
   getRowState(rowId: string): RowState;
   subscribeRowState(rowId: string, listener: () => void): () => void;
-  /** Call once per published snapshot: notifies the subscribed rows whose state changed. */
-  publish(): void;
+  /**
+   * Call once per published snapshot: notifies the subscribed rows whose state changed. `changed`:
+   * the only rows that can have changed, when the caller knows them (a focus move: two).
+   */
+  publish(changed?: Iterable<string>): void;
   /** Number of subscribed rows (diagnostics/tests). */
   size(): number;
 }
@@ -175,9 +178,11 @@ export const createRowStateChannel = <TRow>(
         if (entry.listeners.size === 0 && rows.get(rowId) === entry) rows.delete(rowId);
       };
     },
-    publish() {
+    publish(changed = rows.keys()) {
       const pending: (() => void)[] = [];
-      for (const [rowId, { listeners }] of rows) {
+      for (const rowId of changed) {
+        const listeners = rows.get(rowId)?.listeners;
+        if (!listeners) continue;
         if (listeners.size === 0) {
           // An unsubscribed lookup is kept only until the next snapshot.
           rows.delete(rowId);

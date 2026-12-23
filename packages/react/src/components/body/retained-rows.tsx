@@ -40,6 +40,7 @@ export const useRetainedRow = <TRow,>(
         : undefined;
     },
     sameRetained,
+    true,
   );
 
 /**
