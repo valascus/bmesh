@@ -23,7 +23,7 @@ import { createHighlightStore } from "../grid/highlights";
 import type { GridEventChannels } from "../grid/internal/events";
 import type { ApiFragment, GridStore } from "../grid/internal/seams";
 import type { Scheduler } from "../grid/scheduler";
-import { createSubscriptionsStore } from "../grid/subscriptions";
+import { createListeners, createSubscriptionsStore } from "../grid/subscriptions";
 
 export interface CreateGridStoreOptions<TRow> {
   readonly initial: GridSnapshot<TRow>;
@@ -75,15 +75,15 @@ export const invalidateQueryState = <TRow>(
 export const createGridStore = <TRow>(options: CreateGridStoreOptions<TRow>): GridStore<TRow> => {
   const inner = createSubscriptionsStore<GridSnapshot<TRow>>(options.initial);
   let destroyed = false;
-  const gridListeners = new Set<() => void>();
+  const gridListeners = createListeners();
   // Renderers may hear about a state later than `subscribe` listeners (see `updateOwed`).
-  const renderListeners = new Set<() => void>();
+  const renderListeners = createListeners();
   let holdRender = false;
   let renderOwed = false;
   let batched: boolean | undefined;
   const notifyRender = (): void => {
     renderOwed = false;
-    for (const l of Array.from(renderListeners)) l();
+    renderListeners.notify();
   };
   const fanOut = (): void => {
     if (batched !== undefined) {
@@ -92,7 +92,7 @@ export const createGridStore = <TRow>(options: CreateGridStoreOptions<TRow>): Gr
     }
     if (holdRender) renderOwed = true;
     else notifyRender();
-    for (const l of Array.from(gridListeners)) l();
+    gridListeners.notify();
   };
   inner.subscribe(fanOut);
 
@@ -103,17 +103,11 @@ export const createGridStore = <TRow>(options: CreateGridStoreOptions<TRow>): Gr
     ...inner,
     subscribe(listener) {
       if (destroyed) return () => {};
-      gridListeners.add(listener);
-      return () => {
-        gridListeners.delete(listener);
-      };
+      return gridListeners.add(listener);
     },
     subscribeRender(listener) {
       if (destroyed) return () => {};
-      renderListeners.add(listener);
-      return () => {
-        renderListeners.delete(listener);
-      };
+      return renderListeners.add(listener);
     },
     updateOwed(updater) {
       holdRender = true;

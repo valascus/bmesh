@@ -24,36 +24,43 @@ export interface SubscriptionsStore<TSnapshot> {
   destroy(): void;
 }
 
-const notifySet = (listeners: Set<() => void>): void => {
-  // Snapshot listeners so callbacks can safely add/remove during notify.
-  const snapshot = Array.from(listeners);
-  for (const l of snapshot) l();
+/** A set of listeners; `add` returns the removal. */
+export const createListeners = () => {
+  const set = new Set<() => void>();
+  return {
+    add(listener: () => void): () => void {
+      set.add(listener);
+      return () => {
+        set.delete(listener);
+      };
+    },
+    // A copy, so callbacks can safely add and remove.
+    notify(): void {
+      for (const listener of [...set]) listener();
+    },
+    isEmpty: () => set.size === 0,
+    clear: () => set.clear(),
+  };
 };
 
 /** Listener sets by key; a set goes with its last listener. */
 const createKeyedListeners = () => {
-  const sets = new Map<string, Set<() => void>>();
+  const sets = new Map<string, ReturnType<typeof createListeners>>();
   return {
     add(key: string, listener: () => void): () => void {
       let set = sets.get(key);
-      if (!set) {
-        set = new Set();
-        sets.set(key, set);
-      }
-      set.add(listener);
+      if (!set) sets.set(key, (set = createListeners()));
+      const remove = set.add(listener);
       return () => {
-        const s = sets.get(key);
-        if (!s) return;
-        s.delete(listener);
-        if (s.size === 0) sets.delete(key);
+        remove();
+        if (set.isEmpty() && sets.get(key) === set) sets.delete(key);
       };
     },
     notify(key: string): void {
-      const set = sets.get(key);
-      if (set) notifySet(set);
+      sets.get(key)?.notify();
     },
     notifyAll(): void {
-      for (const set of sets.values()) notifySet(set);
+      for (const set of sets.values()) set.notify();
     },
     clear: () => sets.clear(),
   };
@@ -64,10 +71,10 @@ export const createSubscriptionsStore = <TSnapshot>(
 ): SubscriptionsStore<TSnapshot> => {
   let snapshot = initial;
   let destroyed = false;
-  const gridListeners = new Set<() => void>();
+  const gridListeners = createListeners();
   const cellListeners = createKeyedListeners();
   const rowListeners = createKeyedListeners();
-  const viewportListeners = new Set<() => void>();
+  const viewportListeners = createListeners();
 
   const cellKey = (rowId: string, columnId: string): string => `${rowId}|${columnId}`;
 
@@ -77,10 +84,7 @@ export const createSubscriptionsStore = <TSnapshot>(
     },
     subscribe(listener) {
       if (destroyed) return () => {};
-      gridListeners.add(listener);
-      return () => {
-        gridListeners.delete(listener);
-      };
+      return gridListeners.add(listener);
     },
     subscribeCell(rowId, columnId, listener) {
       if (destroyed) return () => {};
@@ -92,17 +96,14 @@ export const createSubscriptionsStore = <TSnapshot>(
     },
     subscribeViewport(listener) {
       if (destroyed) return () => {};
-      viewportListeners.add(listener);
-      return () => {
-        viewportListeners.delete(listener);
-      };
+      return viewportListeners.add(listener);
     },
     update(updater) {
       if (destroyed) return;
       const next = updater(snapshot);
       if (next === snapshot) return; // identity-stable: no notification
       snapshot = next;
-      notifySet(gridListeners);
+      gridListeners.notify();
     },
     mutate(mutator) {
       if (destroyed) return;
@@ -119,7 +120,7 @@ export const createSubscriptionsStore = <TSnapshot>(
     },
     notifyViewport() {
       if (destroyed) return;
-      notifySet(viewportListeners);
+      viewportListeners.notify();
     },
     notifyAllCells() {
       if (destroyed) return;

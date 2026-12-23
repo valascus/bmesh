@@ -85,11 +85,7 @@ export const tagSpecialValues = (value: unknown): unknown => {
     return value.map(tagSpecialValues);
   }
   if (value !== null && typeof value === "object") {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) {
-      out[k] = tagSpecialValues(v);
-    }
-    return out;
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, tagSpecialValues(v)]));
   }
   return value;
 };
@@ -102,7 +98,7 @@ export const reviveSpecialValues = (value: unknown): unknown => {
   if (Array.isArray(value)) {
     return value.map(reviveSpecialValues);
   }
-  if (value !== null && typeof value === "object") {
+  if (value !== null && typeof value === "object" && !(value instanceof Date)) {
     const record = value as Record<string, unknown>;
     const keys = Object.keys(record);
     if (keys.length === 1) {
@@ -113,11 +109,7 @@ export const reviveSpecialValues = (value: unknown): unknown => {
         return BigInt(record[BIGINT_TAG]);
       }
     }
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(record)) {
-      out[k] = reviveSpecialValues(v);
-    }
-    return out;
+    return Object.fromEntries(Object.entries(record).map(([k, v]) => [k, reviveSpecialValues(v)]));
   }
   return value;
 };

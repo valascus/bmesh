@@ -347,13 +347,14 @@ const createViewStateController = <TRow>(
       );
     }
 
+    const { columns: layout, sort, groupBy, filters } = resolved.state;
     const next = viewOf(
       {
-        ...resolved.state,
+        columns: layout,
+        sort,
+        groupBy,
         // An empty value filters nothing, and the grid does not keep it.
-        filters: pick(resolved.state.filters, (id) =>
-          Boolean(normalizeColumnFilterModel(resolved.state.filters[id])),
-        ),
+        filters: pick(filters, (id) => Boolean(normalizeColumnFilterModel(filters[id]))),
       },
       {
         ...(surface && { computedColumns: surface.view.computed() ?? [] }),
