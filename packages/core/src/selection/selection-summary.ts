@@ -5,7 +5,7 @@
  * toggle only adds or subtracts its row. Everything else is the server's answer; a sum over the
  * loaded part of a selection is never returned.
  */
-import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
+import { invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { AggregationClause } from "../adapter/query";
 import type { SelectionSummary } from "../adapter/selection-filter";
 import type { DecimalString, DimensionedAggregate } from "../aggregates/aggregates";
@@ -226,9 +226,7 @@ export const getSelectionSummary = async <TRow>(
     const last = cache.last.get(key);
     if (last?.selection === selection && last.dataKey === dataKey) return ok(last.summary);
     if (!adapter.summariseSelection) {
-      return err(
-        gridError("validation", "Adapter cannot summarise a selection that is not loaded."),
-      );
+      return invalid("Adapter cannot summarise a selection that is not loaded.");
     }
     const result = await host.fetch.aux("selection-summary", "aux", abort, (s) =>
       adapter.summariseSelection!({

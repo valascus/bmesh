@@ -5,7 +5,7 @@
 
 import { ascending } from "../grid/internal/equality";
 import { definedProps } from "../grid/internal/defined-props";
-import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
+import { invalid, ok, type AdapterResult, type GridError } from "../adapter/errors";
 import type { PathKey } from "../diagnostics/fetch-reason";
 
 // ─── Policy ────────────────────────────────────────────────────────────────────
@@ -72,12 +72,7 @@ export const mergeBlockCachePolicy = (
     const value = merged[field];
     const min = MIN_ONE.has(field) ? 1 : 0;
     if (typeof value !== "number" || !Number.isInteger(value) || value < min) {
-      return err(
-        gridError(
-          "validation",
-          `blockCache.${field} must be an integer >= ${min} (got ${String(value)})`,
-        ),
-      );
+      return invalid(`blockCache.${field} must be an integer >= ${min} (got ${String(value)})`);
     }
   }
   return ok(Object.freeze(merged));
@@ -98,11 +93,8 @@ export const resolveBlockCachePolicy = (
   const { blockSize } = merged.value;
   const max = ctx.maxRowsPerRequest;
   if (max !== undefined && (max < blockSize || max % blockSize !== 0)) {
-    return err(
-      gridError(
-        "validation",
-        `blockCache.blockSize (${blockSize}) must divide the adapter's maxRowsPerRequest (${max})`,
-      ),
+    return invalid(
+      `blockCache.blockSize (${blockSize}) must divide the adapter's maxRowsPerRequest (${max})`,
     );
   }
   return merged;

@@ -4,7 +4,7 @@
  * completed with one more request; the blocks after it were not sent and are asked again.
  */
 import type { GetRowsResponse, GetRowsResult } from "../adapter/adapter";
-import { err, gridError, ok } from "../adapter/errors";
+import { invalid, ok } from "../adapter/errors";
 import type { Range } from "../adapter/query";
 
 export const itemsOf = <TRow>(response: GetRowsResponse<TRow>): readonly unknown[] =>
@@ -77,12 +77,7 @@ export const completePage = async <TRow>(
     return ok(endingHere(response, start + got));
   }
   if (isCutShort(more, rest, count)) {
-    return err(
-      gridError(
-        "validation",
-        "The adapter returned too few rows, twice. Declare capabilities.maxPageSize.",
-      ),
-    );
+    return invalid("The adapter returned too few rows, twice. Declare capabilities.maxPageSize.");
   }
   // The second page decides what follows: without a cursor of its own, nothing does.
   const { nextCursor: _first, ...head } = response;

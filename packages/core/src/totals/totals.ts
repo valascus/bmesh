@@ -19,7 +19,7 @@
  */
 import type { GetRowsResponse } from "../adapter/adapter";
 import type { AdapterResult } from "../adapter/errors";
-import { err, gridError, ok } from "../adapter/errors";
+import { invalid, ok } from "../adapter/errors";
 import type { AggregationClause, ComputedColumnRequest, Query, Range } from "../adapter/query";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import { pathKeyOf } from "../group-tree/path-key";
@@ -163,7 +163,7 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
     for (const id of of?.columns ?? []) {
       const column = from.find((candidate) => candidate.id === id);
       if (!column || !isFieldBackedColumn(column)) {
-        return err(gridError("validation", `Totals: "${id}" is not a column with a field.`));
+        return invalid(`Totals: "${id}" is not a column with a field.`);
       }
       const by = of?.by;
       made.push({ function: "sum", field: column.field, as: id, ...(by ? { by } : {}) });

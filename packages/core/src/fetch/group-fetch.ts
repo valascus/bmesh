@@ -9,7 +9,7 @@
  */
 import { ascending } from "../grid/internal/equality";
 import type { GetRowsResponse } from "../adapter/adapter";
-import { err, gridError, ok, type GridError } from "../adapter/errors";
+import { invalid, ok, type GridError } from "../adapter/errors";
 import type { Range } from "../adapter/query";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import { scopedGroupQuery } from "../grid/group-scope";
@@ -290,7 +290,7 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
       ? ok(query.toQuery(range))
       : group
         ? scopedGroupQuery(query, group, range)
-        : err(gridError("validation", "Unknown group scope."));
+        : invalid("Unknown group scope.");
     if (!scoped.ok) {
       const epoch = diagnostics.epoch();
       for (const b of blocksOf(run)) tree.request(scope, b, epoch);

@@ -3,7 +3,7 @@
  * `selection-summary.ts`, `group-selection.ts`), so that a grid that does not use them does not
  * bundle them.
  */
-import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
+import { err, gridError, invalid, ok, type AdapterResult, type GridError } from "../adapter/errors";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { FetchPriority } from "../fetch/request-scheduler";
 import type { GridApi } from "../grid/grid-api";
@@ -134,5 +134,5 @@ export const canSelectAllMatching = <TRow>(api: GridApi<TRow>): AdapterResult<vo
   const described = canSelectGroups(api);
   return !described.ok || api.getCapabilities().selectAllAcrossPages
     ? described
-    : err(gridError("validation", "Adapter does not support selecting all rows across pages."));
+    : invalid("Adapter does not support selecting all rows across pages.");
 };

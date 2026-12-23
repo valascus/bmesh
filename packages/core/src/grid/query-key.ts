@@ -1,4 +1,4 @@
-import { type AdapterResult, err, gridError, ok } from "../adapter/errors";
+import { invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { FalseFilterExpr, FilterExpr, IdInFilterExpr, Predicate } from "../adapter/query";
 import { Operator } from "../filtering/operators";
 
@@ -15,18 +15,18 @@ export const validateSerializableValue = (value: unknown): AdapterResult<void> =
     return ok(undefined);
   }
   if (value === undefined) {
-    return err(gridError("validation", "undefined is not serializable"));
+    return invalid("undefined is not serializable");
   }
   const kind = typeof value;
   if (kind === "number" || kind === "string" || kind === "boolean") {
     return ok(undefined);
   }
   if (kind === "function" || kind === "symbol" || kind === "bigint") {
-    return err(gridError("validation", `${kind}s are not serializable`));
+    return invalid(`${kind}s are not serializable`);
   }
   if (value instanceof Date) {
     return Number.isNaN(value.getTime())
-      ? err(gridError("validation", "an invalid Date is not serializable"))
+      ? invalid("an invalid Date is not serializable")
       : ok(undefined);
   }
   if (Array.isArray(value) || isPlainObject(value)) {
@@ -38,7 +38,7 @@ export const validateSerializableValue = (value: unknown): AdapterResult<void> =
     }
     return ok(undefined);
   }
-  return err(gridError("validation", "value is not serializable"));
+  return invalid("value is not serializable");
 };
 
 export const canonicalRepr = (value: unknown): string => {
@@ -89,10 +89,10 @@ const normalizePredicate = <TRow>(
 
   const isSet = op === Operator.In || op === Operator.NotIn;
   if ((isSet || op === Operator.Between) && !Array.isArray(value)) {
-    return err(gridError("validation", `${op} predicate requires an array value`));
+    return invalid(`${op} predicate requires an array value`);
   }
   if (value === undefined) {
-    return err(gridError("validation", `${op} predicate requires a value`));
+    return invalid(`${op} predicate requires a value`);
   }
   const valid = validateSerializableValue(value);
   if (!valid.ok) {
@@ -129,7 +129,7 @@ export const normalizeFilter = <TRow>(
   if (filter.kind === "id-in") {
     for (const id of filter.ids) {
       if (typeof id !== "string") {
-        return err(gridError("validation", "id-in ids must be strings"));
+        return invalid("id-in ids must be strings");
       }
     }
     return ok({ kind: "id-in", ids: [...new Set(filter.ids)].sort() });
@@ -145,10 +145,10 @@ export const normalizeFilter = <TRow>(
 
   // A kind of a later version is refused: without it the query has other rows.
   if (filter.kind !== "and" && filter.kind !== "or") {
-    return err(gridError("validation", "Unknown kind of filter."));
+    return invalid("Unknown kind of filter.");
   }
   if (filter.children.length === 0) {
-    return err(gridError("validation", "and/or must have children"));
+    return invalid("and/or must have children");
   }
   const normalizedChildren: NormalizedFilter<TRow>[] = [];
   for (const child of filter.children) {

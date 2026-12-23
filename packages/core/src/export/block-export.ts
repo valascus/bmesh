@@ -13,7 +13,7 @@
  *
  * What nobody told is found when two blocks do not fit together, by the row on their edge and the count.
  */
-import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
+import { err, gridError, invalid, ok, type AdapterResult, type GridError } from "../adapter/errors";
 import { attachedEditSeamsOf } from "../editing/edit-seams";
 import type { ApiExtension, ExportDataOptions, GridApi, TextAmounts } from "../grid/grid-api";
 import { encodePathKey } from "../group-tree/path-key";
@@ -88,8 +88,7 @@ const readScope = async <TRow>(
   const schema = ctx.schema(true);
   const selection = scope === "selection" ? api.getSelection() : undefined;
   if (selection && api.getSnapshot().rangeResolving) return err(rangePending());
-  if (selection && toFilter(selection).kind === "false")
-    return err(gridError("validation", NO_ROW_SELECTED));
+  if (selection && toFilter(selection).kind === "false") return invalid(NO_ROW_SELECTED);
 
   let described: Described<TRow> | undefined;
   if (!selection) {
@@ -244,7 +243,7 @@ const exportBlocks = async <TRow>(
   if (guard && !guard.ok) return guard;
   if (signal.aborted) return aborted();
   if (!buildContent && format !== "csv") {
-    return err(gridError("validation", `Export format "${format}" needs buildContent.`));
+    return invalid(`Export format "${format}" needs buildContent.`);
   }
   host.query.flush();
   const start = api.getSnapshot();

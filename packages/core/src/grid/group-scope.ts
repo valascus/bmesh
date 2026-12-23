@@ -1,4 +1,4 @@
-import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
+import { invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { FilterExpr, GroupClause, Query, Range } from "../adapter/query";
 import type { GroupRow, GroupScopePart } from "../grouping/group-rows";
 import type { QueryController } from "./internal/seams";
@@ -10,11 +10,8 @@ export const buildGroupScopeFilter = <TRow>(
   const predicates: FilterExpr<TRow>[] = [];
   for (const part of path) {
     if (part.key === undefined) {
-      return err(
-        gridError(
-          "validation",
-          `Cannot build a scoped group query for undefined key on field "${String(part.field)}".`,
-        ),
+      return invalid(
+        `Cannot build a scoped group query for undefined key on field "${String(part.field)}".`,
       );
     }
     predicates.push({

@@ -9,7 +9,7 @@
  * are the adapter's and stay opaque; the tree is keyed by `PathKey`. An id saved for a group that
  * is not loaded waits in `waiting` and becomes a tree exception when the group arrives.
  */
-import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
+import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { GroupClause } from "../adapter/query";
 import type { BlockSettleOutcome } from "../fetch/block-cache";
 import { buildGroupScopeFilter } from "../grid/group-scope";
@@ -731,9 +731,7 @@ export const createGroupTreeController = <TRow>(
         const pathKey = pathById.get(groupId);
         const group = pathKey === undefined ? undefined : groups.get(pathKey);
         if (pathKey === undefined || group === undefined) {
-          return err(
-            gridError("validation", `toggleGroup: group "${groupId}" is not in the loaded window.`),
-          );
+          return invalid(`toggleGroup: group "${groupId}" is not in the loaded window.`);
         }
         const expand = !tree.isExpanded(pathKey);
         if (expand && !group.children && ctx.adapter().getGroupChildren === undefined) {
@@ -779,7 +777,7 @@ export const createGroupTreeController = <TRow>(
     const guard = notDestroyed();
     if (guard) return guard;
     if (level !== undefined && (!Number.isInteger(level) || level < 0)) {
-      return err(gridError("validation", "A group level must be an integer >= 0."));
+      return invalid("A group level must be an integer >= 0.");
     }
     const previous = expansion;
     if (value === "expanded") tree.expandAll(level);
