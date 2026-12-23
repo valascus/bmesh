@@ -199,8 +199,24 @@ const USER_FACING_ATTRIBUTES = new Set([
  */
 const ALLOWED_LITERALS: ReadonlySet<string> = new Set<string>([]);
 
+/** Every package, so that one which gets its first text later is checked too. */
+const packageNames = readdirSync(packagesDir).filter((name) =>
+  statSync(join(packagesDir, name)).isDirectory(),
+);
+
 /** Text with no letters (glyphs such as "×", "▾", "⋮", digits, punctuation) is not translatable prose. */
 const hasLetters = (text: string): boolean => /\p{L}/u.test(text);
+
+/** The words that a template writes itself: `${label}: ${value}` has none. Arguments of calls are not text. */
+const ownText = (node: ts.Node): string => {
+  if (ts.isCallExpression(node)) return "";
+  if (isStringLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddleOrTemplateTail(node)) {
+    return node.text;
+  }
+  const parts: string[] = [];
+  ts.forEachChild(node, (child) => void parts.push(ownText(child)));
+  return parts.join(" ");
+};
 
 const hardCodedStrings = (pkg: string): string[] => {
   const found: string[] = [];
@@ -220,7 +236,10 @@ const hardCodedStrings = (pkg: string): string[] => {
         if (USER_FACING_ATTRIBUTES.has(name)) {
           const init = node.initializer;
           const expr = ts.isJsxExpression(init) ? init.expression : init;
-          if (expr !== undefined && (isStringLike(expr) || ts.isTemplateExpression(expr))) {
+          if (
+            expr !== undefined &&
+            (isStringLike(expr) || (ts.isTemplateExpression(expr) && hasLetters(ownText(expr))))
+          ) {
             report(node, `${name}=`, expr.getText(sf));
           }
         }
@@ -239,7 +258,7 @@ const hardCodedStrings = (pkg: string): string[] => {
             ? [n.text]
             : ts.isConditionalExpression(n)
               ? [...texts(n.whenTrue), ...texts(n.whenFalse)]
-              : ts.isTemplateExpression(n)
+              : ts.isTemplateExpression(n) && hasLetters(ownText(n))
                 ? [n.getText(sf)]
                 : [];
         for (const text of texts(node.expression)) {
@@ -254,7 +273,7 @@ const hardCodedStrings = (pkg: string): string[] => {
 };
 
 describe("T-I18N-01 (b): no hard-coded user-facing strings in JSX", () => {
-  for (const pkg of ["react", "base-ui", "finance"]) {
+  for (const pkg of packageNames) {
     it(`@bmesh/${pkg} routes JSX text and aria-label/title attributes through the catalog`, () => {
       expect(hardCodedStrings(pkg)).toEqual([]);
     });
@@ -278,5 +297,143 @@ describe("T-I18N-01 (b): no hard-coded user-facing strings in JSX", () => {
     expect(hits).toEqual(["attr", "text"]);
     expect(hasLetters("×")).toBe(false);
     expect(hasLetters("▾")).toBe(false);
+  });
+});
+
+// ─── (c) no hard-coded user-facing strings outside JSX ─────────────────────
+
+/** Names of a constant, a property or a default whose text a user reads or hears. */
+const TEXT_NAME =
+  /(^|[a-z_-])(label|labels|title|caption|placeholder|announcement|tooltip|true|false)$/i;
+
+/** Texts found by (c) that may stay, as `<package>/<path in src>:<text>`, each with its reason. */
+const ALLOWED_TEXTS: ReadonlySet<string> = new Set([
+  // The documented default of a pure function without a catalogue; `react` passes `totals.unknown`.
+  "core/totals/format-total.ts:not known",
+  // Known faults, to be fixed with the files they belong to: the list of a boolean editor needs
+  // `grid.yes` and `grid.no`, and `header.tsx` announces the refused drop.
+  "editing/cell/cell-values.ts:Yes",
+  "editing/cell/cell-values.ts:No",
+  "react/column-ui/reorder.ts:Cannot drop here. Use the column menu to change pinning.",
+]);
+
+const nameOf = (node: ts.Node): string | undefined =>
+  ts.isIdentifier(node) || ts.isStringLiteral(node) ? node.text : undefined;
+
+/** What a piece of code names, and the value it gives to it. */
+const namedValue = (node: ts.Node): readonly [string | undefined, ts.Expression] | undefined => {
+  if (
+    (ts.isVariableDeclaration(node) ||
+      ts.isPropertyAssignment(node) ||
+      ts.isParameter(node) ||
+      ts.isBindingElement(node)) &&
+    node.initializer
+  ) {
+    return [nameOf(node.name), node.initializer];
+  }
+  if (ts.isJsxAttribute(node) && node.initializer && ts.isJsxExpression(node.initializer)) {
+    const { expression } = node.initializer;
+    return expression && [node.name.getText(), expression];
+  }
+  if (
+    ts.isBinaryExpression(node) &&
+    node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+    ts.isPropertyAccessExpression(node.left)
+  ) {
+    const { text } = node.left.name;
+    // `element.textContent = "..."` is read whatever the element is.
+    return [text === "textContent" ? "label" : text, node.right];
+  }
+  if (
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    node.expression.name.text === "setAttribute"
+  ) {
+    const [attribute, value] = node.arguments;
+    if (attribute && value) return [nameOf(attribute), value];
+  }
+  return undefined;
+};
+
+/** Every text that a value can be: `a ? "x" : "y"`, `a ?? "x"`. */
+const textsOf = (node: ts.Expression): readonly string[] => {
+  if (isStringLike(node)) return [node.text];
+  if (ts.isAsExpression(node) || ts.isParenthesizedExpression(node)) {
+    return textsOf(node.expression);
+  }
+  if (ts.isConditionalExpression(node)) {
+    return [...textsOf(node.whenTrue), ...textsOf(node.whenFalse)];
+  }
+  if (
+    ts.isBinaryExpression(node) &&
+    (node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken ||
+      node.operatorToken.kind === ts.SyntaxKind.BarBarToken)
+  ) {
+    return [...textsOf(node.left), ...textsOf(node.right)];
+  }
+  return [];
+};
+
+/** Words, and not a key of the catalogue, a class or an id. */
+const isProse = (text: string): boolean =>
+  /^\p{Lu}\p{L}*\b|\p{L} \p{L}/u.test(text) && !text.startsWith("bmesh-");
+
+const namedTexts = (sf: ts.SourceFile): readonly (readonly [ts.Node, string])[] => {
+  const found: (readonly [ts.Node, string])[] = [];
+  const visit = (node: ts.Node): void => {
+    const [name, value] = namedValue(node) ?? [];
+    if (name !== undefined && value !== undefined && TEXT_NAME.test(name)) {
+      for (const text of textsOf(value)) if (isProse(text)) found.push([node, text]);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return found;
+};
+
+describe("T-I18N-01 (c): no hard-coded user-facing strings outside JSX", () => {
+  /** The catalogues themselves, and what is only for the tests of an app. */
+  const NOT_CHECKED = /[\\/](filter-)?messages\.ts$|[\\/]testing[\\/]|\.harness\./;
+
+  for (const pkg of packageNames) {
+    it(`@bmesh/${pkg} takes its labels, titles and announcements from the catalog`, () => {
+      const src = join(packagesDir, pkg, "src");
+      const found = sourceFiles(src)
+        .filter((file) => !NOT_CHECKED.test(file))
+        .flatMap((file) => {
+          const sf = parse(file);
+          const path = `${pkg}/${relative(src, file).replaceAll("\\", "/")}`;
+          return namedTexts(sf)
+            .filter(([, text]) => !ALLOWED_TEXTS.has(`${path}:${text}`))
+            .map(([node, text]) => `${where(sf, node)} ${JSON.stringify(text)}`);
+        });
+      expect(found).toEqual([]);
+    });
+  }
+
+  it("flags the patterns it is meant to catch", () => {
+    const sf = ts.createSourceFile(
+      "probe.tsx",
+      `const labels = given ?? { true: "Yes", false: "No" };
+       export const dropAnnouncement = "Cannot drop here.";
+       const f = ({ unknownLabel = "not known" }) => unknownLabel;
+       element.setAttribute("aria-label", busy ? "Loading" : "");
+       element.textContent = "Drop here";
+       const label = messages("toolbar.label", "Grid toolbar");
+       const plain = <i title={label + value} aria-label={name ?? "Items"} />;
+       const other = { label: "bmesh.group.expand" };`,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX,
+    );
+    expect(namedTexts(sf).map(([, text]) => text)).toEqual([
+      "Yes",
+      "No",
+      "Cannot drop here.",
+      "not known",
+      "Loading",
+      "Drop here",
+      "Items",
+    ]);
   });
 });

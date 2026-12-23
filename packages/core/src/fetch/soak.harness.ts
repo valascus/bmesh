@@ -2289,7 +2289,8 @@ export const soak = async (
       // A patch that has just come is answered in the next round.
       if (onTheWay > 0 || (config.counted && awaited)) continue;
       if (sent === log.length && !log.some((r) => r.open) && !shared?.getMetrics().queued) {
-        if (idle > 0) return;
+        // The last read for live patches of a grouped view comes up to a second after them (ADR-0003).
+        if (idle > (isGrouped() ? 2 : 0)) return;
         idle += 1;
       }
       if (asked() - before > 150) break;
@@ -2427,7 +2428,7 @@ export const soak = async (
       const inView = new Set(viewNow());
       const groupBy = groupByNow();
       const want = server.rows.filter((r) => oracle.isSelected(r, groupBy, inView.has(r)));
-      wrong.push(...(await outputProblems(grid, server, want, viewNow())));
+      wrong.push(...(await outputProblems(grid, server, want)));
       // The view was read again and the server counts: nothing keeps the count from being exact.
       if (refreshed && config.counts && precision !== "exact") wrong.push(`count ${precision}`);
       // The number moves with the next gestures, before the server is asked again.

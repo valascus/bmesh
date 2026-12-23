@@ -331,6 +331,7 @@ export const budgetsInForce = (allowances: BundleAllowances): readonly PerfBudge
 const QUIET_FILES = [
   "browser-bmesh.json",
   "browser-finance-split-grouped.json",
+  "browser-editing.json",
   "scroll-trace.json",
   "scroll-trace-pinned.json",
 ] as const;

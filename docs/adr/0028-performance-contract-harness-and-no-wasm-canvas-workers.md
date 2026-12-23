@@ -1,6 +1,6 @@
 # Performance contract, harness and the no-WASM/canvas/worker stance
 
-Status: Accepted (2026-12-21). Source: master plan `the v2 plan` D-1, D-2, D-31, §10 (§10.2 budgets, §10.3 harness layout, §10.5 baseline policy), R-NFR-01, R-NFR-07.
+Status: Accepted (2026-12-21). Source: the v2 plan D-1, D-2, D-31, §10 (§10.2 budgets, §10.3 harness layout, §10.5 baseline policy), R-NFR-01, R-NFR-07.
 
 bmesh's reason to exist is fast, predictable grids over large server-side data. Without numbers that CI enforces, "fast" decays into opinion, and without a stated rendering stance every slow profile invites a rewrite in a different technology. Three decisions fix both.
 
@@ -23,7 +23,7 @@ The §10.2 table (PF-SCROLL, PF-COMMITS, PF-CELLS, PF-HSCROLL, PF-OVERSCAN, PF-D
 ### Harness layout
 
 - `perf/`: `baseline.json` (committed p50/p95/p99, counts, DOM and heap per metric id), `budgets.ts` (§10.2 as data, the single source for CI and docs), `compare-perf.ts` (fails on a budget breach or a regression over 15% against the baseline), the bundle checks (`bundle-size.ts`, `check-bundle.ts`) and `perf/browser/` (the Playwright specs of the perf config, `playwright.perf.config.ts`).
-- `docs/benchmarks/`: the human-readable record. `report.md` has the before and after tables, `baseline/` and `after/` the raw runs and `council/` how the plan was agreed. `docs/benchmarks/report.md` is the reference for the perf-grind after-numbers (the `perf/grind-v1` branch, median of 3 runs).
+- `docs/benchmarks/`: the human-readable record of what was measured and why.
 - `packages/core/bench/` (vitest bench) and `packages/react/src/__perf__/` (deterministic React Profiler commit counts) cover the node-side and render-count gates. Browser memory scenarios live in `apps/examples/tests/perf/` (T-LC-06 / PF-LEAK, `memory.perf.spec.ts`).
 
 ### Baseline policy (§10.5)
@@ -36,7 +36,7 @@ The §10.2 table (PF-SCROLL, PF-COMMITS, PF-CELLS, PF-HSCROLL, PF-OVERSCAN, PF-D
 
 ### PF-MOUNT: the budget is open, not relaxed
 
-The P0 baseline of today's code is **509.6 ms** at 4× throttle (flat 100k, `root.render` to first data rows, median of 3; `perf/baseline.json`), against the **60 ms** budget. The perf grind brought the same scenario to 231.7 ms (and 211.7 ms for 100k, 180.1 ms for 1M); see `docs/benchmarks/report.md`. That is still about 4× over budget. D-31 and §10.5(2) say that when the P0 baseline exceeds 60 ms the budget is reopened with the council rather than silently relaxed. The budget stays at 60 ms in `perf/budgets.ts` and PF-MOUNT is not a gate until P2.
+The P0 baseline of today's code is **509.6 ms** at 4× throttle (flat 100k, `root.render` to first data rows, median of 3; `perf/baseline.json`), against the **60 ms** budget. The perf grind brought the same scenario to 231.7 ms (and 211.7 ms for 100k, 180.1 ms for 1M). That is still about 4× over budget. D-31 and §10.5(2) say that when the P0 baseline exceeds 60 ms the budget is reopened with the council rather than silently relaxed. The budget stays at 60 ms in `perf/budgets.ts` and PF-MOUNT is not a gate until P2.
 
 ## Considered Options
 
@@ -54,12 +54,12 @@ The P0 baseline of today's code is **509.6 ms** at 4× throttle (flat 100k, `roo
 
 ## Amendment 2026-12-21 (council v2-budgets r2, owner sign-off)
 
-Council round 2 (Opus 5.5 high, Fable 5.2 high, Gemini Neon high) was unanimous on R2-1 to R2-3 and matched R2-4. D-31 delegates budget reopening to the council, so these amend Decision 3 and the PF-MOUNT section above. Record: `docs/benchmarks/council-v2-budgets/{brief,r2-proposal,r2-outcome}.md`. Master plan: R-NFR-07, D-31, §10.2, §10.6.
+Council round 2 (Opus 5.5 high, Fable 5.2 high, Gemini Neon high) was unanimous on R2-1 to R2-3 and matched R2-4. D-31 delegates budget reopening to the council, so these amend Decision 3 and the PF-MOUNT section above. Master plan: R-NFR-07, D-31, §10.2.
 
 ### PF-BUNDLE: the consumer bundle, with caps and a ratchet
 
 - **Measurement.** `perf/consumer-bundle.ts`: Bun, minified, tree-shaken, `NODE_ENV=production`, gzip level 9, React and react-dom external. Three gating scenarios: (b) core-only, (a) typical (core + `<BMesh>` / `useGridApi`), and a canary (`useGridApi`-only import). The whole-dist gzip (`perf/check-bundle.ts`) and the full-namespace (c) figures are report-only. The "P0 + 15% / + 10%" budget is retired because it priced every export and JSDoc comment of the unminified dist, so it measured what a consumer never pays.
-- **Caps through P9 exit.** (b) ≤ 60 KB, (a) ≤ 110 KB, canary ≤ 5 KB. `@bmesh/editing` ≤ 14 kB, `@bmesh/multi-grid` ≤ 3 kB and `@bmesh/adapter-server` ≤ 16 kB are unchanged, measured as the bytes added on top of (a).
+- **Caps through P9 exit.** (b) ≤ 60 KB, (a) ≤ 110 KB, canary ≤ 5 KB. `@bmesh/editing` ≤ 14 kB, `@bmesh/multi-grid` ≤ 3 kB are unchanged, measured as the bytes added on top of (a).
 - **Ratchet.** Baseline `perf/bundle-baseline.json` (v2), recorded at HEAD. A PR may add at most 2% unless it is a phase-landing PR. Each phase declares its byte allowance before work starts (`perf/bundle-allowances.json`, default ≤ 4 KB gzip on (a)); the baseline moves only in that phase's landing PR, within the allowance; the allowances sum to less than the caps. Exceeding an allowance or a cap reopens the council. Editing `perf/budgets.ts` to pass is never acceptable.
 - **Gating.** (a) and (b) gate from the PR that switches the measurement, so the gate is never off. The canary gates from P3 exit at the latest, with the React pure-annotation fix.
 - **Architecture rule.** Features only some grids use (P7 to P9 views, live, linking, output, the optional totals UI, the view token, money) ship as opt-in imports; a flat grid's (a) and (b) must not grow when they land. At P9 exit the baseline freezes and later growth is capped at +10%.
@@ -70,17 +70,6 @@ Council round 2 (Opus 5.5 high, Fable 5.2 high, Gemini Neon high) was unanimous 
 - **Provisional.** The absolute limit does not gate until the §4.2 fixes land. A 15% regression gate against the HEAD median at 1440×900 is active now.
 - **Final lock.** After all four §4.2 fixes and the h-scroll double-movement fix (`7ddc2f1` or its R2-4 replacement), M is the 5-run median with a production trace showing at most 1 data-row commit before first paint: M ≤ 52 ms → 60 ms; 52 < M ≤ 87 ms → min(100 ms, ceil5(M × 1.15)); M > 87 ms → the council reopens, never raised automatically. First-rows-commit sub-gate: min(45 ms, ceil5(measured × 1.15)). The lock lands before P2 closes and before P4 starts.
 - **Reference hardware.** CI (`ubuntu-latest`) is the reference. A laptop lock is provisional, and the same formula is re-applied to the first CI median, in either direction.
-- **Two clocks.** The absolute gate uses the marks above. The another grid comparison uses the host-neutral clock `root.render` to first painted rows.
-
-### PF-VS: never lose to another grid (new)
-
-Owner directive: bmesh never loses to another grid v3 in a shared benchmark. The gate is master plan §10.6, implemented by `perf/vs-server.ts`, with the current table in `docs/benchmarks/vs-server.md`.
-
-- **Scope.** Every scenario both hosts implement in `perf/browser/grid.perf.spec.ts`; another grid pinned at v3.2.1 and re-pinned at each phase exit in its own PR.
-- **Method.** Production React for both hosts, interleaved, 1440×900, 28 px rows, 32 columns, 4× throttle, 5 paired runs, host-neutral clock.
-- **Win rule.** Timings, heap, bytes: `median(bmesh) ≤ 0.85 × median(server)` and at least 4 of 5 paired wins. Counts: `bmesh ≤ server`; for requests also rows fetched and time to real rows. A tie is a loss. The owner's wording: "0.85x + 4/5 is the **minimum**; we should always try to go further ahead; where it can't be reached, each case is handled case by case."
-- **Gating.** At phase exits and nightly, not per PR (2 × 5 runs exceed the 10-minute job). Rows already won gate now as a ratchet; h-scroll, sort and filter at P2 exit; requests at P3 exit; grouped mount and group toggle at P4 exit; everything from P9 exit.
-- **Considered and rejected.** A per-PR PF-VS (over the job budget); a pure "bmesh ≤ server" rule (a tie or noise would pass and the owner's directive is "never lose"); profiling React for the comparison (it costs about 21% of mount and only on one side of a historical report).
 
 ### Consequences of the amendment
 
@@ -89,7 +78,7 @@ Owner directive: bmesh never loses to another grid v3 in a shared benchmark. The
 
 ## Amendment 2026-12-22 (council v2-budgets r3)
 
-Unanimous (Opus 5.6, Fable 5.2, Gemini Neon, all high). Record: `docs/benchmarks/council-v2-budgets/r3-outcome.md`. It amends the PF-BUNDLE part of the amendment above; the caps of 60 KB on (b) and 110 KB on (a) do not change.
+Unanimous (Opus 5.6, Fable 5.2, Gemini Neon, all high). It amends the PF-BUNDLE part of the amendment above; the caps of 60 KB on (b) and 110 KB on (a) do not change.
 
 - **Canaries.** `useGridApi` with `@bmesh/core` external ≤ 3.5 KB, and `GridConfigError` alone from core ≤ 0.5 KB. Both gate. The 5 KB canary was a mistake: `useGridApi` reaches `createGrid`, so with core bundled it can never be smaller than most of (b). It is reported only.
 - **Overruns accepted and recorded.** Between `a5384ab` and `31c37ae`, (b) grew from 43.3 to 58.2 KB and (a) from 81.0 to 98.9 KB. P3 and P4 had 4 KB each. P2 had no allowance; the React share, (a) minus (b), grew by 3.0 KB and counts against the cap only.
@@ -98,7 +87,7 @@ Unanimous (Opus 5.6, Fable 5.2, Gemini Neon, all high). Record: `docs/benchmarks
 
 ## Amendment 2026-12-22, second (council v2-budgets r4)
 
-Unanimous (Opus 5.6, Fable 5.2, Gemini Neon, all high). Record: `docs/benchmarks/council-v2-budgets/r4-outcome.md`.
+Unanimous (Opus 5.6, Fable 5.2, Gemini Neon, all high).
 
 - **Core-only.** (b) reached 54.5 KB after the size work and 55.1 after the fetch fixes. The P4-exit target becomes 56.0 KB with child rows included. P5 gets 2 KB on (b) and P7 1 KB, which leaves 1 KB that only the council can assign. The cap stays 60 KB.
 - **Opt-in features.** Child rows are opt-in. Row selection is opt-in in `createGrid` and passed by `useGridApi`; that breaks headless callers that select today. The owner approved it on 2026-12-22. A method of a feature that is not turned on returns an error or warns in development. The size of the core with both turned on is reported.

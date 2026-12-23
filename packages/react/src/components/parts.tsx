@@ -243,11 +243,10 @@ const Root = <TRow,>({ api, className, children }: BMeshRootProps<TRow>): ReactE
     );
     const notify = coalescePerFrame<void>(host.notifyLayout);
     const schedule = (): void => {
-      if (host.listenerCount() > 0) notify();
+      if (host.listenerCount()) notify();
     };
     const root = rootRef.current;
-    const resize =
-      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(() => schedule());
+    const resize = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(schedule);
     if (root !== null) {
       resize?.observe(root);
       root.addEventListener("scroll", schedule, { capture: true, passive: true });

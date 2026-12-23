@@ -82,6 +82,21 @@ describe("defaultFormatValue", () => {
     expect(defaultFormatValue(false, { ok: false }, col, ctx)).toBe("No");
   });
 
+  it("takes the words of a boolean from the messages, unless the column has its own", () => {
+    const column = { id: "ok", field: "ok", type: "boolean" } as const;
+    const col: NormalizedColumn<{ ok: boolean }> = {
+      kind: "schema",
+      id: "ok",
+      copyable: true,
+      column,
+    };
+    const german = { ...ctx, messages: { "grid.yes": "Ja", "grid.no": "Nein" } };
+    expect(defaultFormatValue(true, { ok: true }, col, german)).toBe("Ja");
+    expect(defaultFormatValue(false, { ok: false }, col, german)).toBe("Nein");
+    const own = { ...col, overlay: { id: "ok", booleanLabels: { true: "Open", false: "Shut" } } };
+    expect(defaultFormatValue(true, { ok: true }, own, german)).toBe("Open");
+  });
+
   it("looks up enum labels with String(value) fallback", () => {
     const col: NormalizedColumn<{ status: string }> = {
       kind: "schema",

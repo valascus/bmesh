@@ -24,7 +24,7 @@ export interface VersionPinning<TVersion> {
 /**
  * Data-version pinning for a grid (design note: docs/guides/data-version-pinning.md). Binds the
  * pinned adapter to the grid's view-query key (a new question reads the current version) and exposes
- * the stale state other-grid shows as "data moved on — Reload". Re-renders only when the pin changes.
+ * the stale state, to show as "data moved on — Reload". Re-renders only when the pin changes.
  */
 export const useVersionPinning = <TRow, TVersion>(
   api: GridApi<TRow>,

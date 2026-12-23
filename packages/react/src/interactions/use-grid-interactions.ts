@@ -115,8 +115,7 @@ const getNavigableRowIds = <TRow>(snapshot: GridSnapshot<TRow>): readonly string
  * The body's index space: absolute display indices, so Ctrl+End, PageDown and a focused row outside
  * the window reach every row (§8.20: an off-window target scrolls in and fetches one window).
  */
-interface BodyModel<TRow> {
-  readonly rows: ReturnType<GridApi<TRow>["_displayRows"]>;
+interface BodyModel {
   readonly count: number;
   /** -1 when the row is not on display. */
   indexOf(rowId: string): number;
@@ -126,10 +125,9 @@ interface BodyModel<TRow> {
   skips(index: number): boolean;
 }
 
-const bodyModelOf = <TRow>(api: GridApi<TRow>, snapshot: GridSnapshot<TRow>): BodyModel<TRow> => {
+const bodyModelOf = <TRow>(api: GridApi<TRow>, snapshot: GridSnapshot<TRow>): BodyModel => {
   const rows = api._displayRows();
   return {
-    rows,
     get count() {
       return rows.size();
     },
@@ -150,7 +148,7 @@ const bodyModelOf = <TRow>(api: GridApi<TRow>, snapshot: GridSnapshot<TRow>): Bo
 };
 
 /** The row a move to `index` lands on; -1 is the header. Turns back at the end of the body. */
-const landingOf = <TRow>(model: BodyModel<TRow>, index: number, from: number): number => {
+const landingOf = (model: BodyModel, index: number, from: number): number => {
   const step = index < from ? -1 : 1;
   let at = index;
   while (model.skips(at)) at += step;
@@ -483,7 +481,7 @@ export const createGridInteractions = <TRow>(
     command: GridCommand,
     target: FocusTarget,
     snapshot: GridSnapshot<TRow>,
-    model: BodyModel<TRow>,
+    model: BodyModel,
     columnIds: readonly string[],
     controls: readonly string[],
     element: HTMLElement | null,
@@ -824,7 +822,10 @@ export const createGridInteractions = <TRow>(
     }
     settlePendingMove();
     // The DOM focus stays until the cell is drawn, or the range is dragged out.
-    if (pendingMove !== undefined || drag.isActive()) return;
+    if (pendingMove !== undefined || drag.isActive()) {
+      focus.ensureTabStop(); // the row that had it may be gone meanwhile
+      return;
+    }
     // INV-12: a refresh or refetch empties the window for a moment. The rows that come back
     // decide where focus lands (same row id, else the clamped index); falling back to the header
     // now would answer a question that is not settled yet. An empty result (success, no rows)

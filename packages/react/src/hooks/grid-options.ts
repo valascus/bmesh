@@ -1,21 +1,12 @@
 /**
- * Internal options channel (master plan §7.6). Holds the `useGridApi` options that core has no
- * setter for yet, keyed by api (WeakMap: collected with the api), and enforces controlled-option
- * precedence: while a controlled option is supplied by the prop, the setter returns
- * `validation` / `controlled-option`.
+ * Internal options channel (master plan §7.6). Holds the `useGridApi` options that the parts read,
+ * keyed by api (WeakMap: collected with the api), and which of them the prop controls.
  *
- * Missing core setters (the channel stands in until they land): `setDensity`/`setLook` (P2 stream
- * (d), core `view/density.ts`). `selectionPolicy`, `live` and `totals` have setters in core, which
- * `useGridApi` calls.
- * `interaction` is prop-only (no setter); stream (c) reads it from here.
+ * `density` and `look` go on to core's `densityOf(api)` (`rendering/look.ts`), whose setters refuse
+ * while the prop controls them. `selectionPolicy`, `live` and `totals` are not kept here: `useGridApi`
+ * hands them to their setters in core. `interaction` is prop-only.
  */
-import type {
-  AdapterResult,
-  BlockCachePolicy,
-  GridApi,
-  RequestScheduler,
-  SelectionPolicy,
-} from "@bmesh/core";
+import type { BlockCachePolicy, GridApi, RequestScheduler, SelectionPolicy } from "@bmesh/core";
 import type {
   AnnouncementKind,
   Density,
@@ -42,10 +33,8 @@ export interface GridOptionValues<TRow> {
 }
 
 /** Options applied by value; `interaction` is controlled but prop-only (no setter). */
-export const CONTROLLED_OPTIONS = ["density", "look", "selectionPolicy", "interaction"] as const;
+export const CONTROLLED_OPTIONS = ["density", "look", "interaction"] as const;
 export type ControlledOption = (typeof CONTROLLED_OPTIONS)[number];
-/** Options a caller may set through the api (the stand-in for the missing core setters). */
-export type SettableOption = Exclude<ControlledOption, "interaction">;
 
 export const LATEST_REF_OPTIONS = ["clock", "announcer", "getTestId", "portalContainer"] as const;
 export type LatestRefOption = (typeof LATEST_REF_OPTIONS)[number];
@@ -67,20 +56,13 @@ const STATIC_TEST_ID_PARTS = [
 export interface GridOptionsChannel<TRow> {
   get<K extends keyof GridOptionValues<TRow>>(name: K): GridOptionValues<TRow>[K];
   isControlled(name: ControlledOption): boolean;
-  /** Public setter path: `validation` / `controlled-option` while the prop controls it. */
-  set<K extends SettableOption>(name: K, value: GridOptionValues<TRow>[K]): AdapterResult<void>;
-  /**
-   * Prop path (useGridApi, every commit): `undefined` releases control; an equal value (compared
-   * structurally; function members of `interaction` are latest-ref) does nothing.
-   */
+  /** Prop path (useGridApi, every commit): `undefined` releases control and keeps the last value. */
   applyControlled<K extends ControlledOption>(name: K, value: GridOptionValues<TRow>[K]): void;
   /** Prop path for latest-ref options: stored without notifying, except a changed test id or portal. */
   setLatest(values: Pick<GridOptionValues<TRow>, LatestRefOption>): void;
   /** Resolved test id of a part (latest `getTestId`). */
   testId(part: GridPart): string | undefined;
   subscribe(listener: () => void): () => void;
-  /** Changes, for tests and diagnostics: in-place applications of a controlled value. */
-  readonly stats: { setterCalls: number };
 }
 
 /** Structural key; functions are dropped (latest-ref members never count as a change). */
@@ -93,21 +75,10 @@ export const structuralKey = (value: unknown): string => {
   }
 };
 
-const controlledOptionError = (name: string): AdapterResult<void> => ({
-  ok: false,
-  error: {
-    kind: "validation",
-    code: "controlled-option",
-    message: `"${name}" is controlled by the useGridApi option; the prop is the only writer. Leave it undefined to drive it from the API.`,
-  },
-});
-
 const createChannel = <TRow>(initial: GridOptionValues<TRow>): GridOptionsChannel<TRow> => {
   const values: Record<string, unknown> = { ...initial };
-  const keys = new Map<string, string>();
   const controlled = new Set<string>();
   const listeners = new Set<() => void>();
-  const stats = { setterCalls: 0 };
   const notify = (): void => {
     for (const listener of listeners) listener();
   };
@@ -120,16 +91,6 @@ const createChannel = <TRow>(initial: GridOptionValues<TRow>): GridOptionsChanne
   const channel: GridOptionsChannel<TRow> = {
     get: (name) => values[name] as never,
     isControlled: (name) => controlled.has(name),
-    set(name, value) {
-      if (controlled.has(name)) return controlledOptionError(name);
-      const key = structuralKey(value);
-      if (keys.get(name) === key) return { ok: true, value: undefined };
-      keys.set(name, key);
-      values[name] = value;
-      stats.setterCalls += 1;
-      notify();
-      return { ok: true, value: undefined };
-    },
     applyControlled(name, value) {
       if (value === undefined) {
         controlled.delete(name);
@@ -137,13 +98,7 @@ const createChannel = <TRow>(initial: GridOptionValues<TRow>): GridOptionsChanne
       }
       controlled.add(name);
       if (values[name] === value) return;
-      // Latest-ref members (interaction callbacks) are always the newest.
       values[name] = value;
-      const key = structuralKey(value);
-      if (keys.get(name) !== key) {
-        keys.set(name, key);
-        stats.setterCalls += 1;
-      }
       // Also for new callbacks alone: the checkboxes show what `isRowSelectable` and `rowName` say.
       notify();
     },
@@ -167,11 +122,8 @@ const createChannel = <TRow>(initial: GridOptionValues<TRow>): GridOptionsChanne
         listeners.delete(listener);
       };
     },
-    stats,
   };
   for (const name of CONTROLLED_OPTIONS) channel.applyControlled(name, initial[name]);
-  // What the grid is made with is no change.
-  stats.setterCalls = 0;
   return channel;
 };
 

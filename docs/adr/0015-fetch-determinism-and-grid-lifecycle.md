@@ -1,6 +1,6 @@
 # Fetch determinism and a reversible grid lifecycle keyed by `gridKey`
 
-Status: Accepted (2026-12-21). Supersedes ADR-0002's "Adapter swap: construction-only". Source: master plan `the v2 plan` D-3, D-4, §7.6, INV-1, INV-2, INV-13.
+Status: Accepted (2026-12-21). Supersedes ADR-0002's "Adapter swap: construction-only". Source: the v2 plan D-3, D-4, §7.6, INV-1, INV-2, INV-13.
 
 The owner's first pain with the DevExtreme grid is refreshes nobody asked for. bmesh v1 had the same class of bug: `useGridApi` destroyed and rebuilt the whole grid whenever the identity of `adapter`, `getRowId`, `columns` or `initialState` changed. An inline `columns={[...]}` array rebuilt on every render until React aborted with "Maximum update depth exceeded". Under `<StrictMode>`, the effect cleanup destroyed the api and the re-mount then started the destroyed api. Two decisions fix the class rather than the instances.
 
@@ -22,12 +22,12 @@ Construction is side-effect free when `enabled: false`. `createGrid` keeps auto-
 
 **React.** `useGridApi` rebuilds only when `gridKey` changes (default: one grid per mount). The api is constructed during render (side-effect free), `start()` runs in a layout effect and `stop()` in its cleanup. `destroy()` is deferred by a microtask and skipped if the effect re-mounted first, so StrictMode mount → unmount → mount issues exactly one request. Option classes:
 
-| Class | Options | Rule |
-|---|---|---|
-| Lifecycle key | `gridKey` | A change destroys and recreates the grid. |
-| Read once per `gridKey` | `initialState` (later `initialViewState`), construction scalars | A later change is ignored with a dev warning (`option-ignored`). |
-| Latest-ref | `columns` (applied in place by `setColumnOverlays`), `getRowId` | Identity never rebuilds or fetches. A `getRowId` change after start is ignored with a dev warning (`getRowId-changed`). |
-| Controlled | `adapter` (by identity → `setAdapter`), `enabled` (→ `start`/`stop`) | Applied in place. |
+| Class                   | Options                                                              | Rule                                                                                                                    |
+| ----------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Lifecycle key           | `gridKey`                                                            | A change destroys and recreates the grid.                                                                               |
+| Read once per `gridKey` | `initialState` (later `initialViewState`), construction scalars      | A later change is ignored with a dev warning (`option-ignored`).                                                        |
+| Latest-ref              | `columns` (applied in place by `setColumnOverlays`), `getRowId`      | Identity never rebuilds or fetches. A `getRowId` change after start is ignored with a dev warning (`getRowId-changed`). |
+| Controlled              | `adapter` (by identity → `setAdapter`), `enabled` (→ `start`/`stop`) | Applied in place.                                                                                                       |
 
 ## Considered Options
 

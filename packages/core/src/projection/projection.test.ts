@@ -206,7 +206,6 @@ const makeProjection = (ctx: ReturnType<typeof setup>, snapRef: { current: GridS
     },
     detailRowsEnabled: true,
     prefetchRows: 50,
-    overscanRows: 10,
     initialExpandedDetail: ctx.expandedDetail,
     isDestroyed: () => false,
   });
@@ -260,13 +259,13 @@ describe("createProjection (differential vs the pre-extraction projectVisibleRan
     expect(projection.project(first)).toBe(first);
   });
 
-  it("indexOf agrees with the projected order of all()", () => {
+  it("indexOf agrees with the place where a row is drawn", () => {
     const ctx = setup(3);
     const snapRef = { current: baseSnapshot(0) };
     const projection = makeProjection(ctx, snapRef);
-    const loaded = projection.all();
+    const loaded = projection.api.getLoadedRowIds();
     const target = loaded[Math.floor(loaded.length / 2)]!;
-    const index = projection.indexOf(target.rowId)!;
+    const index = projection.indexOf(target)!;
     // Window the target in by pixel and find it at its projected index.
     let found: string | undefined;
     for (let scrollTop = index * ROW_HEIGHT; found === undefined; scrollTop += 320) {
@@ -275,7 +274,7 @@ describe("createProjection (differential vs the pre-extraction projectVisibleRan
       const at = index - snap.rowsStartIndex;
       if (snap.rowIdByIndex.length > at) found = snap.rowIdByIndex[at];
     }
-    expect(found).toBe(target.rowId);
-    expect(projection.renderRow(target.rowId)).toBe(target);
+    expect(found).toBe(target);
+    expect(projection.renderRow(target)?.rowId).toBe(target);
   });
 });

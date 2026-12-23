@@ -209,13 +209,21 @@ describe("createPatchQueue (coalescing order and barriers)", () => {
     const isStructural = (p: LivePatch<Row>): boolean =>
       p.kind === "row-insert" || p.kind === "row-delete" || p.kind === "row-move";
     const referenceEnqueue = (queue: LivePatch<Row>[], patch: LivePatch<Row>): void => {
-      const compactBefore = (rowId: string): void => {
+      /** The row as it was before the first of the changes that are taken out. */
+      const compactBefore = (rowId: string, previousRow: Row): Row => {
+        let before = previousRow;
         for (let i = queue.length - 1; i >= 0; i -= 1) {
           const p = queue[i]!;
           if (isStructural(p) && "rowId" in p && p.rowId === rowId) break;
-          if (p.kind === "row-update" && p.rowId === rowId) queue.splice(i, 1);
-          else if (p.kind === "cell-update" && p.rowId === rowId) queue.splice(i, 1);
+          if (p.kind === "row-update" && p.rowId === rowId) {
+            before = p.previousRow;
+            queue.splice(i, 1);
+          } else if (p.kind === "cell-update" && p.rowId === rowId) {
+            before = { ...before, [p.field]: p.previousValue };
+            queue.splice(i, 1);
+          }
         }
+        return before;
       };
       if (patch.kind === "cell-update") {
         let coalesced: LivePatch<Row> = patch;
@@ -230,8 +238,10 @@ describe("createPatchQueue (coalescing order and barriers)", () => {
           }
         }
         queue.push(coalesced);
-      } else if (patch.kind === "row-update" || patch.kind === "row-delete") {
-        compactBefore(patch.rowId);
+      } else if (patch.kind === "row-update") {
+        queue.push({ ...patch, previousRow: compactBefore(patch.rowId, patch.previousRow) });
+      } else if (patch.kind === "row-delete") {
+        compactBefore(patch.rowId, patch.row);
         queue.push(patch);
       } else {
         queue.push(patch);
@@ -262,7 +272,7 @@ describe("createPatchQueue (coalescing order and barriers)", () => {
                 previousValue: i - 1,
               }
             : roll < 7
-              ? { kind: "row-update", rowId, row: r, previousRow: r }
+              ? { kind: "row-update", rowId, row: r, previousRow: { ...r, amount: i - 1 } }
               : roll < 8
                 ? { kind: "row-delete", rowId, row: r, index: i }
                 : roll < 9

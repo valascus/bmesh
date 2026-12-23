@@ -1,5 +1,5 @@
 /**
- * In-page measurement driver shared by the bmesh and other-grid perf hosts.
+ * In-page measurement driver of the perf hosts.
  *
  * Each host implements `PerfHost` (mount a grid over the shared synthetic data, expose its DOM and
  * a few interactions). The driver turns that into numbers: time to first painted rows, interaction
@@ -31,7 +31,7 @@ export const STREAM_START_MARK = "bmesh:patches:start";
 export const STREAM_END_MARK = "bmesh:patches:end";
 
 export interface PerfHost {
-  readonly name: "bmesh" | "other-grid";
+  readonly name: "bmesh";
   /** Renders the grid. Resolves once React has been asked to render (not painted). */
   render(options: MountOptions): void;
   unmount(): void;
@@ -41,7 +41,7 @@ export interface PerfHost {
   firstRowKey(): string | null;
   /** Adapter/source requests so far. */
   requests(): number;
-  /** Rows returned by those requests (latency runs only; PF-VS compares it). */
+  /** Rows returned by those requests (latency runs only). */
   rowsFetched?(): number;
   /**
    * True when the scroller's viewport shows real data (no placeholders) for the rows around row
@@ -129,8 +129,8 @@ export interface MountDetail {
   /** render() call to the start mark (root creation, React scheduling). */
   readonly preStartMs: number;
   /**
-   * `root.render` to the first painted rows: the host-neutral clock PF-VS compares (master plan
-   * §10.6). Both hosts share it, since another grid has no api-construction mark.
+   * `root.render` to the first painted rows: a clock that
+   * needs no mark of the grid.
    */
   readonly neutralMs: number;
 }
@@ -217,7 +217,7 @@ export const installDriver = (host: PerfHost): void => {
     },
 
     /**
-     * PF-VS "time to real rows": scrolls to `value` (row `rowIndex`), then returns ms until every visible row shows
+     * "Time to real rows": scrolls to `value` (row `rowIndex`), then returns ms until every visible row shows
      * real data and a frame has painted. Falls back to the first rows when the host cannot tell.
      */
     async scrollToRealRows(value: number, rowIndex: number): Promise<number> {

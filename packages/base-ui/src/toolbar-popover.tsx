@@ -3,6 +3,7 @@ import type { GridApi } from "@bmesh/core";
 import { useGridMessages, usePortalContainer } from "@bmesh/react";
 import { useRef, useState, type ReactNode } from "react";
 import { keepFocus } from "./keep-focus";
+import { LateTrigger } from "./late-trigger";
 import { directionOf, type Direction } from "./use-header-menu";
 
 export interface BMeshToolbarPopoverProps<TRow> {
@@ -11,8 +12,8 @@ export interface BMeshToolbarPopoverProps<TRow> {
   label: ReactNode;
   /** Name of the dialog, and its heading. */
   title: string;
-  /** Mounted only while the dialog is open. */
-  children: ReactNode;
+  /** Mounted only while the dialog is open. A function gets a way to close it. */
+  children: ReactNode | ((close: () => void) => ReactNode);
 }
 
 /**
@@ -28,28 +29,39 @@ export const BMeshToolbarPopover = <TRow,>({
   const format = useGridMessages(api);
   const portalContainer = usePortalContainer(api);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const actionsRef = useRef<Popover.Root.Actions | null>(null);
   const [direction, setDirection] = useState<Direction>("ltr");
   return (
-    <Popover.Root
-      modal="trap-focus"
-      onOpenChange={(open) => {
-        if (open) setDirection(directionOf(triggerRef.current));
-      }}
+    <LateTrigger
+      ref={triggerRef}
+      popup="dialog"
+      data-bmesh-toolbar-trigger=""
+      root={(trigger) => (
+        <Popover.Root
+          modal="trap-focus"
+          actionsRef={actionsRef}
+          onOpenChange={(open) => {
+            if (open) setDirection(directionOf(triggerRef.current));
+          }}
+        >
+          <Popover.Trigger {...trigger} />
+          <Popover.Portal container={portalContainer}>
+            <Popover.Positioner side="bottom" align="start" sideOffset={4}>
+              <Popover.Popup ref={keepFocus} data-bmesh-toolbar-popover="" dir={direction}>
+                <header>
+                  <Popover.Title>{title}</Popover.Title>
+                  <Popover.Close>{format("bmesh.columns.close")}</Popover.Close>
+                </header>
+                {typeof children === "function"
+                  ? children(() => actionsRef.current?.close())
+                  : children}
+              </Popover.Popup>
+            </Popover.Positioner>
+          </Popover.Portal>
+        </Popover.Root>
+      )}
     >
-      <Popover.Trigger ref={triggerRef} data-bmesh-toolbar-trigger="">
-        {label}
-      </Popover.Trigger>
-      <Popover.Portal container={portalContainer}>
-        <Popover.Positioner side="bottom" align="start" sideOffset={4}>
-          <Popover.Popup ref={keepFocus} data-bmesh-toolbar-popover="" dir={direction}>
-            <header>
-              <Popover.Title>{title}</Popover.Title>
-              <Popover.Close>{format("bmesh.columns.close")}</Popover.Close>
-            </header>
-            {children}
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+      {label}
+    </LateTrigger>
   );
 };

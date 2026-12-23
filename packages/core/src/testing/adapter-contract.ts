@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Adapter } from "../adapter/adapter";
 import type { ExportRequest } from "../adapter/export-request";
-import type { Query } from "../adapter/query";
+import type { FilterExpr, Query } from "../adapter/query";
 import type { ColumnDef } from "../columns/column-def";
 import { Operator } from "../filtering/operators";
 import { Sel, type Selection } from "../selection/sel";
@@ -25,7 +25,47 @@ export const contractColumns: ColumnDef<ContractRow>[] = [
 
 export interface AdapterContractOptions {
   createCursorAdapter?: () => Adapter<ContractRow>;
+  /**
+   * Changes a row on the server, as another user does, and resolves once the adapter has told. Without it
+   * the rules for live changes are not checked.
+   */
+  changeRow?: (
+    adapter: Adapter<ContractRow>,
+    id: string,
+    change: Partial<ContractRow>,
+  ) => void | Promise<void>;
 }
+
+/**
+ * What an adapter with live changes left out. A grid that shows groups reads them again only for a field
+ * that its query names (ADR-0003), so the adapter says it when a group row changed for another reason: with
+ * a `group-update`, or `onInvalidate`. Undefined when it did, or when no group row changed.
+ */
+export const untoldGroupChange = async (
+  adapter: Adapter<ContractRow>,
+  change: () => void | Promise<void>,
+): Promise<string | undefined> => {
+  // The groups are by status, and no sum is asked for: nothing here names the amount.
+  const query: Query<ContractRow> = {
+    range: { kind: "offset", offset: 0, limit: 10 },
+    groupBy: [{ field: "status" }],
+  };
+  const groups = async (): Promise<string> => {
+    const result = await adapter.getRows(query);
+    if (!result.ok || result.value.kind !== "grouped") return "no groups";
+    return JSON.stringify(result.value.groups.map(({ children: _rows, ...group }) => group));
+  };
+  const before = await groups();
+  let isTold = false;
+  const stop = adapter.subscribe?.({
+    onPatches: (patches) => void (isTold ||= patches.some(({ kind }) => kind === "group-update")),
+    onInvalidate: () => void (isTold = true),
+  });
+  await change();
+  stop?.();
+  const after = await groups();
+  return before === after || isTold ? undefined : `${before} became ${after}, and nobody said so`;
+};
 
 export const adapterContract = (
   name: string,
@@ -83,6 +123,34 @@ export const adapterContract = (
           expect(result.value.totalCount).toBe(contractRows.length);
         }
       }
+    });
+
+    it("refuses a filter of a kind that it does not know, also inside another one", async () => {
+      const adapter = createAdapter();
+      // A grid of a later version may send it. Without it the answer has other rows than were asked for.
+      const unknown = { kind: "of-a-later-version" } as unknown as FilterExpr<ContractRow>;
+      for (const filter of [
+        unknown,
+        { kind: "not", child: unknown },
+        { kind: "and", children: [unknown] },
+        { kind: "or", children: [unknown, { kind: "false" }] },
+        // It is no `and`, whatever it has in it.
+        { ...unknown, children: [{ kind: "false" }] },
+      ] as FilterExpr<ContractRow>[]) {
+        const result = await adapter
+          .getRows({ range: { kind: "offset", offset: 0, limit: 10 }, filter })
+          .catch(() => ({ ok: false }));
+        expect(result.ok, JSON.stringify(filter)).toBe(false);
+      }
+    });
+
+    it("says when a new value changes a group row that the query does not explain", async () => {
+      const { changeRow } = options;
+      const adapter = createAdapter();
+      if (!changeRow || !adapter.subscribe || !adapter.capabilities.grouping.enabled) return;
+      expect(
+        await untoldGroupChange(adapter, () => changeRow(adapter, "1", { amount: 99 })),
+      ).toBeUndefined();
     });
 
     it("orders rows by multiple sort keys when multi-sort is declared", async () => {

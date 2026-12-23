@@ -32,6 +32,15 @@ These cost a page more than the options of the grid do:
   height that a `ResizeObserver` reports renders every grid, toolbar and header menu again before the first rows.
   Make a `portalContainer` before the first render ([how](/bmesh/composition/)), and measure in the component that
   needs the number.
+- **A menu or a dialog that is mounted closed, many times over.** A closed menu of a component library still sets up
+  its state, its listeners and its button: in a header with two for each column that was the largest step of opening
+  the page. The column menus, the filter control and `BMeshToolbarPopover` render only their button until its first
+  press. Use `BMeshToolbarPopover` for dialogs of your own beside them; its children can be a function that gets a
+  way to close it. In cells, render a button, and one menu for the whole grid.
+- **Grids for lists that are not on screen.** `enabled: false` asks for nothing and renders nothing, but the grid is
+  made, with its columns and its view. Where lists do not depend on each other, call `useGridApi` in the component
+  that shows the list, and mount that when the list is first opened. Where a page links lists or saves one view for
+  all of them, as the page Items does, making them all at once is the simpler choice.
 - **The selection in the root of the page.** Read it in a component of its own, such as the bulk bar: a tick then
   renders the bar and not the page.
 - **`:has()` on a grid or a row, in your own CSS.** With every row that a scroll brings, the browser asks it again

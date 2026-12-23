@@ -19,8 +19,6 @@
  *   (a) and (b) from the PR that switched the measurement and must never be turned off; the two
  *   tree-shaking canaries are PF-BUNDLE-CANARY (council v2-budgets r3). Editing a cap here to pass a build is never acceptable: an
  *   overrun reopens the council. The per-phase allowances are `perf/bundle-allowances.json`.
- * - PF-VS (§10.6) is a comparative gate, not a metric of this table: `PF_VS_GATES` below says which
- *   shared scenario gates when, and `perf/vs-server.ts` applies the win rule.
  */
 
 export type PerfPhase = "P0" | "P1" | "P2" | "P3" | "P4" | "P5" | "P8" | "P12";
@@ -260,9 +258,10 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     unit: "count",
     limits: { maxInFlight: 5 },
     regressionKey: null,
+    // Also in every run of the browser tests: apps/examples/tests/perf-finance-split.spec.ts.
     measuredBy: ["T-PF-09"],
     gatePhase: "P4",
-    gating: false,
+    gating: true, // a count, so the computer does not matter
   },
   {
     id: "PF-JUMP",
@@ -355,6 +354,8 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     metric: "Scaled scroll",
     budget: "2,000,000 rows at 32 px in Chromium and Firefox; bottom row exact",
     unit: "count",
+    // No number to compare: T-PF-08 in apps/examples/tests/perf/render-gates.perf.spec.ts passes or fails, in
+    // both browsers, with the browser tests of ci.yml.
     limits: {},
     regressionKey: null,
     measuredBy: ["T-PF-08"],
@@ -415,10 +416,13 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     budget: "<= 2 ms scripting; only the editor re-renders",
     unit: "ms",
     limits: { scriptingMs: 2 },
+    reported: ["cellMs", "draftMs", "cellCommits", "draftCommits"],
     regressionKey: "scriptingMs",
+    // What renders is counted in every run of the unit tests (T-ED-04 and "PF-TYPE" in draft-band.test.tsx).
     measuredBy: ["T-ED-04"],
     gatePhase: "P12",
     gating: false,
+    quietGate: true,
   },
   {
     id: "PF-PASTE",
@@ -426,10 +430,12 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     budget: "one commit; <= 50 ms scripting",
     unit: "ms",
     limits: { commits: 1, scriptingMs: 50 },
+    reported: ["commitsToPaint", "paintMs", "unthrottledMs"],
     regressionKey: "scriptingMs",
     measuredBy: ["T-CR-05"],
     gatePhase: "P12",
     gating: false,
+    quietGate: true,
   },
   {
     id: "PF-BUNDLE",
@@ -538,53 +544,6 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     gating: true,
   },
 ];
-
-/**
- * PF-VS (master plan §10.6): which shared scenario gates in which phase. `now` rows are the ones
- * bmesh already wins: they gate as a ratchet (a row may not regress, and must pass the win rule once
- * it has passed). The rest gate from their phase exit: h-scroll, sort and filter at P2; requests at
- * P3; grouped mount and group toggle at P4; everything from P9. The ids are those of
- * `perf/vs-server.ts` SCENARIOS.
- */
-export type VsGatePhase = "now" | "P2" | "P3" | "P4" | "P9";
-
-export const PF_VS_GATE_PHASE: Readonly<Record<string, VsGatePhase>> = {
-  "mount-1k": "now",
-  "mount-100k": "now",
-  "mount-1m": "now",
-  "mount-grouped": "P4",
-  "vscroll-1-p50": "now",
-  "vscroll-1-p95": "now",
-  "vscroll-1-p99": "now",
-  "vscroll-1-long-tasks": "now",
-  "vscroll-10-p50": "now",
-  "vscroll-10-p95": "now",
-  "vscroll-10-p99": "now",
-  "hscroll-p50": "P2",
-  "hscroll-p95": "P2",
-  "hscroll-p99": "P2",
-  "focus-move": "now",
-  "select-row": "now",
-  "select-all": "now",
-  "group-expand": "P4",
-  "group-collapse": "P4",
-  "sort-change": "P2",
-  "filter-change": "P2",
-  "heap-after-scroll": "now",
-  "dom-nodes": "now",
-  "listeners-after-unmount": "now",
-  "nodes-after-unmount": "now",
-  "requests-1000-row-scroll": "P3",
-  "rows-fetched-1000-row-scroll": "P3",
-  "time-to-real-rows": "P3",
-  "grid-js-gzip": "now",
-};
-
-/**
- * The phase whose exit has been reached. A `PF_VS_GATE_PHASE` entry gates once its phase is `<=` this
- * one; `now` always gates. Flipped by editing this line in the phase-exit PR, like `gating` above.
- */
-export const PF_VS_PHASE_REACHED: VsGatePhase | "P0" | "P1" = "P1";
 
 export const budgetById = (id: string): PerfBudget | undefined =>
   PERF_BUDGETS.find((budget) => budget.id === id);

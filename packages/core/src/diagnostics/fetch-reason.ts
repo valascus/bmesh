@@ -30,6 +30,7 @@ export type FetchReason =
   | { readonly kind: "refresh"; readonly mode: "revalidate" | "reset"; readonly source: "api" }
   | {
       readonly kind: "invalidate";
+      /** `grouped-row-move`: a live patch of a grouped view; `detail` names the field and its part. */
       readonly source: "patch-backpressure" | "grouped-row-move" | "adapter" | "row";
       readonly detail?: string;
     }
@@ -105,7 +106,6 @@ export type DevWarning =
   | { readonly kind: "contradicting-patches"; readonly message: string }
   | { readonly kind: "option-ignored"; readonly option: string } // read-once option changed after creation (§7.6)
   | { readonly kind: "adapter-churn"; readonly swapsPerSecond: number }
-  | { readonly kind: "rapid-rebuild"; readonly msSinceCreate: number }
   | { readonly kind: "no-op-query-change"; readonly queryKey: string }
   | { readonly kind: "getRowId-changed" }
   | { readonly kind: "missing-accessible-name" };
@@ -117,6 +117,8 @@ export interface DiagnosticsCounters {
   readonly refetchAfterEviction: number;
   readonly staleDropped: number;
   readonly aborted: number;
+  /** Live values that a grouped view does not name: its groups were not read again for them. */
+  readonly groupReadsSkipped: number;
 }
 
 export interface DiagnosticsApi {

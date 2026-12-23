@@ -4,8 +4,7 @@ name: Perf Contract
 # PF-BUNDLE (T-BN-07; consumer bundle, caps plus the +2% ratchet, never off), PF-FETCH-0/DUP/QUERY
 # (T-PF-10), PF-BURST (T-BN-03 bench) and the PF-MOUNT regression gate. The measurement steps of
 # metrics that do not gate yet stay `continue-on-error`; the compare step fails the job on any gating
-# breach or on a gating metric without data. PF-VS (perf/vs-server.ts, 10.6) runs at phase exits and
-# nightly, not here: 2 x 5 interleaved runs exceed this job's 10-minute budget.
+# breach or on a gating metric without data.
 
 on:
   push:
@@ -65,7 +64,6 @@ jobs:
       - name: Fetch, cache-memory and leak gates (T-PF-07/10/11, T-LC-06)
         run: bunx playwright test --grep "@perf (fetch|memory)"
 
-      # PERF_HOSTS=bmesh: the other-grid comparison host needs a sibling checkout that CI does not have.
       - name: Browser perf (Chromium, 4x CPU throttle)
         continue-on-error: true
         env:

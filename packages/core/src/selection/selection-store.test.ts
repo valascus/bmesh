@@ -612,12 +612,20 @@ describe("SelectionStore", () => {
     await t.drain();
     t.grid.toggleGroup(groupId(t.grid, "GBP"));
     await t.drain();
-    t.adapter.setData(t.rows.map((r) => (r.id === "r0" ? { ...r, amount: "9.99" } : r)));
-    t.scheduler.tick(); // the patch is heard, and the group is being read again
+    const changed = t.rows.map((r) => (r.id === "r0" ? { ...r, amount: "9.99" } : r));
+    // Another row goes too, so nobody says which values changed.
+    t.adapter.setData(changed.slice(0, -1));
+    t.scheduler.tick(); // it is heard, and the group is being read again
     t.grid.selectRows(["r0"]);
     expect(t.grid.getSelectedRows()).toEqual({ rows: [], missingIds: ["r0"] });
     await t.drain();
     expect(t.grid.getSelectedRows().rows.map((r) => r.amount)).toEqual(["9.99"]);
+    // A new value alone is told, and the copy has it.
+    t.adapter.setData(
+      changed.slice(0, -1).map((r) => (r.id === "r0" ? { ...r, amount: "8.88" } : r)),
+    );
+    t.scheduler.tick();
+    expect(t.grid.getSelectedRows().rows.map((r) => r.amount)).toEqual(["8.88"]);
   });
 
   it("cell ranges are a separate store", async () => {

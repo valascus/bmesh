@@ -60,7 +60,6 @@ export interface InteractionHost<TRow> extends OpenRowApi<TRow> {
   emitRowDoubleClick(event: RowDoubleClickEvent): void;
   emitCellActivate(event: CellActivateEvent): void;
   emitEditRejected(event: EditRejectedEvent): void;
-  dispose(): void;
 }
 
 export const createInteractionHost = <TRow>(api: GridApi<TRow>): InteractionHost<TRow> => {
@@ -124,13 +123,6 @@ export const createInteractionHost = <TRow>(api: GridApi<TRow>): InteractionHost
     emitRowDoubleClick: (event) => rowDoubleClick.emit(event),
     emitCellActivate: (event) => cellActivate.emit(event),
     emitEditRejected: (event) => editRejected.emit(event),
-    dispose() {
-      unsubscribeApi?.();
-      unsubscribeApi = undefined;
-      listeners.clear();
-      openId = undefined;
-      openData = undefined;
-    },
   };
 };
 

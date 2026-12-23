@@ -43,6 +43,7 @@ import { extractStateRefs, queryNames } from "../query/state-refs";
 import { createColumnValues } from "../values/column-values";
 import { createLiveController } from "../live/live-controller";
 import { noLiveApi } from "../live/live-model";
+import { namedBy } from "../live/names-field";
 import { changedFields } from "./internal/equality";
 import { createDefaultScheduler } from "./scheduler";
 import {
@@ -117,6 +118,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     diagnostics,
     events,
     isLive: () => started && !destroyed,
+    named: (patch, counts): string | undefined =>
+      namedBy(patch, query.names(), projection.row, counts),
   };
   /** The columns of an adapter, with the computed columns of the query surface. */
   const schemaOf = (from: Adapter<TRow>, loaded?: boolean): readonly ColumnDef<TRow>[] =>
@@ -339,7 +342,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     store: lateStore,
     detailRowsEnabled: options.detailRows === true,
     prefetchRows,
-    overscanRows,
     pinnedTop: options.pinnedTop,
     pinnedBottom: options.pinnedBottom,
     initialExpandedDetail: initialState?.expandedDetail,
@@ -373,7 +375,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     ...definedProps({ rowFormat }),
     selection: nothingSelected(),
   };
-  const store = createGridStore<TRow>({ initial: initialSnapshot, scheduler });
+  const store = createGridStore<TRow>({ initial: initialSnapshot });
 
   const selection = (options.selection ?? noSelection).create<TRow>({
     ctx,
@@ -405,11 +407,11 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     store,
     updateGroup: groupTree.update,
     rowPatched: childRows?.patched,
-    invalidate(reason, source) {
+    invalidate(reason, source, paced) {
       if (destroyed) return;
       // A patch of a grouped view: the rows kept for the selection have heard it.
       selection.countsStale(source === "grouped-row-move");
-      fetch.invalidate(reason, source);
+      fetch.invalidate(reason, source, paced);
     },
     countsStale: () => selection.countsStale(),
     announced(patch) {

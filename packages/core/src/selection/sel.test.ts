@@ -283,11 +283,10 @@ describe("Sel (T-SL pure algebra)", () => {
     expect(Sel.count(removed, 11, 1).value).toBe(1);
   });
 
-  it("T-SL-15 unionSelections: empty sides, ids, filters, computed columns, params", () => {
+  it("T-SL-15 unionSelections: empty sides, ids, filters, computed columns", () => {
     const a = empty();
     const described: QueryScope<Row> = {
       filter: { kind: "predicate", predicate: { field: "cur", op: "eq", value: "GBP" } },
-      params: { mode: 2 },
       computedColumns: [{ id: "net", expression: "a-b", dataType: "number" }],
     };
     const b = Sel.selectAll(Sel.empty(described, GROUP_BY));
@@ -296,7 +295,6 @@ describe("Sel (T-SL pure algebra)", () => {
       kind: "filter",
       expr: (Sel.toFilter(b) as { expr: FilterExpr<Row> }).expr,
       computedColumns: described.computedColumns,
-      params: { mode: 2 },
     });
     // E-59: A filter-described, B ids → requires-materialisation.
     const ids = Sel.toggleRow(empty(), "EUR-A-0", null, true);
@@ -311,7 +309,6 @@ describe("Sel (T-SL pure algebra)", () => {
       Sel.empty<Row>(
         {
           filter: { kind: "predicate", predicate: { field: "side", op: "eq", value: "B" } },
-          params: { mode: 2 },
           computedColumns: [
             { id: "net", expression: "a-b", dataType: "number" },
             { id: "abs", expression: "abs(a)", dataType: "number" },
@@ -327,28 +324,47 @@ describe("Sel (T-SL pure algebra)", () => {
     expect(rows.filter((r) => evaluateFilter(union.expr, r, ctx)).map((r) => r.id)).toEqual(
       rows.filter((r) => r.cur === "GBP" || r.side === "B").map((r) => r.id),
     );
-    const otherParams = { ...other, scope: { ...other.scope, params: { mode: 3 } } };
-    expect(unionSelections(b, otherParams)).toEqual({ kind: "requires-materialisation" });
+    const withParams = { ...other, scope: { ...other.scope, params: { mode: 3 } } };
+    expect(unionSelections(b, withParams)).toEqual({ kind: "requires-materialisation" });
   });
 
-  it("T-SL-16 search is part of the selection scope (pure part)", () => {
+  it("T-SL-16 a scope with a search keeps ticked ids, and nothing else can be said with it", () => {
     const scope: QueryScope<Row> = {
       search: { text: "alpha", fields: ["name"], mode: "contains" },
     };
-    let s = Sel.selectAll(Sel.empty(scope, GROUP_BY));
-    expect(viaFilter(s)).toEqual(rows.filter((r) => r.name.includes("alpha")).map((r) => r.id));
-    s = Sel.onQueryChange(
+    const { selection } = Sel.onQueryChange(
       Sel.toggleRow(empty(), "GBP-A-1", null, true),
       ["search"],
       scope,
       GROUP_BY,
       Sel.policies.itemsPage,
       noRepath,
-    ).selection;
-    expect(s.scope.search?.text).toBe("alpha");
+    );
+    expect(selection.scope.search?.text).toBe("alpha");
     // Ticked ids stay selected even when the search hides them (include ids are scope-independent).
-    expect(viaFilter(Sel.selectAll(s))).not.toContain("GBP-A-1");
-    expect(viaFilter(s)).toEqual(["GBP-A-1"]);
+    expect(viaFilter(selection)).toEqual(["GBP-A-1"]);
+    expect(() => Sel.toFilter(Sel.selectAll(selection))).toThrow("search or params");
+  });
+
+  it("T-SL-95 toFilter refuses a select-all or a group under a search or params: they are reserved", () => {
+    const search = { text: "alpha", fields: ["name"], mode: "contains" } as const;
+    for (const scope of [{ search }, { params: { mode: 2 } }, { search, params: { mode: 2 } }]) {
+      const none = Sel.empty<Row>(scope, GROUP_BY);
+      const all = Sel.selectAll(none);
+      const group = Sel.setGroup(none, node(k1("GBP")), "all");
+      for (const described of [all, group]) {
+        // What a server calls a search is not `contains`, so it is not lowered to that.
+        expect(() => Sel.toFilter(described)).toThrow("search or params");
+        expect(unionSelections(described, empty())).toEqual({ kind: "requires-materialisation" });
+        expect(unionSelections(described, all)).toEqual({ kind: "requires-materialisation" });
+        // Nor is it taken for the same rows, not even under the same words.
+        expect(Sel.deserialize(Sel.serialize(described), scope).ok).toBe(false);
+      }
+      expect(Sel.toFilter(none)).toEqual({ kind: "false" });
+      expect(unionSelections(Sel.toggleRow(none, "a", null, true), none)).toMatchObject({
+        kind: "ids",
+      });
+    }
   });
 
   it("T-SL-19 toggle-to-target sets every resolved id to the target's inverse state", () => {

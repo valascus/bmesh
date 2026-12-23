@@ -82,7 +82,14 @@ export interface WaitingPatch<TRow> {
 export interface DeferredLiveDeps<TRow> {
   readonly ctx: Pick<
     GridContext<TRow>,
-    "adapter" | "capabilities" | "diagnostics" | "events" | "getRowId" | "isLive" | "scheduler"
+    | "adapter"
+    | "capabilities"
+    | "diagnostics"
+    | "events"
+    | "getRowId"
+    | "isLive"
+    | "named"
+    | "scheduler"
   >;
   readonly query: { isGrouped(): boolean; rowKey(): string };
   readonly store: {
@@ -96,6 +103,7 @@ export interface DeferredLiveDeps<TRow> {
     | "blockCache"
     | "cache"
     | "demand"
+    | "dropPaced"
     | "hasData"
     | "outdateViews"
     | "refresh"

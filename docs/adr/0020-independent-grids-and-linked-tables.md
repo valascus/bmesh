@@ -1,6 +1,6 @@
 # N independent grids, linked tables and the multi-grid package
 
-Status: Accepted (2026-12-22). Supersedes ADR-0006. Source: master plan `the v2 plan` D-19, D-33, §7.12, §8.8.
+Status: Accepted (2026-12-22). Supersedes ADR-0006. Source: the v2 plan D-19, D-33, §7.12, §8.8.
 
 ADR-0006 shipped a coordinator for exactly two grids that owned a layout component, an immutable match set and a partner highlight. The finance workspace needs something else: any number of panes in a layout the app controls, with columns and horizontal scroll that can be kept in step.
 

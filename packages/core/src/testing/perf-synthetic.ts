@@ -1,5 +1,5 @@
 /**
- * Shared, deterministic synthetic data for the bmesh vs other-grid benchmark harness.
+ * Shared, deterministic synthetic data for the benchmark harness.
  *
  * Rows are generated on demand from their index (no materialised dataset), so a "1M row" source
  * costs nothing until a page is asked for. Both grids are fed the same rows and the same 32

@@ -55,11 +55,6 @@ describe("T-BN-06 virtualizer 2M rows, 10k overrides", () => {
     sink += v.window(10).firstIndex;
   });
 
-  let e = 0;
-  bench("setOverride (point update)", () => {
-    v.setOverride(indices[e++ & (PROBES - 1)] ?? 0, 40 + (e & 63));
-  });
-
   bench(
     "setOverrides (O(n) rebuild)",
     () => {

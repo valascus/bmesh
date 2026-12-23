@@ -44,7 +44,7 @@
     "build": "cd ../.. && BMESH_TSDOWN_PACKAGE=react bun run build:packages"
   },
   "dependencies": {
-    "@bmesh/core": "workspace:*"
+    "@bmesh/core": "workspace:^"
   },
   "peerDependencies": {
     "react": "^19.0.0",

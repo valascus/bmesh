@@ -210,12 +210,12 @@ its row.
 With `"move"` the row goes to its new place: by the server's own patch, or by one refresh when the adapter
 has no live patches, and never while an editor is open.
 
-**In a grouped view `hold` ends with the answer.** The grid reads a grouped view again after every change of
-a row, whichever field it was, because it cannot tell which counts and totals change. One save therefore
-costs one request for the list of groups and one for each open group on screen, and with it the row goes to
-its place; the next editor stays open and goes along. A server that also sends the writer's own change as a
-live patch costs nothing more: the session does not pass on an echo that says nothing new. For a field that the grouping, the sort,
-the filter and the totals do not use, nothing moves on screen. When the groups could not be read after a
+**In a grouped view `hold` ends with the answer.** For a field that the grouping, the sort, the filter and the
+sums do not use, a save asks for nothing and nothing moves. For any other the grid reads the groups again, because
+it cannot tell which counts and totals change: one request for the list of groups and one for each open group on
+screen. With it the row goes to its place; the next editor stays open and goes along. With a search, `params` or
+computed columns every field counts as used. A server that also sends the writer's own change as a live patch costs
+nothing more: the session does not pass on an echo that says nothing new. When the groups could not be read after a
 save, the echo reads them again.
 
 The totals are those of the moment after the answer. A server that works them out later has to say

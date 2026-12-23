@@ -46,6 +46,15 @@ describe("the steps of a quiet run", () => {
     expect(hasPinnedPage(host("apps/examples/perf/finance-split-host.tsx"))).toBe(false);
   });
 
+  it("measures keys and pastes in the builds that have the page", () => {
+    const rounds = { grid: 2, group: 0, scroll: 0 };
+    const steps = planSteps([REFERENCE, NOW], rounds, false, (build) => build.name === "now");
+    expect(steps.filter((step) => step.kind === "editing").map((step) => step.id)).toEqual([
+      "editing 1 now",
+      "editing 2 now",
+    ]);
+  });
+
   it("reads a build as name=commit, or a commit that is its own name", () => {
     expect(parseBuild("now=HEAD~1")).toEqual({ name: "now", ref: "HEAD~1" });
     expect(parseBuild("d8fbb8d")).toEqual({ name: "d8fbb8d", ref: "d8fbb8d" });

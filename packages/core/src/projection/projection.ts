@@ -45,7 +45,6 @@ export type ProjectionApiKeys =
   | "getRenderRow"
   | "getLoadedRows"
   | "getLoadedRowIds"
-  | "getRowRangeIds"
   | "_displayRows"
   | "toggleDetail"
   | "setDetailExpansion";
@@ -83,7 +82,6 @@ export interface ProjectionDeps<TRow> {
   };
   readonly detailRowsEnabled: boolean;
   readonly prefetchRows: number;
-  readonly overscanRows: number;
   readonly pinnedTop?: readonly TRow[] | undefined;
   readonly pinnedBottom?: readonly TRow[] | undefined;
   readonly initialExpandedDetail?: readonly string[] | undefined;
@@ -196,6 +194,8 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
    * `getCellValue`) until the new rows are published.
    */
   const held = new Map<string, RenderRow<TRow>>();
+  /** Where the focused row was at the last publication. */
+  let focusedAt: number | undefined;
   /** The view that the rows on screen belong to. */
   let shownKey: string | undefined;
   let expandedDetail = uniqueStrings(deps.initialExpandedDetail ?? []);
@@ -479,7 +479,12 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     };
     if (logicalTotalCount !== undefined) next.totalCount = logicalTotalCount;
     else delete (next as { totalCount?: number }).totalCount;
-    return reuseProjection(current, next);
+    const reused = reuseProjection(current, next);
+    // The focused row stays drawn outside the window (INV-12). A far block that lands can move it, and
+    // nothing else on screen changes: whoever draws it has to hear.
+    const before = focusedAt;
+    focusedAt = next.focusedCell && indexOf(next.focusedCell.rowId);
+    return reused === current && before !== focusedAt ? { ...current } : reused;
   };
 
   const project = (current: GridSnapshot<TRow>): GridSnapshot<TRow> => {
@@ -498,12 +503,6 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     shownKey = query.rowKey();
     const snap = viewport === live.viewport ? live : { ...live, viewport };
     return buildWindow(current, snap, window);
-  };
-
-  /** Every loaded projected render row in absolute (detail-inclusive) index order. */
-  const all = (): readonly RenderRow<TRow>[] => {
-    if (query.isGrouped()) return groups().loaded();
-    return cache.blocks().flatMap((block) => projectBlock(block).renderRows);
   };
 
   const republish = (): void => {
@@ -534,15 +533,6 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
         : loadedFlatIds().map((rowId) => cache.row(rowId)!),
     getLoadedRowIds: () =>
       query.isGrouped() ? loadedDataRows().map((row) => row.rowId) : loadedFlatIds(),
-    getRowRangeIds(...ends) {
-      const rows = all();
-      const [start, end] = ends
-        .map((id) => rows.findIndex((row) => getRenderRowId(row) === id))
-        .sort((a, b) => a - b);
-      if (start! < 0) return undefined;
-      // Range row-selection targets data rows only; skip synthetic group/detail rows.
-      return rows.slice(start, end! + 1).flatMap((row) => (row.kind === "data" ? [row.rowId] : []));
-    },
     _displayRows: () => ({
       size: () => scrollExtent(deps.store.getSnapshot()),
       indexOf,
@@ -581,7 +571,6 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
 
   const projection: LegacyProjection<TRow> = {
     indexOf,
-    all,
     row: rowOf,
     renderRow: renderRowOf,
     setAdapterPinned(response: GetRowsResponse<TRow>) {

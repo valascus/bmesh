@@ -158,7 +158,7 @@ export const renderPaneCells = <TRow,>(
 /**
  * The text cells of a pane for one column slice. Every row clones them: a commit that mounts many
  * rows (a sort, a group that opens) builds no text cell attribute by attribute, and React neither
- * creates nor deletes a fiber for it (PF-VS sort, PF-GROUP). Rows stay keyed by row id; a cell
+ * creates nor deletes a fiber for it (PF-GROUP). Rows stay keyed by row id; a cell
  * element never moves between rows.
  */
 export interface StripTemplate {

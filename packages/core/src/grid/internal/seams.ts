@@ -28,6 +28,7 @@ import type { SurfaceState } from "../../query/query-surface-model";
 import type { ExpansionDefault } from "../../group-tree/group-tree";
 import type { GroupScopePart } from "../../grouping/group-rows";
 import type { DeferredLive } from "../../live/live-model";
+import type { QueryNames } from "../../live/names-field";
 import type { LivePatch, LastChange, Patch } from "../../live/patch";
 import type { AuxRequest } from "../../selection/selection-host";
 import type { NormalizedColumn } from "../column-overlay";
@@ -93,6 +94,11 @@ export interface GridContext<TRow> {
   readonly events: GridEventChannels<TRow>;
   /** `started && !destroyed`. */
   isLive(): boolean;
+  /**
+   * Why a patch may change the rows of the committed query, their order or its groups; `counts`: how
+   * many match, or are in a group. Undefined when it does not (`live/names-field.ts`).
+   */
+  named(patch: LivePatch<TRow>, counts?: boolean): string | undefined;
   /** The deferred live mode, with the `live` option. */
   deferred?: DeferredLive<TRow> | undefined;
   /** No refresh is being answered: with the `openRow` option. */
@@ -164,6 +170,8 @@ export interface QueryController<TRow> extends Resettable {
   desired(): ViewQuery<TRow>;
   rowKey(): string;
   isGrouped(): boolean;
+  /** The fields that the committed query names; worked out once. */
+  names(): QueryNames;
   toQuery(range: Range): Query<TRow>;
   /** The query is the one on screen; true for none. */
   shows(of: ViewQuery<TRow> | undefined): boolean;
@@ -249,13 +257,15 @@ export interface FetchScheduler<TRow> extends Resettable {
   /** The query that the adapter was asked for last. */
   askedFor(): Query<TRow> | undefined;
   /**
-   * A value patch of a flat view. Requests on their way may bring the row as it was before, so
+   * A value patch, of a grouped view too. Requests on their way may bring the row as it was before, so
    * their answers get the patch too (D-P3-23).
    */
   patchRow(
     source: Extract<LivePatch<TRow>, { kind: "cell-update" | "row-update" }>,
     patch: (row: TRow) => TRow,
   ): PatchedRow<TRow>;
+  /** A `group-update`: a list of groups that was read before it is not right about its group (ADR-0003). */
+  patchGroup(patch: Extract<LivePatch<TRow>, { kind: "group-update" }>): void;
   /** A live insert, delete or move on a flat view; the ranges it left out of date. */
   applyStructural(patch: StructuralPatch<TRow>): {
     readonly invalidatedRangeKeys: readonly string[];
@@ -266,9 +276,8 @@ export interface FetchScheduler<TRow> extends Resettable {
 
 // ─── Projection ────────────────────────────────────────────────────────────────
 
-export interface Projection<TRow> extends Resettable {
+export interface Projection<TRow> extends Pick<Resettable, "reset"> {
   indexOf(rowId: string): number | undefined;
-  all(): readonly RenderRow<TRow>[];
   row(id: string): TRow | undefined;
   renderRow(id: string): RenderRow<TRow> | undefined;
   setAdapterPinned(r: GetRowsResponse<TRow>): void;

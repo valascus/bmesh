@@ -1,7 +1,7 @@
 /**
  * Where a vertical scroll frame goes, next to a floor (PF-SCROLL evidence, docs/benchmarks/v-scroll-trace.md).
  *
- *   cd apps/examples && OTHER_GRID_ROOT=none bun x vite build --config vite.perf.config.ts --minify false
+ *   cd apps/examples && bun x vite build --config vite.perf.config.ts --minify false
  *   node perf/browser/scroll-trace.mjs --dirs new=apps/examples/dist-perf[,base=<other build>] \
  *     [--rounds 5] [--turn 1] [--profile] [--counts] [--forced] [--out file.json] [--gate file.json --judge new]
  *

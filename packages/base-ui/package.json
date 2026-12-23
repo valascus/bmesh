@@ -41,8 +41,8 @@
     "build": "cd ../.. && BMESH_TSDOWN_PACKAGE=base-ui bun run build:packages"
   },
   "dependencies": {
-    "@bmesh/core": "workspace:*",
-    "@bmesh/react": "workspace:*"
+    "@bmesh/core": "workspace:^",
+    "@bmesh/react": "workspace:^"
   },
   "peerDependencies": {
     "@base-ui/react": "^1.4.1",

@@ -45,7 +45,7 @@ test("T-PX-01 R-PRO-01: amounts, dates and statuses are shown and sorted by thei
   await sortBy(page, "status");
   await expect.poll(async () => (await texts(page, "status"))[0]).toBe("Excluded");
   await sortBy(page, "status");
-  await expect.poll(async () => (await texts(page, "status"))[0]).toBe("Matched");
+  await expect.poll(async () => (await texts(page, "status"))[0]).toBe("Outstanding, case");
 });
 
 test("T-PX-01 R-PRO-01: a missing value is a dash", async ({ page }) => {

@@ -106,8 +106,8 @@ export interface CreateEditSessionOptions<TRow> {
    * After a save. "hold" (default): the row stays where it is, with its new value, until the grid has
    * to load more rows of the list or the user sorts, filters, searches or refreshes; then it goes to its
    * real place. A row that is being edited or saved stays until that is over. A row that does not match
-   * the filter any more stays too, and its cell says so. In a grouped view the groups are read again
-   * after a save, and the row goes to its place with them.
+   * the filter any more stays too, and its cell says so. In a grouped view it stays
+   * only until its groups are read again: at once, when the view uses the field.
    * "move": the row goes to its new place, by the server's own patch or by one refresh.
    */
   readonly afterEdit?: "hold" | "move";
@@ -1628,8 +1628,8 @@ export const createEditSession = <TRow>(
       }
       const isLate = patch.kind === "row-insert" && !isAtRest();
       const before = isLate ? ledger.latest(patch.rowId) : undefined;
-      // It costs nothing in a flat list that shows changes at once. In a grouped one it reads the groups
-      // again, and where changes wait it would be counted.
+      // It costs nothing in a flat list that shows changes at once. In a grouped one it can have the groups
+      // read again (ADR-0003), and where changes wait it would be counted.
       const isCostly = isGrouped() || isDeferred();
       const flight = isCostly ? echoed(patch) : undefined;
       const isEcho = isCostly && !hasFailedGroups() && ledger.isEcho(patch, flight?.field);

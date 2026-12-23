@@ -1,7 +1,7 @@
 # Perf contract
 
-Master plan §10 (`the v2 plan`) as code. The measuring
-harness is the existing one (see `docs/benchmarks/README.md`); this directory adds the contract layer
+The performance contract as code: `docs/plans/v2-remaining-work.md`, section 4. The measuring
+harness is the existing one; this directory adds the contract layer
 on top and only reads the harness output.
 
 | File                 | Role                                                                                                                                                                                                                                                                                                                             |
@@ -13,7 +13,6 @@ on top and only reads the harness output.
 | `record-baseline.ts` | `bun perf/record-baseline.ts` rewrites `baseline.json` from `perf/results`.                                                                                                                                                                                                                                                      |
 | `consumer-bundle.ts` | `bun perf/consumer-bundle.ts --json perf/results/consumer-bundle.json`: the PF-BUNDLE measurement (a typical, b core-only, e and f canaries); `--record` rewrites `bundle-baseline.json` v2. Caps and the +2% ratchet are enforced by `compare-perf.ts`; per-phase allowances are `bundle-allowances.json`.                      |
 | `check-bundle.ts`    | `bun perf/check-bundle.ts`: whole-dist gzip of the `@bmesh/core` / `@bmesh/react` dist entries. **Report only**, never fails.                                                                                                                                                                                                    |
-| `vs-server.ts`        | PF-VS (master plan 10.6): `bun perf/vs-server.ts` applies the win rule to `perf/results/vs-server-*.json` from `perf/browser/vs-server.perf.spec.ts`. Run at phase exits and nightly, not per PR.                                                                                                                                   |
 
 ## Harness mapping
 
@@ -22,8 +21,9 @@ on top and only reads the harness output.
 | `packages/core/bench`                     | `bun run bench`                                                        | `core-bench.json`                        | PF-BURST                                                                                             |
 | `packages/react/src/__perf__` (happy-dom) | `bun run test:perf:commits`                                            | `commit-counts.json`                     | PF-COMMITS, PF-FOCUS, PF-SELECT, PF-HSCROLL                                                          |
 | `perf/browser` (Playwright, CDP 4x)       | `PERF_HOSTS=bmesh bun run test:perf:browser`                           | `browser-bmesh.json`                     | PF-SCROLL, PF-HSCROLL, PF-COMMITS, PF-DOM, PF-FOCUS, PF-SELECT, PF-GROUP, PF-PATCH, PF-MOUNT, PF-MEM |
+| `perf/browser/editing.perf.spec.ts`       | same command                                                           | `browser-editing.json`                   | PF-TYPE, PF-PASTE                                                                                    |
 | `perf/consumer-bundle.ts`                 | `bun perf/consumer-bundle.ts --json perf/results/consumer-bundle.json` | `consumer-bundle.json`                   | PF-BUNDLE, PF-BUNDLE-CANARY (`check-bundle.ts` -> `bundle-gzip.json` is report only)                 |
-| `apps/examples/tests/perf` (Playwright)   | `bunx playwright test --grep "@perf fetch"`                            | `fetch-session.json`, `fetch-query.json` | PF-FETCH-0, PF-FETCH-DUP, PF-FETCH-QUERY (T-PF-10 on the `perf-finance-split` fixture)                 |
+| `apps/examples/tests/perf` (Playwright)   | `bunx playwright test --grep "@perf fetch"`                            | `fetch-session.json`, `fetch-query.json` | PF-FETCH-0, PF-FETCH-DUP, PF-FETCH-QUERY (T-PF-10 on the `perf-finance-split` fixture)               |
 
 The harness currently drives 100k flat synthetic rows with a zero-latency adapter, not the §10.1
 `perf-finance-split` fixture (`apps/examples/src/examples/perf-finance-split.tsx`, smoke-tested by
@@ -37,6 +37,10 @@ full budget.
 `node perf/browser/items-trace.mjs --dirs base=<build>,new=<build>,copy=<the first again>` measures the reference page "Items" next to a floor
 of the same cells: down, sideways, a tick, select all and the mount, and `--profile down` lists the functions. The builds take turns on
 one thread, so it can be used on a computer that is in use. Results: [items-page.md](../docs/benchmarks/items-page.md).
+
+`node perf/browser/mount-trace.mjs --dirs base=<build>,new=<build>,copy=<the first again>` compares only the mount, mount by mount and
+unthrottled: a minute gives a standard error of 0.4 ms at 1x. `--page bare` takes the bare grid, `new=<build>?grids=one`
+the reference page with one grid, `--throttle 4` the limits' terms, and `--parts <label>` a CPU profile by part (build with `--sourcemap`).
 
 ## The quiet run
 

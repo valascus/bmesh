@@ -40,8 +40,8 @@ Below the threshold the two are equal. Physical values go straight to the DOM.
 ## Heights
 
 Every row is `rowHeight` unless overridden. `setOverrides(map)` replaces all overrides (index to
-absolute px, O(n)); `setOverride(i, px)` changes one (O(log n)). Overrides live as deltas in a
-Fenwick tree that is only allocated on the first override, so uniform rows cost O(1).
+absolute px, O(n)). Overrides live as deltas in a Fenwick tree that is only allocated on the first
+override, so uniform rows cost O(1).
 
 ## Scaled domain
 
@@ -65,7 +65,7 @@ before a geometry change and restore it after, so that row stays put (± 1 px):
 
 ```ts
 const anchor = v.captureAnchor();
-v.setRowHeight(24); // density change; or setOverride, setOverrides, setCount
+v.setRowHeight(24); // density change; or setOverrides, setCount
 if (anchor) el.scrollTop = v.restoreAnchor(anchor, anchor.index /* new index of the row */);
 ```
 

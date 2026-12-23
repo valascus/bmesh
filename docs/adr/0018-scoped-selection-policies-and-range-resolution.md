@@ -1,6 +1,6 @@
 # Scoped selection model, selection policies and range resolution
 
-Status: Accepted (2026-12-23; phase v2-05, all streams). The checkbox column is `columns: [selectionColumn({ header, width, pin })]`: its options sit on the column, agreed by the owner on 2026-12-23 (DV-05-49). Selection is an option of `createGrid`, approved by the owner on 2026-12-22 (see "Opt-in"). Supersedes the selection parts of ADR-0011 ("All-matching selection scope" and "Selection lifecycle"); its partial-apply rules stand. Source: master plan `the v2 plan` D-10, D-11, D-12, §7.1, §7.5, §8.4; deviations DV-05-1 to DV-05-48 in `docs/plans/2026-12-21-phase-v2-05-selection.md`.
+Status: Accepted (2026-12-23; phase v2-05, all streams). The checkbox column is `columns: [selectionColumn({ header, width, pin })]`: its options sit on the column, agreed by the owner on 2026-12-23 (DV-05-49). Selection is an option of `createGrid`, approved by the owner on 2026-12-22 (see "Opt-in"). Supersedes the selection parts of ADR-0011 ("All-matching selection scope" and "Selection lifecycle"); its partial-apply rules stand. Source: the v2 plan D-10, D-11, D-12, §7.1, §7.5, §8.4; deviations DV-05-1 to DV-05-48 in the earlier plan.
 
 ADR-0011 knew two selections: a list of ids, and "all matching" with excluded ids. Neither can say "this group", so ticking a group meant loading its rows. And a deselected row that was not loaded could flip the meaning of the whole selection.
 
@@ -48,6 +48,10 @@ An id whose group is unknown while the view is grouped is looked up with `aux:re
 A range is resolved to ids over the rows on display: loaded rows from the cache, gaps with `getRowIds` or the group's child query. Collapsed groups add nothing. More than the limit (1,000) is trimmed toward the anchor and reported. The anchor goes stale only when the query changes or its row leaves the display. `rangeMode` says how it is applied: `toggle-to-target` (Items page) or `replace-layer` (finance). `Sel.applyRange` has both.
 
 A range is fixed **when the gesture is made**: the rows on display between its ends, what is not loaded between them, the open groups and the query. The answers about its gaps are used only when they can be nothing else than what was there (DV-05-34 has the rule). Rows that are deleted meanwhile are left out; any other announced change that could matter makes the grid read once more, and then select nothing and say so. A newer gesture, Escape, a query change, `stop()`, `destroy()` and 30 seconds without an answer give the range up. The functions are `selectRange(api, id)` for the gesture, `cancelRange(api)`, and `resolveRange(api, anchor, focus)` for the rows alone.
+
+### A search and params are reserved in the scope (council v2-budgets r9, Y2)
+
+`QueryScope` has a place for `search` and `params`, and nothing uses it yet. What a server calls a search is not `contains`, so writing it down as that would select other rows than the user sees, and would become the contract. Until it is decided how they are sent, a select-all under a search of the adapter's own, or under params, takes the loaded rows by id. `Sel.toFilter` throws for whole groups or a select-all with either, `Sel.deserialize` refuses them, a union of them has to be materialised, and a saved one is dropped with the reason `search-or-params`: never widened. The capability `selectionSearchAndParams` is reserved for adapters that can take them. It is false when absent, and the grid sends neither without it. So that a new kind of filter can come later, an adapter refuses a kind that it does not know, and never ignores it; `adapterContract` checks that.
 
 ### Opt-in
 

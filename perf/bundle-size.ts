@@ -1,5 +1,5 @@
 /**
- * Gzip sizes of the perf pages' JavaScript (bmesh vs other-grid), from apps/examples/dist-perf.
+ * Gzip sizes of the perf pages' JavaScript, from apps/examples/dist-perf.
  * Shared chunks (React + the driver) are reported separately so the grid-specific cost is visible.
  * Run after building the perf pages. Writes perf/results/bundle.json.
  */
@@ -29,7 +29,6 @@ const shared = total(pick("driver", ".js"));
 const result = {
   sharedReactAndDriverJs: { rawKB: kb(shared.raw), gzipKB: kb(shared.gzip) },
   bmesh: { js: total(pick("bmesh", ".js")), css: total(pick("bmesh", ".css")) },
-  othergrid: { js: total(pick("othergrid", ".js")), css: total(pick("othergrid", ".css")) },
 };
 const out = {
   sharedReactAndDriverJs: result.sharedReactAndDriverJs,
@@ -37,11 +36,6 @@ const out = {
     gridJsGzipKB: kb(result.bmesh.js.gzip),
     gridJsRawKB: kb(result.bmesh.js.raw),
     cssGzipKB: kb(result.bmesh.css.gzip),
-  },
-  othergrid: {
-    gridJsGzipKB: kb(result.othergrid.js.gzip),
-    gridJsRawKB: kb(result.othergrid.js.raw),
-    cssGzipKB: kb(result.othergrid.css.gzip),
   },
 };
 mkdirSync(join(process.cwd(), "perf/results"), { recursive: true });

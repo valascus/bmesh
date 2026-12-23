@@ -1,6 +1,6 @@
 # View state: what a user saves of a grid
 
-Status: Accepted (2026-12-23). Amends the state part of ADR-0011. Source: master plan `the v2 plan` D-15, §7.13, §8.14, INV-5, INV-11; phase plan `docs/plans/2026-12-21-phase-v2-08-views-linking-live-output.md`, streams (a0) and (a), DV-08-1 to -4 and DV-08-40 to -54. That views are opt-in was decided by council v2-budgets (round 5) and approved by the owner.
+Status: Accepted (2026-12-23). Amends the state part of ADR-0011. Source: the v2 plan D-15, §7.13, §8.14, INV-5, INV-11, streams (a0) and (a), DV-08-1 to -4 and DV-08-40 to -54. That views are opt-in was decided by council v2-budgets (round 5) and approved by the owner.
 
 A _view_ is what a user saves, names and shares: how a grid is laid out, and which slice of the data it shows. `GridState` (ADR-0011) is the wrong unit for that. It also has the state of the session (selection, open groups) and the filter of the app, so a view made of it would bring back things that no view may own.
 

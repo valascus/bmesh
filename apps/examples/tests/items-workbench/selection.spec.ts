@@ -98,9 +98,11 @@ test("T-PX-11 R-PRO-11: the header takes every item, and the selection follows t
     "indeterminate",
     true,
   );
-  // A row that was never on the screen is ticked too.
+  // A row that was never on the screen is ticked too. The last one of the list: the last one in the document
+  // is the focused row from the top, which stays there and is not ticked.
   await viewport(page).evaluate((el) => el.scrollTo(0, el.scrollHeight));
-  await expect(rows(page).last().getByRole("checkbox")).toBeChecked();
+  const last = viewport(page).locator(`[role="row"][aria-rowindex="${all.length + 1}"]`);
+  await expect(last.getByRole("checkbox")).toBeChecked();
 
   const open_ = all.filter((i) => i.status === "outstanding" && i.id !== second);
   await forget(page);

@@ -2,7 +2,6 @@
 "@bmesh/core": minor
 "@bmesh/react": minor
 "@bmesh/adapter-kit": minor
-"@bmesh/adapter-server": minor
 ---
 
 The grid now uses the scoped selection model (`Selection`: base, group rules, id exceptions) in place of the explicit / all-matching one.

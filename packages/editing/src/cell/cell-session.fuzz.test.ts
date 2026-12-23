@@ -1204,7 +1204,7 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
   };
   /** Nothing is on its way: the rows an action gets, the counts and the totals are the server's. */
   const checkQuiet = async (): Promise<void> => {
-    const { queryState, rows } = h.api.getSnapshot();
+    const { queryState } = h.api.getSnapshot();
     const isQuiet =
       h.api.status === "running" &&
       queryState.kind === "success" &&
@@ -1214,6 +1214,11 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
       h.saves.length + h.reads.length + (h.delayed?.length ?? 0) === 0 &&
       h.session.getEditing().every(({ phase }) => phase === "editing" || phase === "draft");
     if (!isQuiet) return;
+    if (grouped) {
+      // The last read of the groups for live changes comes up to a second after them (ADR-0003).
+      h.scheduler.advance(1_100);
+      await h.settle();
+    }
     for (const { id } of h.server.rows) {
       const row = h.api.getRow(id);
       if (row === undefined) continue;
@@ -1234,7 +1239,10 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
     reach("groups compared at rest");
     const wordsOf = ({ key, rowCount, aggregations }: GroupRow<Item>): string =>
       JSON.stringify([key, rowCount, aggregations]);
-    const shown = rows.flatMap((row) => (row.kind === "group" ? [wordsOf(row.group)] : []));
+    // As it is after that read.
+    const shown = h.api
+      .getSnapshot()
+      .rows.flatMap((row) => (row.kind === "group" ? [wordsOf(row.group)] : []));
     const wanted = groups.value.groups.map(wordsOf);
     if (shown.join() !== wanted.join()) {
       problems.push(`groups ${shown.join()}, the server has ${wanted.join()}`);

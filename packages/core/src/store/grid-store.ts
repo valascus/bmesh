@@ -19,14 +19,11 @@ import { createHighlightStore } from "../grid/highlights";
 import { definedProps } from "../grid/internal/defined-props";
 import type { GridEventChannels } from "../grid/internal/events";
 import type { ApiFragment, GridStore } from "../grid/internal/seams";
-import type { Scheduler } from "../grid/scheduler";
 import { createListeners, createSubscriptionsStore } from "../grid/subscriptions";
 import { visibleColumnIdsOf } from "./row-state";
 
 export interface CreateGridStoreOptions<TRow> {
   readonly initial: GridSnapshot<TRow>;
-  /** Reserved for deferred channel flushes (P2); unused today. */
-  readonly scheduler?: Scheduler;
 }
 
 /** The last good projection, kept by `refreshing`/`error` states (from `buildLastGood`). */

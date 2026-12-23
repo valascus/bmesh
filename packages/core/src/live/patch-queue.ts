@@ -1,3 +1,4 @@
+import type { ValuePatch } from "./names-field";
 import type { LivePatch } from "./patch";
 import type { Scheduler } from "../grid/scheduler";
 import type { GridDiagnosticEvent } from "../grid/diagnostic";
@@ -172,10 +173,21 @@ export const createPatchQueue = <TRow>(opts: CreatePatchQueueOptions<TRow>): Pat
           rowSlots.set(patch.rowId, own.set(patch.field, pushPatch(coalesced)));
           break;
         }
-        case "row-update":
+        case "row-update": {
+          // Like a cell: the last row, with what was there before the first of the changes. A change that
+          // one of them made and the last does not name would be lost otherwise.
+          let before = {};
+          rowSlots.get(patch.rowId)?.forEach((slot) => {
+            const own = slots[slot] as ValuePatch<TRow>;
+            const was =
+              own.kind === "row-update" ? own.previousRow : { [own.field]: own.previousValue };
+            before = { ...was, ...before };
+          });
           compactRow(patch.rowId);
-          rowSlots.set(patch.rowId, new Map([[undefined, pushPatch(patch)]]));
+          const whole = { ...patch, previousRow: { ...patch.previousRow, ...before } };
+          rowSlots.set(patch.rowId, new Map([[undefined, pushPatch(whole)]]));
           break;
+        }
         case "row-delete":
           compactRow(patch.rowId);
           pushStructural(patch);

@@ -1,4 +1,3 @@
-import { DirectionProvider } from "@base-ui/react/direction-provider";
 import { Menu } from "@base-ui/react/menu";
 import { defaultMessages, type AdapterResult } from "@bmesh/core";
 import {
@@ -19,7 +18,8 @@ import {
 import type { ReactNode } from "react";
 import { catalogText } from "./catalog-text";
 import { HiddenColumnItems } from "./column-insert";
-import { useHeaderMenu, type Direction } from "./use-header-menu";
+import { HeaderMenu } from "./header-menu";
+import type { Direction } from "./use-header-menu";
 
 export interface BMeshColumnMenuProps<TRow> {
   context: ColumnHeaderSlotContext<TRow>;
@@ -238,7 +238,6 @@ export const BMeshColumnMenu = <TRow,>({
   defaultOpen = false,
   width,
 }: BMeshColumnMenuProps<TRow>) => {
-  const { triggerRef, direction, onOpenChange, leave, finalFocus } = useHeaderMenu();
   const { api, column } = context;
   const isFiltered = useGridSelector(
     api,
@@ -247,34 +246,27 @@ export const BMeshColumnMenu = <TRow,>({
   if (isSystemColumn(column)) return null;
 
   return (
-    <DirectionProvider direction={direction}>
-      <Menu.Root defaultOpen={defaultOpen} modal={false} onOpenChange={onOpenChange}>
-        <Menu.Trigger
-          ref={triggerRef}
-          type="button"
-          aria-label={catalogText(
-            context.messages,
-            isFiltered ? "bmesh.columnMenu.filtered" : "bmesh.columnMenu.ariaLabel",
-            { menu: readLabel(context, "open"), label: context.label },
-          )}
-          data-bmesh-column-menu-trigger=""
-          data-bmesh-filtered={isFiltered ? "" : undefined}
-        >
-          {readLabel(context, "open")}
-        </Menu.Trigger>
-        <Menu.Portal container={context.portalContainer}>
-          <Menu.Positioner side="bottom" align="start">
-            <Menu.Popup data-bmesh-column-menu="" dir={direction} finalFocus={finalFocus}>
-              <ColumnMenuItems
-                context={context}
-                direction={direction}
-                leave={leave}
-                {...(width && { width })}
-              />
-            </Menu.Popup>
-          </Menu.Positioner>
-        </Menu.Portal>
-      </Menu.Root>
-    </DirectionProvider>
+    <HeaderMenu
+      context={context}
+      align="start"
+      isOpen={defaultOpen}
+      aria-label={catalogText(
+        context.messages,
+        isFiltered ? "bmesh.columnMenu.filtered" : "bmesh.columnMenu.ariaLabel",
+        { menu: readLabel(context, "open"), label: context.label },
+      )}
+      data-bmesh-column-menu-trigger=""
+      data-bmesh-filtered={isFiltered ? "" : undefined}
+      items={(leave, direction) => (
+        <ColumnMenuItems
+          context={context}
+          direction={direction}
+          leave={leave}
+          {...(width && { width })}
+        />
+      )}
+    >
+      {readLabel(context, "open")}
+    </HeaderMenu>
   );
 };

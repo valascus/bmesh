@@ -94,8 +94,11 @@ export const defaultFormatValue = <TRow>(
       );
     }
     case "boolean": {
-      const labels = overlay?.booleanLabels ?? { true: "Yes", false: "No" };
-      return value ? labels.true : labels.false;
+      const labels = overlay?.booleanLabels;
+      if (labels) return value ? labels.true : labels.false;
+      // Read here and not with `resolveGridMessage`, which would bring the catalogue into a page without `react`.
+      const word = ctx.messages[value ? "grid.yes" : "grid.no"];
+      return typeof word === "string" ? word : value ? "Yes" : "No";
     }
     case "enum":
       return overlay?.enumLabels?.[String(value)] ?? String(value);

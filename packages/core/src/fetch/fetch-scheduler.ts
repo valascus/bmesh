@@ -16,7 +16,7 @@
  */
 import { ascending } from "../grid/internal/equality";
 import type { LivePatch } from "../live/patch";
-import { changesMatch, namesField } from "../live/names-field";
+import { namedBy, type QueryNames } from "../live/names-field";
 import type { GetRowsResponse, GetRowsResult } from "../adapter/adapter";
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import { err, gridError, type AdapterResult, type GridError } from "../adapter/errors";
@@ -57,12 +57,13 @@ import {
   createFlights,
   isRequestable,
   isRestart,
+  addLate,
   staleReason,
+  withPatches,
   type BlockRun,
   type Flight,
   type FlightsDeps,
   type IssuedRequest,
-  type RowPatch,
 } from "./flights";
 import { createGroupFetch, type GroupFetch } from "./group-fetch";
 import { applyPatchInPlace, makeRoom, patchedRange } from "./block-rows";
@@ -105,6 +106,12 @@ export const READ_AHEAD_SECONDS = 0.3;
 const VELOCITY_WINDOW_MS = 100;
 /** No row came or went for this long: a count that is read now is right. */
 const COUNT_QUIET_MS = 1_000;
+/**
+ * While live patches keep coming, the groups are read again for them at most once a second (ADR-0003). The
+ * requests go out with the frame after the decision: that one is in it. The timer alone tells when the
+ * second is over: a clock may go back, and a timer may be early by it.
+ */
+const REGROUP_MS = 1_020;
 
 export interface PlanBlockRunsInput {
   /** Window + overscan blocks, ascending. */
@@ -171,7 +178,7 @@ export interface FetchSchedulerDeps<TRow> {
   readonly ctx: GridContext<TRow>;
   readonly query: Pick<
     QueryController<TRow>,
-    "rowKey" | "toQuery" | "isGrouped" | "committed" | "shows"
+    "rowKey" | "toQuery" | "isGrouped" | "committed" | "names" | "shows"
   >;
   readonly tasks: TaskScope;
   readonly store: {
@@ -208,10 +215,14 @@ export interface FetchSchedulerDeps<TRow> {
 }
 
 export interface GridFetchScheduler<TRow> extends FetchScheduler<TRow> {
-  /** Invalidates the current key and replans (adapter `onInvalidate`, live patches, api). */
+  /**
+   * Invalidates the current key and replans (adapter `onInvalidate`, live patches, api). `paced`: not
+   * sooner than a second after the last read for a live patch.
+   */
   invalidate(
     reason?: string,
     source?: Extract<FetchReason, { kind: "invalidate" }>["source"],
+    paced?: boolean,
   ): void;
   /**
    * `refresh({ mode })` (D-27). `revalidate`: every block of the current key goes stale and keeps
@@ -239,8 +250,10 @@ export interface GridFetchScheduler<TRow> extends FetchScheduler<TRow> {
   matches(): { readonly count: number | undefined; readonly sure: boolean };
   /** What the adapter says, when it says it: the count of the view may not hold any more. */
   announced(patch?: LivePatch<TRow>): void;
-  /** A refresh waits for the one being answered: what lands until then is out of date already. */
+  /** A refresh, or a read for live patches, waits: what lands until then is out of date already. */
   isOutdated(): boolean;
+  /** Gives up a read for live patches that waits for its second; true when there was one. */
+  dropPaced(): boolean;
   /** What flights outside the blocks need to follow the same rules (child rows). */
   readonly flightDeps: FlightsDeps<TRow>;
   /** Rows above the window changed and it followed them: not a scroll, so nothing is read ahead. */
@@ -332,6 +345,10 @@ export const createFetchScheduler = <TRow>(
   let failedRuns: { viewKey: string; first: number; count: number }[] = [];
   // A refresh or an invalidate during another one: it runs when that one has landed.
   let queuedRestart: (() => void) | undefined;
+  /** It is for a live patch of a grouped view: one a second. */
+  let isPaced = false;
+  /** The second after such a read is not over. */
+  let cancelSecond: (() => void) | undefined;
   // The total the last plan went by (undefined: it knew none), to notice that an answer moved it.
   let plannedTotal: number | undefined;
   // Fling (D-7): velocity in rows/s from scroll deltas between plans; one settle timer per grid.
@@ -374,11 +391,13 @@ export const createFetchScheduler = <TRow>(
     pinned?: Pick<GetRowsResponse<T>, "pinnedTop" | "pinnedBottom">;
     /** Cursor views: the cursor that starts a block, learnt from the answer before it. */
     readonly cursors: Map<number, string>;
+    readonly names: QueryNames;
   }
   const views = new Map<string, FlatView<TRow>>();
   const viewOf = (viewKey: string): FlatView<TRow> => {
     let of = views.get(viewKey);
-    if (!of) views.set(viewKey, (of = { ...createExtent(), cursors: new Map() }));
+    if (!of)
+      views.set(viewKey, (of = { ...createExtent(), cursors: new Map(), names: query.names() }));
     return of;
   };
   /** Rows of the view: counted, estimated, or (a view that grows) once its end was seen. */
@@ -633,15 +652,24 @@ export const createFetchScheduler = <TRow>(
    * A refresh or an invalidate. While another one is being answered it waits for it, so a stream of
    * them faster than the server cannot keep the view from loading (D-P3-12).
    */
-  const restart = (run: () => void): void => {
-    // One that can run now takes the place of one that waited: it reads everything (D-P3-37).
+  const restart = (run: () => void, paced = false): void => {
+    // One that can run now takes the place of one that waited: it reads everything (D-P3-37). So does
+    // one that waits only for an answer: a live patch does not take its place.
+    if (paced && queuedRestart && !isPaced) return;
     queuedRestart = run;
+    isPaced = paced;
     runQueuedRestart();
   };
+  /** The one that waits, if it can run now. The first list of a view lands before a read for a patch. */
+  const dueRestart = (): (() => void) | undefined =>
+    restarting() ||
+    (isPaced && (cancelSecond || (flights.all.size > 0 && !deps.groups().hasRoot())))
+      ? undefined
+      : queuedRestart;
   /** Runs what arrived during the last refresh or invalidate, once that one is done. */
   const runQueuedRestart = (): boolean => {
-    const run = queuedRestart;
-    if (!run || restarting()) {
+    const run = dueRestart();
+    if (!run) {
       checkSettled();
       return false;
     }
@@ -721,10 +749,7 @@ export const createFetchScheduler = <TRow>(
       apply(flight, response) {
         if (response.kind !== "flat") return;
         notePinned(viewKey, response);
-        const rows = response.rows.map((row) => {
-          const patch = flight.patched.get(ctx.getRowId(row)) as RowPatch<TRow> | undefined;
-          return patch ? patch(row) : row;
-        });
+        const rows = response.rows.map(withPatches(flight, ctx.getRowId));
         const range = rangeOf(flight);
         const offset = flight.first * bs;
         const cutShort = isCutShort(response, range, exactCount(response));
@@ -858,21 +883,21 @@ export const createFetchScheduler = <TRow>(
 
   /**
    * A value patch. The loaded row changes in place. A request that reached the server may have read
-   * the row before the change, so its answer gets the patch as well (D-P3-23): no request is
-   * needed, however fast patches come.
+   * the row before the change, so its answer gets the patch as well (D-P3-23), also one for the rows of
+   * a group: no request is needed, however fast patches come.
    */
+  const sentBefore = (): Flight[] =>
+    [...flights.all].filter(({ started, viewKey }) => started && viewKey === query.rowKey());
   const patchRow: FetchScheduler<TRow>["patchRow"] = (source, patch) => {
     const { rowId } = source;
     const current = query.rowKey();
     // The row may match another query now, or none. The current view keeps it until it is read again.
-    outdateViews((viewKey) => viewKey === current || !namesField(source, viewKey));
-    let awaited = false;
-    for (const { viewKey, scope, started, patched } of flights.all) {
-      if (!started || scope !== "root" || viewKey !== current) continue;
-      awaited = true;
-      const earlier = patched.get(rowId) as RowPatch<TRow> | undefined;
-      patched.set(rowId, earlier ? (row: TRow) => patch(earlier(row)) : patch);
-    }
+    outdateViews(
+      (viewKey, { names }) => viewKey === current || !namedBy(source, names, blockCache.row),
+    );
+    const read = sentBefore();
+    for (const { patched } of read) patched.set(rowId, addLate(patched.get(rowId), source));
+    const awaited = read.length > 0;
     const at = cache.locate(rowId).at(-1);
     if (!at) return { row: undefined, awaited };
     const row = patch(at.block.rows[at.index]!);
@@ -1141,7 +1166,7 @@ export const createFetchScheduler = <TRow>(
         if (flights.all.size === 0) deps.groups().sweep();
         // The steps of a cursor walk belong to the refresh that began it: the next one waits.
         const walks = flight.restart && isCursor();
-        const replaced = !walks && queuedRestart !== undefined && !restarting();
+        const replaced = !walks && dueRestart() !== undefined;
         if (replaced || isFling()) {
           // The window is asked again right away, or the rows are passing by: only show them.
           grouped().seedInline();
@@ -1406,6 +1431,8 @@ export const createFetchScheduler = <TRow>(
     }
     if (kind === "query") {
       cancelPlan();
+      cancelSecond?.(); // the first change of another view is read at once
+      cancelSecond = undefined;
       // What is known of a view lives and dies with its cached rows.
       if (blockCache.blocks(viewKey, "root").length === 0) views.delete(viewKey);
       // An adapter tells of changes to the query it was asked for last. When that one is undone before
@@ -1418,9 +1445,11 @@ export const createFetchScheduler = <TRow>(
    * Every cached flat view, or all but the current one, has to be read again: the rows of an earlier
    * query are kept for an undone change, and a refresh or a moved row concerns them as well.
    */
-  const outdateViews = (keeps: (viewKey: string) => boolean = () => false): void => {
+  const outdateViews = (
+    keeps: (viewKey: string, view: FlatView<TRow>) => boolean = () => false,
+  ): void => {
     for (const [viewKey, view] of views) {
-      if (keeps(viewKey)) continue;
+      if (keeps(viewKey, view)) continue;
       blockCache.markAllStale(viewKey);
       // The end is read again too: a shrink (E-24) must not be held up by the old one.
       reopenExtent(view);
@@ -1472,6 +1501,16 @@ export const createFetchScheduler = <TRow>(
     hasData,
     patchRow,
     applyStructural,
+    patchGroup(patch) {
+      for (const { regrouped } of sentBefore()) {
+        regrouped.set(patch.pathKey, { ...regrouped.get(patch.pathKey), ...patch });
+      }
+    },
+    dropPaced() {
+      const had = isPaced && queuedRestart !== undefined;
+      if (had) queuedRestart = undefined;
+      return had;
+    },
     outdateViews: () => outdateViews(),
     askedFor: () => askedFor,
     askAgain() {
@@ -1481,7 +1520,7 @@ export const createFetchScheduler = <TRow>(
     announced(patch) {
       const viewKey = query.rowKey();
       const view = views.get(viewKey);
-      if (view && (!patch || changesMatch(patch, viewKey))) view.doubt = flights.stamp();
+      if (view && (!patch || ctx.named(patch, true))) view.doubt = flights.stamp();
     },
     groupedTotal: () => groupFetch?.totalCount(),
     matches() {
@@ -1500,14 +1539,20 @@ export const createFetchScheduler = <TRow>(
       recheck();
       publishGroupedAfter(grouped().plan({ kind: "window", direction: "down" }, false));
     },
-    invalidate(reason, source = "adapter") {
+    invalidate(reason, source = "adapter", paced) {
       restart(() => {
+        if (paced) {
+          cancelSecond = tasks.after(REGROUP_MS, () => {
+            cancelSecond = undefined;
+            runQueuedRestart();
+          });
+        }
         diagnostics.bumpEpoch();
         const detail = reason !== undefined ? { detail: reason } : {};
         noteReason({ kind: "invalidate", source, ...detail });
         deps.resetForRefetch("invalidate");
         schedulePlan();
-      });
+      }, paced);
     },
     refresh(mode = "reset", reason = { kind: "refresh", mode, source: "api" }) {
       const run = (): void => {
@@ -1542,6 +1587,7 @@ export const createFetchScheduler = <TRow>(
       queryPlannedThisFrame = false;
       startPending = false;
       cancelSettle = undefined;
+      cancelSecond = undefined;
       velocity = 0;
       lastScrollAt = undefined;
       // The next start reads the window again when a refresh was still waiting, and when the

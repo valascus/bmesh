@@ -76,6 +76,9 @@ export const gridMessages = {
   "bmesh.actions.more": "More actions",
   "bmesh.actions.moreFor": "More actions: {rowName}",
   "grid.rowNameFallback": "item without a reference",
+  // The value of a boolean column (core: default-format-value.ts).
+  "grid.yes": "Yes",
+  "grid.no": "No",
 
   // Body states and footer (react: slots.tsx, parts.tsx).
   "bmesh.state.retry": "Try again",

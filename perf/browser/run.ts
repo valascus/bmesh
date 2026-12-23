@@ -1,6 +1,6 @@
 /**
- * `bun run test:perf:browser`: build the perf pages, run the Playwright perf spec (bmesh and, when
- * OTHER_GRID_ROOT has deps installed, other-grid), then record bundle sizes.
+ * `bun run test:perf:browser`: build the perf pages, run the Playwright perf spec, then record
+ * bundle sizes.
  */
 import { spawnSync } from "node:child_process";
 

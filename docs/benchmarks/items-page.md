@@ -77,6 +77,35 @@ without child rows, a frame has 1.4 ms less script and 2.7 less layers: the acti
 - A focused parent row that was scrolled away no longer keeps the room for a chevron in the rows on screen.
 - All else is the same to the pixel: 1440 and 1920 px; at the top, scrolled, hovered, ticked, all ticked.
 
+## The mount, second round
+
+`perf/browser/mount-trace.mjs`: all builds are alive in frames of one page and take turns mount by mount. **Unthrottled, 60 to 90 pairs
+have a standard error of 0.4 ms in a mount of 30**; at 4x it is about 10 ms on the same computer in use. So causes are compared at 1x, and 4x only says how high it is.
+
+Each part taken away from the page as it was (1x, CPU ms, median of 60 pairs, ± one standard error):
+
+| Part                                                             |                               CPU | of it script |
+| ---------------------------------------------------------------- | --------------------------------: | -----------: |
+| Controls of the header cells: two menus for each column          |                          4.0 ±0.3 |          2.5 |
+| Component cells: chips, case ID, actions (and their pinned pane) |                          3.1 ±0.3 |          0.7 |
+| Checkbox column                                                  |                          1.5 ±0.3 |          0.4 |
+| Two grids that are not on screen (70 pairs)                      |                          1.6 ±0.4 |          1.2 |
+| Toolbar; totals; editing and drafts; views; bulk bar             | each under 1, not told from noise |              |
+
+| Mount, 60 pairs, medians                                  | Before |    After | Paired difference |      Copy |
+| --------------------------------------------------------- | -----: | -------: | ----------------: | --------: |
+| CPU to the paint, 1x                                      |   31.8 | **27.5** |         -4.4 ±0.5 | -0.1 ±0.4 |
+| Script, 1x                                                |   17.9 | **13.9** |         -4.2 ±0.1 | +0.3 ±0.2 |
+| Forced layouts                                            |      7 |        6 |                   |           |
+| CPU, the page with one grid, 1x (before: another session) |   30.2 | **25.9** |                   |           |
+| Bare grid, 100k rows, CPU, 1x                             |        |          |          0.0 ±0.1 | +0.1 ±0.1 |
+
+- **Menus and dialogs are made with their first press** (`packages/base-ui/src/late-trigger.tsx`). Not on hover or when the browser is idle:
+  the first press makes the menu in its own event, so there is nothing to prepare, and no button is replaced.
+- **The selection makes an `AbortController` when it asks something**, and not two or three for each grid: aborting one makes an error with its stack.
+- Tried and taken out: reading the first layout of `onLayout` in the next frame. It saved this page about 0.7 ms more (-5.1 ±0.4,
+  in another session), and cost the bare grid 0.2 ms of layout. It is right only when somebody listens, which is not known in that commit.
+
 ## What is left
 
 - **Down, about 12 ms of p95 are out of reach on this page while its columns do not fit.** The floor alone needs 17 to 25 ms at p50, by the
@@ -84,9 +113,7 @@ without child rows, a frame has 1.4 ms less script and 2.7 less layers: the acti
 - **Script in a vertical frame, 9 to 13 ms against 6 for the bare grid.** It is spread thin: React's render and commit of the row 5, the
   store and its listeners 2, the checkbox 0.5, amounts 0.4. No function is above 0.6. Chips and kebabs drawn from a template, as text cells
   are, could save 1 to 2; that needs a renderer that is not React, which is a design question.
-- **The mount.** Three grids are made though one shows (about 10 ms), and each header cell mounts two menus of Base UI. Menus that are made
-  on the first hover or focus are the largest saving that is left. With the toolbar they were about
-  110 ms of script while they rendered twice; what one render costs was not measured apart. It belongs to
-  the header and the Base UI parts, and must not move the words of a header.
+- **The mount.** 26 ms of CPU at 1x also with one grid. Spread thin: rows and cells, the text fit, React, the first size of the viewport.
+  The two grids that are not on screen are 1 to 1.6 ms; the page links them and saves one view for all, so it makes them at once.
 - The bulk bar of the page listens with `api.subscribe`, which is called in each scroll frame (0.2 ms).
 - `perf-finance-split` was not measured again.

@@ -8,7 +8,7 @@ import {
   type ColumnHeaderSlotContext,
 } from "@bmesh/react";
 import { catalogText } from "./catalog-text";
-import { useHeaderMenu } from "./use-header-menu";
+import { HeaderMenu } from "./header-menu";
 
 /** The hidden columns as menu items; one that is chosen appears after the column of the header. */
 export const HiddenColumnItems = <TRow,>({
@@ -55,25 +55,16 @@ export interface BMeshColumnInsertProps<TRow> {
  * keyboard the same list is in the column menu.
  */
 export const BMeshColumnInsert = <TRow,>({ context }: BMeshColumnInsertProps<TRow>) => {
-  const { triggerRef, direction, onOpenChange, leave, finalFocus } = useHeaderMenu();
   if (isSystemColumn(context.column)) return null;
   return (
-    <Menu.Root modal={false} onOpenChange={onOpenChange}>
-      <Menu.Trigger
-        ref={triggerRef}
-        type="button"
-        aria-label={catalogText(context.messages, "bmesh.columns.insert", { label: context.label })}
-        data-bmesh-column-insert-trigger=""
-      >
-        +
-      </Menu.Trigger>
-      <Menu.Portal container={context.portalContainer}>
-        <Menu.Positioner side="bottom" align="end">
-          <Menu.Popup data-bmesh-column-menu="" dir={direction} finalFocus={finalFocus}>
-            <HiddenColumnItems context={context} leave={leave} />
-          </Menu.Popup>
-        </Menu.Positioner>
-      </Menu.Portal>
-    </Menu.Root>
+    <HeaderMenu
+      context={context}
+      align="end"
+      aria-label={catalogText(context.messages, "bmesh.columns.insert", { label: context.label })}
+      data-bmesh-column-insert-trigger=""
+      items={(leave) => <HiddenColumnItems context={context} leave={leave} />}
+    >
+      +
+    </HeaderMenu>
   );
 };

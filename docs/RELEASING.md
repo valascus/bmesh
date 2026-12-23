@@ -15,6 +15,20 @@
 - **Published at 0.1.0:** `@bmesh/core`, `@bmesh/react`, `@bmesh/themes`, `@bmesh/base-ui`, `@bmesh/finance`, `@bmesh/export-excel`, `@bmesh/adapter-kit`, `@bmesh/adapter-rest`, `@bmesh/adapter-devextreme-datasource-loader`, `@bmesh/i18n-i18next`, `@bmesh/multi-grid` (~11 packages).
 - **Not published:** any package marked `private: true` (apps, and any future stub such as `@bmesh/adapter-devextreme-odata`, which is **deferred to v2 with no published stub**).
 
+## Version ranges of the packages
+
+`bun run smoke-install` installs the tarballs with the newest version of each peer that its range allows, and with `--oldest` with the lowest. Both import every entry and check its types.
+
+| Range | Where | Why |
+| --- | --- | --- |
+| `@bmesh/*`: `^<version>`, as a dependency and as a peer | all but core and themes | All packages are released together and use each other's new functions, so one of another minor does not fit. `^` and not the exact version, so that an app has one copy of core. In the repo a dependency says `workspace:^`, and a peer says `*`: Changesets would make the release `1.0.0` when a peer leaves its range. |
+| `react`, `react-dom`: `^19.0.0` | react, base-ui, finance, editing | The compiled code needs `react/compiler-runtime`, which React has since 19. The unit tests run on 19.2.6; on 19.0.0 they passed on 2026-12-23, but for the one that uses `<Activity>`, which came with 19.2. |
+| `@base-ui/react`: `^1.4.1` | base-ui | The tests run on 1.4.1. |
+| `exceljs`: `^4.4.0` | export-excel | The tests run on 4.4.0, which is also the newest that npm finds for the range. |
+| `i18next`: `^26.3.0` | i18n-i18next | The tests run on 26.3.0. Only its types are used. |
+| `vitest`: `^4.1.6`, optional | core | For `@bmesh/core/testing` only. |
+| `hono`: `^4.0.0`, optional | core, adapter-kit | For the test server of the `/testing` entries only. |
+
 ## One-time trusted-publishing bootstrap (manual, before the first CI release)
 
 A new scoped package cannot have package-level trust configured until the package exists on the registry. Bootstrap each shipped package once, locally, by a maintainer with publish rights:
@@ -27,13 +41,14 @@ A new scoped package cannot have package-level trust configured until the packag
 2. Build all packages: `bun run build`.
 3. For each shipped package, publish the initial public version once (creates the package so trust can be attached):
    ```bash
-   npm publish --workspace @bmesh/core --access public
-   # ...repeat per shipped package, or loop over `bun run release:list`
+   bun run release:publish --dry-run   # packs everything and lists what would go out
+   bun run release:publish
    ```
+   Do not use `npm publish` in a package folder or `changeset publish`: both leave `workspace:` ranges in the manifest, and npm cannot install such a package. `release:publish` publishes the tarballs of `scripts/release/pack-packages.ts`, in which each range between the packages is `^<version>`.
 4. In the npm web UI (or `npm trust github` if on npm ≥ 11.10.0), configure a **per-package trusted publisher** for each shipped package pointing at this repo's `.github/workflows/release.yml` (GitHub Actions OIDC). After this, CI publishes tokenlessly — no `NPM_TOKEN`.
 
 ## Ongoing releases (CI, tokenless)
 
 1. Land feature PRs, each carrying a Changeset (`bun run changeset`).
 2. Changesets opens/updates a "Version Packages" release PR. Merging it bumps all packages in lockstep and updates changelogs.
-3. The merge triggers `.github/workflows/release.yml`, which runs the release gate and then `changeset publish` over OIDC (no token, no `--provenance` flag — provenance auto-generates for eligible public packages).
+3. The merge triggers `.github/workflows/release.yml`, which runs the release gate and then `bun run release:publish` over OIDC (no token, no `--provenance` flag — provenance auto-generates for eligible public packages).

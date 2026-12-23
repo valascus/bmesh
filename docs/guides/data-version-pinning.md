@@ -1,8 +1,7 @@
 # Design note: data-version pinning (consistent reads while scrolling)
 
 Status: implemented on `perf/grind-v1` (`@bmesh/adapter-kit` `createVersionPinnedAdapter`,
-`@bmesh/react` `useVersionPinning`). Parity with another grid's `ItemsPage.version` /
-`ItemsPageParam.version` / `isStale` / `reload` (`ItemsView/useItemsPages.ts`).
+`@bmesh/react` `useVersionPinning`).
 
 ## Problem
 
@@ -10,8 +9,8 @@ A server-paged grid reads a large result in many requests: the first window, the
 scrolls, then the children of expanded groups. If the data changes between those requests (a
 finance run lands, another user matches items), rows read later come from a newer version than
 rows read earlier: a row can appear twice, disappear, or a group's children can disagree with its
-count. another grid avoids this by pinning every page of one scroll to the version of the first page, and by
-telling the reader when that version is no longer available ("data moved on — Reload").
+count. The answer is to pin every page of one scroll to the version of the first page, and to
+tell the reader when that version is no longer available ("data moved on — Reload").
 
 ## Decision
 
@@ -39,8 +38,7 @@ undefined`); its response's version becomes the pin. Requests issued while that 
 2. **Every later request** (scroll blocks, group children, refetch of a block) is sent with the pinned
    version.
 3. **Unpin on a new question.** A change of the grid's canonical view query key (filter, sort, group,
-   aggregations — `queryState.viewQueryKey`) clears the pin: a new question reads the current version,
-   as another grid re-reads on a new `stableQueryKey`. Group-children queries don't unpin (they are part of
+   aggregations — `queryState.viewQueryKey`) clears the pin: a new question reads the current version. Group-children queries don't unpin (they are part of
    the same read), which is why the wrapper follows the grid's key instead of hashing each request.
 4. **Stale.** When the source refuses the pinned version (`isStale(error)`), or answers with a
    different version than the pin (defensive: never mix versions), the request fails with
@@ -69,5 +67,4 @@ undefined`); its response's version becomes the pin. Requests issued while that 
 
 - No new `GridErrorKind`: a stale read is `kind: "adapter"` with a typed cause and the exported guard
   `isStaleVersionError(error)`, so the core error union is unchanged.
-- No grid-owned banner UI: `useVersionPinning` is headless; the app renders the banner (as another grid's
-  `ItemsView` does).
+- No grid-owned banner UI: `useVersionPinning` is headless; the app renders the banner.

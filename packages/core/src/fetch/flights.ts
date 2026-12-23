@@ -12,6 +12,8 @@ import { gridError, type AdapterResult, type GridError } from "../adapter/errors
 import type { TrackedRequest } from "../diagnostics/diagnostics";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { FetchScheduler, GridContext, RequestOptions } from "../grid/internal/seams";
+import type { GroupUpdatePatch } from "../group-tree/group-tree";
+import type { LivePatch } from "../live/patch";
 import type { Block, BlockKey, BlockScope, BlockState } from "./block-cache";
 import type { FetchPriority } from "./request-scheduler";
 
@@ -90,14 +92,39 @@ export const singleRequest = (abort: () => boolean): FlightCache => {
   };
 };
 
-/** Turns a row that was read before a live patch into the patched one. */
-export type RowPatch<TRow> = (row: TRow) => TRow;
+/** The values that live patches gave to a row: some fields of it, or the whole row. */
+export interface LateRow {
+  readonly isWhole: boolean;
+  readonly values: object;
+}
+/** `patch` on top of what came for its row before: however many come, it stays one row. */
+export const addLate = <TRow>(
+  earlier: LateRow | undefined,
+  patch: Extract<LivePatch<TRow>, { kind: "cell-update" | "row-update" }>,
+): LateRow =>
+  patch.kind === "row-update"
+    ? { isWhole: true, values: patch.row as object }
+    : {
+        isWhole: earlier?.isWhole === true,
+        values: { ...earlier?.values, [patch.field]: patch.value },
+      };
+
+/** A row of the answer of `flight`, with the values that came while it was on its way. */
+export const withPatches =
+  <TRow>({ patched }: Pick<Flight, "patched">, getRowId: (row: TRow) => string) =>
+  (row: TRow): TRow => {
+    const late = patched.get(getRowId(row));
+    if (!late) return row;
+    return (late.isWhole ? late.values : { ...row, ...late.values }) as TRow;
+  };
 
 export interface Flight {
   /** Issue number: an answer never takes back what a later request or patch has told. */
   readonly issued: number;
   /** Values that live patches gave to rows its answer may bring as they were before. */
-  readonly patched: Map<string, (row: never) => unknown>;
+  readonly patched: Map<string, LateRow>;
+  /** The same for group rows: each `group-update` that came since. */
+  readonly regrouped: Map<BlockScope, GroupUpdatePatch<unknown>>;
   readonly controller: AbortController;
   readonly cache: FlightCache;
   readonly viewKey: string;
@@ -254,6 +281,7 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>, maxAsks = MAX_ASKS)
       const flight: Flight = {
         issued: (issued += 1),
         patched: new Map(),
+        regrouped: new Map(),
         controller: new AbortController(),
         cache,
         viewKey,

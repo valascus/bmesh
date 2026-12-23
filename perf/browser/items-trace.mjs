@@ -1,7 +1,7 @@
 /**
  * Where the time of the reference page "Items" goes, next to a floor (docs/benchmarks/items-page.md).
  *
- *   cd apps/examples && OTHER_GRID_ROOT=none bun x vite build --config vite.perf.config.ts --minify false
+ *   cd apps/examples && bun x vite build --config vite.perf.config.ts --minify false
  *   node perf/browser/items-trace.mjs --dirs new=apps/examples/dist-perf[,base=<other build>] \
  *     [--do down,sideways,tick,all,mount] [--rounds 5] [--turn 1] [--width 1440] [--no-floor | --only-floor] [--profile down] [--out file.json]
  *

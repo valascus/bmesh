@@ -58,7 +58,6 @@ describe("rows on top", () => {
     expect([t.indexOf("new1"), t.indexOf("r0"), t.indexOf("r9")]).toEqual([0, 2, 11]);
     t.grid.selectRows(["new1"]);
     expect(t.grid.isRowSelected("new1")).toBe(true);
-    expect(t.grid.getRowRangeIds("new2", "r1")).toEqual(["new2", "r0", "r1"]);
   });
 
   it("T-CR-08 a row on top shows once, also when its own block has loaded it", async () => {

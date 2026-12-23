@@ -70,10 +70,10 @@ export interface DiagnosticsController {
   noteAdapterSwap(now?: number): void;
   /** A resident block left the cache (LRU/window eviction): a later re-fetch is not a duplicate. */
   noteEvicted(dedupeKey: string): void;
+  /** A live value for which a grouped view reads nothing. */
+  noteSkippedRead(): void;
   /** Drops every listener; later subscriptions are no-ops (INV-13). Called by grid destroy(). */
   dispose(): void;
-  /** Rebuild hook for the lifecycle layer: warns when a grid is rebuilt within 1 s of creation. */
-  noteRebuild(createdAt: number, now?: number): void;
 }
 
 const isAux = (reason: FetchReason): boolean => reason.kind === "aux";
@@ -97,16 +97,6 @@ export const createAdapterChurnDetector = (windowMs = 1000) => {
     if (swaps.length <= 1) return undefined;
     return { kind: "adapter-churn", swapsPerSecond: (swaps.length * 1000) / windowMs };
   };
-};
-
-/** Warns when a grid is rebuilt within `windowMs` of its creation. */
-export const detectRapidRebuild = (
-  createdAt: number,
-  at: number,
-  windowMs = 1000,
-): DevWarning | undefined => {
-  const msSinceCreate = at - createdAt;
-  return msSinceCreate < windowMs ? { kind: "rapid-rebuild", msSinceCreate } : undefined;
 };
 
 /** Warns when a `query-changed` fetch has the same canonical key as the previous row fetch. */
@@ -146,7 +136,6 @@ const createDevWarnings = () => {
       if (r.scope === "root") warn(noOpQueryChange(r.reason, r.queryKey));
     },
     adapterSwap: (at: number): void => warn(adapterChurn(at)),
-    rebuild: (createdAt: number, at: number): void => warn(detectRapidRebuild(createdAt, at)),
   };
 };
 
@@ -172,6 +161,7 @@ export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsCo
   let refetchAfterEviction = 0;
   let staleDropped = 0;
   let aborted = 0;
+  let groupReadsSkipped = 0;
   let nextRequestId = 1;
   let epochStart = 1;
   let epoch = 0;
@@ -212,6 +202,7 @@ export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsCo
         refetchAfterEviction,
         staleDropped,
         aborted,
+        groupReadsSkipped,
       } satisfies DiagnosticsCounters;
     },
   };
@@ -260,6 +251,7 @@ export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsCo
     noteEvicted(dedupeKey) {
       if (blocks.get(dedupeKey) === RESIDENT) blocks.set(dedupeKey, EVICTED);
     },
+    noteSkippedRead: () => void (groupReadsSkipped += 1),
     dispose() {
       disposed = true;
       listeners.clear();
@@ -279,9 +271,6 @@ export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsCo
     noteAdapterSwap(at = now()) {
       if (listeners.size > 0) emit({ kind: "adapter-swapped", gridId });
       dev?.adapterSwap(at);
-    },
-    noteRebuild(createdAt, at = now()) {
-      dev?.rebuild(createdAt, at);
     },
   };
 };

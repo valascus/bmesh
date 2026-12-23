@@ -9,7 +9,6 @@ import {
   createAdapterChurnDetector,
   createDiagnostics,
   createNoOpQueryChangeDetector,
-  detectRapidRebuild,
   trackedRequest,
   type TrackedRequestInit,
 } from "./diagnostics";
@@ -231,13 +230,11 @@ describe("diagnostics", () => {
     expect(diag.api.getCounters().refetchAfterEviction).toBeGreaterThanOrEqual(1);
   });
 
-  it("T-DG-02 adapter-churn and rapid-rebuild detectors", () => {
+  it("T-DG-02 adapter-churn and no-op-query-change detectors", () => {
     const churn = createAdapterChurnDetector();
     expect(churn(0)).toBeUndefined();
     expect(churn(400)).toEqual({ kind: "adapter-churn", swapsPerSecond: 2 });
     expect(churn(2000)).toBeUndefined();
-    expect(detectRapidRebuild(100, 600)).toEqual({ kind: "rapid-rebuild", msSinceCreate: 500 });
-    expect(detectRapidRebuild(100, 1100)).toBeUndefined();
 
     const noOp = createNoOpQueryChangeDetector();
     const qc: FetchReason = { kind: "query-changed", facets: ["filter"] };
@@ -256,8 +253,7 @@ describe("diagnostics", () => {
     diag.api.subscribe((e) => events.push(e));
     diag.noteAdapterSwap(0);
     diag.noteAdapterSwap(10);
-    diag.noteRebuild(0, 50);
-    expect(warnings.map((w) => w.kind)).toEqual(["adapter-churn", "rapid-rebuild"]);
+    expect(warnings.map((w) => w.kind)).toEqual(["adapter-churn"]);
     expect(events).toEqual([
       { kind: "adapter-swapped", gridId: diag.gridId },
       { kind: "adapter-swapped", gridId: diag.gridId },

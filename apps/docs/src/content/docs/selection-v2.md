@@ -213,8 +213,8 @@ Without it the grid selects nothing. `useGridApi` adds it by itself.
 A `Selection` describes the selected rows without listing them:
 
 - `base`: `"none"` or `"all"`. Select all is `base: "all"`, never a root rule.
-- `scope`: a `QueryScope` (`filter`, `search`, `params`, `computedColumns`). The universe that `base`
-  and the rules refer to.
+- `scope`: a `QueryScope` (`filter`, `computedColumns`). The universe that `base` and the rules refer to.
+  `search` and `params` are reserved: `Sel.toFilter` throws for a select-all or whole groups with them.
 - `rules`: one `GroupRule` per ticked or unticked group, keyed by its `PathKey`.
 - `include` / `exclude`: id exceptions with the parent path they were toggled under (`null` = unknown).
 - `range`: the Shift-range layer for `rangeMode: "replace-layer"` (`SelectionRangeLayer`).

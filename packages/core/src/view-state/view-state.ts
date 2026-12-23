@@ -361,7 +361,7 @@ const decode = (raw: unknown, isSlot: (expr: unknown) => boolean): DecodedView =
   // A next version adds its step here.
   if (version < 1) view = fromGridState(view);
 
-  // What is left is not part of a view, e.g. other-grid's `quickFilterValues`.
+  // What is left is not part of a view, e.g. another grid's `quickFilterValues`.
   const {
     version: _version,
     columns = {},
@@ -375,7 +375,7 @@ const decode = (raw: unknown, isSlot: (expr: unknown) => boolean): DecodedView =
     ...others
   } = view;
   const { order, widths, hidden, pinned, labels, ...otherLayout } = recordAt(columns, "columns");
-  // A `density` that is not a { rowHeight } object (e.g. other-grid's "Comfortable") is dropped.
+  // A `density` that is not a { rowHeight } object (e.g. another grid's "Comfortable") is dropped.
   const heights = decodeDensity(density);
   const droppedKeys = Object.keys(others);
   if (density != null && !heights) {
@@ -460,7 +460,7 @@ export const decodeView = (
 /**
  * Decode a persisted view state (JSON string or already-parsed object). Never throws. An older version
  * is migrated; a newer one is an error. Missing facets decode to their empty value; unknown top-level
- * keys (e.g. other-grid's `density`, `quickFilterValues`) are dropped, not treated as errors. `droppedKeys`
+ * keys (e.g. another grid's `density`, `quickFilterValues`) are dropped, not treated as errors. `droppedKeys`
  * has them, and `dropped` everything that was left out, as `applyViewState` reports it.
  */
 export const decodeViewState = (raw: string | unknown): AdapterResult<DecodedView> =>

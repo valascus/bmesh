@@ -83,9 +83,9 @@ const renderCell = ({ value, ctx }: CellRendererProps<Row>) => (
 
 ## Grouped views
 
-A grouped view is server-authoritative on the whole rollup, so live patches to a
-grouped view are **invalidate-only**: the grid refetches rather than patching cells
-in place (ADR-0007). Cell flashes therefore apply to flat (ungrouped) views.
+A grouped view is server-authoritative on the whole rollup. A new value shows at once, and the groups are read
+again only when the view names its field (filter, groups, sort, sums): at once, then at most once a second
+(ADR-0003). Anything else that a group row shows needs a `group-update` or `onInvalidate`.
 
 ## Backpressure
 
@@ -103,4 +103,4 @@ const unsubscribe = api.events.liveBackpressure.subscribe((event) => {
 ## Deferred (v2)
 
 Editing / `writeCells`, undo/redo, presence, and fine-grained in-place patching of
-grouped views are out of scope — grouped views refetch on patch (ADR-0007).
+grouped views (their order and counts) are out of scope (ADR-0003).

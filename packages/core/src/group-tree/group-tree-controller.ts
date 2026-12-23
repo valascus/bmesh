@@ -36,10 +36,10 @@ import {
 import { deepValueEquals } from "../grid/state-codec";
 import type { ChildRows } from "../rows/child-rows-model";
 import {
-  createGroupTreeCore,
+  createGroupTree,
   type ExpansionDefault,
   type ExpansionState,
-  type GroupTreeCore,
+  type GroupTree as PureGroupTree,
   type GroupUpdatePatch,
 } from "./group-tree";
 import {
@@ -74,14 +74,6 @@ export interface GroupTreeControllerDeps<TRow> {
   expansionChanged(kind: "single" | "bulk"): void;
 }
 
-/** What the tree keeps of a group row: not the row itself, which may hold inline children. */
-interface NodeMeta {
-  /** Adapters may add it to a group row; `sentinel` marks an empty group (INV-16). */
-  readonly meta?: { readonly sentinel?: unknown } | undefined;
-}
-
-const metaOf = (group: object): NodeMeta => ({ meta: (group as NodeMeta).meta });
-
 /** Rows and groups a group row brings with it. */
 const inlineSize = <TRow>(children: GroupChildren<TRow> | undefined): number =>
   children === undefined
@@ -90,12 +82,14 @@ const inlineSize = <TRow>(children: GroupChildren<TRow> | undefined): number =>
       ? children.rows.length
       : children.groups.reduce((n, group) => n + 1 + inlineSize(group.children), 0);
 
+type LateGroups = ReadonlyMap<string, GroupUpdatePatch<unknown>>;
+
 export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<TRow> {
-  tree(): GroupTreeCore<TRow, NodeMeta>;
+  tree(): PureGroupTree<TRow>;
   /** The number of rows under a data row changed: resizes its slot. */
   syncChildren(rowId: string): void;
   /** These blocks were evicted: the children that came inline with their groups go with them. */
-  releaseInline(evicted: ReturnType<GroupTreeCore<TRow>["evict"]>): void;
+  releaseInline(evicted: ReturnType<PureGroupTree<TRow>["evict"]>): void;
   /** Forgets the groups that are on no list any more. */
   sweep(): void;
   /**
@@ -103,6 +97,8 @@ export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<
    * refresh asked for the group again: its new answer brings the new children.
    */
   inlineChildren(pathKey: PathKey): GroupChildren<TRow> | "outdated" | undefined;
+  /** What came inline until now is out of date: a refresh, or a live value that it may not have. */
+  outdateInline(): void;
   /** The group row at a path key (`undefined` for the root or an unknown group). */
   group(pathKey: PathKey): GroupRow<TRow> | undefined;
   /**
@@ -125,6 +121,8 @@ export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<
     epoch: number,
     groups: readonly GroupRow<TRow>[],
     childCount: number,
+    /** Each `group-update` that came after it was read. */
+    late?: LateGroups,
   ): BlockSettleOutcome;
   landRows(
     scope: PathKey,
@@ -132,6 +130,7 @@ export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<
     epoch: number,
     rows: readonly TRow[],
     rowCount: number,
+    late?: LateGroups,
   ): BlockSettleOutcome;
 }
 
@@ -182,8 +181,8 @@ export const createGroupTreeController = <TRow>(
   };
   let expansion: GroupExpansion = { expandedGroups: [] };
 
-  const createTree = (state?: ExpansionState): GroupTreeCore<TRow, NodeMeta> =>
-    createGroupTreeCore<TRow, NodeMeta>({
+  const createTree = (state?: ExpansionState): PureGroupTree<TRow> =>
+    createGroupTree<TRow>({
       groupBy: fieldsOf(query.committed().groupBy),
       getRowId: ctx.getRowId,
       blockSize: deps.blockSize(),
@@ -191,7 +190,6 @@ export const createGroupTreeController = <TRow>(
       retained: deps.retained,
       queryKey: query.rowKey(),
       ...(state !== undefined ? { expansion: state } : {}),
-      isSentinel: (input) => input.meta?.meta?.sentinel === true,
     });
   let tree = createTree();
 
@@ -324,12 +322,17 @@ export const createGroupTreeController = <TRow>(
   const pathKeyOf = (group: GroupRow<TRow>): PathKey =>
     encodePathKey(group.path.map((part) => ({ field: String(part.field), value: part.key })));
 
+  const settleLate = (late: LateGroups | undefined, pathKey: PathKey): void => {
+    const patch = late?.get(pathKey);
+    if (patch) controller.update(patch);
+  };
   const landGroups: GroupTreeController<TRow>["landGroups"] = (
     scope,
     blockIndex,
     epoch,
     items,
     childCount,
+    late,
   ) => {
     const parent = groups.get(scope);
     const adopted = items.map((item) => adopt(parent, item));
@@ -342,7 +345,7 @@ export const createGroupTreeController = <TRow>(
       adopted.map((group) => ({
         key: { field: String(group.field), value: group.key },
         rowCount: (group.rowCount as number | null | undefined) ?? null,
-        meta: metaOf(group),
+        meta: (group as { readonly meta?: unknown }).meta, // adapters may add it (INV-16)
         ...(group.children?.kind === "groups"
           ? { childCount: group.children.groups.length }
           : group.childCount !== undefined
@@ -386,7 +389,9 @@ export const createGroupTreeController = <TRow>(
       (key, i) =>
         typeof adopted[i]!.rowCount === "number" || childReported.get(key)?.epoch === epoch,
     );
-    deps.groupsLanded?.(scope, counted);
+    // What the server said of a group since is newer, and no count of the selection is exact by this one.
+    if (late?.size) keys.forEach((key) => settleLate(late, key));
+    else deps.groupsLanded?.(scope, counted);
     return outcome;
   };
 
@@ -407,10 +412,12 @@ export const createGroupTreeController = <TRow>(
     epoch,
     rows,
     rowCount,
+    late,
   ) => {
     const outcome = tree.resolveRows(scope, blockIndex, epoch, rows, { rowCount });
     if (outcome !== "applied") return outcome;
     childReported.set(scope, { count: rowCount, epoch });
+    settleLate(late, scope);
     deps.rowsLanded?.(rows, scope);
     return outcome;
   };
@@ -575,6 +582,7 @@ export const createGroupTreeController = <TRow>(
       const inline = groups.get(pathKey)?.children;
       return inline && (freshInline.has(pathKey) ? inline : "outdated");
     },
+    outdateInline: () => freshInline.clear(),
     group: (pathKey) => groups.get(pathKey),
     child() {
       const { expandedGroups, collapsedGroups } = expansion;
@@ -598,6 +606,7 @@ export const createGroupTreeController = <TRow>(
       return false;
     },
     update(patch) {
+      controller.outdateInline(); // a group in it may be this one
       const group = groups.get(patch.pathKey);
       if (group === undefined) return false;
       const next = {
@@ -608,7 +617,7 @@ export const createGroupTreeController = <TRow>(
           : {}),
         ...(patch.meta !== undefined ? { meta: patch.meta } : {}),
       };
-      if (!tree.applyPatch({ ...patch, meta: metaOf(next) }).applied) return false;
+      if (!tree.applyPatch(patch)) return false;
       // The patch is newer than the count the children came with.
       if (patch.rowCount !== undefined) childReported.delete(patch.pathKey);
       groups.set(patch.pathKey, next);
@@ -646,6 +655,7 @@ export const createGroupTreeController = <TRow>(
     loaded,
     row: rowOf,
     patchRow(rowId, patch) {
+      controller.outdateInline(); // it may have the old value
       const entry = tree.cache.row(rowId);
       if (entry?.kind !== "row") return undefined;
       const row = patch(entry.row);
@@ -707,7 +717,7 @@ export const createGroupTreeController = <TRow>(
     },
     revalidate() {
       tree.markAllStale();
-      freshInline.clear();
+      controller.outdateInline();
     },
     dispose() {
       tree.clear();
