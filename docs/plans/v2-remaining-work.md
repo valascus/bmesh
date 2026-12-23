@@ -139,7 +139,7 @@ No request for a re-render, a resize, a column move or a selection; no duplicate
 
 **Open:**
 
-1. Sizes: cells 25,706 B against 23,330, and 69,497 B minified against 68,534. Everything else is under its ceiling, the typical grid by 8 B only. The hunt of 5.2 comes first; what is left goes to the council, and so does the baseline of the 3% growth limit.
+1. Sizes: cells 25,744 B against 23,330, and 69,734 B minified against 68,534. Everything else is under its ceiling, the typical grid by 8 B only. The hunt of 5.2 comes first; what is left goes to the council, and so does the baseline of the 3% growth limit.
 2. While pages that have landed wait for others that are on their way, nothing is published, also not the scroll offset (T-ED-29 seed 9100204). The rows of the new place come with the last page. Letting the offset through needs a few bytes in core.
 3. When another filter was asked for and undone, the data of a row that is still on screen from before can miss a save until its rows are here again. The cell shows the saved value; `getRow` and an export do not (T-ED-13 seed 40200311, without live patches).
 4. Older than this part and not looked into: soak 70003 (flat cursor) and 70092 (deferred).

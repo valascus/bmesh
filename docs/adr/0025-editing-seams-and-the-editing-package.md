@@ -74,7 +74,7 @@ The loaded blocks are always the server's list, asked for in whole blocks. What 
 
 ## Consequences
 
-- On a typical grid cells cost 25.1 KB gzip, new items 16.7 and both 37.5. Council r10 (Z3) set provisional ceilings of 23,330 B for cells and 18,140 B for new items (`PF-BUNDLE-EDITING`). **Cells are 2,376 B over theirs** (25,706 B), since held rows were built anew and corrected. The parts are in `docs/benchmarks/2026-12-23-editing-size.md`.
+- On a typical grid cells cost 25.1 KB gzip, new items 16.7 and both 37.5. Council r10 (Z3) set provisional ceilings of 23,330 B for cells and 18,140 B for new items (`PF-BUNDLE-EDITING`). **Cells are 2,414 B over theirs** (25,744 B), since held rows were built anew and corrected. The parts are in `docs/benchmarks/2026-12-23-editing-size.md`.
 - An app that edits cells has to wrap its adapter, and a server should remember the `key` of a draft and refuse a save with an old `token`.
 - Without live patches, a change of a colleague shows with the next read, and the count and the totals have a created row only then.
 - The server's own patch about a created row counts as a waiting change with `deferredLive()` (ADR-0024).
