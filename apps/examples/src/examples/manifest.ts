@@ -14,6 +14,7 @@ import { GroupingExample } from "./grouping";
 import { HeadlessUnstyledExample } from "./headless-unstyled";
 import { InteractionsExample } from "./interactions";
 import { ItemsExample } from "./items";
+import { ItemsWorkbenchExample } from "./items-workbench";
 import { LiveExample } from "./live";
 import { MultiGridExample } from "./multi-grid";
 import { NestedGridsExample } from "./nested-grids";
@@ -200,6 +201,14 @@ export const examples: ExampleManifest = [
       "Root with toolbar, chips and bulk bar, a banner row, density and look, and an open-row panel.",
     usesBatteries: true,
     component: ItemsExample,
+  },
+  {
+    id: "items-workbench",
+    title: "Items",
+    summary:
+      "The reference page: two sides of an account in one, two or stacked lists, with every option.",
+    usesBatteries: true,
+    component: ItemsWorkbenchExample,
   },
   {
     id: "export",
