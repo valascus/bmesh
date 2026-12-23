@@ -68,6 +68,13 @@ export interface Resettable {
   dispose(): void;
 }
 
+export interface AutoWidths {
+  /** Undefined while there is nothing to measure. */
+  width(columnId: string): number | undefined;
+  /** Another value once a width that was given, or not given, is another one now. */
+  epoch(): unknown;
+}
+
 export interface GridContext<TRow> {
   /** Never capture the result: P0's `setAdapter` swaps it in place. */
   adapter(): Adapter<TRow>;
@@ -85,8 +92,8 @@ export interface GridContext<TRow> {
   isLive(): boolean;
   /** The deferred live mode, with the `live` option. */
   deferred?: DeferredLive<TRow> | undefined;
-  /** The measured width of an `"auto"` column, with the `viewState` option. */
-  autoWidth?: ((columnId: string) => number | undefined) | undefined;
+  /** The measured widths of `"auto"` columns, with the `viewState` option. */
+  autoWidth?: AutoWidths | undefined;
 }
 
 export interface ApiFragment<TRow, K extends keyof GridApi<TRow>> {

@@ -49,7 +49,8 @@ const equals = (left: unknown, right: unknown, numeric: boolean): boolean => {
 const compare = (left: unknown, right: unknown, numeric: boolean): number | undefined => {
   const [a, b] = comparable(left, right, numeric);
   if (a == null || b == null) return undefined;
-  return a < b ? -1 : a > b ? 1 : 0;
+  // Neither less, nor more, nor equal: they do not compare (a number and "1,000"), and match nothing.
+  return a < b ? -1 : a > b ? 1 : a >= b ? 0 : undefined;
 };
 
 const evaluatePredicateValue = (

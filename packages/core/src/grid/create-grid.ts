@@ -587,18 +587,14 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
           gridError("validation", `setAdapter: the new schema has no column "${missing}".`),
         );
       }
-      const nextLayout = columns.layout(columns.columnsState(), nextNormalized);
-      if (visibleColumnCount(nextLayout) === 0) {
-        return err(gridError("validation", "At least one column must remain visible."));
-      }
+      const visible = columns.validateVisible(columns.columnsState(), nextNormalized);
+      if (!visible.ok) return visible;
       const nextQuery = query.prepare(
         { programmaticFilter: query.programmaticFilter(), columnFilters: query.columnFilters() },
         committed,
         { adapter: next, columns: nextNormalized },
       );
       if (!nextQuery.ok) return nextQuery;
-      const nextKey = query.computeKey(nextQuery.value.viewQuery);
-      if (!nextKey.ok) return err(nextKey.error);
 
       // Commit: stop everything bound to the old adapter, then swap.
       haltActivity();
@@ -625,7 +621,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
           renderRowMetrics: computeRenderRowMetrics([], () => viewport.rowHeight()),
           ...pinnedBands(),
           viewport: { ...s.viewport, scrollTop: 0 },
-          columnLayout: nextLayout,
+          columnLayout: columns.layout(),
         };
         if (columnFilters === undefined) delete nextSnapshot.columnFilters;
         else nextSnapshot.columnFilters = columnFilters;

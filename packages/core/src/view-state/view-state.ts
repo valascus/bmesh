@@ -81,8 +81,9 @@ export type ViewFacet =
 
 /** A part of a view that `applyViewState` left out: this grid cannot have it. */
 export interface DroppedRef {
-  readonly facet: ViewFacet;
-  /** The column id, or the name of the filter slot. */
+  /** `unknown`: something that no view has, e.g. the selection of a saved `GridState`. */
+  readonly facet: ViewFacet | "unknown";
+  /** The column id, the name of the filter slot, or the key in the saved view. */
   readonly ref: string;
   /** A filter was dropped: the user sees more rows than the view promised. Say so. */
   readonly widensResult: boolean;
@@ -112,9 +113,10 @@ export interface ViewStateChange {
   readonly facets: readonly ViewFacet[];
   /**
    * `'api'` for `applyViewState`/`resetViewState`, `'link'` for the copy of a linked grid's change
-   * (`linkColumns`); `'user'` for every other writer.
+   * (`linkColumns`), `'columns'` when the grid got other columns (another adapter, other overlays) and
+   * nobody changed the view; `'user'` for every other writer.
    */
-  readonly origin: "user" | "api" | "link";
+  readonly origin: "user" | "api" | "link" | "columns";
 }
 
 export type ViewStateListener = (state: ViewState, change: ViewStateChange) => void;
@@ -134,8 +136,32 @@ export const VIEW_FACETS: readonly ViewFacet[] = [
   "density",
 ];
 
+/**
+ * What a number in a view, or a list of filter values, may be. Outside of it is no view that somebody
+ * made, but the page would mount every row, or stand still: that part is dropped and reported.
+ */
+const LIMITS = { height: [8, 1_000], width: [8, 10_000], filterValues: [0, 10_000] } as const;
+export const isWithin = (limit: keyof typeof LIMITS, value: number): boolean =>
+  value >= LIMITS[limit][0] && value <= LIMITS[limit][1];
+
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === "object" && !Array.isArray(v);
+
+// ─── What to store ─────────────────────────────────────────────────────────────
+
+const stored = /* @__PURE__ */ new WeakMap<ViewState, ViewState>();
+
+/**
+ * The view to store in place of `view`. It is `view` itself once the user changed something. Until
+ * then, a view that lost a part when it was applied, or that only got the columns of another adapter,
+ * stands for the one before it, and storing it would lose what the user had.
+ */
+export const viewToStore = (view: ViewState): ViewState => stored.get(view) ?? view;
+
+/** @internal */
+export const storeInstead = (view: ViewState, instead: ViewState): void => {
+  if (view !== instead) stored.set(view, instead);
+};
 
 // ─── Equality ──────────────────────────────────────────────────────────────────
 
@@ -241,7 +267,7 @@ const isFilterValue = (v: unknown): v is string | number | boolean =>
       ? Number.isFinite(v)
       : ["string", "boolean", "bigint"].includes(typeof v);
 
-const isHeight = (v: unknown): v is number => isFilterValue(v) && typeof v === "number" && v > 0;
+const isPositive = (v: unknown): v is number => isFilterValue(v) && typeof v === "number" && v > 0;
 
 /** Leaves the decoder; the message is the end of "Invalid view state: ". */
 const refuse = (message: string): never => {
@@ -272,15 +298,17 @@ const entriesAt = <T>(
 };
 
 const isDirection = (v: unknown): v is "asc" | "desc" => v === "asc" || v === "desc";
-const isWidth = (v: unknown): v is ColumnWidth => v === "auto" || isHeight(v);
+const isWidth = (v: unknown): v is ColumnWidth => v === "auto" || isPositive(v);
 const isSide = (v: unknown): v is "start" | "end" => v === "start" || v === "end";
 const isText = (v: unknown): v is string => typeof v === "string";
 
-/** A `density` object (`rowHeight` required); anything else is not a density. */
+/** A `density` object (`rowHeight` required) within the limits; anything else is not a density. */
 const decodeDensity = (raw: unknown): ViewDensity | undefined => {
   if (!isRecord(raw)) return undefined;
   const { rowHeight, headerHeight, groupRowHeight } = raw;
-  return [rowHeight, headerHeight ?? 1, groupRowHeight ?? 1].every(isHeight)
+  return [rowHeight, headerHeight ?? 32, groupRowHeight ?? 32].every(
+    (v) => isPositive(v) && isWithin("height", v),
+  )
     ? (definedProps({ rowHeight, headerHeight, groupRowHeight }) as unknown as ViewDensity)
     : undefined;
 };
@@ -326,10 +354,10 @@ const MIGRATIONS: readonly ((view: Record<string, unknown>) => Record<string, un
   ({ columnFilters, ...view }) => {
     const named = (clauses: unknown): unknown =>
       clauses &&
-      listAt(clauses, "sort and groupBy").map((clause) => ({
-        columnId: (clause as { field?: unknown } | null)?.field,
-        ...(clause as object),
-      }));
+      listAt(clauses, "sort and groupBy").map((clause) => {
+        const { field, ...others } = isRecord(clause) ? clause : {};
+        return { columnId: field, ...others };
+      });
     return {
       filters: columnFilters,
       ...view,
@@ -339,7 +367,29 @@ const MIGRATIONS: readonly ((view: Record<string, unknown>) => Record<string, un
   },
 ];
 
-const decode = (raw: unknown): { state: ViewState; droppedKeys: readonly string[] } => {
+/** A key that may have made the list shorter. */
+const FILTER_KEY = /filter|search|quer|param|scope|where/i;
+
+const isNothing = (v: unknown): boolean =>
+  v == null || v === "" || (typeof v === "object" && Object.keys(v).length === 0);
+
+interface DecodedView {
+  readonly state: ViewState;
+  /** The top-level keys that no view has. */
+  readonly droppedKeys: readonly string[];
+  /** Whatever was left out. */
+  readonly dropped: readonly DroppedRef[];
+}
+
+const decode = (raw: unknown): DecodedView => {
+  const dropped: DroppedRef[] = [];
+  const leaveOut = (facet: ViewFacet | "unknown", others: object, path = ""): void => {
+    for (const [key, value] of Object.entries(others)) {
+      if (isNothing(value)) continue;
+      const widensResult = FILTER_KEY.test(key);
+      dropped.push({ facet: widensResult ? "filters" : facet, ref: path + key, widensResult });
+    }
+  };
   let view = recordAt(isText(raw) ? JSON.parse(raw) : raw, "a view");
   const { version } = view;
   if (typeof version !== "number" || !Number.isInteger(version) || version < 0) {
@@ -361,29 +411,36 @@ const decode = (raw: unknown): { state: ViewState; droppedKeys: readonly string[
     density,
     ...others
   } = view;
-  const layout = recordAt(columns, "columns");
+  const { order, widths, hidden, pinned, labels, ...otherLayout } = recordAt(columns, "columns");
   // A `density` that is not a { rowHeight } object (e.g. other-grid's "Comfortable") is dropped.
   const heights = decodeDensity(density);
   const droppedKeys = Object.keys(others);
-  if (density !== undefined && !heights) droppedKeys.unshift("density");
+  if (density !== undefined && !heights) {
+    droppedKeys.unshift("density");
+    leaveOut("density", { density });
+  }
+  leaveOut("unknown", others);
+  leaveOut("unknown", otherLayout, "columns.");
 
-  const clauses = <T>(list: unknown, path: string, isOptional: boolean): readonly T[] =>
+  const clauses = <T>(list: unknown, path: "sort" | "groupBy", isOptional: boolean): readonly T[] =>
     listAt(list, path).map((clause) => {
-      const { columnId, direction } = isRecord(clause) ? clause : {};
+      const { columnId, direction, ...more } = isRecord(clause) ? clause : {};
       if (!isText(columnId) || !(isDirection(direction) || (isOptional && !direction))) {
         refuse(`${path} must have a columnId and a direction.`);
       }
+      if (more.nulls === "last") delete more.nulls; // the default
+      leaveOut(path, more, `${columnId}.`);
       return definedProps({ columnId, direction }) as T;
     });
   const state: ViewState = {
     version: VERSION,
     columns: {
-      order: idsAt(layout.order ?? [], "columns.order"),
-      widths: entriesAt(layout.widths ?? {}, "columns.widths", "must be > 0 or auto.", isWidth),
-      hidden: idsAt(layout.hidden ?? [], "columns.hidden"),
-      pinned: entriesAt(layout.pinned ?? {}, "columns.pinned", "must be start or end.", isSide),
-      ...(layout.labels !== undefined && {
-        labels: entriesAt(layout.labels, "columns.labels", "must be a string.", isText),
+      order: idsAt(order ?? [], "columns.order"),
+      widths: entriesAt(widths ?? {}, "columns.widths", "must be > 0 or auto.", isWidth),
+      hidden: idsAt(hidden ?? [], "columns.hidden"),
+      pinned: entriesAt(pinned ?? {}, "columns.pinned", "must be start or end.", isSide),
+      ...(labels !== undefined && {
+        labels: entriesAt(labels, "columns.labels", "must be a string.", isText),
       }),
     },
     ...(computedColumns !== undefined && {
@@ -420,18 +477,16 @@ const decode = (raw: unknown): { state: ViewState; droppedKeys: readonly string[
     }),
     ...(heights && { density: heights }),
   };
-  return { state, droppedKeys };
+  return { state, droppedKeys, dropped };
 };
 
 /**
  * Decode a persisted view state (JSON string or already-parsed object). Never throws. An older version
  * is migrated; a newer one is an error. Missing facets decode to their empty value; unknown top-level
- * keys (e.g. other-grid's `density`, `quickFilterValues`) are dropped and reported in `droppedKeys`, not
- * treated as errors.
+ * keys (e.g. other-grid's `density`, `quickFilterValues`) are dropped, not treated as errors. `droppedKeys`
+ * has them, and `dropped` everything that was left out, as `applyViewState` reports it.
  */
-export const decodeViewState = (
-  raw: string | unknown,
-): AdapterResult<{ state: ViewState; droppedKeys: readonly string[] }> => {
+export const decodeViewState = (raw: string | unknown): AdapterResult<DecodedView> => {
   try {
     return ok(decode(raw));
   } catch (cause) {
@@ -494,7 +549,13 @@ export const resolveViewStateRefs = (
     };
   const { columns } = view;
   const order = completeOrder(columns.order.filter(keep("order")), columnIds);
-  const widths = pick(columns.widths, keep("widths"));
+  const widths = pick(
+    columns.widths,
+    keep("widths", (id) => {
+      const width = columns.widths[id]!;
+      return width === "auto" || isWithin("width", width);
+    }),
+  );
   const hidden = [...new Set(columns.hidden)].filter(
     keep("hidden", (id) => !checks.isLocked?.(id)),
   );
@@ -542,7 +603,8 @@ export const viewStateToPatch = <TRow>(
   const columns: NonNullable<ClearableGridStatePatch<TRow>["columns"]> = {};
   const { order, widths, hidden, pinned } = view.columns;
   const inView = new Set(order);
-  const isOther = (id: string): boolean => !inView.has(id);
+  // Not those of columns that are gone: they would come back with the column.
+  const isOther = (id: string): boolean => !inView.has(id) && allIds.includes(id);
   if (changed.has("order")) {
     let next = 0;
     columns.order = completeOrder(current.order, allIds).map((id) =>

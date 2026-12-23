@@ -90,9 +90,10 @@ interface QueryState<TRow> extends ResolvedQuery<TRow> {
   readonly key: string;
 }
 
-/** A whole query: made by `prepare`, input of `assign`. */
+/** A whole query: made by `prepare`, which refuses one that has no key; input of `assign`. */
 export interface QueryAssignInput<TRow> extends ResolvedQuery<TRow>, FilterInputs<TRow> {
   readonly surface: SurfaceState<TRow> | undefined;
+  readonly key: string;
 }
 
 export interface FilterInputs<TRow> {
@@ -109,13 +110,6 @@ export interface PrepareTarget<TRow> extends Partial<ResolveTarget<TRow>> {
   readonly columns?: readonly NormalizedColumn<TRow>[];
   /** Default: as it is, pending changes included. */
   readonly state?: SurfaceState<TRow> | undefined;
-}
-
-export interface QueryAssignResult<TRow> {
-  readonly prevKey: string;
-  readonly nextKey: string;
-  readonly prevViewQuery: ViewQueryState<TRow>;
-  readonly facets: readonly QueryFacet[];
 }
 
 export type QuerySetterKeys =
@@ -149,14 +143,11 @@ export interface GridQueryController<TRow>
     facets: ViewQueryState<TRow>,
     target?: PrepareTarget<TRow>,
   ): AdapterResult<PreparedQuery<TRow>>;
-  /** The canonical row key of a view query (`validation` error for an invalid filter). */
-  computeKey(vq: ViewQueryState<TRow>): AdapterResult<string>;
   /**
    * Silent, immediate replace of the whole state (applyState, setAdapter): cancels a pending
-   * debounce. The caller owns the reset, the fetch and the events. Throws `GridConfigError` for
-   * an invalid key (the caller validated first).
+   * debounce. The caller owns the reset, the fetch and the events, and tells the selection.
    */
-  assign(next: QueryAssignInput<TRow>): QueryAssignResult<TRow>;
+  assign(next: QueryAssignInput<TRow>): QueryCommit;
   emitColumnFilterWarnings(warnings: readonly ColumnFilterWarning[]): void;
   /** Emits the initial-state column-filter warnings, once (on the first start). */
   emitInitialWarnings(): void;
@@ -219,7 +210,6 @@ export const createQueryController = <TRow>(
     const k = canonicalQueryKey(vq, { for: "totals" });
     return k.ok ? k.value : "";
   };
-  const keyOrThrow = (vq: ViewQueryState<TRow>): string => valueOrThrow(computeKey(vq));
 
   // ─── Initial state checks ─────────────────────────────────────────────────────
   // ADR-0011 / T0.1: an unknown columnFilter ref at the initialState RESTORE ingress rejects the
@@ -259,9 +249,18 @@ export const createQueryController = <TRow>(
         hidden: columns.columnsState().hidden,
         ...target,
       }) ?? ok({ viewQuery });
-    return resolved.ok
-      ? ok({ programmaticFilter, columnFilters, warnings, surface: state, ...resolved.value })
-      : resolved;
+    if (!resolved.ok) return resolved;
+    const key = computeKey(resolved.value.viewQuery);
+    return key.ok
+      ? ok({
+          programmaticFilter,
+          columnFilters,
+          warnings,
+          surface: state,
+          key: key.value,
+          ...resolved.value,
+        })
+      : key;
   };
   const initialQuery = valueOrThrow(
     prepare(
@@ -274,10 +273,7 @@ export const createQueryController = <TRow>(
     ),
   );
   let pendingInitialWarnings = initialQuery.warnings;
-  committedState = {
-    ...initialQuery,
-    key: keyOrThrow(initialQuery.viewQuery),
-  };
+  committedState = initialQuery;
   desiredState = committedState;
   let pendingCancel: (() => void) | undefined;
 
@@ -318,6 +314,17 @@ export const createQueryController = <TRow>(
     pendingCancel = undefined;
   };
 
+  /** What the committed state changed: the selection follows it, whoever made the change. */
+  const changeFrom = (prev: QueryState<TRow>): QueryCommit => {
+    const facets = changedFacets(prev, committedState);
+    return {
+      prevKey: prev.key,
+      nextKey: committedState.key,
+      facets,
+      filterChanged: surface?.matchesOther(prev, committedState) ?? facets.includes("filter"),
+    };
+  };
+
   /** Commits the desired state. A committed key change resets the data and demands one plan. */
   const commit = (): boolean => {
     cancelPending();
@@ -325,15 +332,10 @@ export const createQueryController = <TRow>(
     const prev = committedState;
     committedState = desiredState;
     if (prev.key === committedState.key) return false; // canonically equal: no fetch
-    const facets = changedFacets(prev, committedState);
+    const change = changeFrom(prev);
     ctx.diagnostics.bumpEpoch();
-    deps.fetch.noteReason({ kind: "query-changed", facets });
-    deps.selection.onQueryCommitted({
-      prevKey: prev.key,
-      nextKey: committedState.key,
-      facets,
-      filterChanged: surface?.matchesOther(prev, committedState) ?? facets.includes("filter"),
-    });
+    deps.fetch.noteReason({ kind: "query-changed", facets: change.facets });
+    deps.selection.onQueryCommitted(change);
     deps.resetForQuery(committedState.key);
     deps.fetch.demand();
     return true;
@@ -379,8 +381,6 @@ export const createQueryController = <TRow>(
 
     const validation = validateViewQueryRefs(next.viewQuery);
     if (!validation.ok) return validation;
-    const nextKey = computeKey(next.viewQuery);
-    if (!nextKey.ok) return err(nextKey.error);
 
     const columnFiltersChanged = !columnFiltersEqual(next.columnFilters, base.columnFilters);
     const facetsChanged = fullKey(next.viewQuery) !== fullKey(base.viewQuery);
@@ -391,9 +391,9 @@ export const createQueryController = <TRow>(
       !facetsChanged &&
       !columnFiltersChanged
     ) {
-      ctx.diagnostics.warn({ kind: "no-op-query-change", queryKey: nextKey.value });
+      ctx.diagnostics.warn({ kind: "no-op-query-change", queryKey: next.key });
     }
-    desiredState = { ...next, key: nextKey.value };
+    desiredState = next;
     emitColumnFilterWarnings(next.warnings);
     if (columnFiltersChanged) publishColumnFilters(next.columnFilters);
 
@@ -414,18 +414,11 @@ export const createQueryController = <TRow>(
     return ok(undefined);
   };
 
-  const assign = (next: QueryAssignInput<TRow>): QueryAssignResult<TRow> => {
+  const assign = (next: QueryAssignInput<TRow>): QueryCommit => {
     cancelPending();
     const prev = committedState;
-    const key = keyOrThrow(next.viewQuery);
-    committedState = { ...next, key };
-    desiredState = committedState;
-    return {
-      prevKey: prev.key,
-      nextKey: key,
-      prevViewQuery: prev.viewQuery,
-      facets: changedFacets(prev, committedState),
-    };
+    committedState = desiredState = next;
+    return changeFrom(prev);
   };
 
   const toQuery: QueryController<TRow>["toQuery"] = (range) => ({
@@ -553,8 +546,7 @@ export const createQueryController = <TRow>(
     change,
     flush: () => void commit(),
     hasPending: () => desiredState !== committedState,
-    computeKey,
-    shows: (of) => !of || keyOrThrow(of) === committedState.key,
+    shows: (of) => !of || valueOrThrow(computeKey(of)) === committedState.key,
     assign,
     emitColumnFilterWarnings,
     emitInitialWarnings() {

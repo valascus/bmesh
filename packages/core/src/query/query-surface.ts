@@ -14,7 +14,7 @@ import { isFieldBackedColumn, type ColumnDef, type Field } from "../columns/colu
 import type { QueryFacet } from "../diagnostics/fetch-reason";
 import { getColumnFilterOperators } from "../filtering/column-filter-model";
 import { validateFilter } from "../filtering/evaluate-filter";
-import { Operator } from "../filtering/operators";
+import { Operator, validOperatorsByColumnType } from "../filtering/operators";
 import { valueOrThrow } from "../grid/grid-config-error";
 import { filtersCanonicallyEqual } from "../grid/internal/equality";
 import type { ViewQuery } from "../grid/internal/seams";
@@ -152,7 +152,11 @@ const createQuerySurface = <TRow>(
       defs.delete(column.id);
     }
     for (const def of defs.values()) {
-      if (def.id === "" || def.dataType === "actions") {
+      if (
+        def.id === "" ||
+        def.dataType === "actions" ||
+        !Object.hasOwn(validOperatorsByColumnType, def.dataType)
+      ) {
         return invalid(`"${def.id}" cannot be a computed column.`);
       }
       schema.push(computedColumnDef(def));
@@ -353,6 +357,7 @@ const createQuerySurface = <TRow>(
     changed,
     matchesOther,
     view: {
+      keeps: inViews,
       slots: ({ slots }) =>
         Object.fromEntries(Object.entries(slots).filter(([name]) => inViews(name))),
       withSlots: (state, slots) => ({
@@ -411,8 +416,10 @@ const createQuerySurface = <TRow>(
           return invalid(`Use ${setter} for the "${name}" slot.`);
         }
         const kept = inViews(name);
-        if (o?.persist === false) passing.add(name);
-        else passing.delete(name);
+        const wasPassing = passing.has(name);
+        const passes = (isPassing: boolean): void =>
+          void (isPassing ? passing.add(name) : passing.delete(name));
+        passes(o?.persist === false);
         const { [name]: previous, ...others } = surfaceState().slots;
         const [before, key] = [canonicalFilterKey(previous), canonicalFilterKey(filter)];
         if (
@@ -426,7 +433,9 @@ const createQuerySurface = <TRow>(
         }
         const slots = filter === undefined ? others : { ...others, [name]: filter };
         const wait = host().options.filterDebounceMs ?? DEFAULT_FILTER_DEBOUNCE_MS;
-        return change({ slots }, o?.debounce === true ? wait : 0);
+        const applied = change({ slots }, o?.debounce === true ? wait : 0);
+        if (!applied.ok) passes(wasPassing);
+        return applied;
       },
       getFilterSlots: () => surfaceState().slots,
       validateFilter: (filter) => checkFilter(filter, schema(), capabilitiesNow()),

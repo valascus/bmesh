@@ -8,6 +8,7 @@ import {
   type AdapterResult,
   type GridError,
   type ViewState,
+  viewToStore,
 } from "@bmesh/core";
 import { structuralKey } from "../hooks/grid-options";
 
@@ -20,7 +21,8 @@ export interface ViewStorage<T> {
 
 export interface ViewCodec<T> {
   readonly encode: (value: T) => string;
-  readonly decode: (text: string) => AdapterResult<T>;
+  /** `report` is for what can be read only in part. */
+  readonly decode: (text: string, report?: (error: GridError) => void) => AdapterResult<T>;
 }
 
 export interface LocalStorageViewStorageOptions {
@@ -33,9 +35,15 @@ export interface LocalStorageViewStorageOptions {
 
 const viewCodec: ViewCodec<ViewState> = {
   encode: encodeViewState,
-  decode(text) {
+  decode(text, report) {
     const decoded = decodeViewState(text);
-    return decoded.ok ? ok(decoded.value.state) : decoded;
+    if (!decoded.ok) return decoded;
+    const { dropped, state } = decoded.value;
+    if (dropped.length > 0) {
+      const refs = dropped.map(({ ref }) => ref).join(", ");
+      report?.(gridError("validation", `The stored view has parts that no view has: ${refs}.`));
+    }
+    return ok(state);
   },
 };
 
@@ -95,7 +103,7 @@ export function createLocalStorageViewStorage<T>(
       return attempt("read", () => {
         const text = window.localStorage.getItem(key);
         if (text === null) return undefined;
-        const decoded = codec.decode(text);
+        const decoded = codec.decode(text, report);
         return decoded.ok ? decoded.value : report(decoded.error);
       });
     },
@@ -107,6 +115,18 @@ export function createLocalStorageViewStorage<T>(
   return storage;
 }
 
+/** `value` with each view in it as it should be stored; the page state of an app holds them a level down. */
+const toStore = (value: unknown, depth = 0): unknown => {
+  if (typeof value !== "object" || value === null || depth > 2) return value;
+  const view = viewToStore(value as ViewState);
+  if (view !== value) return view;
+  if (Array.isArray(value)) return value.map((item) => toStore(item, depth + 1));
+  if (Object.getPrototypeOf(value) !== Object.prototype) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, member]) => [key, toStore(member, depth + 1)]),
+  );
+};
+
 export interface PersistedViewStateOptions {
   /** How long the value has to be still before it is written, in ms. Default 300. */
   readonly debounceMs?: number;
@@ -115,7 +135,9 @@ export interface PersistedViewStateOptions {
 /**
  * Saves `value` whenever its content changes, also when the page closes or the component goes. The
  * value of the first render is not written: a page that only looks does not replace the view of
- * another tab. Of two tabs that change it, the last one wins.
+ * another tab. Of two tabs that change it, the last one wins. Nor is a view that changed without the
+ * user (`viewToStore`): one that lost a part when it was applied, or that got the columns of a later
+ * adapter.
  *
  * Reading is the other half, once for each grid and before its first request:
  * `viewState({ initial: storage.load })`.
@@ -125,7 +147,8 @@ export const usePersistedViewState = <T>(
   value: T,
   { debounceMs = 300 }: PersistedViewStateOptions = {},
 ): void => {
-  const key = structuralKey(value);
+  const kept = toStore(value) as T;
+  const key = structuralKey(kept);
   /** The storage, and the content it has as far as this component knows. */
   const saved = useRef<{ readonly storage: ViewStorage<T>; readonly key: string }>(undefined);
 
@@ -137,9 +160,9 @@ export const usePersistedViewState = <T>(
     }
     return saveLater(storage, debounceMs, () => {
       saved.current = { storage, key };
-      storage.save(value);
+      storage.save(kept);
     });
-    // `key` is the content of `value`.
+    // `key` is the content of `kept`.
   }, [storage, key, debounceMs]);
 
   // After the effect above: its cleanup stops the timer, this one writes what waited.

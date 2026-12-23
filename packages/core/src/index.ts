@@ -352,6 +352,7 @@ export {
   decodeViewState,
   diffViewState,
   encodeViewState,
+  viewToStore,
 } from "./view-state/view-state";
 export type {
   AppliedView,

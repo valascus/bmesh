@@ -2,6 +2,7 @@
  * `"auto"` column widths (R-APP-41): measured once from the header and the first rows, then kept for
  * as long as the adapter stays. The state and the view keep saying `"auto"` until somebody resizes.
  */
+import type { AutoWidths } from "../grid/internal/seams";
 import { measureText } from "../values/measure-text";
 
 export interface AutoWidthOptions {
@@ -32,12 +33,11 @@ export interface AutoWidthDeps<TRow> {
   relayout(): void;
 }
 
-/** The width of an `"auto"` column; undefined until there is a row. */
 export const createAutoWidths = <TRow>(
   deps: AutoWidthDeps<TRow>,
   { min = 40, max = 1000, measure = measureText }: AutoWidthOptions = {},
-): ((columnId: string) => number | undefined) => {
-  const widths = new Map<string, number>();
+): AutoWidths => {
+  let widths = new Map<string, number>();
   let source: unknown;
   let stopWaiting: (() => void) | undefined;
 
@@ -46,15 +46,21 @@ export const createAutoWidths = <TRow>(
       if (deps.rows().length === 0) return;
       stopWaiting?.();
       stopWaiting = undefined;
+      widths = new Map(widths); // a layout without them was made already
       deps.relayout();
     });
   };
 
-  return (columnId) => {
+  const epoch = (): unknown => {
     if (source !== deps.source()) {
       source = deps.source();
-      widths.clear();
+      widths = new Map();
     }
+    return widths;
+  };
+
+  const width = (columnId: string): number | undefined => {
+    epoch();
     const known = widths.get(columnId);
     if (known !== undefined) return known;
     const rows = deps.rows().slice(0, MAX_ROWS);
@@ -75,8 +81,9 @@ export const createAutoWidths = <TRow>(
       measure(deps.header(columnId)) + HEADER_EXTRA,
       ...[...texts].map((text) => measure(text) + CELL_EXTRA),
     );
-    const width = Math.min(max, Math.max(min, Math.ceil(widest)));
-    widths.set(columnId, width);
-    return width;
+    const fit = Math.min(max, Math.max(min, Math.ceil(widest)));
+    widths.set(columnId, fit);
+    return fit;
   };
+  return { width, epoch };
 };

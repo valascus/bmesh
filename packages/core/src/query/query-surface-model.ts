@@ -98,7 +98,9 @@ export interface ResolveTarget<TRow> {
 
 /** What a view reads and writes (master plan §8.3.1). */
 export interface QuerySurfaceView<TRow> {
-  /** The slots that a view keeps: `user`, and `quick:*` unless it was set with `persist: false`. */
+  /** Whether a view keeps the slot: `user`, and `quick:*` unless it was set with `persist: false`. */
+  keeps(name: string): boolean;
+  /** The slots that a view keeps. */
   slots(state: SurfaceState<TRow>): FilterSlots<TRow>;
   /** `state` with `slots` in place of those that a view keeps. */
   withSlots(state: SurfaceState<TRow>, slots: FilterSlots<TRow>): SurfaceState<TRow>;

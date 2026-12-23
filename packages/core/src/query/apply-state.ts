@@ -247,7 +247,7 @@ export const createApplyState = <TRow>(
     // Of a saved selection that belongs to another query, or whose filter was dropped, only the
     // ticked ids are kept (tagged 'view-change' rather than 'state').
     const announceSelection = selection.change(
-      commit.facets,
+      commit,
       saved?.value,
       prepared.value.warnings.length > 0,
     );

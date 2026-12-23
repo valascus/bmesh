@@ -7,7 +7,8 @@
  * inside one store batch writes it.
  */
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
-import { isFieldBackedColumn, type Field } from "../columns/column-def";
+import type { FilterExpr } from "../adapter/query";
+import { isFieldBackedColumn, type ColumnDef, type Field } from "../columns/column-def";
 import {
   getColumnFilterOperators,
   normalizeColumnFilterModel,
@@ -18,20 +19,25 @@ import type { ApplyStateOptions, GridApi } from "../grid/grid-api";
 import type { ClearableGridStatePatch } from "../grid/grid-state";
 import type { NormalizedColumn } from "../grid/column-overlay";
 import type { GridContext, GridStore } from "../grid/internal/seams";
+import { sameItems } from "../grid/internal/equality";
 import type { GroupTreeController } from "../group-tree/group-tree-controller";
 import type { GridQueryController } from "../query/query-controller";
 import type { QuerySurface } from "../query/query-surface-model";
 import type { ColumnValuesModule } from "../values/column-values";
+import { parseDecimal } from "../values/money";
 import { defaultHeaderHeight, densityOf, type DensityValue } from "../view/density";
 import { createAutoWidths, type AutoWidthOptions } from "./auto-width";
 import {
   completeOrder,
   decodeViewState,
   diffViewState,
+  isWithin,
   pick,
   resolveViewStateRefs,
   shortestDefaults,
+  storeInstead,
   viewStateToPatch,
+  viewToStore,
   type AppliedView,
   type DroppedRef,
   type ViewDensity,
@@ -71,11 +77,33 @@ const isSystemColumn = <TRow>(column: NormalizedColumn<TRow>): boolean =>
 const fieldOf = <TRow>(column: NormalizedColumn<TRow> | undefined): string | undefined =>
   column?.kind === "schema" && isFieldBackedColumn(column.column) ? column.column.field : undefined;
 
-/** Text of a saved view as the type of its column, where nothing is lost by that. */
-const typedValue = (type: string, value: unknown): unknown => {
-  if (typeof value !== "string") return value;
-  if (type === "number" && String(Number(value)) === value) return Number(value);
-  return type === "boolean" && /^(true|false)$/.test(value) ? value === "true" : value;
+/**
+ * A filter value of a saved view as the type of its column, or undefined when it has none: a filter that
+ * cannot compare shows other rows than it says.
+ */
+const typedValue = <TRow>({ type, ...column }: ColumnDef<TRow>, value: unknown): unknown => {
+  const text = String(value);
+  switch (type) {
+    case "number":
+    case "currency": {
+      if (typeof value === "number") return value;
+      if (typeof value !== "string" || !parseDecimal(value).ok) return undefined;
+      return type === "number" && String(Number(value)) === value ? Number(value) : value;
+    }
+    case "date":
+      return typeof value === "object" ||
+        (typeof value === "string" && !Number.isNaN(Date.parse(value)))
+        ? value
+        : undefined;
+    case "boolean":
+      return text === "true" || (text === "false" ? false : undefined);
+    case "string":
+      return typeof value === "object" ? undefined : text;
+    default: {
+      const values = (column as { values?: readonly unknown[] }).values ?? [];
+      return values.find((own) => String(own) === text) ?? value;
+    }
+  }
 };
 
 const isEmpty = (value: object): boolean => Object.keys(value).length === 0;
@@ -112,9 +140,12 @@ const createViewStateController = <TRow>(
       .columns()
       .filter((column) => !isSystemColumn(column))
       .map(({ id }) => id);
-  /** The column that a query clause names, by id or by field. */
-  const idOf = (name: string): string =>
-    columns.byId(name)?.id ?? columns.columns().find((c) => fieldOf(c) === name)?.id ?? name;
+  /** The column that a query clause names: by its field, which may be the id of another one, or its id. */
+  const idOf = (name: string): string => {
+    const isNamed = (c: NormalizedColumn<TRow>): boolean => fieldOf(c) === name;
+    const own = columns.byId(name);
+    return own && isNamed(own) ? name : (columns.columns().find(isNamed)?.id ?? name);
+  };
 
   // ─── Reading ──────────────────────────────────────────────────────────────────
   const slotsNow = (): NonNullable<ViewState["filterSlots"]> =>
@@ -154,30 +185,32 @@ const createViewStateController = <TRow>(
     ...(density && { density }),
   });
 
-  /** What a view is made of: it is made again when one of these is another object. */
-  const sources = (): readonly unknown[] => [
+  // What a view is made of: it is made again when one of these is another object. The columns that the
+  // grid has are not the user's, nor are the filters, which another adapter normalises again.
+  const given = (): readonly unknown[] => [columns.columns(), query.columnFilters()];
+  const chosen = (): readonly unknown[] => [
     columns.columnsState(),
-    columns.columns(),
     query.desired().sort,
     query.desired().groupBy,
-    query.columnFilters(),
     groupTree.expansion(),
     query.state().surface,
     surface?.view.computed(),
     densityOf(deps.api()).getDensity(),
     densityOf(deps.api()).isControlled("density"),
   ];
-  let cache: { readonly of: readonly unknown[]; readonly value: ViewState } | undefined;
+  let cache: {
+    readonly given: readonly unknown[];
+    readonly chosen: readonly unknown[];
+    readonly value: ViewState;
+  };
 
-  const getViewState = (): ViewState => {
-    const of = sources();
-    if (cache && of.every((source, i) => source === cache?.of[i])) return cache.value;
+  const read = (): ViewState => {
     const { order, widths, hidden, pinned } = columns.columnsState();
     const ids = userIds();
     const known = new Set(ids);
     const isKnown = (id: string): boolean => known.has(id);
     const { sort = [], groupBy = [] } = query.desired();
-    const fresh = viewOf(
+    return viewOf(
       {
         columns: {
           order: completeOrder(order, ids),
@@ -199,8 +232,18 @@ const createViewStateController = <TRow>(
         density: densityNow(),
       } as Partial<ViewState>,
     );
-    const value = cache && diffViewState(cache.value, fresh).length === 0 ? cache.value : fresh;
-    cache = { of, value };
+  };
+
+  const getViewState = (): ViewState => {
+    const now = { given: given(), chosen: chosen() };
+    const isSame = cache && sameItems(cache.chosen, now.chosen);
+    if (isSame && sameItems(cache.given, now.given)) return cache.value;
+    let value = read();
+    if (cache && diffViewState(cache.value, value).length === 0) value = cache.value;
+    else if (isSame && cache.given[0] !== now.given[0]) {
+      storeInstead(value, viewToStore(cache.value));
+    }
+    cache = { ...now, value };
     return value;
   };
 
@@ -250,7 +293,11 @@ const createViewStateController = <TRow>(
     lastNotified = next;
     lastColumns = columnsNow;
     if (facets.length === 0) return;
-    for (const listener of Array.from(listeners)) listener(next, { facets, origin });
+    const change = {
+      facets,
+      origin: origin === "user" && viewToStore(next) !== next ? ("columns" as const) : origin,
+    };
+    for (const listener of Array.from(listeners)) listener(next, change);
   };
 
   const listen = (): void => {
@@ -271,23 +318,54 @@ const createViewStateController = <TRow>(
   };
 
   // ─── Applying ─────────────────────────────────────────────────────────────────
-  /** The filter with its values typed as the column has them; undefined when it cannot filter so. */
+  type Slot = NonNullable<ViewState["filterSlots"]>[string];
+
+  /** One value or a list of them, typed; undefined when one does not fit, or when there are too many. */
+  const typed = (column: ColumnDef<TRow>, value: unknown): unknown => {
+    if (value == null) return value;
+    if (!Array.isArray(value)) return typedValue(column, value);
+    const values = value.map((one) => typedValue(column, one));
+    return isWithin("filterValues", values.length) && !values.includes(undefined)
+      ? values
+      : undefined;
+  };
+
+  /** The filter as the grid keeps it; undefined when its column cannot filter so. */
   const filterFor = (id: string, model: ColumnFilterModel): ColumnFilterModel | undefined => {
     const column = columns.byId(id);
-    if (!column || fieldOf(column) === undefined || column.kind !== "schema") return undefined;
-    const { type } = column.column;
-    const typed = Object.fromEntries(
-      Object.entries(model).map(([key, value]) => [
-        key,
-        key === "op"
-          ? value
-          : Array.isArray(value)
-            ? value.map((v) => typedValue(type, v))
-            : typedValue(type, value),
-      ]),
-    ) as ColumnFilterModel;
+    if (column?.kind !== "schema" || fieldOf(column) === undefined) return undefined;
     const operators = getColumnFilterOperators({ column, capabilities: ctx.capabilities() });
-    return operators.includes(typed.op) ? typed : undefined;
+    const { op, ...operand } = model;
+    const [[key, value] = []] = Object.entries(operand);
+    if (!operators.includes(op)) return undefined;
+    // An empty value filters nothing, and the grid does not keep it.
+    return (
+      normalizeColumnFilterModel({ op, ...(key && { [key]: typed(column.column, value) }) }) ??
+      undefined
+    );
+  };
+
+  /** The filter of a slot with typed values; undefined when one does not fit. */
+  const slotFor = (expr: Slot): Slot | undefined => {
+    if (expr.kind === "not") {
+      const child = slotFor(expr.child);
+      return child && { ...expr, child };
+    }
+    if (expr.kind === "and" || expr.kind === "or") {
+      const children = expr.children.map(slotFor);
+      return children.includes(undefined) ? undefined : { ...expr, children: children as Slot[] };
+    }
+    if (expr.kind === "id-in") {
+      return isWithin("filterValues", expr.ids.length) ? expr : undefined;
+    }
+    if (expr.kind !== "predicate") return expr;
+    const { field, value } = expr.predicate;
+    const column = columns.byId(idOf(field));
+    if (column?.kind !== "schema" || value === undefined) return expr;
+    const fit = typed(column.column, value);
+    return fit === undefined
+      ? undefined
+      : { ...expr, predicate: { ...expr.predicate, value: fit } };
   };
 
   /** The slots of a view that this grid can filter by. */
@@ -295,12 +373,14 @@ const createViewStateController = <TRow>(
     slots: NonNullable<ViewState["filterSlots"]>,
     dropped: DroppedRef[],
   ): NonNullable<ViewState["filterSlots"]> =>
-    pick(slots, (ref) => {
-      const inViews = ref === "user" || ref.startsWith("quick:");
-      if (inViews && surface?.api.validateFilter(slots[ref] as never).ok) return true;
-      dropped.push({ facet: "filterSlots", ref, widensResult: true });
-      return false;
-    });
+    Object.fromEntries(
+      Object.entries(slots).flatMap(([ref, expr]) => {
+        const fit = surface?.view.keeps(ref) && slotFor(expr);
+        if (fit && surface!.api.validateFilter(fit as FilterExpr<TRow>).ok) return [[ref, fit]];
+        dropped.push({ facet: "filterSlots", ref, widensResult: true });
+        return [];
+      }),
+    );
 
   const applyViewState: GridApi<TRow>["applyViewState"] = (state, options) => {
     if (deps.isDestroyed()) return err(gridError("lifecycle", "Grid has been destroyed."));
@@ -339,6 +419,7 @@ const createViewStateController = <TRow>(
       filter: filterFor,
     });
     const dropped: DroppedRef[] = [
+      ...decoded.value.dropped,
       ...noComputed.map((ref) => ({ facet: "computedColumns", ref, widensResult: false }) as const),
       ...resolved.dropped,
     ];
@@ -354,8 +435,7 @@ const createViewStateController = <TRow>(
         columns: layout,
         sort,
         groupBy,
-        // An empty value filters nothing, and the grid does not keep it.
-        filters: pick(filters, (id) => Boolean(normalizeColumnFilterModel(filters[id]))),
+        filters,
       },
       {
         ...(surface && { computedColumns: surface.view.computed() ?? [] }),
@@ -364,7 +444,8 @@ const createViewStateController = <TRow>(
         ...(!controlled && wanted.density && { density: wanted.density }),
       },
     );
-    const facets = diffViewState(before, next);
+    // Also against the grid with the computed columns of the view: it may know a width for one of them.
+    const facets = [...new Set([...diffViewState(before, next), ...diffViewState(read(), next)])];
     const inState = facets.filter((facet) => facet !== "density");
     const write = (): AdapterResult<void> => {
       if (inState.length === 0) {
@@ -402,6 +483,10 @@ const createViewStateController = <TRow>(
     }
     notify("api");
     const result: AppliedView = { applied: getViewState(), dropped, ignored };
+    // Not over what is stored: that still has what was dropped here.
+    if (dropped.length > 0 && result.applied !== before) {
+      storeInstead(result.applied, viewToStore(before));
+    }
     viewApplied.emit(result);
     return ok(result);
   };
@@ -442,7 +527,13 @@ export const viewState = ({ initial, autoWidth }: ViewStateOptions = {}): ViewSt
   initial,
   create: (deps) => createViewStateController(deps, autoWidth),
   open(api) {
-    const saved: unknown = typeof initial === "function" ? initial() : initial;
+    let saved: unknown = initial;
+    try {
+      if (typeof initial === "function") saved = initial();
+    } catch (cause) {
+      console.error("[bmesh] viewState.initial could not be read:", cause);
+      return;
+    }
     if (saved === undefined || saved === null) return;
     // Nobody can listen to the grid yet, and a view that is left out shows other rows than the user
     // saved: said on the console, in production too.
@@ -451,6 +542,8 @@ export const viewState = ({ initial, autoWidth }: ViewStateOptions = {}): ViewSt
     if (!applied.ok) {
       console.error(`[bmesh] viewState.initial was rejected: ${applied.error.message}`);
     } else if (lost.length > 0) {
+      const whole = decodeViewState(saved);
+      if (whole.ok) storeInstead(applied.value.applied, whole.value.state);
       console.error(
         `[bmesh] viewState.initial has parts that this grid cannot have: ${lost.join(", ")}`,
       );
