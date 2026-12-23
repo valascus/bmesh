@@ -36,6 +36,8 @@ interface Kind {
   readonly isShared?: boolean;
   /** Now and then the server is down, or a page fails. */
   readonly fails?: boolean;
+  /** Now and then a row gets another id, as one that the app had named itself. */
+  readonly renames?: boolean;
   readonly options?: Parameters<typeof mountHeld>[0];
 }
 /** A grid without any read-ahead is not what an app has: here it is one row (T-BC-51 is the other case). */
@@ -67,6 +69,7 @@ const KINDS: readonly Kind[] = [
 const RANDOM: readonly Kind[] = KINDS.flatMap((kind) => [
   kind,
   { ...kind, name: `${kind.name}, reads fail`, fails: true },
+  ...(kind.live ? [{ ...kind, name: `${kind.name}, new ids`, renames: true }] : []),
 ]);
 
 const run = async (seed: number, kind: Kind): Promise<string[]> => {
@@ -93,6 +96,8 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
   /** Saved since the list was read as a whole: these may be elsewhere. */
   const saved = new Set<string>();
   const typed = { id: "", text: "" };
+  /** Rows that have another id now, by the old one. */
+  const renamed = new Map<string, string>();
   /** A colleague changes the list in this step: rows shift as they always did. */
   let isOthers = false;
   /** What happened to the list since the query was asked for: a colleague changed it, a save moved a row. */
@@ -158,6 +163,9 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
       steady();
     else was.ids.clear();
     const ids = h.screen().filter((id) => id !== "-");
+    for (const [id, next_] of renamed) {
+      if (ids.includes(id) && ids.includes(next_)) say(`${id} is on screen as ${next_} too`);
+    }
     if (new Set(ids).size < ids.length) say(`a frame with a double: ${h.screen().join()}`);
     // With live patches the grid hears of a change one frame later.
     if (!live && !kind.isShared && !isAsking) contiguous("a frame with ");
@@ -220,8 +228,25 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     for (let i = 0; i < 3; i += 1) await h.settle();
     if (count() > before) say(`${count() - before} requests at rest`);
   };
+  const rename = async (): Promise<void> => {
+    const previousRow = server.all()[luck(server.all().length)]!;
+    const { id } = previousRow;
+    if (renamed.has(id)) return;
+    // Rows of one rank keep their order.
+    const row = { ...previousRow, id: `${id.split(".")[0]}.${log.length + 1}` };
+    log.push(`${id} is ${row.id}`);
+    const all = server.all() as (typeof row)[];
+    all[all.indexOf(previousRow)] = row;
+    renamed.set(id, row.id);
+    // Until the list was read it has the old one.
+    saved.add(id).add(row.id);
+    h.channel.push([{ kind: "row-update", rowId: id, row, previousRow }]);
+    await h.settle();
+    if (luck(2) === 0) await h.second();
+  };
   const step = async (): Promise<void> => {
     const before = server.log.length;
+    if (kind.renames && luck(5) === 0) await rename();
     if (kind.fails && luck(6) === 0) {
       if (server.state.isDown) await up();
       else log.push("the server is down");
@@ -326,6 +351,8 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     session.cancel();
     await land();
     for (const id of Array.from(h.saves.keys())) answer(id);
+    await land();
+    if (kind.renames) await h.second();
     await land();
     if (kind.isShared) {
       api.refresh();

@@ -400,8 +400,9 @@ const create = <TRow>(
     /** The places of the first of them, and behind the last one, now. */
     let from: number | undefined;
     let next: number | undefined;
-    for (const { state, start, ids } of all) {
+    for (const { state, start, ids: old } of all) {
       if (state === "ready" || start > end) continue;
+      const ids = old.map((rowId) => renamed.get(rowId) ?? rowId);
       const last = start + ids.length;
       if (ids.includes(first)) from = start + ids.indexOf(first);
       // A row further down in a block that is not read can have come from there: only its first ones count.
