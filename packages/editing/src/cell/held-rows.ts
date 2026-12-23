@@ -107,6 +107,7 @@ const NOBODY = {
   leaving: ignore,
   left: ignore,
 };
+const asSaved = <TRow>(step: LivePatch<TRow>) => ({ ...step, origin: "save" }) as LivePatch<TRow>;
 const REREAD = { kind: "invalidate", source: "adapter", detail: "held-rows" } as const;
 const cancelled = (): AdapterResult<never> => err(gridError("aborted", "Request cancelled."));
 
@@ -302,8 +303,9 @@ const create = <TRow>(
   /** Where the pages that were answered start, by their first row. */
   const offsets = new Map<string, number>();
   /**
-   * Rows are about to land. What is out of date goes on behind the last of them that it has: a row that was not loaded moved in before it, and nobody knew by how much that shifts it. Else
-   * it is cut at the wrong row, and while a row is held on screen it is not read again.
+   * Rows are about to land. What is out of date goes on before the first and behind the last of them that it
+   * has: a row that was not loaded moved past it, and nobody knew by how much that shifts it. Else it is cut
+   * at the wrong row, and while a row is held on screen it is not read again.
    */
   const align = (landing: readonly TRow[]): void => {
     const first = landing[0] === undefined ? "" : ctx.getRowId(landing[0]);
@@ -313,31 +315,43 @@ const create = <TRow>(
     if (offset === undefined || ctx.adapter().subscribe === undefined) return;
     const end = offset + landing.length;
     const lands = new Set(landing.map(ctx.getRowId));
-    const old = blocks().filter(({ state, start }) => state !== "ready" && start <= end);
-    /** The place behind that row now. */
+    const all = blocks();
+    /** The places of the first of them, and behind the last one, now. */
+    let from: number | undefined;
     let next: number | undefined;
-    for (const { state, start, ids } of old) {
+    for (const { state, start, ids } of all) {
+      if (state === "ready" || start > end) continue;
+      const last = start + ids.length;
+      if (ids.includes(first)) from = start + ids.indexOf(first);
       // A row further down in a block that is not read can have come from there: only its first ones count.
       const isRead = state === "loading";
-      if (!isRead && next !== start && start + ids.length <= end) continue;
+      if (!isRead && next !== start && last <= end) continue;
       ids.every((rowId, i) => {
         if (lands.has(rowId)) next = start + i + 1;
         return isRead || lands.has(rowId);
       });
     }
-    if (next === undefined || next === end) return;
-    const by = end - next;
-    const all = blocks();
-    for (const [i, { key, state, start, rows }] of all.entries()) {
-      const last = start + rows.length;
-      if (last <= next) continue;
-      // Only what joins on to it: behind places that were not loaded nobody knows what follows.
-      if (state === "ready" || start > next) return;
-      const after = all[i + 1];
-      const isFree = !after || (after.state !== "ready" && after.start === last);
-      cache.setRows(key, start + by, rows.slice(0, isFree ? undefined : after.start - start - by));
-      next = last;
-    }
+    // Only what joins on to it: behind places that were not loaded nobody knows what follows.
+    const shift = (isUp: boolean, by: number, edge: number): void => {
+      for (let i = isUp ? all.length - 1 : 0; i >= 0 && i < all.length; i += isUp ? -1 : 1) {
+        const { key, state, start, rows } = all[i]!;
+        const last = start + rows.length;
+        if (isUp ? start >= edge : last <= edge) continue;
+        if (state === "ready" || (isUp ? last < edge : start > edge)) return;
+        edge = isUp ? start : last;
+        if (isUp && state === "loading") continue;
+        // It gives way to one that stays.
+        const beside = all[isUp ? i - 1 : i + 1];
+        const its = beside && beside.start + (isUp ? beside.rows.length : 0);
+        const isFree = !beside || (beside.state !== "ready" && its === edge);
+        const over = isFree ? 0 : Math.max(0, isUp ? its! - start - by : last + by - its!);
+        const cut = isUp ? over : 0;
+        cache.setRows(key, start + by + cut, rows.slice(cut, rows.length - over + cut));
+      }
+    };
+    if (next !== undefined && next !== end) shift(false, end - next, next);
+    // One that came in before them can be anywhere there: a place at the edge loads then.
+    if (from !== undefined && from > offset) shift(true, offset - from, from);
   };
   let isHooked = false;
   const hook = (): void => {
@@ -425,7 +439,7 @@ const create = <TRow>(
     if (isPaged) stay();
     version += 1;
     if (kept.length > 0) {
-      const steps = kept.map((step) => ({ ...step, origin: "save" }) as LivePatch<TRow>);
+      const steps = kept.map(asSaved);
       kept = [];
       noteGoing([...rows].filter((rowId) => !apart.has(rowId)));
       show(() => push(steps));
@@ -466,6 +480,25 @@ const create = <TRow>(
     return firstIndex <= at && at <= lastIndex;
   };
 
+  /** Rows on screen are out of date, for a reason that is not the held rows, and this page has them. */
+  const isInDoubt = (range: Query<TRow>["range"]): boolean => {
+    if (range.kind !== "offset") return false;
+    const { firstVisibleIndex, lastVisibleIndex } = deps.projection().serverRange(seen());
+    return blocks().some(
+      ({ state, start, rows: { length } }) =>
+        state !== "ready" &&
+        start <= Math.min(lastVisibleIndex, range.offset + range.limit - 1) &&
+        start + length > Math.max(firstVisibleIndex, range.offset),
+    );
+  };
+  /** The steps that were kept, for the blocks; their rows stay where they are drawn. */
+  const takeKept = (): typeof kept => {
+    const steps = kept;
+    setApart(steps.map(({ rowId }) => rowId));
+    kept = [];
+    return steps;
+  };
+
   const rows: HeldRows<TRow> = {
     own(next) {
       owner = next;
@@ -480,12 +513,7 @@ const create = <TRow>(
     isApart: (rowId) => apart.has(rowId),
     keep: (step) => void kept.push(step),
     isKept: (rowId) => kept.some((step) => step.rowId === rowId),
-    takeKept() {
-      const steps = kept;
-      setApart(steps.map(({ rowId }) => rowId));
-      kept = [];
-      return steps;
-    },
+    takeKept,
     drop(rowId) {
       if (apart.delete(rowId)) version += 1;
     },
@@ -517,6 +545,9 @@ const create = <TRow>(
         );
         if (isFree || isNeeded(range)) {
           if (release(range.kind === "offset")) return cancelled();
+        } else if (kept.length > 0 && isInDoubt(range)) {
+          // The rows stay where they are, drawn apart, and the list under them is read.
+          push(takeKept().map(asSaved));
         } else if (before.size > 0) return cancelled(); // not for rows that nobody sees yet
         if (signal?.aborted) return cancelled();
       }

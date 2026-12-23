@@ -127,7 +127,7 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     const reads = server.log.slice(readBefore).map((r) => `${r.reason} ${r.offset}+${r.limit}`);
     readBefore = server.log.length;
     const line = `${log.length} ${log.at(-1)} | ${scrollTop / HEIGHT}: ${h.screen().join()} | ${reads.join("; ")}`;
-    if (line !== traced) process.stdout.write(`${line}\n`);
+    if (line !== traced) console.info(line);
     traced = line;
   };
   api.subscribe(() => {
@@ -320,6 +320,11 @@ const FIXED: readonly (readonly [seed: number, kind: string])[] = [
   [3_200_019, "live"],
   [3_600_055, "polled, a page is cut short"],
   [5_000_208, "live, about counted"],
+  // The same with the block before it, after a row that was not loaded had left.
+  [5_000_269, "live, few blocks kept"],
+  [5_000_269, "live, about counted"],
+  // The rows on screen were out of date, and were not read again as long as a held row was in view.
+  [6_300_207, "live, about counted"],
 ];
 
 describe("T-ED-35 a saved row and the rows around it, against a server of its own", () => {
