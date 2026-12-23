@@ -184,9 +184,7 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
   const contiguous = (when = ""): void => {
     if (!quiet()) return;
     // The page that has a colleague's row failed: the grid says so, and shows the rows of before (INV-15).
-    const { queryState } = api.getSnapshot();
-    const isFailed = "blockError" in queryState && queryState.blockError !== undefined;
-    if (live && kind.fails && (queryState.kind === "error" || isFailed)) return;
+    if (live && kind.fails && saysFailed()) return;
     const { sort, filter } = api.getState();
     const query = { sort, filter, range: { kind: "offset", offset: 0, limit: 1 } } as never;
     const rest = server
@@ -244,6 +242,27 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     h.channel.push([{ kind: "row-update", rowId: id, row, previousRow }]);
     await h.settle();
     if (luck(2) === 0) await h.second();
+  };
+  /** The grid says that a page on screen failed, or that all of them did (INV-15). */
+  const saysFailed = (): boolean => {
+    const { queryState } = api.getSnapshot();
+    return (
+      queryState.kind === "error" ||
+      ("blockError" in queryState && queryState.blockError !== undefined)
+    );
+  };
+  /** Nothing is on its way and nothing failed: no place is blank, and the user can reach the rest of the list. */
+  const filled = (): void => {
+    if (!quiet() || server.state.isDown || saysFailed()) return;
+    const screen = h.screen();
+    const { length } = server.list();
+    if (screen.includes("-")) say(`blank, and nothing is asked for: ${screen.join()}`);
+    const { scrollTop } = api.getSnapshot().viewport;
+    const size = api._displayRows().size();
+    // Without live patches nobody tells of a colleague's row.
+    if (!kind.isShared && size < length && scrollTop / HEIGHT >= size - SHOWN) {
+      say(`the list ends at ${size} of ${length}, and nothing is asked for`);
+    }
   };
   const step = async (): Promise<void> => {
     const before = server.log.length;
@@ -336,6 +355,7 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     if (!kind.isShared) contiguous();
     editorKept();
     await rested();
+    filled();
     const asked = server.log.length - before;
     if (asked > 40) say(`${asked} requests in one step`);
   };

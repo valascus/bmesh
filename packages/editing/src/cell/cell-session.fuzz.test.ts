@@ -1419,7 +1419,7 @@ const run = async (seed: number, mode: Mode, fails = false): Promise<string[]> =
     const before = h.requests.length + h.grouped.length;
     const problem = await restless(h);
     if (problem !== undefined) problems.push(problem);
-    checkWords(); // before the next step hides a row that they are about
+    check(); // before the next step: a row that went, or what was said, is about this one
     const asked = h.requests.length + h.grouped.length - before;
     if (asked > 30) problems.push(`${asked} requests in one step`);
   };
