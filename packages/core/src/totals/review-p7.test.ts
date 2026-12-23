@@ -59,6 +59,46 @@ describe("ready totals are those of the rows on screen", () => {
     }
   }
 
+  it("the same, and the query in between does not show the row: the adapter tells nothing of it", async () => {
+    const h = await openPayments(rows);
+    h.grid.setFilter(inAccount("A"));
+    await h.settle();
+    h.grid.setFilter(inAccount("Z"));
+    await h.settle(150); // its rows are here, its totals are not
+    h.server.set("c", { account: "A" });
+    await h.settle(5);
+    h.grid.setFilter(inAccount("A"));
+    await h.settle(10_000);
+    if (h.state().status === "ready")
+      expect(centsOf(h.sums())).toBe(sumShown(h.grid.getLoadedRows()));
+    h.grid.destroy();
+  });
+
+  it.each(["insert", "invalidate"] as const)(
+    "defer: a sort takes a change into the list, and the list stays stale for a newer one (%s)",
+    async (newer) => {
+      const h = await openPayments(rows, { grid: { live: deferredLive() } });
+      h.server.rowsMs = 10;
+      h.grid.setSort([{ field: "amount", direction: "desc" }]);
+      await h.settle(5);
+      h.server.rowsMs = 60;
+      h.server.set("a", { amount: "20.00" });
+      if (newer === "insert") h.server.insert(payment("n"));
+      else {
+        await h.settle(5);
+        h.server.invalidate();
+      }
+      await h.settle(20_000);
+      const { live } = h.grid.getSnapshot();
+      const list = `stale ${live!.stale}, ${h.grid.getLoadedRows().length} rows`;
+      if (h.state().status === "ready")
+        expect(`${list}: ${centsOf(h.sums())}`).toBe(
+          `${list}: ${sumShown(h.grid.getLoadedRows())}`,
+        );
+      h.grid.destroy();
+    },
+  );
+
   it("refresh: the totals answer before the rows", async () => {
     const h = await openPayments(rows, { isLive: false });
     Object.assign(h.server, { rowsMs: 400, totalsMs: 50 });
