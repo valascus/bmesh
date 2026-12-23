@@ -1002,8 +1002,9 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       });
       if (isEmpty(of)) of.since = undefined;
     }
-    if (query.isGrouped() && stateNow().stale) {
+    if (query.isGrouped() && !taken && !isAsking() && stateNow().stale) {
       // Reading the groups again would show what waits: the row stays in its group until the apply.
+      // When they are being read already, that answer can be older than the save: they are read again.
       selection.announced(patch, true);
       live.notePatch(patch);
       live.applyValue(patch);

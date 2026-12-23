@@ -129,14 +129,21 @@ const STATES = [
   "said Saved",
   "a query loads after a save",
   "a colleague's changes of two fields in turn",
+  "what waits is applied",
+  "applied under an open editor",
+  "a save while changes wait",
   "groups compared at rest",
   "rows compared at rest",
 ] as const;
+/** `deferred`: live changes wait until the user applies them. */
+type Mode = "polled" | "live" | "deferred";
 const reached = new Map<string, number>();
 const reach = (state: (typeof STATES)[number]): void =>
   void reached.set(state, (reached.get(state) ?? 0) + 1);
 
-const run = async (seed: number, live: boolean): Promise<string[]> => {
+const run = async (seed: number, mode: Mode): Promise<string[]> => {
+  const live = mode !== "polled";
+  const isDeferred = mode === "deferred";
   const next = random(seed);
   const pick = <T>(items: readonly T[]): T => items[next(items.length)]!;
   const verdicts: { settle(message?: string): void }[] = [];
@@ -147,6 +154,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     rows: ROWS,
     live,
     frozen,
+    deferred: isDeferred,
     columns,
     sources: { payable: "amount", alias: "name" },
     editors: { alias: { kind: "text" } },
@@ -171,6 +179,10 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   const own = new Map<string, number>();
   const told = new Map<string, number>();
   const answered = new Map<string, number>();
+  /** Patches that wait until the user applies them. */
+  let waitingTold: [string, number][] = [];
+  /** What becomes of the edits of a row whose delete waits. */
+  const leaving = new Map<string, () => void>();
   /** Patches on their way through the frame. */
   let arriving: [string, number][] = [];
   const entered = new Map<string, Entered>();
@@ -186,6 +198,8 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     late?: PendingSave;
   }[] = [];
   const orphanSaves = new Set<PendingSave>();
+  /** Every save of an adapter that was replaced. */
+  const oldSaves = new Set<PendingSave>();
   /** Saves that were given up, and what they were for. */
   const lateSaves = new Map<PendingSave, Entered["sent"]>();
   /** What the screen has: `@bmesh/react` writes a row when it changes; not while it is not loaded. */
@@ -497,7 +511,8 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       const isLoading = h.api.getSnapshot().queryState.kind !== "success";
       if (isLoading && (churned.has(row.id) || gone.has(row.id))) return;
       if (h.api.getRow(row.id) === undefined || h.api.status !== "running") return;
-      for (const each of cellsOf(row.id, field)) arriving.push([each, at]);
+      const to = isDeferred ? waitingTold : arriving;
+      for (const each of cellsOf(row.id, field)) to.push([each, at]);
     };
     if (h.delayed === null) arrive();
     else late.push(arrive);
@@ -581,7 +596,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       log.push(`answer ${key}${isBare ? " without a row" : ""}`);
       if (!orphanSaves.has(save)) answered.set(key, handledAt.get(save)!);
       const side = besides.get(save);
-      if (!orphanSaves.has(save) && h.api.status === "running") {
+      if (!orphanSaves.has(save) && !oldSaves.has(save) && h.api.status === "running") {
         // Without a row nobody knows which field a column without one has changed.
         const isTold = !isBare || !key.endsWith(".alias");
         for (const each of cellsOf(save.request.rowId, sourceOf(key))) {
@@ -590,7 +605,8 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
           }
         }
       }
-      if (side && !isBare && !orphanSaves.has(save) && h.api.status === "running") {
+      // What waits and says the same goes on waiting.
+      if (side && !isDeferred && !isBare && !orphanSaves.has(save) && h.api.status === "running") {
         if (h.api.getRow(save.request.rowId) !== undefined) {
           for (const each of cellsOf(save.request.rowId, side.field))
             arriving.push([each, side.at]);
@@ -678,8 +694,16 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       };
       if (h.api.status !== "running") isBehind = true;
       log.push(`delete ${id}`);
-      if (h.delayed === null) heard();
-      else late.push(heard);
+      const arrives = (): void => {
+        if (!isDeferred || !isVisible(id) || h.api.status !== "running") heard();
+        else {
+          gone.add(id);
+          churned.add(id);
+          leaving.set(id, heard);
+        }
+      };
+      if (h.delayed === null) arrives();
+      else late.push(arrives);
       h.emit([{ kind: "row-delete", rowId: id, row: row!, index }]);
       return;
     }
@@ -700,6 +724,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     log.push(`insert ${id}`);
     if (h.api.status !== "running") isBehind = true;
     const isBack = (): void => {
+      leaving.delete(id);
       churned.add(id);
     };
     if (h.delayed !== null) late.push(isBack);
@@ -755,7 +780,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   const inTurn = async (): Promise<void> => {
     const { queryState } = h.api.getSnapshot();
     const isCalm =
-      live &&
+      mode === "live" &&
       h.api.status === "running" &&
       queryState.kind === "success" &&
       !h.failReads &&
@@ -788,6 +813,24 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     }
   };
 
+  const applyWaiting = async (): Promise<void> => {
+    if (!isDeferred || h.api.status !== "running") return;
+    if (h.api.getSnapshot().live?.stale) {
+      reach("what waits is applied");
+      if (openKey() !== undefined) reach("applied under an open editor");
+    }
+    log.push("apply");
+    const patches = waitingTold;
+    const applied = h.api.applyPending();
+    await tick(true);
+    const isDone = await Promise.race([applied, Promise.resolve(undefined)]);
+    const { live: state, queryState } = h.api.getSnapshot();
+    // While the rows are read again the list is the one of before.
+    if (!isDone?.ok || state?.stale || queryState.kind !== "success") return;
+    waitingTold = waitingTold.filter((entry) => !patches.includes(entry));
+    for (const [key, at] of patches) told.set(key, Math.max(told.get(key) ?? 0, at));
+  };
+
   // ── The app ──
 
   const swapAdapter = (): void => {
@@ -805,7 +848,9 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       }
     }
     // The next session does not know whose these are.
-    for (const { request } of h.saves) {
+    for (const each of h.saves) {
+      const { request } = each;
+      oldSaves.add(each);
       others.add(`${keyOf(request.rowId, request.columnId)}=${String(request.value)}`);
     }
     if (typed && !entered.has(typed.key))
@@ -814,6 +859,8 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     entered.clear();
     asked.clear();
     arriving = [];
+    waitingTold = [];
+    leaving.clear();
     late.length = 0;
     if (h.delayed !== null) h.delayed = [];
     for (const read of h.reads) abandoned.add(read);
@@ -845,8 +892,20 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       await commitOpen("enter");
       const save = flightOn(key);
       if (save === undefined || handled.has(save)) return;
+      if (isDeferred) await tick(true); // the count follows with the frame
+      const waits = h.api.getSnapshot().live;
+      if (waits?.stale) reach("a save while changes wait");
       handle(save);
-      if (handled.has(save)) answer(save, true);
+      if (!handled.has(save)) return;
+      answer(save, true);
+      if (!isDeferred || besides.has(save) || h.delayed !== null) return;
+      await tick(true);
+      const { pendingCount } = h.api.getSnapshot().live!;
+      const isRead = isOtherQuery() || h.api.getSnapshot().live!.reason === "invalidate";
+      if (!isRead && pendingCount > waits!.pendingCount)
+        problems.push(
+          `the user's own save waits to be applied ${JSON.stringify([waits, h.api.getSnapshot().live, grouped])}`,
+        );
     },
     type,
     () => commitOpen(pick(["enter", "blur", "tab"] as const)),
@@ -941,6 +1000,8 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       if (h.session.discard(rowId, columnId)) reach("the user gives up waiting");
     },
     inTurn,
+    applyWaiting,
+    applyWaiting,
     delay,
     arrive,
     arrive,
@@ -1111,6 +1172,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     const isQuiet =
       h.api.status === "running" &&
       queryState.kind === "success" &&
+      h.api.getSnapshot().live?.stale !== true &&
       !isBehind &&
       !h.failReads &&
       h.saves.length + h.reads.length + (h.delayed?.length ?? 0) === 0 &&
@@ -1158,6 +1220,15 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       // A value that waited behind the same value goes too when that answer was not sure.
       if (flights.length > 0)
         of(key).sent ??= { value: String(value), failed: false, waits: false };
+    }
+    for (const [id, heard] of leaving) {
+      const { kind } = h.api.getSnapshot().queryState;
+      const isHeard = h.session
+        .getEditing()
+        .some(({ rowId, error }) => rowId === id && error === "This item was removed");
+      if (!isHeard && (isVisible(id) || !/^(success|error)$/.test(kind))) continue;
+      leaving.delete(id);
+      heard();
     }
     const { marks, hidden, editor } = h.session.getView();
     openedInGerman();
@@ -1334,7 +1405,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   return report(problems);
 
   function report(found: readonly string[]): string[] {
-    return found.length === 0 ? [] : [`seed ${seed} live ${live}`, ...found, ...log];
+    return found.length === 0 ? [] : [`seed ${seed} ${mode}`, ...found, ...log];
   }
 };
 
@@ -1346,15 +1417,15 @@ beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] 
 afterEach(() => void vi.useRealTimers());
 
 describe("T-ED-13 random edits, answers, patches and views against a model", () => {
-  for (const live of [false, true]) {
-    it(`after every step an unmarked cell is the server's (${live ? "live" : "polled"})`, async () => {
+  for (const mode of ["polled", "live", "deferred"] as const) {
+    it(`after every step an unmarked cell is the server's (${mode})`, async () => {
       const seeds =
         ONE === undefined
           ? [...FOUND, ...Array.from({ length: RUNS }, (_, i) => FROM + i)]
           : [Number(ONE)];
       const failed: string[][] = [];
       for (const seed of seeds) {
-        const problems = await run(seed, live);
+        const problems = await run(seed, mode);
         if (problems.length > 0) failed.push(problems);
       }
       if (failed.length > 0) {

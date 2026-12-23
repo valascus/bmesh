@@ -302,7 +302,8 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
           handle() {
             const at = server.rows.findIndex(({ id }) => id === request.rowId);
             const field = sources[request.columnId] ?? (request.columnId as keyof Item);
-            const row = { ...server.rows[at]!, [field]: request.value } as Item;
+            const before = server.rows[at]!;
+            const row = { ...before, [field]: request.value } as Item;
             server.rows[at] = row;
             if (server.stream) {
               emit([
@@ -311,7 +312,7 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
                   rowId: row.id,
                   field: field as "name",
                   value: request.value,
-                  previousValue: request.previous,
+                  previousValue: before[field],
                 },
               ]);
             }

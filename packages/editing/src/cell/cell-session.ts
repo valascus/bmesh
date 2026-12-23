@@ -612,7 +612,10 @@ export const createEditSession = <TRow>(
 
   /** The grid shows what was handed to it: from here on its row is the only truth. */
   const settleCell = (cell: Cell<TRow>): void => {
-    if (cell.saved === undefined || ledger.isQueued(cell.rowId, fieldOf(cell.column))) return;
+    if (cell.saved === undefined) return;
+    const row = api.getRow(cell.rowId) ?? cell.row ?? ({} as TRow);
+    const fields = [...fieldsIn(cell.column, row)];
+    if (fields.some((field) => ledger.isQueued(cell.rowId, String(field)))) return;
     cell.saved = undefined;
     changed(cell.rowId, cell.columnId);
   };
@@ -731,9 +734,14 @@ export const createEditSession = <TRow>(
     const left = new Set(showing(rowId, disputed).map(({ id }) => id));
     const ending = waiting.filter(({ columnId }) => !left.has(columnId)); // B
     if (!isOpen) doubted.delete(rowId);
+    const inList = (cell: Cell<TRow>): unknown => valueIn(cell, api.getRow(rowId) ?? row);
     const own = new Set(
       ending
-        .filter((cell) => isMine(cell, valueIn(cell, row)))
+        // Or the list does not have the save yet that this read is newer than.
+        .filter(
+          (cell) =>
+            isMine(cell, valueIn(cell, row)) || !cell.rules.same(cell.doubt!.value, inList(cell)),
+        )
         .flatMap(({ column }) => [...fieldsIn(column, row)]),
     );
     const isLater = (cell: Cell<TRow>): boolean =>
@@ -1539,8 +1547,10 @@ export const createEditSession = <TRow>(
       return !isEcho;
     });
     // A delete that waits is not in the list yet: see `published`.
-    for (const rowId of removed) if (isDeferred()) leaving.add(rowId);
-    if (!isDeferred()) removed.forEach(rowRemoved);
+    for (const rowId of removed) {
+      if (isDeferred() && isShown(rowId)) leaving.add(rowId);
+      else rowRemoved(rowId);
+    }
     return passed;
   };
   /** The save on its way that this patch can be the echo of: its answer hands the row over (A). */
