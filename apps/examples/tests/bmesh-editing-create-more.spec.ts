@@ -425,6 +425,38 @@ test("PF-PASTE items that an app adds one by one take their room once", async ({
   expect(lowest).toBeGreaterThanOrEqual(0);
 });
 
+test("PF-PASTE what an app adds or takes away in one task is drawn in one commit", async ({
+  page,
+}) => {
+  await countCommits(page);
+  await page.setViewportSize({ width: 1000, height: 1400 });
+  await page.reload();
+  await expect(rows(page).first()).toBeVisible();
+  await button(page, "New item").click();
+  await expect(field(page, 0, "payee")).toBeFocused();
+  await page.waitForTimeout(500);
+  const run = (count: number, goes: boolean): Promise<{ commits: number; ms: number }> =>
+    page.evaluate(
+      async ([adds, isLeaving]) => {
+        const { draftSession } = window as unknown as Shown;
+        const w = window as unknown as { commits: number };
+        const before = w.commits;
+        const start = performance.now();
+        const ids = Array.from({ length: adds }, () => draftSession.source.add().value);
+        if (isLeaving) draftSession.source.removeAll(ids);
+        const ms = performance.now() - start;
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        return { commits: w.commits - before, ms };
+      },
+      [count, goes] as const,
+    );
+  const [some, gone, many] = [await run(8, false), await run(8, true), await run(400, false)];
+  test.info().annotations.push({ type: "400 adds (ms)", description: String(many.ms) });
+  await expect(drafts(page)).toHaveCount(409);
+  expect([some, many].map(({ commits }) => commits)).toEqual([1, 1]);
+  expect(gone.commits).toBeLessThanOrEqual(1);
+});
+
 test("INV-18 new items while the list reads: the list has as many rows as without them", async ({
   page,
 }) => {

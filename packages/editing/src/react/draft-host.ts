@@ -27,7 +27,7 @@ export interface BandHost {
   /** The fields of a row were drawn: the focus may wait for one of them. */
   drawn(): void;
   /**
-   * There are this many drafts now. Before the commit that draws them it takes
+   * There are this many drafts now. At the end of the task, and before the commit that draws them, it takes
    * the room for those that are new, and tells the grid how high its list is. Then that commit draws the list
    * as well; else the list would hear of it after the layout, and draw its rows again.
    */
@@ -152,6 +152,7 @@ export const createBandHost = <TRow>(
   };
   /** How many there are, as `count` heard last. */
   let drafts = 0;
+  let isAsked = false;
   /** The grid was told of a room that was not there yet. */
   let isTold = false;
   const tellRoom = (): void => {
@@ -178,6 +179,7 @@ export const createBandHost = <TRow>(
     );
   };
   const takeRoom = (): void => {
+    isAsked = false;
     nearby = undefined;
     const drawn = rows();
     const more = drafts - drawn.length;
@@ -319,7 +321,10 @@ export const createBandHost = <TRow>(
     count(now) {
       if (now === drafts) return; // each key comes here
       drafts = now;
-      takeRoom();
+      // Once for all that a task adds. The drafts of the store are heard of here before React hears of them,
+      // so this comes before its commit.
+      if (!isAsked) queueMicrotask(takeRoom);
+      isAsked = true;
     },
     isNear(number) {
       if (nearby === undefined) {
