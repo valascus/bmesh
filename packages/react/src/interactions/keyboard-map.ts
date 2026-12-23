@@ -38,8 +38,6 @@ export interface KeyContext {
   readonly rtl: boolean;
   /** An editor is open (editor-first precedence: it swallows grid shortcuts). */
   readonly editorOpen: boolean;
-  /** A menu or popover is open (it handles its own keys). */
-  readonly menuOpen: boolean;
   /** Focus is inside a nested control of the cell (widget mode). */
   readonly widgetMode: boolean;
   /** The focused cell's column is the selection column. */
@@ -62,8 +60,6 @@ export interface KeyContext {
   /** Text input composition in progress (IME): Enter never commits/acts. */
   readonly composing: boolean;
 }
-
-export type ContextMenuKind = "header" | "row" | "group";
 
 export type GridCommand =
   /** Not a grid key here: the browser (or the editor / menu / control) handles it. */
@@ -96,7 +92,7 @@ export type GridCommand =
   | { readonly type: "copy" }
   | { readonly type: "escape"; readonly clear: "range" | "range-then-selection" }
   | { readonly type: "open-column-menu" }
-  | { readonly type: "context-menu"; readonly target: ContextMenuKind };
+  | { readonly type: "context-menu" };
 
 const NONE: GridCommand = /* @__PURE__ */ Object.freeze({ type: "none" });
 const NOOP: GridCommand = /* @__PURE__ */ Object.freeze({ type: "noop" });
@@ -126,14 +122,7 @@ const logicalKey = (ctx: KeyContext, key: string): string => {
 };
 
 const isNavigationKey = (key: string): boolean =>
-  key === "ArrowUp" ||
-  key === "ArrowDown" ||
-  key === "ArrowLeft" ||
-  key === "ArrowRight" ||
-  key === "Home" ||
-  key === "End" ||
-  key === "PageUp" ||
-  key === "PageDown";
+  /^(Arrow(Up|Down|Left|Right)|Home|End|Page(Up|Down))$/.test(key);
 
 const navigate = (ctx: KeyContext, key: string, mod: boolean, extend: boolean): GridCommand => {
   const { rowIndex: row, columnIndex: column } = ctx;
@@ -248,8 +237,8 @@ const resolveBody = (ctx: KeyContext, chord: KeyChord, key: string): GridCommand
 
 /** §8.20: one key map for header and body. Exhaustive over the table; everything else is "none". */
 export const resolveKey = (ctx: KeyContext, chord: KeyChord): GridCommand => {
-  // Precedence: open editor → open menu/popover → widget mode → grid.
-  if (ctx.editorOpen || ctx.menuOpen) return NONE;
+  // Precedence: open editor → widget mode → grid. An open menu keeps its keys to itself.
+  if (ctx.editorOpen) return NONE;
   if (ctx.widgetMode) {
     return chord.key === "Escape" || chord.key === "F2" ? { type: "exit-widget" } : NONE;
   }
@@ -265,16 +254,7 @@ export const resolveKey = (ctx: KeyContext, chord: KeyChord): GridCommand => {
   }
 
   if (key === "ContextMenu" || (key === "F10" && chord.shift)) {
-    switch (ctx.rowKind) {
-      case "header":
-        return { type: "context-menu", target: "header" };
-      case "group":
-        return { type: "context-menu", target: "group" };
-      case "control":
-        return NONE;
-      default:
-        return { type: "context-menu", target: "row" };
-    }
+    return ctx.rowKind === "control" ? NONE : { type: "context-menu" };
   }
 
   if (key === "Escape") {

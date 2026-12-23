@@ -1,6 +1,17 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { renderGridOverlay } from "./slots";
+import { resolveGridState, type GridStateInput } from "./slots";
+
+/** The content of the state, for a body without slots of the app. */
+const renderGridOverlay = (input: Partial<GridStateInput<unknown>>) =>
+  resolveGridState({
+    queryState: { kind: "idle" },
+    rowCount: 0,
+    slots: {},
+    retry: () => {},
+    empty: { hasFilter: false, activeSlots: [], clearFilters: () => {} },
+    ...input,
+  })?.content;
 
 describe("BMesh slots", () => {
   it("renders the default skeleton when loading without rows", () => {
@@ -25,7 +36,7 @@ describe("BMesh slots", () => {
       </>,
     );
 
-    expect(screen.getByRole("alert").textContent).toBe("Failed");
+    expect(screen.getByRole("alert").textContent).toBe("FailedTry again");
   });
 
   it("T-ST-05 renders an inline Try again for a block error while rows stay on screen", () => {

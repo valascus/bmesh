@@ -50,31 +50,23 @@ export const LoadingSkeleton = () => (
   </div>
 );
 
-export const ErrorBanner = ({
-  error,
-  retry,
-}: {
-  error: GridError;
-  retry?: (() => void) | undefined;
-}) => {
+export const ErrorBanner = ({ error, retry }: { error: GridError; retry: () => void }) => {
   const format = useOwnMessages();
   return (
     <div role="alert" className="bmesh-error-banner">
       <span>{error.message}</span>
-      {retry ? (
-        <button type="button" className="bmesh-state-action" tabIndex={-1} onClick={retry}>
-          {format("bmesh.state.retry")}
-        </button>
-      ) : null}
+      <button type="button" className="bmesh-state-action" tabIndex={-1} onClick={retry}>
+        {format("bmesh.state.retry")}
+      </button>
     </div>
   );
 };
 
-export const EmptyState = ({ context }: { context?: GridEmptyRenderContext }) => {
+export const EmptyState = ({ context }: { context: GridEmptyRenderContext }) => {
   const format = useOwnMessages();
   return (
     <div role="status" className="bmesh-empty-state">
-      {context?.reason === "no-results" ? (
+      {context.reason === "no-results" ? (
         <>
           <span>{format("bmesh.state.noMatch")}</span>
           <button
@@ -99,18 +91,18 @@ export const isGridBusy = <TRow,>(queryState: GridQueryState<TRow>): boolean =>
 export interface GridStateInput<TRow> {
   queryState: GridQueryState<TRow>;
   rowCount: number;
-  slots?: BMeshSlots<TRow> | undefined;
-  retry?: () => void;
-  empty?: Omit<GridEmptyRenderContext, "reason"> | undefined;
+  slots: BMeshSlots<TRow>;
+  retry: () => void;
+  empty: Omit<GridEmptyRenderContext, "reason">;
 }
 
 /** Which state (if any) the Body shows, and its content. */
 export const resolveGridState = <TRow,>(
   input: GridStateInput<TRow>,
 ): { kind: GridStateKind; content: ReactNode } | undefined => {
-  const { queryState, rowCount, slots } = input;
+  const { queryState, rowCount, slots, retry } = input;
   if (queryState.kind === "loading" && rowCount === 0) {
-    return { kind: "loading", content: slots?.renderLoading?.() ?? <LoadingSkeleton /> };
+    return { kind: "loading", content: slots.renderLoading?.() ?? <LoadingSkeleton /> };
   }
   const isError = queryState.kind === "error";
   // INV-15: some window blocks failed while rows are on screen: an inline "Try again" row.
@@ -122,32 +114,24 @@ export const resolveGridState = <TRow,>(
   if (error !== undefined) {
     const context: GridErrorRenderContext = {
       error,
-      retry: input.retry ?? (() => undefined),
+      retry,
       hasRows: !isError || rowCount > 0,
     };
     return {
       kind: "error",
-      content: slots?.renderError?.(context) ?? <ErrorBanner error={error} retry={input.retry} />,
+      content: slots.renderError?.(context) ?? <ErrorBanner error={error} retry={retry} />,
     };
   }
   if (queryState.kind === "success" && rowCount === 0) {
-    const base = input.empty ?? {
-      hasFilter: false,
-      activeSlots: [],
-      clearFilters: () => undefined,
-    };
+    const { hasFilter } = input.empty;
     const context: GridEmptyRenderContext = {
-      ...base,
-      reason: base.hasFilter ? "no-results" : "no-data",
+      ...input.empty,
+      reason: hasFilter ? "no-results" : "no-data",
     };
     return {
-      kind: context.reason === "no-results" ? "no-results" : "empty",
-      content: slots?.renderEmpty?.(context) ?? <EmptyState context={context} />,
+      kind: hasFilter ? "no-results" : "empty",
+      content: slots.renderEmpty?.(context) ?? <EmptyState context={context} />,
     };
   }
   return undefined;
 };
-
-/** Back-compat helper: the state content without the row wrapper. */
-export const renderGridOverlay = <TRow,>(input: GridStateInput<TRow>): ReactNode =>
-  resolveGridState(input)?.content ?? null;
