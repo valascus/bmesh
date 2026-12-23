@@ -95,7 +95,9 @@ fails, the list stays stale and the changes still wait. Rows that were deleted l
 
 Inserts, deletes and moves are successive steps. Each index refers to the list after all patches before
 it. A row that only shifts because of another change is not a move. Pass the query that the indices are
-about as well, `onPatches(patches, query)`: a grid that shows another one by now reads its rows again. If your adapter does not know the
+about as well, `onPatches(patches, query)`: a grid that shows another one by now reads its rows again
+for an insert, a delete, a move, or a new value of a field that its own query names, and takes other values
+as they are. An empty list says that rows changed that the query does not show. If your adapter does not know the
 places, call `onInvalidate()`. In development the grid warns with `contradicting-patches` when the
 indices cannot be steps; `refresh()` puts the list right. `InMemoryAdapter.setData()` sends patches this
 way.

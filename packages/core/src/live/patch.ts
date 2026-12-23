@@ -59,7 +59,12 @@ export interface PatchObserver<TRow> {
   /**
    * `query`: the one that the indices are about. Without it that is the last one that the grid asked for
    * (`getRows` or `getGroupChildren`, not those with `reason.kind: "aux"`). A grid that shows another
-   * one by now, such as after a sort that was undone before its answer, reads its rows again.
+   * one by now, such as after a sort that was undone before its answer, reads its rows again for an
+   * insert, a delete, a move, or a new value of a field that its own query names. It takes other new
+   * values as they are.
+   *
+   * An empty list says: rows changed that `query` does not show. A grid that shows `query` ignores it,
+   * one that shows another query reads its rows again.
    */
   onPatches?: (patches: readonly LivePatch<TRow>[], query?: Query<TRow>) => void;
   /** Invalidations are authoritative and should be handled by refetching instead of applying patches. */

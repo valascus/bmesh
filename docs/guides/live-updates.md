@@ -38,7 +38,9 @@ observer.onPatches?.([
 ```
 
 Pass the query that the indices are about as the second argument: `onPatches(patches, query)`. Without it
-the grid takes the last query that it asked for. If you do not know the places, call `observer.onInvalidate()` instead. With cursor pages, a cursor is a place between two rows, and the next page starts there: also when rows
+the grid takes the last query that it asked for. A grid that shows another query reads its rows again for an
+insert, a delete, a move, or a new value of a field that its own query names. An empty list says that rows
+changed that the query does not show. If you do not know the places, call `observer.onInvalidate()` instead. With cursor pages, a cursor is a place between two rows, and the next page starts there: also when rows
 before it came or went, and when the row before it was deleted or moved. If you cannot tell where the
 place is now, answer with an error and call `onInvalidate()`. Never skip rows. In development, the grid warns (console and `api.diagnostics.subscribeWarnings`, kind
 `contradicting-patches`) when the indices cannot be steps. `refresh()` puts the list right.

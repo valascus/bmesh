@@ -24,7 +24,8 @@ The log, and the patches applied at once, are only right when all adapters mean 
 
 - The inserts, deletes and moves of an adapter are **successive steps**. Each index refers to the list after all patches before it, in the same push and in earlier ones.
 - A row that only shifts because of another change is **not a move**. A move takes the row out at `fromIndex` and puts it in at `toIndex` of what is left.
-- A push belongs to **one query**: the one that comes with it (`onPatches(patches, query)`), else the last one that the adapter was asked for. A grid that shows another query by now takes it as an invalidate, also without the option. So a sort or a search that is taken back before its answer cannot put a row in the order of the other list.
+- A push belongs to **one query**: the one that comes with it (`onPatches(patches, query)`), else the last one that the adapter was asked for. A grid that shows another query by now takes it as an invalidate when one of the patches can change what it shows: an insert, a delete, a move, or a new value of a field that its own query names (`namesField`). Other new values are applied in place, or wait like any other with the option, and cost no request. This holds also without the option. So a sort or a search that is taken back before its answer cannot put a row in the order of the other list.
+- An **empty push** says that rows changed that the query does not show. A grid that shows this query ignores it, so nothing waits for a row that its filter hides. A grid that shows another one reads again. `InMemoryAdapter.setData` sends it for two grids with other filters on one adapter.
 - An adapter that does not know these places sends `onInvalidate`. With cursor pages, a cursor is a place between two rows. It follows every change, also when the row before it is deleted or moved. An adapter that cannot tell where the place is now answers with an error and sends `onInvalidate`, so no row is skipped.
 
 `InMemoryAdapter.setData` keeps it: deletes from the end, then the rows that changed their order, then inserts from the start. Before, it sent old and new places mixed, and one move per shifted row. In development the grid warns about patches that contradict each other (`contradicting-patches`). Whatever an adapter sent, `applyPending()` after an error and `refresh()` read everything again.
@@ -61,6 +62,15 @@ The selection is about the list on screen. A change that waits is heard only by 
 - A count is the one of the list on screen until then. It is `approximate`, and so is a sum, while a change waits that can matter for it: an action gets the rows of the server.
 - A Shift-range over rows that are not loaded is read through the log. When nothing tells where the rows are (an invalidate or a grouped view that waits), it selects nothing and says that the rows changed.
 - An action gets the rows of the server. A ticked row that the server does not have any more leaves the selection.
+
+## A list that is stale again right after an apply
+
+An apply in place is complete at once. The pages around the changed rows are then read again, to confirm it. When such a page cannot be placed, it is refused: the rows stay as they are, and the list is marked (`pendingCount` 0) until the next apply, which reads from the start. That is the case when
+
+- an invalidate came while the page was on its way (T-LV-58), or
+- a cursor view asked for it with a cursor that the adapter cannot place any more. `InMemoryAdapter` keeps the last 10,000 or so steps of one view; a cursor from before a change of view is outdated, and it answers `aborted` with an invalidate (in-memory seed 120074).
+
+The mark is right in both cases: nobody has confirmed the rows on screen.
 
 ## What it costs in requests
 
