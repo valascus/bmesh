@@ -1,6 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
 import {
-  defaultMessages,
+  shellMessages,
   type AdapterResult,
   type ExportDataResult,
   type ExportContentBuilder,
@@ -41,10 +41,10 @@ const exportMenuKey = {
 } as const;
 
 export const exportMenuMessageFallbacks = {
-  menuLabel: defaultMessages[exportMenuKey.menuLabel],
-  csv: defaultMessages[exportMenuKey.csv],
-  excel: defaultMessages[exportMenuKey.excel],
-  print: defaultMessages[exportMenuKey.print],
+  menuLabel: shellMessages[exportMenuKey.menuLabel],
+  csv: shellMessages[exportMenuKey.csv],
+  excel: shellMessages[exportMenuKey.excel],
+  print: shellMessages[exportMenuKey.print],
 } as const;
 
 export const BMeshExportMenu = <TRow,>({

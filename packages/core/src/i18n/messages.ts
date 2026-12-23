@@ -373,6 +373,16 @@ export const draftMessages = {
   "editing.pasteLocked": "Items that are being created cannot be changed",
 } as const satisfies Record<string, BMeshMessageValue>;
 
+/**
+ * @internal The texts of the grid and of its menus, filters and toolbars, without those of the editors:
+ * a page with a column menu does not bundle what `@bmesh/editing` says.
+ */
+export const shellMessages: typeof gridMessages & typeof uiMessages = /* @__PURE__ */ Object.assign(
+  {},
+  gridMessages,
+  uiMessages,
+);
+
 /** The English catalog. */
 export const defaultMessages: typeof gridMessages &
   typeof totalsMessages &
@@ -394,6 +404,7 @@ export const defaultMessages: typeof gridMessages &
 );
 
 export type GridMessageKey = keyof typeof gridMessages;
+export type ShellMessageKey = keyof typeof shellMessages;
 export type TotalsMessageKey = keyof typeof totalsMessages;
 export type SelectionMessageKey = keyof typeof selectionMessages;
 export type BMeshMessageKey = keyof typeof defaultMessages;

@@ -1,4 +1,4 @@
-import { defaultMessages } from "@bmesh/core";
+import { shellMessages } from "@bmesh/core";
 
 const FILTER_MESSAGE_KEYS = [
   "toolbar.label",
@@ -32,7 +32,7 @@ type FilterMessageKey = (typeof FILTER_MESSAGE_KEYS)[number];
 /** For an app that reads the messages itself. */
 export const defaultFilterMessages = /* @__PURE__ */ Object.fromEntries(
   /* @__PURE__ */ FILTER_MESSAGE_KEYS.map((key) => {
-    const value = defaultMessages[key];
+    const value = shellMessages[key];
     if (typeof value !== "string") throw new Error(`Expected string message for ${key}`);
     return [key, value] as const;
   }),
