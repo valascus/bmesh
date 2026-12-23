@@ -2,6 +2,8 @@
 /** The draft rows on screen: Escape, where the focus goes, and what is pasted into a longer text. */
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { StrictMode, type ReactElement } from "react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { BMesh } from "@bmesh/react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mountDrafts, type ThingHarness, type ThingOptions } from "../draft/draft.harness";
@@ -235,5 +237,66 @@ describe("paste into a field of several lines", () => {
     paste(0, "note", "a letter\nof two lines");
     await t.settled();
     expect(field(1, "note").value).toBe("typed by hand");
+  });
+});
+
+describe("the life of the band", () => {
+  it("T-CR-14 a page from a server: nothing is drawn there, and the items come after it has mounted", async () => {
+    const t = await mountDrafts({ attach: false });
+    t.add({ name: "Rent" });
+    const ui = (
+      <BMesh api={t.api} aria-label="Things" overlay={<DraftBand session={t.session} />} />
+    );
+    const page = document.createElement("div");
+    page.innerHTML = renderToString(ui);
+    document.body.append(page);
+    expect(page.querySelector(".bmesh-edit-anchor")).not.toBeNull();
+    expect(rows()).toHaveLength(0);
+    const problems: unknown[] = [];
+    const root = await act(() =>
+      hydrateRoot(page, ui, { onRecoverableError: (error) => problems.push(error) }),
+    );
+    expect(field(0, "name").value).toBe("Rent");
+    expect(problems.map(String).filter((each) => /snapshot/i.test(each))).toEqual([]);
+    act(() => root.unmount());
+    page.remove();
+  });
+
+  it("INV-13 no listener is left on the page after the band has gone", async () => {
+    const live = new Set<string>();
+    const names = new Map<unknown, number>();
+    const spies = [document, window].map((target) => {
+      const nameOf = (type: string, listener: unknown): string => {
+        if (!names.has(listener)) names.set(listener, names.size);
+        return `${type} ${names.get(listener)}`;
+      };
+      const [add, remove] = [target.addEventListener, target.removeEventListener];
+      return [
+        vi.spyOn(target, "addEventListener").mockImplementation((...args: unknown[]) => {
+          const [type, listener, options] = args as [string, never, AddEventListenerOptions];
+          live.add(nameOf(type, listener));
+          options?.signal?.addEventListener("abort", () => live.delete(nameOf(type, listener)));
+          add.call(target, type, listener, options);
+        }),
+        vi.spyOn(target, "removeEventListener").mockImplementation((...args: unknown[]) => {
+          const [type, listener, options] = args as [string, never, boolean];
+          live.delete(nameOf(type, listener));
+          remove.call(target, type, listener, options);
+        }),
+      ];
+    });
+    const t = await mountDrafts({ attach: false });
+    const grid = (band: ReactElement | null): ReactElement => (
+      <BMesh api={t.api} aria-label="Things" overlay={band} />
+    );
+    const { rerender, unmount } = render(grid(null));
+    const before = [...live].sort();
+    rerender(grid(<DraftBand session={t.session} />));
+    act(() => void t.session.addDraft());
+    expect(live.size).toBeGreaterThan(before.length + 2);
+    rerender(grid(null));
+    expect([...live].sort()).toEqual(before);
+    unmount();
+    for (const spy of spies.flat()) spy.mockRestore();
   });
 });
