@@ -752,7 +752,8 @@
   inline-size: 100%;
 }
 
-/* Insets and not `position-area`, which Firefox puts elsewhere for a grid that runs right to left in a page that does not. */
+/* Insets and not `position-area`, and a box that runs left to right around items that do not: else Firefox
+   puts the menu elsewhere for a grid that runs right to left in a page that does not. */
 @supports (top: anchor(bottom)) and (anchor-scope: --bmesh-row-menu) {
   .bmesh-actions-kebab-menu:popover-open {
     inset: auto;
@@ -760,16 +761,35 @@
     left: anchor(left);
     margin: 0;
     position-anchor: --bmesh-row-menu;
+    /* Chromium tries five at most. */
     position-try-fallbacks:
       flip-block,
       flip-inline,
-      flip-block flip-inline;
+      flip-block flip-inline,
+      --bmesh-row-menu-room,
+      --bmesh-row-menu-room flip-block;
   }
 
   .bmesh-actions-kebab-menu:popover-open:dir(rtl) {
     left: auto;
     right: anchor(right);
+    direction: ltr;
   }
+
+  .bmesh-actions-kebab-menu:popover-open:dir(rtl) > button {
+    direction: rtl;
+  }
+}
+
+/* Higher than the room below and above: it fills one of them and scrolls. Below, when that is near half of the
+   window; else there is more above. */
+@position-try --bmesh-row-menu-room {
+  bottom: 0;
+  left: 0;
+  right: 0;
+  justify-self: anchor-center;
+  block-size: auto;
+  min-block-size: 45vh;
 }
 
 /* While its button is scrolled out of the grid the menu is away, and there again with it. By the place of

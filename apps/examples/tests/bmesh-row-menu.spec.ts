@@ -380,11 +380,23 @@ test("a menu with more items than there is room stays in the window and scrolls,
   await page.addStyleTag({
     content: ".bmesh-actions-kebab-menu > button { min-block-size: 260px }",
   });
-  await kebabs(page).nth(3).click();
-  await expect(menu(page)).toHaveCount(1);
-  const box = (await menu(page).boundingBox())!;
-  expect(box.y).toBeGreaterThanOrEqual(0);
-  expect(box.y + box.height).toBeLessThanOrEqual(720);
+  for (const button of [kebabs(page).nth(3), (await edgeButtons(page))[1]!]) {
+    await button.click();
+    await expect(menu(page)).toHaveCount(1);
+    const box = (await menu(page).boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(720);
+    expect(box.x + box.width).toBeLessThanOrEqual(1280);
+    // Its button is not under it, and its last item can be reached.
+    await expect(button).toBeInViewport({ ratio: 1 });
+    const last = menu(page).getByRole("menuitem").last();
+    await last.scrollIntoViewIfNeeded();
+    await last.evaluate((item) => item.scrollIntoView({ block: "end" }));
+    const end = (await last.boundingBox())!;
+    expect(end.y + end.height).toBeLessThanOrEqual(box.y + box.height);
+    await button.click();
+    await expect(menu(page)).toHaveCount(0);
+  }
 });
 
 /** The page with a confirm dialog, its actions in a menu. */
