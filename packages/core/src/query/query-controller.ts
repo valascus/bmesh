@@ -558,6 +558,7 @@ export const createQueryController = <TRow>(
     flush: () => void commit(),
     hasPending: () => desiredState !== committedState,
     computeKey,
+    shows: (of) => !of || keyOrThrow(of) === committedState.key,
     assign,
     emitColumnFilterWarnings,
     emitInitialWarnings() {

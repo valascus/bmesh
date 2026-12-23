@@ -1,25 +1,20 @@
-import { err, ok, type AdapterResult } from "../adapter/errors";
-
-interface CursorPayload {
-  offset: number;
+/** A place between two rows, and when it was there: the adapter follows it through later changes. */
+export interface CursorPayload {
+  readonly offset: number;
+  /** Version of the data. */
+  readonly version: number;
+  /** How many inserts, deletes and moves came before it; -1 when they are not about its rows. */
+  readonly step: number;
 }
 
-const encodeBase64 = (value: string): string => btoa(value);
+export const encodeCursor = (cursor: CursorPayload): string => btoa(JSON.stringify(cursor));
 
-const decodeBase64 = (value: string): string => atob(value);
-
-export const encodeCursor = (offset: number): string =>
-  encodeBase64(JSON.stringify({ offset } satisfies CursorPayload));
-
-export const decodeCursor = (cursor: string): AdapterResult<number> => {
+/** `undefined` when it is malformed. */
+export const decodeCursor = (cursor: string): CursorPayload | undefined => {
   try {
-    const parsed = JSON.parse(decodeBase64(cursor)) as Partial<CursorPayload>;
-    const offset = parsed.offset;
-    if (!Number.isInteger(offset) || offset === undefined || offset < 0) {
-      return err({ kind: "adapter", message: "Malformed cursor." });
-    }
-    return ok(offset);
-  } catch (cause) {
-    return err({ kind: "adapter", message: "Malformed cursor.", cause });
+    const parsed = JSON.parse(atob(cursor)) as CursorPayload;
+    return Number.isInteger(parsed.offset) && parsed.offset >= 0 ? parsed : undefined;
+  } catch {
+    return undefined;
   }
 };

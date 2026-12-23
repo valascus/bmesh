@@ -9,7 +9,7 @@ import {
   groupClausesPrefix,
   selectionsEqual,
   sortClausesEqual,
-  stringArraysEqual,
+  sameItems,
   uniqueStrings,
 } from "./equality";
 
@@ -66,8 +66,8 @@ describe("internal/equality", () => {
   });
 
   it("string helpers", () => {
-    expect(stringArraysEqual(["a", "b"], ["a", "b"])).toBe(true);
-    expect(stringArraysEqual(["a", "b"], ["b", "a"])).toBe(false);
+    expect(sameItems(["a", "b"], ["a", "b"])).toBe(true);
+    expect(sameItems(["a", "b"], ["b", "a"])).toBe(false);
     expect(uniqueStrings(["a", "b", "a"])).toEqual(["a", "b"]);
   });
 

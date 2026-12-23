@@ -1,3 +1,4 @@
+import { changedFields } from "../grid/internal/equality";
 import type { LivePatch } from "./patch";
 
 /**
@@ -8,14 +9,8 @@ import type { LivePatch } from "./patch";
 export const namesField = <TRow>(patch: LivePatch<TRow>, key: string, part = key): boolean => {
   if (patch.kind !== "cell-update" && patch.kind !== "row-update") return true;
   if (!key.includes("|c=|")) return true;
-  const { row, previousRow = {} } = (patch.kind === "row-update" ? patch : {}) as {
-    readonly row?: Readonly<Record<string, unknown>>;
-    readonly previousRow?: Readonly<Record<string, unknown>>;
-  };
   const fields =
-    patch.kind === "cell-update"
-      ? [patch.field]
-      : Object.keys(row!).filter((field) => row![field] !== previousRow[field]);
+    patch.kind === "cell-update" ? [patch.field] : changedFields(patch.previousRow, patch.row);
   // Without the version in front of it.
   return fields.some((field) => part.slice(3).includes(field));
 };

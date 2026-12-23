@@ -85,6 +85,15 @@ export const configs: Record<string, Config> = {
   "one level, follow, child rows": { ...one, select: Sel.policies.itemsPage, lines: true },
   "one level, groups not counted": { ...one, select: Sel.policies.itemsPage, uncounted: true },
   "two levels, groups not counted": { ...two, uncounted: true },
+  "deferred: flat, narrow": { ...base, deferred: true },
+  "deferred: flat, replace-layer, small pages": {
+    ...base,
+    deferred: true,
+    select: { rangeMode: "replace-layer" },
+    maxPage: 20,
+  },
+  "deferred: told: flat, narrow": { ...base, deferred: true, told: true, faults: false },
+  "deferred: two levels, follow": { ...two, deferred: true, select: Sel.policies.itemsPage },
   "one level, null keys": { ...base, groupBy: ["desk"], select: Sel.policies.itemsPage },
 };
 

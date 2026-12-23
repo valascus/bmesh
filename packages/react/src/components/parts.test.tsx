@@ -331,7 +331,7 @@ describe("P2 composition parts (§7.8)", () => {
       <BMeshParts.Root api={api}>
         <BMeshParts.Grid aria-label="Items">
           <BMeshParts.Header />
-          <BMeshParts.Body renderBanner={({ live }) => <span>stale: {live.pending}</span>} />
+          <BMeshParts.Body renderBanner={({ live }) => <span>stale: {live.pendingCount}</span>} />
         </BMeshParts.Grid>
       </BMeshParts.Root>,
     );

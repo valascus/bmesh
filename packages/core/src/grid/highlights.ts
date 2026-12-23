@@ -1,5 +1,6 @@
 export interface HighlightStore {
   add(rowIds: readonly string[], className: string): void;
+  /** One class, or all; with `rowIds` only from those rows. */
   clear(className?: string): void;
   snapshot(): ReadonlyMap<string, ReadonlySet<string>>;
   onChange(listener: () => void): () => void;
@@ -52,12 +53,12 @@ export const createHighlightStore = (): HighlightStore => {
       if (!ids || ids.size === 0) return;
       for (const id of ids) {
         const classes = forward.get(id);
+        ids.delete(id);
         if (classes) {
           classes.delete(className);
           if (classes.size === 0) forward.delete(id);
         }
       }
-      inverse.delete(className);
       notify();
     },
     snapshot() {

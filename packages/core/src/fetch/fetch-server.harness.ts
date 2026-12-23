@@ -35,6 +35,8 @@ export interface TestServer {
   /** The rows a reply carries: as of the request (default: as of the reply). */
   readAt?: "request" | "reply" | undefined;
   capabilities?: Partial<AdapterCapabilities>;
+  /** `false`: no live changes, the adapter has no `subscribe`. */
+  isLive?: boolean;
   emit(patches: readonly Patch<ServerRow>[]): void;
 }
 
@@ -62,10 +64,14 @@ export const createTestServer = (
       return {
         capabilities: { ...shape.capabilities, ...server.capabilities },
         columns: shape.columns,
-        subscribe(observer) {
-          observers.add(observer);
-          return () => observers.delete(observer);
-        },
+        ...(server.isLive === false
+          ? {}
+          : {
+              subscribe(observer: PatchObserver<ServerRow>) {
+                observers.add(observer);
+                return () => observers.delete(observer);
+              },
+            }),
         getRows(query, ctx): Promise<GetRowsResult<ServerRow>> {
           const atRequest = server.rows;
           return new Promise((resolve, reject) => {

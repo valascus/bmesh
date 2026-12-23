@@ -7,6 +7,7 @@ import { err, gridError, ok, type AdapterResult, type GridError } from "../adapt
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { FetchPriority } from "../fetch/request-scheduler";
 import type { GridApi } from "../grid/grid-api";
+import { missingOption } from "../grid/internal/missing-option";
 import type { RangeEndpoint } from "./range-resolver";
 import type { Selection, SelectionIdRef } from "./sel";
 import type { SelectionStoreDeps } from "./selection-store";
@@ -91,8 +92,8 @@ export const registerSelectionHost = <TRow>(
   host: SelectionHost<TRow>,
 ): void => void hosts.set(api.getSelection, host as SelectionHost<unknown>);
 
-export const NO_SELECTION =
-  "This grid has no row selection: pass `selection: scopedSelection()` to createGrid.";
+/** For the functions that need a selection, in a grid without one. */
+export const noSelectionError = (): GridError => missingOption("selection", "scopedSelection");
 
 /** The host of a running grid; an error when it is not running, or has no selection model. */
 export const selectionHostOf = <TRow>(
@@ -100,7 +101,7 @@ export const selectionHostOf = <TRow>(
   operation: string,
 ): AdapterResult<SelectionHost<TRow>> => {
   const host = hosts.get(api.getSelection) as SelectionHost<TRow> | undefined;
-  if (!host) return err(gridError("validation", NO_SELECTION));
+  if (!host) return err(noSelectionError());
   const guard = host.guard(operation);
   return guard && !guard.ok ? guard : ok(host);
 };
@@ -120,6 +121,6 @@ export const canSelectAllMatching = <TRow>(api: GridApi<TRow>): AdapterResult<vo
       (api.getCapabilities().selectAllAcrossPages
         ? undefined
         : gridError("validation", "Adapter does not support selecting all rows across pages.")))
-    : gridError("validation", NO_SELECTION);
+    : noSelectionError();
   return error ? err(error) : ok(undefined);
 };

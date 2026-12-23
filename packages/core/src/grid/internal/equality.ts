@@ -47,11 +47,27 @@ export const groupClausesPrefix = <TRow>(
   return prefix.every((clause, index) => clauses[index]?.field === clause.field);
 };
 
-export const stringArraysEqual = (a: readonly string[], b: readonly string[]): boolean => {
+/** The same items in the same order. */
+export const sameItems = <T>(a: readonly T[], b: readonly T[]): boolean => {
   if (a === b) return true;
   if (a.length !== b.length) return false;
   return a.every((value, index) => value === b[index]);
 };
+
+/** The fields that differ between two versions of a row. */
+export const changedFields = (
+  before: unknown,
+  after: unknown,
+  isSame: (a: unknown, b: unknown) => boolean = Object.is,
+): string[] => {
+  const a: Record<string, unknown> = { ...(before as object) };
+  const b: Record<string, unknown> = { ...(after as object) };
+  return Object.keys({ ...a, ...b }).filter((field) => !isSame(a[field], b[field]));
+};
+
+/** Each number once, the lowest first. */
+export const ascending = (values: Iterable<number>): number[] =>
+  [...new Set(values)].sort((a, b) => a - b);
 
 export const uniqueStrings = (values: readonly string[]): string[] => [...new Set(values)];
 

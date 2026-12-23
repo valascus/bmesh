@@ -27,6 +27,7 @@ import type { ColumnDef } from "../../columns/column-def";
 import type { SurfaceState } from "../../query/query-surface-model";
 import type { ExpansionDefault } from "../../group-tree/group-tree";
 import type { GroupScopePart } from "../../grouping/group-rows";
+import type { DeferredLive } from "../../live/live-model";
 import type { LivePatch, LastChange, Patch } from "../../live/patch";
 import type { AuxRequest } from "../../selection/selection-host";
 import type { NormalizedColumn } from "../column-overlay";
@@ -82,6 +83,8 @@ export interface GridContext<TRow> {
   readonly events: GridEventChannels<TRow>;
   /** `started && !destroyed`. */
   isLive(): boolean;
+  /** The deferred live mode, with the `live` option. */
+  deferred?: DeferredLive<TRow> | undefined;
 }
 
 export interface ApiFragment<TRow, K extends keyof GridApi<TRow>> {
@@ -146,6 +149,8 @@ export interface QueryController<TRow> extends Resettable {
   rowKey(): string;
   isGrouped(): boolean;
   toQuery(range: Range): Query<TRow>;
+  /** The query is the one on screen; true for none. */
+  shows(of: ViewQuery<TRow> | undefined): boolean;
   programmaticFilter(): FilterExpr<TRow> | undefined;
   columnFilters(): ColumnFiltersState | undefined;
   change(input: SetViewQueryInput<TRow>, o: { debounceMs: number }): AdapterResult<void>;
@@ -224,6 +229,8 @@ export interface FetchScheduler<TRow> extends Resettable {
   totals(): { readonly known: number | undefined; readonly reached: number };
   /** False until the flat view has its first answer. */
   hasData(): boolean;
+  /** The query that the adapter was asked for last. */
+  askedFor(): Query<TRow> | undefined;
   /**
    * A value patch of a flat view. Requests on their way may bring the row as it was before, so
    * their answers get the patch too (D-P3-23).
@@ -286,11 +293,17 @@ export interface ColumnValues<TRow> extends ApiFragment<
 
 // ─── Live ──────────────────────────────────────────────────────────────────────
 
-export interface LiveController<_TRow> extends Resettable {
+export interface LiveController<TRow> extends Resettable {
   attach(): void;
   detach(): void;
   lastChange(rowId: string, col: string): LastChange | undefined;
   flushNow(): void;
+  /** Applies patches that waited, as one flush. */
+  apply(patch: LivePatch<TRow>): void;
+  /** Tells the rows kept outside the cache (selected ids, the open row) of a patch. */
+  notePatch(patch: LivePatch<TRow>): void;
+  /** The row is gone from the list: from the selection and the detail rows too. */
+  forgetRow(rowId: string): void;
   /** Applies what is queued: its positions belong to the view that has just been replaced. */
   queryChanged(): void;
 }

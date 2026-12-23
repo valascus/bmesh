@@ -3,6 +3,7 @@
 // Framework-free: no timers, no adapter calls, no clock. The fetch policy (stream a2) decides
 // what to request and when; this module only records block state and enforces the rules.
 
+import { ascending } from "../grid/internal/equality";
 import { definedProps } from "../grid/internal/defined-props";
 import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
 import type { PathKey } from "../diagnostics/fetch-reason";
@@ -196,7 +197,7 @@ export const keepAliveSet = (
       set.add(i);
     }
   }
-  return [...set].sort((a, b) => a - b);
+  return ascending(set);
 };
 
 // ─── Cache ─────────────────────────────────────────────────────────────────────
@@ -236,6 +237,8 @@ export interface Block<TRow> {
   readonly version: number;
   /** LRU tick (higher is more recent); a counter, not a clock. */
   readonly lastTouch: number;
+  /** Tick of the last landing: the newest copy of a row is the one that counts. */
+  readonly landed: number;
   readonly error?: GridError;
 }
 

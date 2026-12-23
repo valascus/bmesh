@@ -18,7 +18,7 @@ import type { Block } from "../fetch/block-cache";
 import { err, gridError, ok } from "../adapter/errors";
 import type { GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
-import { stringArraysEqual, uniqueStrings } from "../grid/internal/equality";
+import { sameItems, uniqueStrings } from "../grid/internal/equality";
 import type {
   ApiFragment,
   BlockCacheView,
@@ -51,11 +51,12 @@ export type ProjectionApiKeys =
   | "setDetailExpansion";
 
 export interface ProjectionDeps<TRow> {
-  readonly ctx: Pick<GridContext<TRow>, "capabilities" | "events">;
+  readonly ctx: Pick<GridContext<TRow>, "capabilities" | "events" | "deferred">;
   readonly cache: BlockCacheView<TRow>;
   readonly query: Pick<QueryController<TRow>, "rowKey" | "isGrouped">;
   readonly fetch: Pick<FetchScheduler<TRow>, "totals" | "hasData"> & {
     groupedTotal(): number | undefined;
+    matches(): { readonly count: number | undefined };
   };
   readonly groups: GroupedRows<TRow>;
   readonly children?: ChildRows<TRow> | undefined;
@@ -109,7 +110,7 @@ export interface LegacyProjection<TRow>
    * Views with groups or child rows keep the first visible row in place when rows above it change
    * (INV-24). Not across a query change: that orders the rows anew, and the scroll position stays.
    */
-  anchorsByRow(): boolean;
+  anchorsByRow(rowId?: string): boolean;
   /** The rows on screen are of an earlier query. */
   isNewView(): boolean;
   /** An index range of a flat view as server offsets, when child rows sit between the rows. */
@@ -135,16 +136,6 @@ interface EntryProjection<TRow> {
   metrics: RenderRowMetrics | undefined;
 }
 
-const sameRenderRows = <TRow>(
-  a: readonly RenderRow<TRow>[],
-  b: readonly RenderRow<TRow>[],
-): boolean => {
-  if (a === b) return true;
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
-  return true;
-};
-
 /**
  * Keeps the previous snapshot's arrays (and the snapshot itself) when the projected window is
  * unchanged, so subscribers selecting `rows` see the same identity and React does not commit.
@@ -153,7 +144,7 @@ export const reuseProjection = <TRow>(
   snap: GridSnapshot<TRow>,
   next: GridSnapshot<TRow>,
 ): GridSnapshot<TRow> => {
-  if (!sameRenderRows(snap.rows, next.rows)) return next;
+  if (!sameItems(snap.rows, next.rows)) return next;
   const reused: GridSnapshot<TRow> = {
     ...next,
     rows: snap.rows,
@@ -328,7 +319,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       return known > 0 ? known : undefined;
     }
     const { known, reached } = fetch.totals();
-    return (known ?? reached) || undefined;
+    return (known === undefined ? reached : fetch.matches().count) || undefined;
   };
   // ─── window ──────────────────────────────────────────────────────────────────
   /**
@@ -404,14 +395,18 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       const take = Math.min(end, window.lastIndex) - cursor + 1;
       if (take <= 0) return true;
       const offset = cursor - start;
+      // A block that is not up to date can have a row more than once: each place has a slot of its own.
+      let last = -1;
       for (let i = offset; i < offset + take; i += 1) {
         let row = entryRows[i]!;
         // A row shows once: where it landed last, until the other block is read again.
         const own = "parentRowId" in row ? row.parentRowId : getRenderRowId(row);
         if (seen.has(getRenderRowId(row)) || isOldCopy(block, own)) {
-          const slot = block.start + block.ids.indexOf(own);
+          const isLine = "parentRowId" in row;
+          last = block.ids.indexOf(own, isLine ? last : last + 1);
+          const slot = block.start + last;
           // One id per slot: the rows under a row have ids of their own.
-          row = placeholderAt("parentRowId" in row ? `${slot}:${row.rowId}` : slot, "loading");
+          row = placeholderAt(isLine ? `${slot}:${row.rowId}` : slot, "loading");
         }
         const rowId = getRenderRowId(row);
         seen.add(rowId);
@@ -517,7 +512,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     children?.published();
   };
   const emitDetailExpansionIfChanged = (previous: readonly string[], source: "api" | "state") => {
-    if (stringArraysEqual(previous, expandedDetail)) return;
+    if (sameItems(previous, expandedDetail)) return;
     ctx.events.detailExpansionChange.emit({
       expandedDetail,
       previousExpandedDetail: previous,
@@ -623,8 +618,9 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       return row;
     },
     geometry: (snap) => ({ count: scrollExtent(snap), overrides: heightOverrides() }),
-    anchorsByRow: () =>
-      !projection.isNewView() && (query.isGrouped() || children?.active() === true),
+    anchorsByRow: (rowId) =>
+      !projection.isNewView() &&
+      (ctx.deferred?.anchors(rowId) ?? (query.isGrouped() || children?.active() === true)),
     isNewView: () => shownKey !== query.rowKey(),
     serverRange: (range) => children?.serverRange(range, walkBlocks) ?? range,
     pinnedTop: mergedPinnedTop,

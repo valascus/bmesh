@@ -72,6 +72,7 @@ const setup = () => {
       toQuery: (range) => ({ range }),
       isGrouped: () => false,
       committed: () => ({}),
+      shows: () => true,
     },
     tasks: createTaskScope(scheduler),
     store: { getSnapshot: () => snapshot, dispatch: () => {} },

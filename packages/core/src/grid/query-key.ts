@@ -175,14 +175,9 @@ export const normalizeFilter = <TRow>(
     normalizedChildren.push(result.value);
   }
   // Flatten direct same-kind children (one pass after recursion).
-  const flattened: NormalizedFilter<TRow>[] = [];
-  for (const child of normalizedChildren) {
-    if (child.kind === filter.kind) {
-      flattened.push(...child.children);
-    } else {
-      flattened.push(child);
-    }
-  }
+  const flattened = normalizedChildren.flatMap((child) =>
+    child.kind === filter.kind ? child.children : [child],
+  );
   if (flattened.length === 0) {
     return err(gridError("validation", "and/or must have children"));
   }

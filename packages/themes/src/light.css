@@ -37,6 +37,8 @@
   --bmesh-editing-error-color: #b3261e;
   --bmesh-draft-band-bg: #fff8e1;
   --bmesh-paired-highlight-accent: #f08c00;
+  --bmesh-row-changed-bg: #e7f5ff;
+  --bmesh-row-changed-accent: #1c7ed6;
 }
 
 :where([data-bmesh-theme="light"] .bmesh) {
@@ -100,6 +102,12 @@
 :where([data-bmesh-theme="light"] .bmesh-pinned-row.bmesh-paired-highlight) {
   background-color: var(--bmesh-paired-highlight-bg);
   box-shadow: inset 2px 0 0 0 var(--bmesh-paired-highlight-accent);
+}
+
+/* Rows that `applyPending()` changed (deferred live mode); the grid takes the class off again. */
+:where([data-bmesh-theme="light"] .bmesh-row.bmesh-row-changed) {
+  background-color: var(--bmesh-row-changed-bg);
+  box-shadow: inset 2px 0 0 0 var(--bmesh-row-changed-accent);
 }
 
 /* The tint of the selected cells, painted once per pane: a pane is as wide as its cells. An image, so

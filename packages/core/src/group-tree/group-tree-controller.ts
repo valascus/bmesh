@@ -13,7 +13,7 @@ import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { GroupClause } from "../adapter/query";
 import type { BlockSettleOutcome } from "../fetch/block-cache";
 import { buildGroupScopeFilter } from "../grid/group-scope";
-import { stringArraysEqual, uniqueStrings } from "../grid/internal/equality";
+import { sameItems, uniqueStrings } from "../grid/internal/equality";
 import type {
   GridContext,
   GroupedRows,
@@ -51,7 +51,10 @@ import {
 } from "./path-key";
 
 export interface GroupTreeControllerDeps<TRow> {
-  readonly ctx: Pick<GridContext<TRow>, "adapter" | "events" | "diagnostics" | "getRowId">;
+  readonly ctx: Pick<
+    GridContext<TRow>,
+    "adapter" | "events" | "diagnostics" | "getRowId" | "deferred"
+  >;
   readonly query: Pick<QueryController<TRow>, "rowKey" | "committed" | "isGrouped">;
   /** Block geometry of the current adapter. */
   blockSize(): number;
@@ -151,9 +154,9 @@ const groupIdLevel = (id: string): number => {
 
 const sameExpansion = (a: GroupExpansion, b: GroupExpansion): boolean =>
   a === b ||
-  (stringArraysEqual(a.expandedGroups, b.expandedGroups) &&
-    stringArraysEqual(a.collapsedGroups ?? [], b.collapsedGroups ?? []) &&
-    stringArraysEqual(a.expansionDefaults ?? COLLAPSED, b.expansionDefaults ?? COLLAPSED));
+  (sameItems(a.expandedGroups, b.expandedGroups) &&
+    sameItems(a.collapsedGroups ?? [], b.collapsedGroups ?? []) &&
+    sameItems(a.expansionDefaults ?? COLLAPSED, b.expansionDefaults ?? COLLAPSED));
 
 export const createGroupTreeController = <TRow>(
   deps: GroupTreeControllerDeps<TRow>,

@@ -182,6 +182,7 @@ const makeProjection = (ctx: ReturnType<typeof setup>, snapRef: { current: GridS
       totals: () => ({ known: total, reached: total }),
       hasData: () => true,
       groupedTotal: () => undefined,
+      matches: () => ({ count: total }),
     },
     groups: {} as GroupedRows<Row>,
     heights: { heightOf: heightOf(measured), version: () => 0, deleteMeasured: () => {} },

@@ -52,6 +52,7 @@ import type {
   SortChangeEvent,
 } from "./events";
 import type { ClearableGridStatePatch, GridState, PersistedGridState } from "./grid-state";
+import type { HighlightOptions, LiveApi, LiveModel } from "../live/live-model";
 import type { LastChange } from "../live/patch";
 import type { GridSnapshot, ScrollToRowOptions } from "./grid-snapshot";
 import type { RenderRow } from "./render-row";
@@ -134,6 +135,11 @@ export interface CreateGridOptions<TRow> {
    */
   childRows?: ChildRowsModel;
   /**
+   * Live changes that wait until the app shows them: `deferredLive()`. Without it a grid applies
+   * live patches at once and the code is not bundled.
+   */
+  live?: LiveModel;
+  /**
    * Views (what a user saves and shares): `viewState({ initial })`. Without it `getViewState` and the
    * other readers throw, `applyViewState` returns an error, and their code is not bundled.
    */
@@ -203,7 +209,8 @@ export interface ApplyStateOptions {
   onUnknownRef?: "error" | "drop";
 }
 
-export interface GridApi<TRow> extends LifecycleApi<TRow>, ChildRowsApi, QuerySurfaceApi<TRow> {
+export interface GridApi<TRow>
+  extends LifecycleApi<TRow>, ChildRowsApi, QuerySurfaceApi<TRow>, LiveApi {
   /**
    * Notified synchronously on every snapshot change. `render` is for code that renders the
    * snapshot: a new query's loading state is then announced only when the adapter does not answer
@@ -406,6 +413,7 @@ export interface GridApi<TRow> extends LifecycleApi<TRow>, ChildRowsApi, QuerySu
    *   Expansion, focus, open row and scroll position are kept.
    * - `mode: "reset"`: the cache is cleared and the grid scrolls to the top.
    * - `selection: "clear"` also clears the selection (default `"keep"`).
+   * - Live changes that wait (`live` option) are dropped: the refresh reads them. `live.stale` ends.
    */
   refresh(opts?: RefreshOptions): AdapterResult<void>;
   /** @deprecated Use `refresh({ mode: "reset" })`. Kept as an alias (D-27). */
@@ -429,7 +437,7 @@ export interface GridApi<TRow> extends LifecycleApi<TRow>, ChildRowsApi, QuerySu
   focusCell(rowId: string, columnId?: string, hasFocus?: boolean): AdapterResult<void>;
   /** Replaces the cell ranges (independent of the row selection). */
   setCellRanges(ranges: readonly RangeSelection[]): void;
-  highlight(rowIds: readonly string[], className: string): void;
+  highlight(rowIds: readonly string[], className: string, options?: HighlightOptions): void;
   clearHighlight(className?: string): void;
 
   /** @internal */ _notifyRowClick(rowId: string, modifiers: KeyModifiers): void;

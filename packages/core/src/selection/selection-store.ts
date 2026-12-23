@@ -153,8 +153,13 @@ export interface ScopedSelectionStore<TRow> extends SelectionStore<TRow> {
   /** Rows of the view that a request returned; `scope`: the group they are in. */
   noteRows(rows: readonly TRow[], scope?: PathKey): void;
   notePatch(patch: LivePatch<TRow>): void;
-  /** What the adapter says, when it says it: the ranges being read depend on it. */
-  announced(patch?: LivePatch<TRow>): void;
+  /**
+   * What the adapter says, when it says it: the ranges being read depend on it. What `waits` changes
+   * nothing else yet: the selection is about the list on screen.
+   */
+  announced(patch?: LivePatch<TRow>, waits?: boolean): void;
+  /** A row left the list, by a patch that waited. */
+  pruneDeleted(rowId: string): void;
   /** The groups of `scope` that a request returned: re-reads the rule counts (E-68). */
   noteGroups(scope: PathKey, groups: readonly PathKey[]): void;
   /** Reads the selection of a saved state; a `validation` error when it is not understood. */
@@ -441,14 +446,17 @@ const createSelectionStore = <TRow>(
     const total = totalCount === "none" ? null : (rowCount ?? null);
     const result = countOf(selection, total, version);
     const { base } = selection;
+    const described = needsMaterialisation(selection);
     const exact =
-      !needsMaterialisation(selection) ||
+      !described ||
       (totalCount === "exact" &&
         (base === "none" || (sure && !fetch.isOutdated())) &&
         // The ids of an initial state are not known before the grid starts.
         known.size === selection.include.size + selection.exclude.size &&
         [...known.values()].every(({ seenAt }) => seenAt >= staleAt));
-    return exact || result.precision !== "exact" ? result : { ...result, precision: "approximate" };
+    // While a change waits an action may get other rows than the list on screen has.
+    const holds = exact && !ctx.deferred?.doubtsCount(described ? undefined : selection.include);
+    return holds || result.precision !== "exact" ? result : { ...result, precision: "approximate" };
   };
 
   // ─── Requests ────────────────────────────────────────────────────────────────
@@ -773,9 +781,11 @@ const createSelectionStore = <TRow>(
       owed = undefined;
     },
     halt: restartRequests,
-    announced(patch) {
+    announced(patch, waits) {
       // At once: the queue applies it with the next frame, and a count said to be exact is wrong now.
       if (!patch || changesMatch(patch, query.rowKey())) outdate();
+      // An action gets the rows of the server, so a sum of before is not theirs any more.
+      else if (waits) changedAt = clock += 1;
       for (const run of runs) {
         // Anything may be different, and nobody said what.
         if (!patch || patch.kind === "group-update") run.end(rowsChanged());
@@ -848,10 +858,8 @@ const createSelectionStore = <TRow>(
         outdate();
         if (!query.isGrouped()) ask();
       }
-      if (kind === "row-delete") {
-        if (store.getSnapshot().selectionAnchorId === rowId) forgetAnchor();
-        if (has(rowId)) write(removeIds(selection, [rowId]), "patch");
-      } else if (kind !== "row-move") {
+      if (kind === "row-delete") self.pruneDeleted(rowId);
+      else if (kind !== "row-move") {
         const own = known.get(rowId);
         if (own === undefined) return;
         own.rowAt = clock;
@@ -866,6 +874,10 @@ const createSelectionStore = <TRow>(
         place([[rowId, own.row ? pathOfRow(own.row) : null]]);
         if (!own.row) placeAll();
       }
+    },
+    pruneDeleted(rowId) {
+      if (store.getSnapshot().selectionAnchorId === rowId) forgetAnchor();
+      if (has(rowId)) write(removeIds(get(), [rowId]), "patch");
     },
     onQueryCommitted({ facets, filterChanged }) {
       // Another expression of a computed column that the filter reads is another filter.
@@ -951,7 +963,7 @@ const createSelectionStore = <TRow>(
   registerSelectionHost(self.api, {
     ...deps,
     row: (id) => known.get(id)?.row,
-    isCertain: (id) => (known.get(id)?.wholeAt ?? -1) >= silentAt,
+    isCertain: (id) => (known.get(id)?.wholeAt ?? -1) >= silentAt && !ctx.deferred?.doubtsRow(id),
     now: () => clock,
     changedAt: () => changedAt,
     areGroupsCurrent: () => !rootStale,

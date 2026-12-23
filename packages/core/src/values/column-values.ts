@@ -4,6 +4,7 @@
  * cache. Nothing here touches the adapter's rows, so column-only changes never cause a fetch
  * (T-FD-01, T-FD-03, T-FD-12).
  */
+import { changedFields } from "../grid/internal/equality";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import { getColumnValue, type ColumnDef } from "../columns/column-def";
 import { computeColumnLayout, type ColumnLayoutState } from "../grid/column-layout";
@@ -176,9 +177,7 @@ export const createColumnValues = <TRow>(
       ["hidden", flags(previous.hidden), flags(next.hidden)],
       ["pinned", previous.pinned, next.pinned],
     ] as const) {
-      const columnIds = Object.keys({ ...before, ...after }).filter(
-        (id) => before[id] !== after[id],
-      );
+      const columnIds = changedFields(before, after);
       if (columnIds.length > 0) ctx.events.columnsChange.emit({ columnIds, kind, origin });
     }
   };

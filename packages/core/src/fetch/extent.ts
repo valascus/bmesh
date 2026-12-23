@@ -3,7 +3,8 @@
  * of rules for every kind of view (D-P3-13, D-P3-22):
  *
  * - An exact count wins. Otherwise a count is an estimate, corrected by where pages really end: a
- *   short page is the end, an empty page only says that the end is before it.
+ *   short page is the end, an empty page only says that the end is before it, and a full page at the
+ *   estimate says that there may be more (D-P3-34).
  * - An answer never takes back what a request issued after it, or a live patch, has told.
  */
 export interface Extent {
@@ -75,15 +76,14 @@ export const notePage = (extent: Extent, page: PageFacts): void => {
       const { found, back } = extent;
       extent.told = page.issued;
       extent.empty = Math.min(offset, extent.empty ?? offset);
-      // The row before it was seen: this is the end. An estimate that ends earlier is tried first.
+      // The row before it was seen: this is the end.
       extent.end = found >= offset ? offset : undefined;
       if (extent.before >= extent.empty) extent.before = 0;
+      // Right before the empty page first; then where an estimate says, which is a hint as well.
+      const at = back > 0 && extent.count! < extent.empty ? extent.count! : extent.empty - back;
       // At least one item: only an empty first page says that there is none.
-      extent.guess =
-        extent.end !== undefined || extent.count! <= offset
-          ? undefined
-          : Math.max(1, found, extent.before, extent.empty - (back || 1));
-      extent.back = Math.max(page.limit, back * 2);
+      extent.guess = extent.end === undefined ? Math.max(1, found, extent.before, at) : undefined;
+      extent.back = extent.end === undefined ? Math.max(page.limit, back * 2) : 0;
     }
   } else {
     if (page.last) {
@@ -98,31 +98,42 @@ export const notePage = (extent: Extent, page: PageFacts): void => {
     extent.back = 0;
     extent.found = page.last && newer ? past : Math.max(extent.found, past);
   }
-  extent.reached = seenEnd(extent) ?? (got > 0 ? Math.max : Math.min)(extent.reached, past);
+  extent.reached = seenEnd(extent) ?? (got > 0 ? Math.max(extent.reached, past) : extent.found);
 };
 
-/** The end of the data, when it is known or estimated. */
-export const knownEnd = (extent: Extent): number | undefined =>
+/**
+ * The end of the data, when it is known or estimated. Never less than what was seen; until the first
+ * answer after a refresh that is what was on display before it, so the rows on screen stay in place.
+ * With `slot` 1, one more after a full last page: the estimate says nothing about what follows, so
+ * the window asks for the next block when it gets there (D-P3-34).
+ */
+export const knownEnd = (extent: Extent, slot = 0): number | undefined =>
   seenEnd(extent) ??
-  (extent.count === undefined ? undefined : Math.min(extent.count, extent.empty ?? Infinity));
+  (extent.count === undefined
+    ? undefined
+    : Math.min(
+        Math.max(extent.count, extent.found ? extent.found + slot : extent.reached),
+        extent.empty ?? Infinity,
+      ));
 
 /**
- * A live patch, numbered `issued`, added or removed one item; without a number it moved nothing here,
- * but what is known of the end may be older. An answer may have counted the change before the patch
- * came, so the end is a guess until it is seen again (D-P3-30), and its bounds move only the safe
- * way: `found` never up, `empty` never down.
+ * A live patch at the place `from`, numbered `issued`, added or removed one item. Without a number it
+ * moved nothing here, but what is known of the items from there on, and of the end, may be older.
+ *
+ * An answer may have counted the change before the patch came, so the end is a guess until it is seen
+ * again (D-P3-30), and its bounds move only the safe way: `found` never up, `empty` never down. The
+ * items before `from` stay seen (D-P3-34).
  */
-export const shiftExtent = (extent: Extent, by = 0, issued?: number): void => {
-  const bound = by > 0 ? "empty" : "found";
-  for (const field of ["count", "end", "guess", "before", "reached", bound] as const) {
+export const shiftExtent = (extent: Extent, from: number, by = 0, issued?: number): void => {
+  const { found } = extent;
+  const bound = by > 0 ? (["empty"] as const) : [];
+  for (const field of ["count", "end", "guess", "before", "reached", ...bound] as const) {
     const value = extent[field];
     if (value !== undefined) extent[field] = Math.max(0, value + by);
   }
   if (issued) extent.asOf = extent.told = issued;
-  else {
-    extent.found = 0;
-    extent.empty = undefined;
-  }
+  else extent.empty = undefined;
+  if (by < 1 && from < found) extent.found = issued ? found - 1 : from;
   extent.guess = extent.end ?? extent.guess;
   extent.end = undefined;
 };

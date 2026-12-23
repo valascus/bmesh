@@ -16,6 +16,7 @@ import { getChildRowId } from "../grid/render-row";
 import type { Scheduler } from "../grid/scheduler";
 import { decodePathKey, encodePathKey } from "../group-tree/path-key";
 import { childRows } from "../rows/child-rows";
+import { deferredLive } from "../live/deferred-live";
 import { groupKeyId, type GroupRow, type GroupScopePart } from "../grouping/group-rows";
 import type { LivePatch, PatchObserver } from "../live/patch";
 import { toggleGroupSelection } from "../selection/group-selection";
@@ -224,6 +225,17 @@ export interface Config {
   extended?: boolean;
   /** Inserts, deletes and moves whose effect an earlier answer already contained. */
   counted?: boolean;
+  /** With `deferred`: the server announces every change. */
+  told?: boolean;
+  /**
+   * Live changes wait (`live: deferredLive()`): while they do, the rows on screen stay as they are,
+   * and after `applyPending` or a refresh the grid equals the server.
+   */
+  /** At rest a value that the query does not name comes, which may cost no request. */
+  counting?: boolean | undefined;
+  /** Deferred: the steps that came later, so that older seeds keep theirs. */
+  readonly more?: boolean;
+  deferred?: boolean;
   /**
    * What apps and servers do against the rules: ids of lines that are those of rows or of other
    * lines, a `groupBy` that is refused or ignored. And the oracles that the third review of P4 asked
@@ -237,6 +249,8 @@ export interface Config {
   counts?: boolean;
   /** The server does not count the rows of its groups (E-67). */
   uncounted?: boolean;
+  /** An approximate count is this many times the real one (1.1): below 1 it is too low. */
+  estimate?: number;
 }
 
 export interface Req {
@@ -308,7 +322,11 @@ export const adapterOn = (
       };
     };
     const counted = (n: number): number | undefined =>
-      config.count === "exact" ? n : config.count === "none" ? undefined : Math.ceil(n * 1.1);
+      config.count === "exact"
+        ? n
+        : config.count === "none"
+          ? undefined
+          : Math.ceil(n * (config.estimate ?? 1.1));
     if (path.length < groupBy.length) {
       const list = server.groups(all, groupBy, path, desc);
       const { slice, cursor } = page(
@@ -694,6 +712,9 @@ export const problems = (
     )
       out.push(`${row.rowId}: pos ${row.posInSet}/${row.setSize}, server ${w.pos}/${w.size}`);
   }
+  const loaded = grid.getLoadedRowIds().length;
+  if (!loose && config.count === "approximate" && (snap.totalCount ?? 0) < loaded)
+    out.push(`about ${snap.totalCount} rows, ${loaded} are loaded`);
   const lastShown = rowsStartIndex + rows.length - 1;
   if (at + rows.length - known < want.length && lastShown >= size - 1 && !flatCursor)
     out.push(`ends at ${lastShown}, server has ${want.length}`);
@@ -705,6 +726,7 @@ export interface Outcome {
   readonly failure?: string;
   readonly steps: number;
   readonly requests: number;
+  readonly compared: number;
   readonly trace: readonly string[];
   /** Shift-ranges: made, those that had to read rows, and how many of these were selected. */
   readonly ranges: { made: number; read: number; selected: number };
@@ -779,6 +801,7 @@ export const soak = async (
     ...(config.detail ? { detailRows: true, detailRowEstimatedHeight: ROW } : {}),
     ...(config.select ? { selection: scopedSelection(config.select) } : {}),
     ...(config.lines ? { childRows: childRows() } : {}),
+    ...(config.deferred ? { live: deferredLive({ maxPending: 60 }) } : {}),
   });
   const oracle = new SelectionOracle({ ...Sel.policies.library, ...config.select });
   const verbose = (globalThis as { SOAK_DEBUG?: string[] }).SOAK_DEBUG;
@@ -842,6 +865,16 @@ export const soak = async (
   };
   if (config.odd) grid.subscribe(sortCheck);
   const always = (): void => {
+    if (config.deferred) watchList();
+    const open = log.some((req) => req.open);
+    if (open || wasOpen) busyAt = clock.t;
+    // Rows that left the viewport, for however short, may have been freed.
+    const { top } = grid.getScroll();
+    for (const at of shown?.rows.keys() ?? []) {
+      if (scrolled && (at + 1) * ROW <= top) shown!.rows.delete(at);
+      if (scrolled && at * ROW >= top + VISIBLE * ROW) shown!.rows.delete(at);
+    }
+    wasOpen = open;
     if (config.odd) oddChecks();
     if (server.strays.length > 0) fail(`lines asked for while collapsed: ${server.strays.join()}`);
     const ids = grid.getSnapshot().rows.map((r) => r.rowId);
@@ -852,7 +885,177 @@ export const soak = async (
     const keys = running
       .filter(({ reason }) => reason?.kind !== "aux")
       .map((r) => JSON.stringify([r.path, r.range, r.query.filter, r.query.sort]));
-    if (new Set(keys).size !== keys.length) fail(`same request twice at once: ${keys.join(" ")}`);
+    // Deferred (ADR-0024, "What it costs"): a page asks for its row that waits to move at the place where
+    // it went, and that place can be the last row of another page that the server cut short. So a single
+    // row may be asked for twice at once, never three times, and nothing else.
+    const twice = keys.filter((key, i) => keys.indexOf(key) !== i);
+    const isAllowed =
+      config.deferred &&
+      new Set(twice).size === twice.length &&
+      twice.every((key) => key.includes('"limit":1}'));
+    if (twice.length > 0 && !isAllowed) fail(`same request twice at once: ${keys.join(" ")}`);
+  };
+  // ─── What the screen showed, while live changes wait ────────────────────────
+  interface Screen {
+    readonly top: number;
+    /** Rows in the viewport by display index, with their values. */
+    readonly rows: Map<number, { readonly id: string; readonly text: string }>;
+  }
+  const screen = (): Screen => {
+    const { rows, rowsStartIndex, viewport } = grid.getSnapshot();
+    const first = Math.floor(viewport.scrollTop / ROW);
+    const out: Screen = { top: first, rows: new Map() };
+    rows.forEach((row, i) => {
+      const at = rowsStartIndex + i;
+      if (at < first || at >= first + VISIBLE) return;
+      const text =
+        row.kind === "group"
+          ? `${row.group.rowCount} ${row.expanded}`
+          : row.kind === "placeholder"
+            ? row.state
+            : `${String(grid.getCellValue(row.rowId, "v"))} ${String(grid.getCellValue(row.rowId, "n"))}`;
+      out.rows.set(at, { id: row.rowId, text });
+    });
+    return out;
+  };
+  /** What was on screen when nothing was on its way, until the user asks for something else. */
+  let shown: Screen | undefined;
+  /** Rows compared, so that a check which never runs is noticed. */
+  let compared = 0;
+  /** When the user, or this test, last asked for something. */
+  let askedAt = 0;
+  let scrolled = false;
+  /** The list was read again as a newer one, because the user scrolled past the loaded rows. */
+  let newerList = false;
+  /** The ids of a flat list when the first change came, while the server announces every change. */
+  let frozen: readonly string[] | undefined;
+  /** An insert, delete or move travelled: an answer may have had it before, and the size with it. */
+  let blurred = false;
+  let heardOf = 0;
+  let restartedAt = -Infinity;
+  /** When an answer was last on its way: the next request may follow within a frame. */
+  let busyAt = 0;
+  let wasOpen = false;
+  const watchList = (): void => {
+    for (; heardOf < log.length; heardOf += 1) {
+      const { reason, aborted } = log[heardOf]!;
+      if (clock.t < restartedAt + 100) continue; // the reason may be the one of before the stop
+      if (aborted || reason?.kind !== "invalidate" || reason.detail !== "newer-list") continue;
+      newerList = true;
+      frozen = undefined;
+      if (!grid.getSnapshot().live!.stale) fail("a newer list that the app was not told about");
+    }
+  };
+  /**
+   * The rows that were on screen are where they were, with the values they had. After a scroll that
+   * holds for those that are still in the viewport, unless a newer list was read. Groups, detail and
+   * child rows above can grow when their page lands: all rows move by the same number then, and the
+   * scroll position with them.
+   */
+  const compareScreen = (): void => {
+    watchList();
+    // The window of a scroll is published up to a frame after it.
+    if (!shown || grid.getScroll().top !== grid.getSnapshot().viewport.scrollTop) return;
+    if (newerList) {
+      // Without a scroll only because a refresh had read a row twice: one place of it was loading.
+      const gaps = [...shown.rows.values()].some(({ text }) => text === "loading");
+      // Or because an apply took every row away, and the grid knows of one that it has not loaded:
+      // that place would load for ever, and nothing is on screen that could jump.
+      const isEmpty = shown.rows.size === 0;
+      if (!scrolled && !gaps && !isEmpty) fail("a newer list without a scroll");
+      shown = undefined;
+      return;
+    }
+    const was = shown;
+    const now = screen();
+    const place = new Map([...now.rows].map(([at, { id }]) => [id, at]));
+    const under = isGrouped()
+      ? Infinity
+      : (grid.getState().expandedDetail ?? []).length + (config.lines ? server.opened.size * 5 : 0);
+    const shifts = new Set([0]);
+    for (const [at, { id }] of was.rows) {
+      const by = (place.get(id) ?? at) - at;
+      if (Math.abs(by) <= under) shifts.add(by);
+    }
+    /** What is wrong when all rows moved by `by`. */
+    const wrong = (by: number): string | undefined => {
+      if (!scrolled && now.top - was.top !== by) return `moved from ${was.top} to ${now.top}`;
+      for (const [at, before] of was.rows) {
+        const after = now.rows.get(at + by);
+        // A place that was still loading, or failed, may get its row.
+        if (["loading", "error"].includes(before.text) || (after === undefined && scrolled))
+          continue;
+        if (after?.id === before.id && after.text === before.text) continue;
+        return `at ${at}: ${JSON.stringify(before)} became ${JSON.stringify(after)}`;
+      }
+      return undefined;
+    };
+    // Without any row left there is nothing to tell a shift from.
+    if (scrolled && under > 0 && ![...was.rows.values()].some(({ id }) => place.has(id))) {
+      shown = undefined;
+      return;
+    }
+    const found = [...shifts].map(wrong);
+    if (!found.includes(undefined)) fail(`changed on its own ${found.join(" / ")}`);
+    const by = [...shifts][found.indexOf(undefined)] ?? 0;
+    for (const at of was.rows.keys()) {
+      if (now.rows.has(at + by)) compared += 1;
+      else was.rows.delete(at);
+    }
+  };
+  /** At rest a list whose changes wait has no gaps, and it is the one of when the first of them came. */
+  const compareList = (): void => {
+    const { live, queryState } = grid.getSnapshot();
+    // A failed page explains a gap, also one that the server cut short twice.
+    if (live!.mode !== "defer" || queryState.kind !== "success") return;
+    if (failed || queryState.blockError) return;
+    const { top, rows } = screen();
+    const count = Math.min(VISIBLE, size() - top);
+    watchList();
+    // The pages of one refresh may be from before and after a change that no message told yet.
+    if (size() > 1 && rows.size < count && !silent && !blurred)
+      fail(`${rows.size} rows on screen, ${count} fit`);
+    const loading = [...rows].filter(([, { text }]) => text === "loading");
+    if (loading.length > 0) fail(`still loading at rest: ${loading.map(([at]) => at).join()}`);
+    if (isGrouped() || config.detail || config.lines) return;
+    if (!live!.stale) {
+      frozen = silent || blurred ? undefined : viewNow().map((row) => row.id);
+      return;
+    }
+    if (silent || blurred) frozen = undefined;
+    if (!frozen) return;
+    for (const [at, { id, text }] of rows) {
+      compared += 1;
+      if (text !== "error" && frozen[at] !== id)
+        fail(`at ${at}: ${id}, the list has ${frozen[at]}`);
+    }
+    if (
+      config.count === "exact" &&
+      config.pagination === "offset" &&
+      size() !== Math.max(1, frozen.length)
+    ) {
+      fail(`size ${size()}, the list has ${frozen.length}`);
+    }
+  };
+  /** With deferred changes values only grow, so an older one that comes back is seen. */
+  let version = 0;
+  const nextValue = (): number => {
+    const v = int(1000);
+    return config.deferred ? (version += 1) : v;
+  };
+  const values = (): Map<string, number> =>
+    new Map(grid.getLoadedRows().map((row) => [row.id, row.v]));
+  const applyPending = (): ReturnType<typeof grid.applyPending> => {
+    const before = values();
+    news += 1; // it may read the rows again, as `refresh()` does
+    const result = grid.applyPending();
+    for (const [id, v] of values()) {
+      if (v < before.get(id)! && !crossed.has(id)) {
+        fail(`${id}: ${before.get(id)} went back to ${v}`);
+      }
+    }
+    if (onTheWay === 0) crossed.clear();
+    return result;
   };
   /** Rows that moved to another group, as they were before. */
   const homes = new Map<string, Item>();
@@ -915,19 +1118,36 @@ export const soak = async (
   // positions of the view its change was made in: an adapter whose view changed since must ask for
   // an invalidate instead.
   let onTheWay = 0;
+  /**
+   * Rows whose patch travelled, or came while an answer did: nothing tells which of the two is newer
+   * (D-P3-23), so an older value may show until the next patch.
+   */
+  const crossed = new Set<string>();
+  const cross = (patches: readonly LivePatch<Item>[]): void => {
+    for (const patch of patches) if ("rowId" in patch) crossed.add(patch.rowId);
+  };
   /** What the grid has been told, or was asked to read again. */
   let news = 0;
+  const emit = (patches: readonly LivePatch<Item>[]): void => {
+    news += 1;
+    if (log.some((r) => r.open)) cross(patches);
+    server.emit(patches);
+  };
   let lastArrival = 0;
   const viewKey = (): string =>
     JSON.stringify([grid.getEffectiveFilter(), grid.getState().sort, grid.getState().groupBy]);
   /** `least`: the patch is on its way for at least so long. */
   const tell = (patches: readonly LivePatch<Item>[], least = 0): void => {
     const from = server;
-    if (least === 0 && (!config.extended || (onTheWay === 0 && rand() < 0.4))) {
-      news += 1;
-      from.emit(patches);
+    if (
+      least === 0 &&
+      (!config.extended || (onTheWay === 0 && rand() < (config.told ? 0.95 : 0.4)))
+    ) {
+      emit(patches);
       return;
     }
+    cross(patches);
+    if (patches.some((p) => p.kind !== "cell-update" && p.kind !== "row-update")) blurred = true;
     const madeIn = viewKey();
     lastArrival = Math.max(lastArrival, clock.t + least + int(300));
     onTheWay += 1;
@@ -1015,6 +1235,7 @@ export const soak = async (
     reset() {
       news += 1;
       grid.refresh({ mode: "reset" });
+      blurred = onTheWay > 0;
       hadLines.clear();
       loose = false;
     },
@@ -1033,7 +1254,7 @@ export const soak = async (
           const j = int(server.rows.length);
           server.rows[j] = {
             ...server.rows[j]!,
-            v: int(1000),
+            v: nextValue(),
             ...(config.lines ? { childCount: int(5), lineValue: int(100) } : {}),
           };
         }
@@ -1043,10 +1264,12 @@ export const soak = async (
     },
     pushUpdate() {
       const j = int(server.rows.length);
-      const row = server.rows[j];
+      // Deferred: half of them around the pages that a scroll asks for next.
+      const near = config.deferred && rand() < 0.5 ? viewNow()[topRow() + int(80) - 40] : undefined;
+      const row = near ?? server.rows[j];
       if (!row) return;
-      const next = { ...row, v: int(1000) };
-      server.rows[j] = next;
+      const next = { ...row, v: nextValue() };
+      server.rows[server.rows.indexOf(row)] = next;
       if (!heard() && !config.extended) silent = true;
       tell([
         rand() < 0.5
@@ -1089,6 +1312,33 @@ export const soak = async (
       server.rows = server.rows.filter((r) => r.id !== row.id);
       if (!heard() && !config.extended) silent = true;
       tell([{ kind: "row-delete", rowId: row.id, row, index }]);
+    },
+    /** The end of the list goes while a refresh reads it: the last page is as long as the cap then. */
+    async lastGoes() {
+      scrollTo(size());
+      await clock.run(600, always);
+      const isKnown = onTheWay === 0 && !silent && !failed && !isGrouped() && !config.lines;
+      news += 1;
+      grid.refresh();
+      await clock.run(int(600), always);
+      const view = viewNow();
+      if (view.length < 30) return;
+      const patches: LivePatch<Item>[] = [];
+      do {
+        const row = view.pop()!;
+        server.rows = server.rows.filter((r) => r !== row);
+        patches.push({ kind: "row-delete", rowId: row.id, row, index: view.length });
+      } while ((view.length - config.cap!) % config.blockSize !== 0);
+      await quiet();
+      // Before the patches: they have what they are about read again.
+      if (isKnown && !failed) {
+        const places = new Map(viewNow().map(({ id }, i) => [id, i]));
+        const shown = grid.getSnapshot().rows.flatMap(({ rowId }) => places.get(rowId) ?? []);
+        if (shown.some((place, i) => i > 0 && place <= shown[i - 1]!))
+          fail(`not in the order of the list: ${shown.join()}`);
+      }
+      loose = true;
+      tell(patches);
     },
     pushMove() {
       loose = true;
@@ -1172,6 +1422,7 @@ export const soak = async (
       // Queued patches are dropped, and later ones are not heard: start() makes up for it.
       if (!config.extended) silent = true;
       await clock.run(int(300), always);
+      restartedAt = clock.t;
       grid.start();
     },
     adapter() {
@@ -1242,7 +1493,12 @@ export const soak = async (
       const from = grid.getSnapshot().selectionAnchorId;
       if (from === undefined) return;
       const limit = rand() < 0.15 ? 1 + int(12) : 1000;
-      const all = truth(server, grid);
+      // While changes wait, a range is about the list on screen: the one of when the first of them came.
+      const waits = grid.getSnapshot().live?.stale === true;
+      const all =
+        waits && frozen
+          ? frozen.map((id, pos) => ({ kind: "data" as const, id, pos, size: frozen!.length }))
+          : truth(server, grid);
       const list = all.filter((w) => w.kind === "data");
       const [a, b] = [from, target].map((id) => list.findIndex((w) => w.id === id)) as [
         number,
@@ -1266,6 +1522,7 @@ export const soak = async (
       // The grid may be behind the server: then its display is what the user sees.
       const place = (id: string): number => all.findIndex((w) => w.id === id);
       const inSync =
+        (!waits || frozen !== undefined) &&
         between.length > 0 &&
         [...shown].every(
           (id) => Math.abs(place(id) - place(from)) === Math.abs(display.indexOf(id)! - x!),
@@ -1609,6 +1866,97 @@ export const soak = async (
       grid.invalidateRow(row.id);
       hadLines.delete(row.id);
     },
+    applyPending: () => void applyPending(),
+    /** The user switches the live mode; back in `apply` nothing waits. */
+    liveMode() {
+      // A gap that a change nobody told of left in `apply` mode needs a refresh, like a failed page.
+      failed ||= [...screen().rows.values()].some(({ text }) => text === "loading");
+      grid.setLiveMode(grid.getSnapshot().live?.mode === "defer" ? "apply" : "defer");
+    },
+    /** Another apply soon after one, with a change and a scroll between them. */
+    async twoApplies() {
+      void applyPending();
+      await clock.run(int(100), always);
+      await ops.pushInsert!();
+      scrollTo(topRow() + int(60) - 30);
+      await clock.run(int(40), always);
+      if (rand() < 0.5) scrollTo(int(size()));
+      await clock.run(int(60), always);
+      void applyPending();
+    },
+    /** A filter that is taken back before its answer, then a change. */
+    async undone() {
+      const before = grid.getEffectiveFilter();
+      await ops.filter!();
+      await clock.run(int(60), always);
+      grid.setFilter(before);
+      await clock.run(rand() < 0.5 ? 0 : int(400), always);
+      await ops[pick(["pushInsert", "pushDelete", "pushMove", "pushUpdate"])]!();
+    },
+    /** The server changes right after an apply, or while that reads blocks again, and invalidates. */
+    async invalidateAfterApply() {
+      const wasIdle =
+        !log.some((req) => req.open) &&
+        !shared?.getMetrics().queued &&
+        clock.t - Math.max(busyAt, askedAt) > 40;
+      shown = undefined;
+      askedAt = clock.t;
+      let isDone = false;
+      void Promise.resolve(applyPending()).then(() => (isDone = true));
+      if (rand() < 0.5) await clock.run(int(120), always);
+      for (let i = 0; i < 8; i += 1) await Promise.resolve();
+      const { live, queryState } = grid.getSnapshot();
+      const { top } = grid.getScroll();
+      const isShown = top === grid.getSnapshot().viewport.scrollTop;
+      const isList = live!.mode === "defer" && !live!.stale && queryState.kind === "success";
+      // An apply next to an error reads again: its answer is still to come. So do the lines
+      // of a parent that it changed.
+      if (wasIdle && isDone && isList && isShown && !failed && !config.lines) {
+        shown = screen();
+        scrolled = newerList = false;
+      }
+      const view = viewNow();
+      for (const row of view.slice(topRow() + int(6), topRow() + VISIBLE)) {
+        server.rows[server.rows.indexOf(row)] = { ...row, v: nextValue() };
+      }
+      const near = view[Math.min(view.length - 1, topRow() + int(VISIBLE))];
+      server.rows.push(
+        server.make((near?.pos ?? 0) + 1e-5 * rand(), config.regions, config.accounts),
+      );
+      loose = true;
+      frozen = undefined;
+      for (const o of server.observers) o.onInvalidate?.("changed");
+      if (!heard()) silent = true;
+    },
+    markStale: () => grid.markStale("soak"),
+    /** A patch waits for a row whose value changes again before the user scrolls to it. */
+    async overtaken() {
+      const ahead = topRow() + 20 + int(40);
+      for (const row of viewNow().slice(ahead, ahead + 4)) {
+        const at = server.rows.indexOf(row);
+        const next = { ...row, v: nextValue() };
+        const told = { rowId: row.id, field: "v" as const, value: next.v, previousValue: row.v };
+        if (onTheWay === 0) emit([{ kind: "cell-update", ...told }]);
+        server.rows[at] = { ...next, v: nextValue() };
+      }
+      silent = true;
+      await clock.run(int(400), always);
+      scrollTo(ahead - int(8));
+    },
+    /** Rows appear above without a word: the next page repeats rows on screen, with other values. */
+    repeated() {
+      const view = viewNow();
+      for (const row of view.slice(topRow(), topRow() + VISIBLE)) {
+        server.rows[server.rows.indexOf(row)] = { ...row, v: nextValue() };
+      }
+      const pos = (view[0]?.pos ?? 0) - 1;
+      for (let i = 0; i < 4 + int(16); i += 1) {
+        server.rows.push(server.make(pos - i - rand(), config.regions, config.accounts));
+      }
+      silent = true;
+      loose = true;
+      scrollTo(topRow() + 4 + int(8));
+    },
     /** An expanded parent moves or vanishes. */
     parentGone() {
       const row = expandedRow();
@@ -1845,7 +2193,24 @@ export const soak = async (
           ["groupBy", 2],
         ] as [string, number][])
       : []),
+    ...(config.counting && config.cap ? ([["lastGoes", 8]] as [string, number][]) : []),
     ...(config.counted ? ([["pushCounted", 20]] as [string, number][]) : []),
+    ...(config.deferred
+      ? ([
+          ["applyPending", 6],
+          ["liveMode", 1],
+          ["markStale", 1],
+          ["pushUpdate", 12],
+          ["pushInsert", 4],
+          ["scroll", 20],
+          ["drift", 8],
+          ["overtaken", 6],
+          ["invalidateAfterApply", 6],
+          ["repeated", 4],
+          ...(config.more ? [["twoApplies", 5] as [string, number]] : []),
+          ...(config.more && !config.select ? [["undone", 5] as [string, number]] : []),
+        ] as [string, number][])
+      : []),
     ...(config.odd
       ? ([
           ["sortOnly", 6],
@@ -1864,7 +2229,25 @@ export const soak = async (
         ] as [string, number][])
       : []),
   ];
-  const bag = weights.filter(([name]) => !only || only.has(name));
+  /** Read everything again: with deferred changes that is what `applyPending` is for. */
+  const rereads = new Set(["revalidate", "reset", "invalidate"]);
+  const groupOnly = new Set(["toggle", "toggleTwice", "expandAll", "collapseAll", "groupUpdate"]);
+  const untold = new Set([
+    "invalidateAfterApply",
+    "drift",
+    "overtaken",
+    "repeated",
+    "groupUpdate",
+    "pushCounted",
+  ]);
+  const bag = weights
+    .filter(([name]) => !only || only.has(name))
+    .filter(([name]) => !config.told || !untold.has(name))
+    .filter(([name]) => !config.deferred || config.groupBy.length > 0 || !groupOnly.has(name))
+    .map(([name, w]): [string, number] => [
+      name,
+      config.deferred && rereads.has(name) ? (config.told ? 2 : 0.5) : w,
+    ]);
   const weight = bag.reduce((sum, [, w]) => sum + w, 0);
   const next = (): string => {
     let r = rand() * weight;
@@ -1872,6 +2255,13 @@ export const soak = async (
     return bag[0]![0];
   };
 
+  /** What the app and the user do that may change rows on screen; anything else must not. */
+  const asks = new Set(
+    "toggle toggleTwice expandAll collapseAll sort filter groupBy revalidate reset invalidate stopStart adapter retry detail lines linesTwice linesRetry linesInvalidate applyPending liveMode twoApplies undone lastGoes rangeFar restore groupOrder corrupt save".split(
+      " ",
+    ),
+  );
+  const scrolls = new Set("scroll jump end fling pushCounted overtaken repeated".split(" "));
   const quiet = async (): Promise<void> => {
     // A Shift-range may take 100 requests, twice.
     const asked = (): number =>
@@ -1889,6 +2279,7 @@ export const soak = async (
         // "request at rest" check that follows.
         const { top } = grid.getScroll();
         scrollTo(size());
+        scrolled = true;
         if (grid.getScroll().top !== top) continue;
       }
       // A patch that has just come is answered in the next round.
@@ -1917,6 +2308,32 @@ export const soak = async (
     const want = oracle.selected(server, grid, viewNow()).reduce((sum, row) => sum + row.v, 0);
     return got === want ? [] : [`sum ${got} (${source}) said to be exact, is ${want}`];
   };
+  /** New values of a field that no query here names, told as about this view or about another one. */
+  const countRequests = async (): Promise<void> => {
+    const asked = (): Req[] => log.filter((req) => req.reason?.kind !== "aux");
+    const before = asked().length;
+    const views = [undefined, [{ field: "n" as const, direction: "desc" as const }], undefined];
+    for (const [i, sort] of views.entries()) {
+      const view = viewNow();
+      const row = i < 2 ? view[Math.min(view.length - 1, topRow() + i)] : server.rows[0];
+      if (!row) return;
+      news += 1;
+      const next = { ...row, v: nextValue() };
+      server.rows[server.rows.indexOf(row)] = next;
+      const patches: LivePatch<Item>[] = [
+        { kind: "cell-update", rowId: row.id, field: "v", value: next.v, previousValue: row.v },
+      ];
+      const query = sort && { range: { kind: "offset" as const, offset: 0, limit: 10 }, sort };
+      for (const o of server.observers) o.onPatches?.(patches, query);
+      await clock.run(500, always);
+      const now = grid.getCellValue(row.id, "v");
+      if (i < 2 && !config.deferred && now !== next.v)
+        fail(`a value of ${row.id} did not arrive: ${String(now)}`);
+    }
+    const more = asked().slice(before);
+    if (more.length > 0)
+      fail(`a value cost ${more.length} requests: ${more.map(describe_).join("; ")}`);
+  };
   const check = async (): Promise<void> => {
     calm = true;
     if (server.ignoresGroupBy) {
@@ -1934,6 +2351,22 @@ export const soak = async (
       failed = false;
     }
     if (config.counted && rand() < 0.5) scrollTo(size());
+    if (config.deferred) {
+      // Nothing is asked for: whatever still arrives waits.
+      while (onTheWay > 0) await clock.run(50, always);
+      await quiet();
+      const waits = grid.getSnapshot().live!;
+      if (waits.stale && rand() < 0.8) {
+        trace.push(`${clock.t} settle:applyPending ${waits.reason} ${waits.pendingCount}`);
+        shown = undefined;
+        let result: Awaited<ReturnType<typeof grid.applyPending>> | undefined;
+        void applyPending().then((r) => (result = r));
+        await quiet();
+        if (result?.ok !== true) fail(`applyPending: ${JSON.stringify(result)}`);
+        // Answers of before the changes can still contradict each other, which marks it again.
+        if (grid.getSnapshot().live!.stale) await grid.refresh();
+      } else if (waits.stale) silent = true;
+    }
     // Patches that are older than a silent change must not arrive after the refresh that makes up for
     // it: they would put the older value back, and no grid could tell.
     while (silent && onTheWay > 0) await clock.run(50, always);
@@ -1941,9 +2374,11 @@ export const soak = async (
     if (silent) {
       const how = pick(["revalidate", "invalidate", "reset"] as const);
       trace.push(`${clock.t} settle:${how}`);
+      shown = undefined;
       await ops[how]!();
       silent = false;
     } else trace.push(`${clock.t} settle`);
+    frozen = undefined;
     await quiet();
     for (
       let i = 0;
@@ -1964,6 +2399,16 @@ export const soak = async (
       i += 1
     ) {
       await ops.linesRetry!();
+      await quiet();
+    }
+    if (failed) {
+      // A page that was cut short twice fails only now. Off screen it keeps its old rows, and its retry
+      // is offered when it gets there (D-P3-27). It may not keep anything on screen from loading.
+      const { rows } = grid.getSnapshot();
+      if (rows.some((r) => r.kind === "placeholder" && r.state === "loading"))
+        fail("rows that load for ever after a failure");
+      failed = false;
+      grid.refresh();
       await quiet();
     }
     const sent = log.length;
@@ -1995,6 +2440,8 @@ export const soak = async (
     const cap = (config.maxBlocks + 12) * config.blockSize;
     if (grid.getLoadedRowIds().length > cap)
       fail(`${grid.getLoadedRowIds().length} rows loaded, cap ${cap}`);
+    if (config.counting && !isGrouped() && !config.lines && heard() && !failure)
+      await countRequests();
     calm = !config.faults;
   };
 
@@ -2003,21 +2450,44 @@ export const soak = async (
   await clock.run(int(200), always);
   for (; done < steps && !failure; done += 1) {
     const name = next();
+    if (config.deferred) {
+      // At rest: everything that is told has come, and waits.
+      if (rand() < 0.4) {
+        await quiet();
+        compareScreen();
+        compareList();
+        shown = undefined;
+      }
+      const { live, queryState } = grid.getSnapshot();
+      const idle = !log.some((r) => r.open) && !shared?.getMetrics().queued;
+      const atRest = idle && clock.t - busyAt > 40 && onTheWay === 0 && clock.t - askedAt > 300;
+      if (live!.mode !== "defer" || asks.has(name)) shown = undefined;
+      else if (!shown && atRest && queryState.kind === "success") {
+        shown = screen();
+        scrolled = false;
+        newerList = false;
+      }
+      if (asks.has(name)) frozen = undefined;
+      if (asks.has(name) || scrolls.has(name)) askedAt = clock.t;
+    }
     trace.push(`${clock.t} ${name} top=${topRow()}`);
     verbose?.push(
       `${clock.t} -- ${name} top=${topRow()} rows=${grid.getSnapshot().rows.length} ${grid.getSnapshot().queryState.kind} ${JSON.stringify(grid.getEffectiveFilter() ?? null)}`,
     );
+    scrolled ||= scrolls.has(name);
     try {
       await ops[name]!();
     } catch (error) {
       fail(`threw in ${name}: ${String(error)}`);
     }
+    if (asks.has(name) || scrolls.has(name)) askedAt = clock.t;
     if (config.select && !failure) {
       // What is said to be exact is, also between two requests: everything has been announced.
       const { value, precision } = grid.getSelectionCount();
       const selection = grid.getSelection();
       const describes = selection.base === "all" || selection.rules.size > 0;
-      if (precision === "exact" && describes && !silent && onTheWay === 0) {
+      const waits = grid.getSnapshot().live?.stale === true; // it is about the list on screen then
+      if (precision === "exact" && describes && !silent && onTheWay === 0 && !waits) {
         const inView = new Set(viewNow());
         const groupBy = groupByNow();
         const want = server.rows.filter((r) => oracle.isSelected(r, groupBy, inView.has(r))).length;
@@ -2027,13 +2497,19 @@ export const soak = async (
     if (queryText() !== lastQuery) oracle.commit();
     lastQuery = queryText();
     await clock.run(rand() < 0.3 ? 0 : int(rand() < 0.5 ? 40 : 400), always);
-    if (rand() < 0.15) await check();
+    compareScreen();
+    if (rand() < (config.deferred ? 0.06 : 0.15)) {
+      await check();
+      shown = undefined;
+      askedAt = clock.t;
+    }
   }
   if (!failure) await check();
   grid.destroy();
   return {
     ...(failure !== undefined ? { failure } : {}),
     steps: done,
+    compared,
     requests: log.length,
     ranges,
     actions,

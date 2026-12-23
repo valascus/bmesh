@@ -24,13 +24,11 @@ export interface PatchQueue<TRow> {
 /**
  * Per-row coalescing state for the patches queued since the row's last structural patch. Slot
  * numbers index into the queue's slot array; they stay stable because removals leave tombstones.
+ *
+ * Of one row, what was queued after its last structural patch: the slot of each field's cell-update
+ * and, without a field, that of the row-update.
  */
-interface RowCoalesceState {
-  /** field -> slot of the live cell-update queued after the row's last barrier. */
-  cells: Map<string, number> | undefined;
-  /** slot of the live row-update queued after the row's last structural patch, or -1. */
-  rowUpdate: number;
-}
+type RowSlots = Map<string | undefined, number>;
 
 export const createPatchQueue = <TRow>(opts: CreatePatchQueueOptions<TRow>): PatchQueue<TRow> => {
   const {
@@ -44,10 +42,10 @@ export const createPatchQueue = <TRow>(opts: CreatePatchQueueOptions<TRow>): Pat
   } = opts;
 
   // Queued patches in arrival order. Coalesced-away patches leave an `undefined` tombstone so
-  // that slot indices held in `rowStates` stay valid; tombstones are dropped at flush.
+  // that slot indices held in `rowSlots` stay valid; tombstones are dropped at flush.
   let slots: (LivePatch<TRow> | undefined)[] = [];
   let liveCount = 0;
-  let rowStates = new Map<string, RowCoalesceState>();
+  let rowSlots = new Map<string, RowSlots>();
   let rawCount = 0;
   let structuralCount = 0;
   let tickStart: number | undefined;
@@ -58,7 +56,7 @@ export const createPatchQueue = <TRow>(opts: CreatePatchQueueOptions<TRow>): Pat
   const clearQueue = (): void => {
     slots = [];
     liveCount = 0;
-    rowStates = new Map();
+    rowSlots = new Map();
     rawCount = 0;
     structuralCount = 0;
   };
@@ -77,24 +75,16 @@ export const createPatchQueue = <TRow>(opts: CreatePatchQueueOptions<TRow>): Pat
   const flush = (): void => {
     pendingFlushCancel = undefined;
     if (disposed) return;
-    if (invalidateReason !== undefined) {
-      const reason = invalidateReason;
-      resetTick();
-      onInvalidate?.(reason);
-      return;
-    }
-    if (liveCount === 0) {
-      resetTick();
-      return;
-    }
+    const reason = invalidateReason;
     const toEmit = slots.filter((p): p is LivePatch<TRow> => p !== undefined);
     resetTick();
-    onFlush(toEmit);
+    if (reason !== undefined) onInvalidate?.(reason);
+    else if (toEmit.length > 0) onFlush(toEmit);
   };
 
   const scheduleFlush = (): void => {
     if (pendingFlushCancel !== undefined) return;
-    if (tickStart === undefined) tickStart = scheduler.now();
+    tickStart ??= scheduler.now();
     pendingFlushCancel = scheduler.scheduleFrame(flush);
   };
 
@@ -143,54 +133,34 @@ export const createPatchQueue = <TRow>(opts: CreatePatchQueueOptions<TRow>): Pat
     liveCount -= 1;
   };
 
-  const rowState = (rowId: string): RowCoalesceState => {
-    let state = rowStates.get(rowId);
-    if (state === undefined) {
-      state = { cells: undefined, rowUpdate: -1 };
-      rowStates.set(rowId, state);
-    }
-    return state;
-  };
-
   // Removes the row's earlier cell-updates and row-update, stopping at the row's last structural
   // patch (those older patches are frozen: nothing after a structural barrier may touch them).
-  const compactRow = (state: RowCoalesceState): void => {
-    if (state.cells !== undefined) {
-      for (const slot of state.cells.values()) removeSlot(slot);
-      state.cells = undefined;
-    }
-    if (state.rowUpdate !== -1) {
-      removeSlot(state.rowUpdate);
-      state.rowUpdate = -1;
-    }
+  const compactRow = (rowId: string): void => {
+    rowSlots.get(rowId)?.forEach(removeSlot);
+    rowSlots.delete(rowId);
   };
 
   // A structural patch freezes everything queued before it for this row.
   const pushStructural = (patch: LivePatch<TRow> & { rowId: string }): void => {
     pushPatch(patch);
     structuralCount += 1;
-    const state = rowState(patch.rowId);
-    state.cells = undefined;
-    state.rowUpdate = -1;
+    rowSlots.delete(patch.rowId);
   };
 
   return {
     enqueue(patch) {
-      if (disposed) return;
-      if (invalidateReason !== undefined) return;
+      if (disposed || invalidateReason !== undefined) return;
       rawCount += 1;
-      if (tickStart === undefined) tickStart = scheduler.now();
 
       switch (patch.kind) {
         case "cell-update": {
           // Merge into the earlier cell-update for the same (rowId, field) unless a barrier
           // (structural patch for rowId OR row-update for rowId) was queued after it; barriers
-          // reset the row's `cells` map, so a map hit is always a mergeable patch. The coalesced
+          // drop the row's slots, so a hit is always a mergeable patch. The coalesced
           // patch keeps the EARLIEST previousValue so the net change of a burst is first-previous
           // vs last-value (ADR-0003 / design §5 Phase 13 edge (a)), and moves to the queue tail.
-          const state = rowState(patch.rowId);
-          const cells = (state.cells ??= new Map());
-          const previousSlot = cells.get(patch.field);
+          const own: RowSlots = rowSlots.get(patch.rowId) ?? new Map();
+          const previousSlot = own.get(patch.field);
           let coalesced = patch;
           if (previousSlot !== undefined) {
             const previous = slots[previousSlot];
@@ -199,17 +169,15 @@ export const createPatchQueue = <TRow>(opts: CreatePatchQueueOptions<TRow>): Pat
             }
             removeSlot(previousSlot);
           }
-          cells.set(patch.field, pushPatch(coalesced));
+          rowSlots.set(patch.rowId, own.set(patch.field, pushPatch(coalesced)));
           break;
         }
-        case "row-update": {
-          const state = rowState(patch.rowId);
-          compactRow(state);
-          state.rowUpdate = pushPatch(patch);
+        case "row-update":
+          compactRow(patch.rowId);
+          rowSlots.set(patch.rowId, new Map([[undefined, pushPatch(patch)]]));
           break;
-        }
         case "row-delete":
-          compactRow(rowState(patch.rowId));
+          compactRow(patch.rowId);
           pushStructural(patch);
           break;
         case "group-update":
