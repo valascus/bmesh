@@ -7,7 +7,7 @@ export { createCallbackAdapter } from "./create-callback-adapter";
 export type { CallbackAdapterConfig } from "./create-callback-adapter";
 export { buildGroupRows } from "./group-tree";
 export type { GroupNode } from "./group-tree";
-export { mapHttpError } from "./http-error";
+export { mapHttpError, mapServerHttpError } from "./http-error";
 export type { HttpErrorResponse } from "./http-error";
 export {
   decodeOffsetCursor,
@@ -20,7 +20,7 @@ export type {
   GridTransportRequest,
   GridTransportResponse,
 } from "./transport/grid-transport";
-export { createFetchTransport, mapServerHttpError } from "./transport/create-fetch-transport";
+export { createFetchTransport } from "./transport/create-fetch-transport";
 export type {
   CreateFetchTransportOptions,
   FetchTransportNormalizeContext,

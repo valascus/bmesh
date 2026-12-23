@@ -1,4 +1,5 @@
-import { gridError, type GridError } from "@bmesh/core";
+import type { GridError } from "@bmesh/core";
+import { errorOf, isRecord, mapServerHttpError } from "../http-error";
 import type { GridTransport, GridTransportRequest, GridTransportResponse } from "./grid-transport";
 
 export interface FetchTransportNormalizeContext {
@@ -26,91 +27,22 @@ export interface CreateFetchTransportOptions {
   readonly onFailure?: (e: GridError, req: GridTransportRequest) => void;
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
-
-/** ABP error envelope: `{ error: { code, message } }`. */
-const readAbpError = (body: unknown): { code?: string; message?: string } | undefined => {
-  if (!isRecord(body) || !isRecord(body["error"])) return undefined;
-  const e = body["error"];
-  const out: { code?: string; message?: string } = {};
-  if (typeof e["code"] === "string" && e["code"] !== "") out.code = e["code"];
-  if (typeof e["message"] === "string" && e["message"] !== "") out.message = e["message"];
-  return out.code !== undefined || out.message !== undefined ? out : undefined;
-};
-
-const withMeta = (
-  kind: GridError["kind"],
-  message: string,
-  cause: unknown,
-  meta: { status?: number; code?: string; retryable: boolean },
-): GridError => {
-  const e = gridError(kind, message, cause);
-  if (meta.status !== undefined) e.status = meta.status;
-  if (meta.code !== undefined) e.code = meta.code;
-  e.retryable = meta.retryable;
-  return e;
-};
-
-/**
- * Map an HTTP status (and optional parsed body) to a {@link GridError} using the
- * Server/ABP conventions: 401 auth, 403 forbidden, 404 not-found, 422 with an ABP
- * error body validation (with `code`), other 4xx adapter, 5xx network (retryable).
- */
-export const mapServerHttpError = (status: number, body?: unknown, cause?: unknown): GridError => {
-  const c = cause ?? body;
-  const abp = readAbpError(body);
-  const base = `Request failed with HTTP ${status}.`;
-  if (status === 401)
-    return withMeta("auth", abp?.message ?? base, c, { status, retryable: false });
-  if (status === 403) {
-    return withMeta("forbidden", abp?.message ?? base, c, {
-      status,
-      ...(abp?.code !== undefined ? { code: abp.code } : {}),
-      retryable: false,
-    });
-  }
-  if (status === 404)
-    return withMeta("not-found", abp?.message ?? base, c, { status, retryable: false });
-  if (status === 422 && abp !== undefined) {
-    return withMeta("validation", abp.message ?? base, c, {
-      status,
-      ...(abp.code !== undefined ? { code: abp.code } : {}),
-      retryable: false,
-    });
-  }
-  if (status >= 500 && status <= 599) {
-    return withMeta("network", abp?.message ?? base, c, {
-      status,
-      ...(abp?.code !== undefined ? { code: abp.code } : {}),
-      retryable: true,
-    });
-  }
-  if (status >= 400 && status <= 499) {
-    return withMeta("adapter", abp?.message ?? base, c, {
-      status,
-      ...(abp?.code !== undefined ? { code: abp.code } : {}),
-      retryable: false,
-    });
-  }
-  return withMeta("unknown", base, c, { status, retryable: false });
-};
-
 /**
  * Default cause normaliser. An HTTP failure is any thrown object carrying a numeric
  * `status` and optionally a parsed `body` (or `data`); anything else is a network failure.
  */
 const defaultNormalizeError = (cause: unknown, ctx: FetchTransportNormalizeContext): GridError => {
   if (ctx.callerAborted) {
-    return withMeta("aborted", "Request was aborted by the caller.", cause, { retryable: false });
+    return errorOf("aborted", "Request was aborted by the caller.", cause, { retryable: false });
   }
   if (ctx.timedOut) {
-    return withMeta("timeout", "Request timed out.", cause, { retryable: true });
+    return errorOf("timeout", "Request timed out.", cause, { retryable: true });
   }
   if (isRecord(cause) && typeof cause["status"] === "number") {
     return mapServerHttpError(cause["status"], cause["body"] ?? cause["data"], cause);
   }
   const msg = cause instanceof Error && cause.message ? cause.message : "Network request failed.";
-  return withMeta("network", msg, cause, { retryable: true });
+  return errorOf("network", msg, cause, { retryable: true });
 };
 
 /** Resolves after `ms`, or early (false) when `signal` aborts. Always clears its timer. */
@@ -129,7 +61,7 @@ const wait = (ms: number, signal: AbortSignal): Promise<boolean> =>
   });
 
 const abortedError = (cause: unknown): GridError =>
-  withMeta("aborted", "Request was aborted by the caller.", cause, { retryable: false });
+  errorOf("aborted", "Request was aborted by the caller.", cause, { retryable: false });
 
 /** HTTP execution seam (master plan §7.17): timeout, retry, error normalisation, telemetry. No queue. */
 export const createFetchTransport = (opts: CreateFetchTransportOptions): GridTransport => {

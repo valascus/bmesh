@@ -423,4 +423,22 @@ describe("createRestAdapter", () => {
       });
     });
   });
+
+  it.each([
+    [400, "validation"],
+    [401, "auth"],
+    [403, "forbidden"],
+    [404, "not-found"],
+    [500, "network"],
+  ])("tells an answer with the status %i apart: %s", async (status, kind) => {
+    const adapter = createRestAdapter<Row>({
+      url: "http://api/rest/rows",
+      columns,
+      fetch: async () => jsonResponse({}, status),
+    });
+    // The status says that a server refused, and not the adapter.
+    expect(
+      await adapter.getRows({ range: { kind: "offset", offset: 0, limit: 10 } }),
+    ).toMatchObject({ ok: false, error: { kind, status } });
+  });
 });

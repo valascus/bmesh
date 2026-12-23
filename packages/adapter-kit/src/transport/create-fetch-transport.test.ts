@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridError } from "@bmesh/core";
-import { createFetchTransport, mapServerHttpError } from "./create-fetch-transport";
+import { mapServerHttpError } from "../http-error";
+import { createFetchTransport } from "./create-fetch-transport";
 import type { GridTransportRequest } from "./grid-transport";
 
 afterEach(() => {
@@ -22,8 +23,11 @@ describe("T-AU-12 error mapping", () => {
     [401, undefined, "auth", false],
     [403, undefined, "forbidden", false],
     [404, undefined, "not-found", false],
-    [400, undefined, "adapter", false],
-    [422, undefined, "adapter", false],
+    [400, undefined, "validation", false],
+    [409, undefined, "adapter", false],
+    [422, undefined, "validation", false],
+    [408, undefined, "network", true],
+    [429, undefined, "network", true],
     [500, undefined, "network", true],
     [503, undefined, "network", true],
   ];

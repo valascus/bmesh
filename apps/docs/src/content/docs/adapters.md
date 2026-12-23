@@ -234,7 +234,7 @@ either the `rowIds`, or "all that match" without the `excludedRowIds`.
 | `encodeOffsetCursor`, `decodeOffsetCursor`   | A cursor that holds an offset.                                                                                              |
 | `buildGroupRows(nodes, keys)`                | The groups of a response from a plain tree of `GroupNode` (`field`, `key`, `rowCount`, `aggregations`, `children`, `rows`). |
 | `rekeyAggregations(raw, clauses)`            | The sums of a server under the `as` names (`AggregationKeyClause`); a missing one is `null`.                                |
-| `mapHttpError(response, body)`               | An `HttpErrorResponse` (`status`) as a `GridError`: 408, 429 and 5xx `network`, other 4xx `validation`.                     |
+| `mapHttpError(response, body)`               | An `HttpErrorResponse` (`status`) as a `GridError`, see [HTTP transport](#http-transport).                                  |
 | `mapRequestError(cause, { caller, signal })` | A request without an answer (`RequestErrorContext`): `aborted` when the caller ended it, `timeout` or `network`.            |
 | `paramsOf(query)`                            | The `params` of a query, `undefined` for an empty object.                                                                   |
 | `composeSignals(signals, timeoutMs)`         | One `AbortSignal` of several, with an optional timeout.                                                                     |
@@ -290,9 +290,21 @@ telemetry live there, and `send` never throws (it resolves to a `GridTransportRe
 `createFetchTransport(options)` builds one from a caller-supplied `execute`. Its
 `CreateFetchTransportOptions` are `execute`, `defaultTimeoutMs`, `retry`, `normalizeError` and
 `onFailure`. A custom `normalizeError` receives a `FetchTransportNormalizeContext`
-(`callerAborted`, `timedOut`). `mapServerHttpError(status, body)` is the default mapping from a
-server's HTTP status (and ABP error body) to a `GridError`: 401 `auth`, 403 `forbidden`, 404
-`not-found`, 422 `validation`, 5xx `network` (retryable), other 4xx `adapter`.
+(`callerAborted`, `timedOut`). `mapServerHttpError(status, body)` is the default mapping.
+
+One mapping from an HTTP status to a `GridError` is used by the transport, `mapHttpError` and both HTTP adapters:
+
+| Status        | `kind`       | What it means                                 |
+| ------------- | ------------ | --------------------------------------------- |
+| 401           | `auth`       | The session ended.                            |
+| 403           | `forbidden`  | A right is missing.                           |
+| 404           | `not-found`  | There is no such thing.                       |
+| 400, 422      | `validation` | The server refused a value.                   |
+| 408, 429, 5xx | `network`    | A fault that may pass: `retryable` is `true`. |
+| other 4xx     | `adapter`    | The request is wrong.                         |
+
+The error has the `status`. With a body `{ error: { code, message } }` it has that `code`, and its `message` is what
+the user reads. A `validation` error without a `status` is of the adapter: it could not send the query.
 
 ```ts
 import { createFetchTransport, mapServerHttpError } from "@bmesh/adapter-kit";

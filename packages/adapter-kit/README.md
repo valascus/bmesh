@@ -46,7 +46,12 @@ the factory:
 - `composeSignals(signals, timeoutMs?)` — merge caller signals plus an optional
   per-request timeout via `AbortSignal.any` / `AbortSignal.timeout`.
 - `mapHttpError(response, body?)` — HTTP status → typed `GridError`
-  (4xx → `validation`, 5xx and 408/429 → `network`, otherwise `unknown`).
+  (401 `auth`, 403 `forbidden`, 404 `not-found`, 400 and 422 `validation`, 408, 429 and
+  5xx `network`, other 4xx `adapter`, otherwise `unknown`), with the `status`.
+- `mapRequestError(cause, { caller, signal })` — a request without an answer:
+  `aborted`, `timeout` or `network`.
+- `UnsupportedQueryError`, `assertDeclaredParts(query, capabilities)` and
+  `assertJsonFilter(filter)` — refuse a part of a query that cannot be sent.
 - `buildGroupRows(nodes, aggregationKeys)` — reconstruct a server group tree into
   the core `GroupRow` projection, with ids matching `@bmesh/core`'s encoder.
 - `rekeyAggregations(raw, clauses)` — map raw aggregation values onto each
