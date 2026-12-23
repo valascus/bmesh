@@ -253,7 +253,8 @@ const Root = <TRow,>({ api, className, children }: BMeshRootProps<TRow>): ReactE
       root.addEventListener("scroll", schedule, { capture: true, passive: true });
     }
     const unsubscribe = api.subscribe(schedule);
-    host.notifyLayout();
+    // Not at once: the rows are not here yet, and the browser would lay out the whole page for it.
+    notify();
     return () => {
       notify.cancel();
       resize?.disconnect();
