@@ -272,6 +272,9 @@ focus goes to the active cell of the grid. In a bar of your own, call `api.focus
 | `messages`                                         | A `MessageReader`: `messages(key, fallback)`.                                     |
 | `portalContainer`                                  | Where your menus and popovers should render.                                      |
 
+`columnLayout` is a `ColumnLayoutState`, as in `api.getSnapshot()`: the columns in `visibleStart`,
+`visibleMain`, `visibleEnd` and `hidden`, their `widths` and the `totalWidth`.
+
 `@bmesh/base-ui` has parts that fit. `BMeshBulkToolbar` takes the context (`BMeshBulkToolbarProps`).
 `DefaultFilterChipBar` shows a chip with a remove button for each column filter, and "Clear all filters"
 (`DefaultFilterChipBarProps`: `context`). `DefaultBMeshToolbar` is `BMeshToolbar` with those chips; it takes
