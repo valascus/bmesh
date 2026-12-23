@@ -43,10 +43,34 @@ const otherGridPlugins = async (): Promise<PluginOption[]> => {
   return [otherGridCssPaths(), tailwind.default()];
 };
 
+/**
+ * `items-prototype.html?grids=one`: the reference page with the grid that it shows, without the two of its other
+ * layouts, to compare it with the limit for one grid. The page itself has no such option.
+ */
+const oneGrid = (): Plugin => ({
+  name: "perf-one-grid",
+  enforce: "pre",
+  transform(code, id) {
+    if (!id.replaceAll("\\", "/").endsWith("/items-workbench/index.tsx")) return null;
+    const isOne = 'new URLSearchParams(globalThis.location.search).get("grids") === "one"';
+    let count = 0;
+    const next = code.replace(
+      /const (bankGrid|ledgerGrid) = useItemsGrid\(/g,
+      (_, name: string) => {
+        count += 1;
+        return `const ${name} = ${isOne} ? standardGrid : useItemsGrid(`;
+      },
+    );
+    if (count !== 2) throw new Error("perf-one-grid: the page makes its grids in another way now");
+    return next;
+  },
+});
+
 export default defineConfig(async () => ({
   root: here("./perf"),
   base: "./",
   plugins: [
+    oneGrid(),
     react({
       babel: {
         plugins: [
