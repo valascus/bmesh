@@ -437,6 +437,7 @@ const mayRefuseFlat = (query: Query<Row>): boolean => {
     nodesOf(query.filter).some(({ kind }) => kind !== "and" && kind !== "predicate") ||
     conditions.some(({ op, value }) => {
       if (op === Operator.IsNull || op === Operator.IsNotNull) return false;
+      if (value === null && (op === Operator.Eq || op === Operator.Neq)) return false;
       const values = Array.isArray(value) ? value : [value];
       const isSplit = Array.isArray(value) && value.some((item) => String(item).includes(","));
       return values.length === 0 || isSplit || values.some((item) => item == null || isLost(item));

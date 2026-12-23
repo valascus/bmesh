@@ -121,7 +121,7 @@ describe("flattenFilterParams", () => {
       "the same condition twice",
       { kind: "and", children: [is(Operator.Neq, "a"), is(Operator.Neq, "b")] },
     ],
-    ["null as a value", is(Operator.Eq, null)],
+    ["null in a comparison", is(Operator.Gt, null)],
     ["no value", is(Operator.Eq)],
     ["an empty list", is(Operator.In, [])],
     ["a list with a comma in a value", is(Operator.In, ["a,b", "c"])],
@@ -130,6 +130,16 @@ describe("flattenFilterParams", () => {
     ["an object", is(Operator.Eq, { a: 1 })],
   ])("INV-5 refuses %s, which would give other rows", (_name, filter) => {
     expect(() => flattenFilterParams(filter)).toThrow(UnsupportedQueryError);
+  });
+
+  it("sends `eq null` as `isNull`: the grid opens the group without a value with it", () => {
+    expect(flattenFilterParams(is(Operator.Eq, null))).toEqual({ "filter.status.isNull": "" });
+    expect(flattenFilterParams(is(Operator.Neq, null))).toEqual({ "filter.status.isNotNull": "" });
+    // Both of them together are one condition said twice.
+    const both = [is(Operator.Eq, null), is(Operator.IsNull)];
+    expect(flattenFilterParams({ kind: "and", children: both })).toEqual({
+      "filter.status.isNull": "",
+    });
   });
 
   it("flattens what means the same without its brackets", () => {
