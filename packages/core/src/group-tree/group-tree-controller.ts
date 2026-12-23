@@ -90,25 +90,6 @@ const inlineSize = <TRow>(children: GroupChildren<TRow> | undefined): number =>
       ? children.rows.length
       : children.groups.reduce((n, group) => n + 1 + inlineSize(group.children), 0);
 
-const mapSame = <T>(items: readonly T[], change: (item: T) => T): readonly T[] => {
-  const next = items.map(change);
-  return sameItems(next, items) ? items : next;
-};
-/** The group with `change` made in the rows that came inline with it, at any level; itself when none did. */
-export const mapInlineRows = <TRow>(
-  group: GroupRow<TRow>,
-  change: (row: TRow) => TRow,
-): GroupRow<TRow> => {
-  const { children } = group;
-  if (children === undefined) return group;
-  if (children.kind === "rows") {
-    const rows = mapSame(children.rows, change);
-    return rows === children.rows ? group : { ...group, children: { kind: "rows", rows } };
-  }
-  const groups = mapSame(children.groups, (inner) => mapInlineRows(inner, change));
-  return groups === children.groups ? group : { ...group, children: { kind: "groups", groups } };
-};
-
 export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<TRow> {
   tree(): GroupTreeCore<TRow, NodeMeta>;
   /** The number of rows under a data row changed: resizes its slot. */
@@ -122,6 +103,8 @@ export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<
    * refresh asked for the group again: its new answer brings the new children.
    */
   inlineChildren(pathKey: PathKey): GroupChildren<TRow> | "outdated" | undefined;
+  /** What came inline until now is out of date: a refresh, or a live value that it may not have. */
+  outdateInline(): void;
   /** The group row at a path key (`undefined` for the root or an unknown group). */
   group(pathKey: PathKey): GroupRow<TRow> | undefined;
   /**
@@ -594,6 +577,7 @@ export const createGroupTreeController = <TRow>(
       const inline = groups.get(pathKey)?.children;
       return inline && (freshInline.has(pathKey) ? inline : "outdated");
     },
+    outdateInline: () => freshInline.clear(),
     group: (pathKey) => groups.get(pathKey),
     child() {
       const { expandedGroups, collapsedGroups } = expansion;
@@ -665,14 +649,7 @@ export const createGroupTreeController = <TRow>(
     loaded,
     row: rowOf,
     patchRow(rowId, patch) {
-      // What came inline is shown when its group is opened, without a request.
-      for (const pathKey of freshInline) {
-        const group = groups.get(pathKey)!;
-        const next = mapInlineRows(group, (row) =>
-          ctx.getRowId(row) === rowId ? patch(row) : row,
-        );
-        if (next !== group) groups.set(pathKey, next);
-      }
+      controller.outdateInline(); // it may have the old value
       const entry = tree.cache.row(rowId);
       if (entry?.kind !== "row") return undefined;
       const row = patch(entry.row);
@@ -734,7 +711,7 @@ export const createGroupTreeController = <TRow>(
     },
     revalidate() {
       tree.markAllStale();
-      freshInline.clear();
+      controller.outdateInline();
     },
     dispose() {
       tree.clear();

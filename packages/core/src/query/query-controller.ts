@@ -89,12 +89,14 @@ interface QueryState<TRow> extends ResolvedQuery<TRow> {
   readonly columnFilters: ColumnFiltersState | undefined;
   readonly surface: SurfaceState<TRow> | undefined;
   readonly key: string;
+  readonly names: QueryNames;
 }
 
 /** A whole query: made by `prepare`, which refuses one that has no key; input of `assign`. */
 export interface QueryAssignInput<TRow> extends ResolvedQuery<TRow>, FilterInputs<TRow> {
   readonly surface: SurfaceState<TRow> | undefined;
   readonly key: string;
+  readonly names: QueryNames;
 }
 
 export interface FilterInputs<TRow> {
@@ -259,6 +261,8 @@ export const createQueryController = <TRow>(
           warnings,
           surface: state,
           key: key.value,
+          // As it was asked: a search that became a filter is still one.
+          names: queryNames({ ...resolved.value.viewQuery, ...resolved.value.own }),
           ...resolved.value,
         })
       : key;
@@ -532,15 +536,9 @@ export const createQueryController = <TRow>(
     },
   };
 
-  let named: { readonly of: unknown; readonly names: QueryNames } | undefined;
-
   return {
     api,
-    names() {
-      const of = committedState.viewQuery;
-      if (named?.of !== of) named = { of, names: queryNames(of, ctx.schema()) };
-      return named.names;
-    },
+    names: () => committedState.names,
     committed: () => committedState.viewQuery as ViewQuery<TRow> & ViewQueryState<TRow>,
     desired: () => desiredState.viewQuery as ViewQuery<TRow> & ViewQueryState<TRow>,
     rowKey: () => committedState.key,
@@ -554,14 +552,12 @@ export const createQueryController = <TRow>(
     change,
     flush: () => void commit(),
     hasPending: () => desiredState !== committedState,
-    shows(of) {
-      if (!of) return true;
-      // Sums change no row of a view, nor its place: `totals()` adds some to what it asks for.
-      const { aggregations: _own, ...rows } = of;
-      const { aggregations } = committedState.viewQuery;
-      const same = { ...rows, ...(aggregations && { aggregations }) };
-      return valueOrThrow(computeKey(same)) === committedState.key;
-    },
+    // Sums change no row of a view, nor its place: `totals()` adds some to what it asks for.
+    shows: (of) =>
+      !of ||
+      valueOrThrow(
+        computeKey({ ...of, aggregations: committedState.viewQuery.aggregations ?? [] }),
+      ) === committedState.key,
     assign,
     emitColumnFilterWarnings,
     emitInitialWarnings() {

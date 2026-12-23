@@ -214,7 +214,19 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
     } as Omit<Query<TRow>, "range">;
     const key = canonicalQueryKey(of, { for: "totals" });
     if (!key.ok) return undefined;
-    return { key: key.value, query: of, names: queryNames(of, ctx.schema(), true) };
+    // The sums, and the columns they are split by, which may be named by their id.
+    const summed = clauses.flatMap(({ field, by }) => [
+      String(field),
+      ...list(by).map((name) => {
+        const column = ctx.schema().find(({ id }) => id === name);
+        return column && isFieldBackedColumn(column) ? column.field : name;
+      }),
+    ]);
+    const names: QueryNames = new Map([
+      ...summed.map((field) => [field, "aggregations"] as const),
+      ...queryNames(of),
+    ]);
+    return { key: key.value, query: of, names };
   };
 
   // ─── The rule ───────────────────────────────────────────────────────────────
@@ -485,11 +497,7 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
     if (!hasSubtotals()) return own;
     const from = [own, wanted!.names];
     if (!merged || !sameItems(merged.from, from)) {
-      const parts = new Map([...wanted!.names.parts, ...own.parts]);
-      merged = {
-        from,
-        names: { parts, counting: parts, every: own.every ?? wanted!.names.every },
-      };
+      merged = { from, names: new Map([...wanted!.names, ...own]) };
     }
     return merged.names;
   };

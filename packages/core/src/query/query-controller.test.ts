@@ -196,6 +196,7 @@ describe("query controller (P1 b2)", () => {
       columnFilters: undefined,
       surface: undefined,
       key: "by-amount",
+      names: new Map(),
       viewQuery: { sort: [{ field: "amount", direction: "desc" }] },
     });
     expect(result.facets).toEqual(["sort"]);

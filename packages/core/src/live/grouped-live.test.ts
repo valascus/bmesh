@@ -296,6 +296,17 @@ describe("T-LV-94 what does not wait, while a read for live changes does", () =>
     });
   }
 
+  it("a stop and a start within the second: the next change is read at once", async () => {
+    const g = await waiting();
+    g.grid.stop();
+    g.grid.start();
+    await g.clock.run(300);
+    g.log.length = 0;
+    change(g, "r0", { region: "R2" });
+    await g.clock.run(40);
+    expect(readsIn(g.log)).toHaveLength(1);
+  });
+
   it("nothing is read after a stop", async () => {
     const g = await waiting();
     g.grid.stop();

@@ -15,7 +15,7 @@ import type { FetchReason } from "../diagnostics/fetch-reason";
 import { scopedGroupQuery } from "../grid/group-scope";
 import type { GridContext, QueryController } from "../grid/internal/seams";
 import type { GroupTreeWindowBlock } from "../group-tree/group-tree";
-import { mapInlineRows, type GroupTreeController } from "../group-tree/group-tree-controller";
+import type { GroupTreeController } from "../group-tree/group-tree-controller";
 import type { GroupRow } from "../grouping/group-rows";
 import { ROOT_PATH_KEY, pathKeyDepth, type PathKey } from "../group-tree/path-key";
 import type { VisibleRange } from "../grid/viewport";
@@ -208,11 +208,10 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     const bs = tree.blockSize;
     const { first, epoch } = flight;
     const scope = pathOf(flight.scope);
-    const fresh = withPatches(flight, ctx.getRowId);
     const items =
       response.kind === "flat"
-        ? response.rows.map(fresh)
-        : response.groups.map((group) => mapInlineRows(group, fresh));
+        ? response.rows.map(withPatches(flight, ctx.getRowId))
+        : response.groups;
     deps.beforeLanding(response.kind === "flat" ? response.rows.map(ctx.getRowId) : []);
     const range = rangeOf(scope, flight);
     const cut = isCutShort(response, range, deps.exactCount(response, fromParent(scope)));
@@ -250,6 +249,8 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     if (response.nextCursor !== undefined) {
       cursors.set(blockId(scope, first + blocks), response.nextCursor);
     }
+    // Children that came inline may be older than a value that came meanwhile: they are asked for.
+    if (flight.patched.size > 0) groups.outdateInline();
     if (scope === ROOT_PATH_KEY) {
       if (response.totalCount !== undefined) total = response.totalCount;
       deps.onRootResponse(response);

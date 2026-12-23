@@ -42,7 +42,8 @@ import type {
   LiveState,
   WaitingPatch,
 } from "./live-model";
-import { isSaved, type ValuePatch } from "./live-controller";
+import { isSaved } from "./live-controller";
+import type { ValuePatch } from "./names-field";
 import type { LivePatch } from "./patch";
 import { outOfOrder } from "./structural-steps";
 import {

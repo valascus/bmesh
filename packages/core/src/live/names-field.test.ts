@@ -1,7 +1,6 @@
 /** T-LV-91: which part of a query names a field: by whole names, worked out from the query itself. */
 import { describe, expect, it } from "vitest";
 import type { FilterExpr, Query, SortClause } from "../adapter/query";
-import type { ColumnDef } from "../columns/column-def";
 import type { LivePatch } from "./patch";
 import { namedBy, queryNames } from "./names-field";
 
@@ -14,12 +13,6 @@ interface Row {
 }
 type View = Omit<Query<Row>, "range">;
 
-const columns: readonly ColumnDef<Row>[] = [
-  { id: "side", field: "side", type: "string" },
-  { id: "note", field: "sideNote", serverKey: "Side.Note", type: "string" },
-  { id: "price", field: "price", type: "number" },
-  { id: "net", serverKey: "net", type: "custom" },
-];
 const row: Row = { id: "r1", side: "buy", sideNote: "", price: 1, at: new Date(5) };
 const cell = (field: keyof Row): LivePatch<Row> => ({
   kind: "cell-update",
@@ -35,7 +28,7 @@ const update = (next: Partial<Row>, previousRow = row): LivePatch<Row> => ({
   previousRow,
 });
 const why = (view: View, patch: LivePatch<Row>, loaded?: Row, counts = false) =>
-  namedBy(patch, queryNames(view, columns), () => loaded, counts);
+  namedBy(patch, queryNames(view), () => loaded, counts);
 
 const bySide: View = { groupBy: [{ field: "side" }] };
 const only = (field: string, value: unknown): FilterExpr<Row> => ({
@@ -83,23 +76,12 @@ describe("T-LV-91 the fields that a query names", () => {
     ).toBeUndefined();
   });
 
-  it("are the fields of a column that the query calls by its id or by the key of the server", () => {
-    for (const name of ["note", "Side.Note"]) {
-      expect(why({ filter: only(name, "x") }, cell("sideNote")), name).toBe("sideNote (filter)");
-    }
-    // Nothing tells which fields a column without one reads.
-    expect(why({ filter: only("net", "x") }, cell("price"))).toBe("price (filter)");
-  });
-
   it("are all of them with a search, params or computed columns", () => {
-    const search = (text: string) => ({ text, fields: ["side"], mode: "contains" as const });
-    expect(why({ search: search("b") }, cell("price"))).toBe("price (search)");
+    const search = { text: "b", fields: ["side"], mode: "contains" as const };
+    expect(why({ search }, cell("price"))).toBe("price (search)");
     expect(why({ params: { mode: 1 } }, cell("price"))).toBe("price (params)");
     const computedColumns = [{ id: "x", expression: "?", dataType: "number" as const }];
     expect(why({ computedColumns }, cell("price"))).toBe("price (computedColumns)");
-    expect(
-      why({ search: search(" "), params: {}, computedColumns: [] }, cell("price")),
-    ).toBeUndefined();
   });
 
   it("of a whole row are those that differ from the row before it, or from the loaded one", () => {
@@ -125,10 +107,11 @@ describe("T-LV-91 the fields that a query names", () => {
     expect(why({}, moved, undefined, true)).toBeUndefined();
   });
 
-  it("for a count: the order of a flat view says nothing, any part of a grouped one does", () => {
+  it("for a count: an order says nothing", () => {
     const sort: readonly SortClause<Row>[] = [{ field: "price", direction: "asc" }];
     expect(why({ sort }, cell("price"), undefined, true)).toBeUndefined();
     expect(why({ sort, filter: only("price", 1) }, cell("price"), undefined, true)).toBeDefined();
-    expect(why({ ...bySide, sort }, cell("price"), undefined, true)).toBe("price (sort)");
+    expect(why({ ...bySide, sort }, cell("price"), undefined, true)).toBeUndefined();
+    expect(why({ ...bySide, sort }, cell("side"), undefined, true)).toBe("side (groupBy)");
   });
 });

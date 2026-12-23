@@ -105,8 +105,11 @@ export const READ_AHEAD_SECONDS = 0.3;
 const VELOCITY_WINDOW_MS = 100;
 /** No row came or went for this long: a count that is read now is right. */
 const COUNT_QUIET_MS = 1_000;
-/** While live patches keep coming, the groups are read again for them at most this often (ADR-0003). */
-const REGROUP_MS = 1_000;
+/**
+ * While live patches keep coming, the groups are read again for them at most once a second (ADR-0003). The
+ * requests go out with the frame after the decision: that one is in it.
+ */
+const REGROUP_MS = 1_020;
 
 export interface PlanBlockRunsInput {
   /** Window + overscan blocks, ascending. */
@@ -335,11 +338,10 @@ export const createFetchScheduler = <TRow>(
   let failedRuns: { viewKey: string; first: number; count: number }[] = [];
   // A refresh or an invalidate during another one: it runs when that one has landed.
   let queuedRestart: (() => void) | undefined;
-  // It is for live patches of a grouped view, which are read for at most every `REGROUP_MS`.
-  let isPaced = false;
-  let regroupedAt = -Infinity;
-  let isRegrouping = false;
-  let cancelPace: (() => void) | undefined;
+  /** When it may run, if it is for a live patch of a grouped view; 0 for any other. */
+  let notBefore = 0;
+  /** The same for the next live patch. A moment to come has a timer. */
+  let regroupAt = -1;
   // The total the last plan went by (undefined: it knew none), to notice that an answer moved it.
   let plannedTotal: number | undefined;
   // Fling (D-7): velocity in rows/s from scroll deltas between plans; one settle timer per grid.
@@ -643,32 +645,25 @@ export const createFetchScheduler = <TRow>(
    * A refresh or an invalidate. While another one is being answered it waits for it, so a stream of
    * them faster than the server cannot keep the view from loading (D-P3-12).
    */
-  const restart = (run: () => void, paced = false): void => {
+  const restart = (run: () => void, at = 0): void => {
     // One that can run now takes the place of one that waited: it reads everything (D-P3-37). So does
     // one that waits only for an answer: a live patch does not take its place.
-    if (paced && queuedRestart && !isPaced) return;
+    if (at && queuedRestart && !notBefore) return;
     queuedRestart = run;
-    isPaced = paced;
+    notBefore = at;
     runQueuedRestart();
   };
-  /** The one that waits can run now. */
-  const isDue = (): boolean => {
-    if (!queuedRestart || restarting()) return false;
-    if (!isPaced) return true;
-    // The first list of a view is on its way: it lands first.
-    if (flights.all.size > 0 && !deps.groups().hasRoot()) return false;
-    const wait = regroupedAt + REGROUP_MS - ctx.scheduler.now();
-    if (wait <= 0) return true;
-    cancelPace ??= tasks.after(wait, () => {
-      cancelPace = undefined;
-      runQueuedRestart();
-    });
-    return false;
-  };
+  /** The one that waits, if it can run now. The first list of a view lands before a read for a patch. */
+  const dueRestart = (): (() => void) | undefined =>
+    restarting() ||
+    notBefore > ctx.scheduler.now() ||
+    (notBefore && flights.all.size > 0 && !deps.groups().hasRoot())
+      ? undefined
+      : queuedRestart;
   /** Runs what arrived during the last refresh or invalidate, once that one is done. */
   const runQueuedRestart = (): boolean => {
-    const run = queuedRestart;
-    if (!run || !isDue()) {
+    const run = dueRestart();
+    if (!run) {
       checkSettled();
       return false;
     }
@@ -1167,7 +1162,7 @@ export const createFetchScheduler = <TRow>(
         if (flights.all.size === 0) deps.groups().sweep();
         // The steps of a cursor walk belong to the refresh that began it: the next one waits.
         const walks = flight.restart && isCursor();
-        const replaced = !walks && isDue();
+        const replaced = !walks && dueRestart() !== undefined;
         if (replaced || isFling()) {
           // The window is asked again right away, or the rows are passing by: only show them.
           grouped().seedInline();
@@ -1239,9 +1234,6 @@ export const createFetchScheduler = <TRow>(
       publishGrouped();
       return;
     }
-    // The second is one between requests: they go out now, up to a frame after the decision.
-    if (isRegrouping) regroupedAt = ctx.scheduler.now();
-    isRegrouping = false;
     const retry = retryPending;
     retryPending = false;
     publishGroupedAfter(grouped().plan(reason, retry));
@@ -1510,17 +1502,20 @@ export const createFetchScheduler = <TRow>(
       publishGroupedAfter(grouped().plan({ kind: "window", direction: "down" }, false));
     },
     invalidate(reason, source = "adapter", paced) {
-      restart(() => {
-        if (paced) {
-          regroupedAt = ctx.scheduler.now();
-          isRegrouping = true;
-        }
-        diagnostics.bumpEpoch();
-        const detail = reason !== undefined ? { detail: reason } : {};
-        noteReason({ kind: "invalidate", source, ...detail });
-        deps.resetForRefetch("invalidate");
-        schedulePlan();
-      }, paced);
+      restart(
+        () => {
+          if (paced) {
+            regroupAt = ctx.scheduler.now() + REGROUP_MS;
+            tasks.after(REGROUP_MS, runQueuedRestart);
+          }
+          diagnostics.bumpEpoch();
+          const detail = reason !== undefined ? { detail: reason } : {};
+          noteReason({ kind: "invalidate", source, ...detail });
+          deps.resetForRefetch("invalidate");
+          schedulePlan();
+        },
+        paced ? regroupAt : 0,
+      );
     },
     refresh(mode = "reset", reason = { kind: "refresh", mode, source: "api" }) {
       const run = (): void => {
@@ -1554,7 +1549,8 @@ export const createFetchScheduler = <TRow>(
       pendingQueryPlanCancel = undefined;
       queryPlannedThisFrame = false;
       startPending = false;
-      cancelSettle = cancelPace = undefined;
+      cancelSettle = undefined;
+      regroupAt = -1; // its timer is gone
       velocity = 0;
       lastScrollAt = undefined;
       // The next start reads the window again when a refresh was still waiting, and when the

@@ -9,6 +9,7 @@ import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { FetchScheduler, GridContext, LiveController } from "../grid/internal/seams";
 import { changedFields } from "../grid/internal/equality";
 import { mergeLastChange } from "../grid/last-change";
+import { isValuePatch, type ValuePatch } from "./names-field";
 import type { LastChange, LivePatch, PatchObserver } from "./patch";
 import { reportContradictions } from "./patch-check";
 import { createPatchQueue } from "./patch-queue";
@@ -72,9 +73,6 @@ export interface LiveControllerDeps<TRow> {
 }
 
 type Fields = Record<string, unknown>;
-export type ValuePatch<TRow> = Extract<LivePatch<TRow>, { kind: "cell-update" | "row-update" }>;
-const isValuePatch = <TRow>(patch: LivePatch<TRow>): patch is ValuePatch<TRow> =>
-  patch.kind === "cell-update" || patch.kind === "row-update";
 
 /** The user's own save: it says nothing about places. */
 export const isSaved = <TRow>(patch: LivePatch<TRow>): patch is ValuePatch<TRow> =>

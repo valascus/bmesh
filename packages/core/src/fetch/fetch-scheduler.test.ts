@@ -73,7 +73,7 @@ const setup = () => {
       rowKey: () => key,
       toQuery: (range) => ({ range }),
       isGrouped: () => false,
-      names: () => queryNames<Row>({}, []),
+      names: () => queryNames<Row>({}),
       committed: () => ({}),
       shows: () => true,
     },

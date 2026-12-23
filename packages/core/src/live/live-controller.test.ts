@@ -41,10 +41,8 @@ const setup = (size = 8, patchQueue: LiveControllerDeps<Row>["patchQueue"] = {})
     events,
     isLive: () => true,
     named: (patch) =>
-      namedBy(
-        patch,
-        queryNames<Row>(grouped ? { groupBy: [{ field: "amount" }] } : {}, []),
-        (rowId) => rows.find((r) => r.id === rowId),
+      namedBy(patch, queryNames<Row>(grouped ? { groupBy: [{ field: "amount" }] } : {}), (rowId) =>
+        rows.find((r) => r.id === rowId),
       ),
   } as GridContext<Row>;
 
