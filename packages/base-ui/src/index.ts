@@ -13,6 +13,7 @@ export {
   BMeshToolbarFilters,
   BMeshToolbarGroups,
   BMeshToolbarSearch,
+  BMeshToolbarSort,
 } from "./toolbar-parts";
 export { DefaultBMeshToolbar } from "./grid-toolbar";
 export { BMeshSelectAllBanner } from "./select-all-banner";

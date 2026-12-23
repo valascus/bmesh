@@ -115,34 +115,44 @@ const ColumnChooserPanel = <TRow,>({
     row?.scrollIntoView?.({ block: "nearest" });
   });
 
-  /** A drag changes nothing until it is released, and Escape gives it up. */
+  /** A drag changes nothing until it is released in the list; Escape, or outside, gives it up. */
   const startDrag = (event: PointerEvent<HTMLButtonElement>, item: ColumnChooserItem) => {
     if (event.button !== 0) return;
     const grip = event.currentTarget;
     const { pointerId } = event;
     const list = listRef.current;
-    let target: Drop | undefined;
     grip.setPointerCapture?.(pointerId);
-    const move = ({ clientY }: globalThis.PointerEvent) => {
-      const over = [
-        ...(grip.closest("ul")?.querySelectorAll<HTMLElement>("[data-bmesh-chooser-item]") ?? []),
-      ].find((element) => {
-        const { top, bottom } = element.getBoundingClientRect();
-        return clientY >= top && clientY <= bottom;
-      });
-      const box = over?.getBoundingClientRect();
-      const id = over?.dataset.bmeshChooserItem;
-      target =
-        box === undefined || id === undefined || id === item.id
-          ? undefined
-          : { id, placement: clientY < box.top + box.height / 2 ? "before" : "after" };
-      setDrop(target);
-      // A long list scrolls while the pointer is at its edge.
+    /** The row under the pointer; none outside the part of the list that one sees. */
+    const dropAt = ({ clientX, clientY }: globalThis.PointerEvent): Drop | undefined => {
+      const seen = list?.getBoundingClientRect();
+      if (
+        !seen ||
+        clientX < seen.left ||
+        clientX > seen.right ||
+        clientY < seen.top ||
+        clientY > seen.bottom
+      ) {
+        return undefined;
+      }
+      for (const element of grip
+        .closest("ul")
+        ?.querySelectorAll<HTMLElement>("[data-bmesh-chooser-item]") ?? []) {
+        const { top, bottom, height } = element.getBoundingClientRect();
+        if (clientY < top || clientY > bottom) continue;
+        const id = element.dataset.bmeshChooserItem;
+        if (id === undefined || id === item.id) return undefined;
+        return { id, placement: clientY < top + height / 2 ? "before" : "after" };
+      }
+      return undefined;
+    };
+    const move = (moved: globalThis.PointerEvent) => {
+      // A long list scrolls while the pointer is at its edge, or past it.
       const edge = list?.getBoundingClientRect();
       if (list && edge) {
-        if (clientY < edge.top + 16) list.scrollTop -= 8;
-        else if (clientY > edge.bottom - 16) list.scrollTop += 8;
+        if (moved.clientY < edge.top + 16) list.scrollTop -= 8;
+        else if (moved.clientY > edge.bottom - 16) list.scrollTop += 8;
       }
+      setDrop(dropAt(moved));
     };
     const end = () => {
       grip.removeEventListener("pointermove", move);
@@ -151,8 +161,9 @@ const ColumnChooserPanel = <TRow,>({
       grip.removeEventListener("keydown", cancel, true);
       setDrop(undefined);
     };
-    const release = () => {
+    const release = (released: globalThis.PointerEvent) => {
       end();
+      const target = dropAt(released);
       if (target === undefined) return;
       focusRef.current = item.id;
       model.moveTo(item.id, target.id, target.placement);
@@ -209,7 +220,14 @@ const ColumnChooserPanel = <TRow,>({
         {model.items.length === 0 ? <p>{format("bmesh.columns.noMatch")}</p> : null}
       </div>
       <div data-bmesh-chooser-actions="">
-        <button type="button" disabled={!model.canReset} onClick={() => model.reset()}>
+        {/* It stays focusable when there is nothing left to reset: the focus is on it then. */}
+        <button
+          type="button"
+          aria-disabled={!model.canReset}
+          onClick={() => {
+            if (model.canReset) model.reset();
+          }}
+        >
           {format("bmesh.columns.reset")}
         </button>
       </div>

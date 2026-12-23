@@ -60,7 +60,14 @@ export type {
   ColumnChooserOptions,
 } from "./column-ui/use-column-chooser";
 export { useToolbarModel } from "./toolbar/use-toolbar-model";
-export type { ToolbarFilter, ToolbarGroupColumn, ToolbarModel } from "./toolbar/use-toolbar-model";
+export type {
+  ToolbarFilter,
+  ToolbarFilterItem,
+  ToolbarGroupColumn,
+  ToolbarModel,
+  ToolbarModelOptions,
+  ToolbarSortColumn,
+} from "./toolbar/use-toolbar-model";
 export { useGridAnnouncer } from "./components/parts";
 export { createActionRunner } from "./interactions/action-runner";
 export type { ActionRunner, ActionRunnerOptions } from "./interactions/action-runner";

@@ -300,7 +300,7 @@
   font-size: var(--bmesh-font-size);
 }
 
-:where([data-bmesh-toolbar-popover] :is(h2, h3, p, ul)) {
+:where([data-bmesh-toolbar-popover] :is(h2, h3, p, ul, ol)) {
   margin: 0;
   padding: 0;
 }
@@ -393,6 +393,16 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+:where([data-bmesh-toolbar-popover] button[aria-disabled="true"]) {
+  opacity: 0.5;
+}
+
+:where([data-bmesh-toolbar-popover] li > span) {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 :where([data-bmesh-toolbar-popover] :is(button, label)) {

@@ -1,0 +1,60 @@
+const CONTROLS = "a[href],button,input,select,textarea";
+
+const isUsable = (element: HTMLElement): boolean =>
+  element.isConnected && !element.matches(":disabled");
+
+/**
+ * A ref for a bar or a dialog. When the focused control goes away or is disabled, by its own act or by
+ * another one, the browser drops the focus to the page. It goes to the next control instead, else to
+ * the one before. It watches the DOM, because the grid publishes most acts a moment later.
+ */
+export const keepFocus = (root: HTMLElement | null): (() => void) | undefined => {
+  if (root === null) return undefined;
+  const { ownerDocument: document } = root;
+  let controls: HTMLElement[] = [];
+  /** The control with the focus, or the one that lost it by going away. */
+  let focused: HTMLElement | undefined;
+  const read = (): void => {
+    controls = [...root.querySelectorAll<HTMLElement>(CONTROLS)];
+  };
+  const onFocusIn = ({ target }: FocusEvent): void => {
+    if (target instanceof HTMLElement && target.matches(CONTROLS)) focused = target;
+  };
+  const onFocusOut = ({ relatedTarget }: FocusEvent): void => {
+    if (relatedTarget !== null) return;
+    const left = focused;
+    // The user clicked beside it, unless it is gone by then.
+    setTimeout(() => {
+      if (focused === left && left && isUsable(left) && document.activeElement !== left) {
+        focused = undefined;
+      }
+    }, 0);
+  };
+  const observer = new MutationObserver(() => {
+    if (focused && !isUsable(focused)) {
+      const { activeElement, body } = document;
+      const isLost =
+        activeElement === null || [body, root, focused].includes(activeElement as HTMLElement);
+      const at = controls.indexOf(focused);
+      const next =
+        controls.slice(at + 1).find(isUsable) ?? controls.slice(0, at).reverse().find(isUsable);
+      focused = undefined;
+      if (isLost) next?.focus();
+    }
+    read();
+  });
+  read();
+  root.addEventListener("focusin", onFocusIn);
+  root.addEventListener("focusout", onFocusOut);
+  observer.observe(root, {
+    attributes: true,
+    attributeFilter: ["disabled"],
+    childList: true,
+    subtree: true,
+  });
+  return () => {
+    observer.disconnect();
+    root.removeEventListener("focusin", onFocusIn);
+    root.removeEventListener("focusout", onFocusOut);
+  };
+};

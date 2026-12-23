@@ -5,8 +5,6 @@
 import { useState, useSyncExternalStore } from "react";
 import {
   densityOf,
-  err,
-  gridError,
   type AdapterResult,
   type ExportDataOptions,
   type ExportFormat,
@@ -17,12 +15,19 @@ import {
   type LookValue,
   type NormalizedColumn,
 } from "@bmesh/core";
-import { groupColumn, ungroupColumn } from "../column-ui/column-actions";
-import { isSystemColumn } from "../column-ui/column-model";
+import {
+  clearAllSorts,
+  clearColumnSort,
+  groupColumn,
+  setColumnSortDirection,
+  ungroupColumn,
+} from "../column-ui/column-actions";
+import { isSystemColumn, refusal } from "../column-ui/column-model";
 import { columnHeaderOf, columnTypeOf, visibleColumnsOf } from "../columns/column-facts";
 import { formatChipLabel } from "../filtering/format-chip-label";
 import { shallowEqual, useGridSelector, useSnapshotSelector } from "../hooks/use-grid-selector";
 import { readMessage } from "../i18n/read-message";
+import { useGridMessages } from "../i18n/use-grid-messages";
 import { formatContextOf } from "../rendering/format-context";
 
 export interface ToolbarFilter {
@@ -32,6 +37,27 @@ export interface ToolbarFilter {
   clear(): AdapterResult<void>;
 }
 
+/** One filter that the toolbar counts: of a column, a slot of the app, or the app's `setFilter`. */
+export interface ToolbarFilterItem {
+  /** Unique in the list. */
+  readonly id: string;
+  readonly label: string;
+  clear(): AdapterResult<void>;
+}
+
+export interface ToolbarSortColumn {
+  readonly columnId: string;
+  readonly label: string;
+  readonly direction: "asc" | "desc";
+  /** 1-based: the first one sorts first. */
+  readonly position: number;
+}
+
+export interface ToolbarModelOptions {
+  /** The words for a filter slot of the app. Default: its name, without `quick:`. */
+  readonly slotLabel?: (slot: string) => string;
+}
+
 export interface ToolbarGroupColumn {
   readonly columnId: string;
   readonly label: string;
@@ -39,18 +65,27 @@ export interface ToolbarGroupColumn {
 
 export interface ToolbarModel<TRow> {
   readonly filters: {
+    /** Everything that is counted, with its words and a way to take it away. */
+    readonly items: readonly ToolbarFilterItem[];
     /** One for each column filter. */
     readonly columns: readonly ToolbarFilter[];
-    /** The filter slots that the app filled, without its `scope`; the app has the words for them. */
+    /** The names of the filter slots that the app filled, without its `scope`. */
     readonly slots: readonly string[];
     /** Whether the app's `setFilter` is in force. */
     readonly hasUserFilter: boolean;
-    /** All of the above. */
+    /** How many `items` there are. */
     readonly count: number;
     /** Any filter, or a search: "Clear filters" is of use. */
     readonly isActive: boolean;
     /** Every filter and the search, in one request. The app's `scope` stays. */
     clearAll(): void;
+  };
+  readonly sorting: {
+    /** What sorts the rows, first one first, also by columns that are hidden. */
+    readonly levels: readonly ToolbarSortColumn[];
+    setDirection(columnId: string, direction: "asc" | "desc"): AdapterResult<void>;
+    remove(columnId: string): AdapterResult<void>;
+    clear(): AdapterResult<void>;
   };
   readonly grouping: {
     /** The columns that group the rows, outermost first. */
@@ -95,8 +130,20 @@ const canGroupBy = <TRow>(column: NormalizedColumn<TRow>): boolean =>
 const fieldOf = <TRow>(column: NormalizedColumn<TRow>): string | undefined =>
   column.kind === "schema" && "field" in column.column ? column.column.field : undefined;
 
-/** Renders again when a filter, the search, the groups, the columns or the look change, never with the rows. */
-export const useToolbarModel = <TRow>(api: GridApi<TRow>): ToolbarModel<TRow> => {
+/** The grids that write a file now: one at a time, whoever asks. */
+const exporting = new WeakSet<object>();
+
+const slotName = (slot: string): string => slot.replace(/^quick:/, "");
+
+/**
+ * Renders again when a filter, the search, the sort, the groups, the columns or the look change, never
+ * with the rows.
+ */
+export const useToolbarModel = <TRow>(
+  api: GridApi<TRow>,
+  { slotLabel = slotName }: ToolbarModelOptions = {},
+): ToolbarModel<TRow> => {
+  const format = useGridMessages(api);
   const shown = useSnapshotSelector(
     api,
     ({ columnFilters, columnLayout, messages, locale }) => ({
@@ -109,7 +156,12 @@ export const useToolbarModel = <TRow>(api: GridApi<TRow>): ToolbarModel<TRow> =>
   );
   const query = useGridSelector(
     api,
-    ({ groupBy, filterSlots, effectiveFilter }) => ({ groupBy, filterSlots, effectiveFilter }),
+    ({ sort, groupBy, filterSlots, effectiveFilter }) => ({
+      sort,
+      groupBy,
+      filterSlots,
+      effectiveFilter,
+    }),
     shallowEqual,
   );
   const searched = useSyncExternalStore(
@@ -140,29 +192,41 @@ export const useToolbarModel = <TRow>(api: GridApi<TRow>): ToolbarModel<TRow> =>
   const lookControlled = useSyncExternalStore(subscribeLook, isLookControlled, isLookControlled);
   const [isPending, setPending] = useState(false);
 
-  const onField = (
-    columnId: string,
-    act: (field: Field<TRow>) => AdapterResult<void>,
-  ): AdapterResult<void> => {
-    const column = api.getNormalizedColumns().find(({ id }) => id === columnId);
-    const field = column && fieldOf(column);
-    return field === undefined
-      ? err(gridError("validation", `Column "${columnId}" has no field to group by.`))
-      : act(field as Field<TRow>);
+  const columnOf = (columnId: string) =>
+    api.getNormalizedColumns().find(({ id }) => id === columnId);
+  /** The field of a level in the list; a level whose column is gone is listed by its field. */
+  const levelField = (columnId: string): Field<TRow> => {
+    const column = columnOf(columnId);
+    return ((column && fieldOf(column)) ?? columnId) as Field<TRow>;
   };
+  const clearSlot = (slot: string): AdapterResult<void> =>
+    api.setFilterSlot(slot as FilterSlotName, undefined);
+  /** A sort can name the column instead of its field. */
+  const sortFieldOf = (columnId: string): Field<TRow> =>
+    api.getState().sort?.find(({ field }) => field === columnId)?.field ?? levelField(columnId);
   const acts = {
     clearAll: () => {
       setDraft(undefined);
       api.clearAllColumnFilters();
       api.setFilter();
       for (const name of Object.keys(api.getFilterSlots())) {
-        if (name !== "scope") api.setFilterSlot(name as FilterSlotName, undefined);
+        if (name !== "scope") clearSlot(name);
       }
       api.setSearch("");
       api.flushQuery();
     },
-    add: (columnId: string) => onField(columnId, (field) => groupColumn(api, field)),
-    remove: (columnId: string) => onField(columnId, (field) => ungroupColumn(api, field)),
+    setDirection: (columnId: string, direction: "asc" | "desc") =>
+      setColumnSortDirection(api, sortFieldOf(columnId), direction),
+    removeSort: (columnId: string) => clearColumnSort(api, sortFieldOf(columnId)),
+    clearSort: () => clearAllSorts(api),
+    add: (columnId: string): AdapterResult<void> => {
+      const column = columnOf(columnId);
+      const field = column && fieldOf(column);
+      return field === undefined
+        ? refusal(api, "toolbar.cannotGroup", column ? columnHeaderOf(column) : columnId)
+        : groupColumn(api, field as Field<TRow>);
+    },
+    remove: (columnId: string) => ungroupColumn(api, levelField(columnId)),
     clear: () => api.setGroupBy(undefined),
     search: (text: string) => {
       const result = api.setSearch(text);
@@ -173,9 +237,13 @@ export const useToolbarModel = <TRow>(api: GridApi<TRow>): ToolbarModel<TRow> =>
     setRowHeight: (rowHeight: number) => host.setDensity({ rowHeight }),
     setLook: (patch: Partial<LookValue>) => host.setLook(patch),
     run: async (options: ExportDataOptions<TRow>): Promise<AdapterResult<ExportResult>> => {
-      if (isPending) return err(gridError("validation", "An export is running."));
+      if (exporting.has(api)) return refusal(api, "toolbar.exportRunning");
+      exporting.add(api);
       setPending(true);
-      return api.exportData(options).finally(() => setPending(false));
+      return api.exportData(options).finally(() => {
+        exporting.delete(api);
+        setPending(false);
+      });
     },
   };
 
@@ -196,32 +264,60 @@ export const useToolbarModel = <TRow>(api: GridApi<TRow>): ToolbarModel<TRow> =>
   );
   const slots = Object.keys(query.filterSlots).filter((name) => name !== "scope");
   const hasUserFilter = query.effectiveFilter !== undefined;
-  const count = filters.length + slots.length + (hasUserFilter ? 1 : 0);
+  const items: readonly ToolbarFilterItem[] = [
+    ...filters.map(({ columnId, label, clear }) => ({ id: `column:${columnId}`, label, clear })),
+    ...slots.map((slot) => ({
+      id: `slot:${slot}`,
+      label: slotLabel(slot),
+      clear: () => clearSlot(slot),
+    })),
+    ...(hasUserFilter
+      ? [{ id: "user", label: format("toolbar.pageFilter"), clear: () => api.setFilter() }]
+      : []),
+  ];
 
   const named = (column: NormalizedColumn<TRow>): ToolbarGroupColumn => ({
     columnId: column.id,
     label: columnHeaderOf(column),
   });
-  const levels = query.groupBy.map(({ field }) => {
-    const column = columns.find((candidate) => fieldOf(candidate) === field);
+  const byField = (field: string): ToolbarGroupColumn => {
+    const column =
+      columns.find((candidate) => fieldOf(candidate) === field) ??
+      columns.find(({ id }) => id === field);
     return column ? named(column) : { columnId: field, label: field };
-  });
+  };
+  const levels = query.groupBy.map(({ field }) => byField(field));
+  const sorted = query.sort.map(({ field, direction }, index) => ({
+    ...byField(field),
+    direction,
+    position: index + 1,
+  }));
   const hasRoom = grouping.enabled && levels.length < (grouping.maxDepth ?? Infinity);
   const available = hasRoom
     ? columns
-        .filter((column) => canGroupBy(column))
+        // Another column of a field that groups already would change nothing.
+        .filter(
+          (column) =>
+            canGroupBy(column) && !query.groupBy.some(({ field }) => field === fieldOf(column)),
+        )
         .map(named)
-        .filter(({ columnId }) => !levels.some((level) => level.columnId === columnId))
     : [];
 
   return {
     filters: {
+      items,
       columns: filters,
       slots,
       hasUserFilter,
-      count,
-      isActive: count > 0 || searched !== "",
+      count: items.length,
+      isActive: items.length > 0 || searched !== "",
       clearAll: acts.clearAll,
+    },
+    sorting: {
+      levels: sorted,
+      setDirection: acts.setDirection,
+      remove: acts.removeSort,
+      clear: acts.clearSort,
     },
     grouping: { levels, available, add: acts.add, remove: acts.remove, clear: acts.clear },
     search: {

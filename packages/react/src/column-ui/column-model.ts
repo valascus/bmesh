@@ -8,9 +8,11 @@
  */
 import {
   err,
+  formatMessage,
   gridError,
   ok,
   type AdapterResult,
+  type BMeshMessageKey,
   type ColumnLayoutState,
   type GridApi,
   type GridState,
@@ -38,7 +40,10 @@ export interface ColumnEntry {
   /** Where it is pinned; for a hidden column, where it would be. */
   readonly zone: ColumnZone;
   readonly visible: boolean;
-  /** `lockVisible`, or the last column that is visible: it cannot be hidden. */
+  /**
+   * It is visible and cannot be hidden: `lockVisible`, or the last visible column. False while it is
+   * hidden (by the initial state or a view): it can be shown.
+   */
   readonly alwaysShown: boolean;
   /** The column definition pins it, so it cannot be unpinned. */
   readonly pinnedByDefinition: boolean;
@@ -46,14 +51,27 @@ export interface ColumnEntry {
 
 interface ColumnFacts {
   readonly entries: readonly ColumnEntry[];
-  /** Every column id, system columns too, in the order of the state. */
+  /**
+   * Every column id in the order of the state: system columns too, and columns that the adapter lacks
+   * for now, so that they keep their places.
+   */
   readonly order: readonly string[];
   readonly state: ColumnsState;
 }
 
 const ZONES: readonly ColumnZone[] = ["start", "main", "end"];
 
-const refuse = (message: string): AdapterResult<void> => err(gridError("validation", message));
+const wordsOf = <TRow>(api: GridApi<TRow>, key: BMeshMessageKey, label = ""): string => {
+  const { messages, locale = "en-US" } = api.getSnapshot();
+  return formatMessage(messages, key, locale, { label });
+};
+
+/** A refusal in the words of the grid's messages: the chooser and the menu say it. */
+export const refusal = <TRow>(
+  api: GridApi<TRow>,
+  key: BMeshMessageKey,
+  label?: string,
+): AdapterResult<never> => err(gridError("validation", wordsOf(api, key, label)));
 
 /** Checkboxes, actions and markers: never in a chooser or a menu, and never moved. */
 export const isSystemColumn = <TRow>(column: NormalizedColumn<TRow>): boolean =>
@@ -66,10 +84,10 @@ const pinOfDefinition = <TRow>(column: NormalizedColumn<TRow>): "start" | "end" 
 const readFacts = <TRow>(api: GridApi<TRow>): ColumnFacts => {
   const state = api.getState().columns;
   const columns = new Map(api.getNormalizedColumns().map((column) => [column.id, column] as const));
-  const order = columnOrderOf(api).filter((id) => columns.has(id));
+  const order = columnOrderOf(api);
   const own = order.flatMap((id) => {
-    const column = columns.get(id)!;
-    return isSystemColumn(column) ? [] : [column];
+    const column = columns.get(id);
+    return column === undefined || isSystemColumn(column) ? [] : [column];
   });
   const hidden = new Set(state.hidden);
   const visibleCount = own.filter(({ id }) => !hidden.has(id)).length;
@@ -82,8 +100,8 @@ const readFacts = <TRow>(api: GridApi<TRow>): ColumnFacts => {
       zone: state.pinned[column.id] ?? pin ?? "main",
       visible,
       alwaysShown:
-        (column.kind === "schema" && column.column.lockVisible === true) ||
-        (visible && visibleCount === 1),
+        visible &&
+        (visibleCount === 1 || (column.kind === "schema" && column.column.lockVisible === true)),
       pinnedByDefinition: pin !== undefined,
     };
   });
@@ -122,7 +140,11 @@ export const showColumn = <TRow>(
   const visibleEntries = listColumns(api).filter((entry) => entry.visible);
   const at = visibleEntries.findIndex((entry) => entry.id === columnId);
   if (visible === at >= 0) return ok(undefined);
-  if (visibleEntries[at]?.alwaysShown) return refuse(`Column "${columnId}" is always shown.`);
+  if (visibleEntries[at]?.alwaysShown) {
+    // "Name (always shown)", as the chooser has it beside the checkbox.
+    const words = `${visibleEntries[at].label} ${wordsOf(api, "bmesh.columns.alwaysShown")}`;
+    return err(gridError("validation", words));
+  }
   const focused = api.getSnapshot().focusedCell;
   const result = api.setColumnVisibility(columnId, visible);
   const neighbour = visibleEntries[at + 1] ?? visibleEntries[at - 1];
@@ -142,7 +164,7 @@ export const moveColumnTo = <TRow>(
   const { entries, order } = columnFacts(api);
   const zoneOf = (id: string) => entries.find((entry) => entry.id === id)?.zone;
   if (zoneOf(columnId) === undefined || zoneOf(columnId) !== zoneOf(targetId)) {
-    return refuse("A column moves within its zone. Pin or unpin it to change the zone.");
+    return refusal(api, "bmesh.columns.otherZone");
   }
   if (columnId === targetId) return ok(undefined);
   const next = placeColumn(order, columnId, targetId, placement);
@@ -199,7 +221,9 @@ export const insertColumnAfter = <TRow>(
   const { entries, order, state } = columnFacts(api);
   const after = entries.find((entry) => entry.id === afterId);
   const added = entries.find((entry) => entry.id === hiddenId);
-  if (!after || !added || added.visible) return refuse(`"${hiddenId}" is no hidden column.`);
+  if (!after || !added || added.visible) {
+    return refusal(api, "bmesh.columns.notHidden", added?.label ?? hiddenId);
+  }
   const { [hiddenId]: _pin, ...pinned } = state.pinned;
   if (after.zone !== "main") pinned[hiddenId] = after.zone;
   return api.applyColumnState(
@@ -273,9 +297,12 @@ export const areColumnsChanged = <TRow>(
   defaults: ColumnDefaults = {},
 ): boolean => {
   const first = defaultsOf(api, defaults);
-  const firstOrder = [...new Set([...first.order, ...order])];
+  // A column that the adapter lacks is on no screen: its place is no change that one can see.
+  const known = new Set(api.getNormalizedColumns().map(({ id }) => id));
+  const now = order.filter((id) => known.has(id));
+  const firstOrder = [...new Set([...first.order, ...now])].filter((id) => known.has(id));
   return (
-    order.some((id, index) => id !== firstOrder[index]) ||
+    now.some((id, index) => id !== firstOrder[index]) ||
     state.hidden.length !== first.hidden.length ||
     state.hidden.some((id) => !first.hidden.includes(id)) ||
     !sameRecord(state.pinned, first.pinned) ||

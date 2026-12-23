@@ -1,6 +1,7 @@
 import type { GridApi, LookValue } from "@bmesh/core";
 import { useGridMessages, type ToolbarModel } from "@bmesh/react";
 import { useId } from "react";
+import { keepFocus } from "./keep-focus";
 import { ToolbarPopover } from "./toolbar-popover";
 
 /** The parts share one `useToolbarModel(api)`, so the app composes them in any order (D-14). */
@@ -27,6 +28,13 @@ export const BMeshToolbarSearch = <TRow,>({ api, model }: BMeshToolbarPartProps<
   );
 };
 
+/** Takes an item of a list away. */
+const RemoveButton = ({ name, onRemove }: { name: string; onRemove: () => void }) => (
+  <button type="button" aria-label={name} onClick={onRemove}>
+    ×
+  </button>
+);
+
 /** How many filters there are; its dialog takes them away one by one. */
 export const BMeshToolbarFilters = <TRow,>({ api, model }: BMeshToolbarPartProps<TRow>) => {
   const format = useGridMessages(api);
@@ -36,19 +44,16 @@ export const BMeshToolbarFilters = <TRow,>({ api, model }: BMeshToolbarPartProps
       ? format("toolbar.noFilters")
       : format("toolbar.filters", { count: filters.count }, filters.count);
   return (
-    <>
+    <span ref={keepFocus} data-bmesh-toolbar-filters="" style={{ display: "contents" }}>
       <ToolbarPopover api={api} label={label} title={label}>
         <ul role="list">
-          {filters.columns.map((filter) => (
-            <li key={filter.columnId}>
-              <span>{filter.label}</span>
-              <button
-                type="button"
-                aria-label={format("toolbar.removeFilter", { label: filter.label })}
-                onClick={() => filter.clear()}
-              >
-                ×
-              </button>
+          {filters.items.map(({ id, label: name, clear }) => (
+            <li key={id}>
+              <span>{name}</span>
+              <RemoveButton
+                name={format("toolbar.removeFilter", { label: name })}
+                onRemove={() => clear()}
+              />
             </li>
           ))}
         </ul>
@@ -58,7 +63,48 @@ export const BMeshToolbarFilters = <TRow,>({ api, model }: BMeshToolbarPartProps
           {format("toolbar.clear")}
         </button>
       ) : null}
-    </>
+    </span>
+  );
+};
+
+/** What sorts the rows, also by hidden columns: turn a sort round, or take it away. */
+export const BMeshToolbarSort = <TRow,>({ api, model }: BMeshToolbarPartProps<TRow>) => {
+  const format = useGridMessages(api);
+  const { levels, setDirection, remove } = model.sorting;
+  const title = format("toolbar.sort");
+  return (
+    <ToolbarPopover
+      api={api}
+      label={levels.length === 0 ? title : `${title}: ${levels.map((l) => l.label).join(", ")}`}
+      title={title}
+    >
+      <ol role="list">
+        {levels.map(({ columnId, label, direction }) => {
+          const turned = direction === "asc" ? "desc" : "asc";
+          return (
+            <li key={columnId}>
+              <span>
+                {format(direction === "asc" ? "toolbar.sortAsc" : "toolbar.sortDesc", { label })}
+              </span>
+              <button
+                type="button"
+                aria-label={format(turned === "asc" ? "toolbar.turnAsc" : "toolbar.turnDesc", {
+                  label,
+                })}
+                onClick={() => setDirection(columnId, turned)}
+              >
+                {direction === "asc" ? "↑" : "↓"}
+              </button>
+              <RemoveButton
+                name={format("toolbar.removeSort", { label })}
+                onRemove={() => remove(columnId)}
+              />
+            </li>
+          );
+        })}
+      </ol>
+      {levels.length === 0 ? <p>{format("toolbar.noSort")}</p> : null}
+    </ToolbarPopover>
   );
 };
 

@@ -123,8 +123,9 @@ const ColumnMenuItems = <TRow,>({
         act(
           () => moveColumn(api, id, step),
           () => {
+            // Here a column moves among the visible ones; the chooser counts all of its list.
             const shown = listColumns(api).filter((candidate) => candidate.visible);
-            return text("bmesh.columns.moved", {
+            return text("bmesh.columnMenu.moved", {
               label,
               position: shown.findIndex((candidate) => candidate.id === id) + 1,
               count: shown.length,
@@ -193,7 +194,9 @@ const ColumnMenuItems = <TRow,>({
         disabled={entry?.zone === "main" || entry?.pinnedByDefinition === true}
         onAction={() => act(context.actions.unpin, "bmesh.columns.unpinned")}
       >
-        {readLabel(context, "unpin")}
+        {entry?.pinnedByDefinition && entry.zone !== "main"
+          ? text("bmesh.columnMenu.unpinFixed")
+          : readLabel(context, "unpin")}
       </MenuActionItem>
       <Menu.Separator />
       <MenuActionItem disabled={narrower === width} closeOnClick={false} onAction={resize(-1)}>

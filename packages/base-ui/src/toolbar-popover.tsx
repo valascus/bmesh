@@ -2,6 +2,7 @@ import { Popover } from "@base-ui/react/popover";
 import type { GridApi } from "@bmesh/core";
 import { useGridMessages, usePortalContainer } from "@bmesh/react";
 import { useRef, useState, type ReactNode } from "react";
+import { keepFocus } from "./keep-focus";
 import { directionOf, type Direction } from "./use-header-menu";
 
 interface ToolbarPopoverProps<TRow> {
@@ -15,7 +16,8 @@ interface ToolbarPopoverProps<TRow> {
 }
 
 /**
- * A button and its dialog: focus trapped inside, and back on the button afterwards. Open or closed is
+ * A button and its dialog: focus trapped inside, also when an act takes the focused control away, and
+ * back on the button afterwards. Open or closed is
  * its own state, so nothing of the grid renders with it (T-RN-08).
  */
 export const ToolbarPopover = <TRow,>({
@@ -40,7 +42,7 @@ export const ToolbarPopover = <TRow,>({
       </Popover.Trigger>
       <Popover.Portal container={portalContainer}>
         <Popover.Positioner side="bottom" align="start" sideOffset={4}>
-          <Popover.Popup data-bmesh-toolbar-popover="" dir={direction}>
+          <Popover.Popup ref={keepFocus} data-bmesh-toolbar-popover="" dir={direction}>
             <header>
               <Popover.Title>{title}</Popover.Title>
               <Popover.Close>{format("bmesh.columns.close")}</Popover.Close>
