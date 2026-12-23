@@ -67,6 +67,8 @@
   "bmesh.actions.more": "More actions",
   "bmesh.actions.moreFor": "More actions: {rowName}",
   "grid.rowNameFallback": "item without a reference",
+  "grid.yes": "Yes",
+  "grid.no": "No",
   "bmesh.state.retry": "Try again",
   "bmesh.state.noRows": "No rows yet.",
   "bmesh.state.noMatch": "No rows match.",
