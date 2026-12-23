@@ -1093,8 +1093,8 @@ export const createDraftSession = <TRow>(
       const errors = [...result.errors];
       const rows = result.rows.map((cells, row) =>
         cells.map((value, at) => {
-          const column = targetsOf[at];
-          if (column === undefined || value === null) return value;
+          const column = targetsOf[at]!;
+          if (value === null) return value;
           if (column.kind === "select") {
             return column.options.find(({ label }) => label === value)?.value as string;
           }
@@ -1111,7 +1111,8 @@ export const createDraftSession = <TRow>(
           return value;
         }),
       );
-      const fieldIn = (id: string | null): string => byId.get(id ?? "")?.field ?? "";
+      // Only `whole` is of no row and no column.
+      const fieldIn = (id: string | null): string => byId.get(id!)!.field!;
       const applied = source.applyPaste(
         {
           ...result,
@@ -1124,32 +1125,30 @@ export const createDraftSession = <TRow>(
       const ids = source.getRowIds().slice(start, start + applied.applied);
       for (const [row, id] of ids.entries()) {
         const refused = { ...desk.refused.get(id) };
-        for (let at = 0; at < (rows[row]?.length ?? 0); at += 1) {
-          keepText(id, targetsOf[at]!.field!, undefined);
-          delete refused[targetsOf[at]!.field!];
+        for (const at of rows[row]!.keys()) {
+          const field = targetsOf[at]!.field!;
+          keepText(id, field, undefined);
+          delete refused[field];
         }
         desk.refused.set(id, refused);
       }
       for (const { row, columnId: at, value, code } of errors) {
         const id = ids[row!];
         // The field shows what was pasted, for the user to put right.
-        if (id === undefined || value === undefined || code === "too-long") continue;
-        const typed = new LocalText(value, locale);
+        if (id === undefined || code === "too-long") continue;
+        const typed = new LocalText(value!, locale);
         keepText(id, fieldIn(at), { typed, written: null, isBroken: true });
       }
       for (const id of ids) if (desk.checked.has(id)) desk.checked.set(id, check(id));
       desk.changed(ids);
 
       const kept = errors.filter(({ row }) => row! < applied.applied);
-      const parts = [
-        applied.truncated
-          ? text("editing.pasteTruncated", {}, applied.applied)
-          : text("editing.pasted", {}, applied.applied),
-      ];
+      const said = applied.truncated ? "editing.pasteTruncated" : "editing.pasted";
+      const parts = [text(said, {}, applied.applied)];
       const { droppedCells, skippedColumns } = result;
       if (droppedCells > 0) parts.push(text("editing.pasteDropped", {}, droppedCells));
       if (skippedColumns.length > 0) {
-        const names = skippedColumns.map((id) => byId.get(id)?.header ?? id).join(", ");
+        const names = skippedColumns.map((id) => byId.get(id)!.header).join(", ");
         parts.push(text("editing.pasteSkipped", { columns: names }));
       }
       if (kept.length > 0) parts.push(text("editing.pasteProblems", {}, kept.length));
