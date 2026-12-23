@@ -231,7 +231,7 @@ const createSelectionStore = <TRow>(
   let regrown = false;
   /** The server's count of exactly this selection. */
   let recount: { readonly selection: Selection<TRow>; readonly value: number } | undefined;
-  let requests = new AbortController();
+  let requests: AbortController | undefined;
   /** The requests of this signal are on their way. */
   let asking: AbortSignal | undefined;
   /** Asked for while it was asking. */
@@ -481,8 +481,8 @@ const createSelectionStore = <TRow>(
   // ─── Requests ────────────────────────────────────────────────────────────────
   const restartRequests = (): void => {
     for (const run of runs) run.end();
-    requests.abort();
-    requests = new AbortController();
+    requests?.abort();
+    requests = undefined;
   };
   /** Finds the group of every lost id; false when a request failed. */
   const resolvePaths = async (signal: AbortSignal): Promise<boolean> => {
@@ -595,7 +595,7 @@ const createSelectionStore = <TRow>(
     const { selectionResolving, selection } = store.getSnapshot();
     if (!selectionResolving && lost.size === 0 && !needsMaterialisation(selection)) return;
     cancelTimer = deps.tasks.after(delay, async () => {
-      const { signal } = requests;
+      const { signal } = (requests ??= new AbortController());
       if (!ctx.isLive()) return;
       again = asking === signal;
       if (again) return;
