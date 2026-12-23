@@ -8,7 +8,7 @@
  * the list is the server's, place by place, and can be reached to its last row.
  *
  * `BMESH_HELD_SEED` repeats one sequence, `BMESH_HELD_FROM` and `BMESH_HELD_RUNS` choose others,
- * `BMESH_HELD_KIND` one kind.
+ * `BMESH_HELD_KIND` one kind. `BMESH_HELD_TRACE=1` prints each window that is published, and what was read.
  */
 import { describe, expect, it } from "vitest";
 import { mountHeld, onlyOpen, HEIGHT } from "./held-rows.harness";
@@ -17,6 +17,7 @@ const RUNS = Number(process.env.BMESH_HELD_RUNS ?? 60);
 const FROM = Number(process.env.BMESH_HELD_FROM ?? 1);
 const ONE = process.env.BMESH_HELD_SEED;
 const KIND = process.env.BMESH_HELD_KIND;
+const TRACE = process.env.BMESH_HELD_TRACE !== undefined;
 
 const random = (seed: number): ((below: number) => number) => {
   let a = (seed * 0x9e3779b1) >>> 0;
@@ -119,7 +120,18 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     } else scrolled = 0;
     was = { ids, top };
   };
+  let traced = "";
+  let readBefore = 0;
+  const trace = (): void => {
+    const { scrollTop } = api.getSnapshot().viewport;
+    const reads = server.log.slice(readBefore).map((r) => `${r.reason} ${r.offset}+${r.limit}`);
+    readBefore = server.log.length;
+    const line = `${log.length} ${log.at(-1)} | ${scrollTop / HEIGHT}: ${h.screen().join()} | ${reads.join("; ")}`;
+    if (line !== traced) process.stdout.write(`${line}\n`);
+    traced = line;
+  };
   api.subscribe(() => {
+    if (TRACE) trace();
     // With nothing held, a colleague's change shifts the rows as it always did.
     if (!kind.isShared && !(live && saved.size === 0)) steady();
     const ids = h.screen().filter((id) => id !== "-");
@@ -290,7 +302,21 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
   return problems.length === 0 ? [] : [`seed ${seed} ${kind.name}`, ...problems, ...log];
 };
 
+/** Each found a fault once. */
+const FIXED: readonly (readonly [seed: number, kind: string])[] = [
+  // A row that was saved before the filter changed was taken out of rows that were read after that.
+  [1_500_122, "polled"],
+  [1_500_122, "polled, pages of one block"],
+  [1_500_139, "polled, about counted"],
+  [800_010, "polled"],
+];
+
 describe("T-ED-35 a saved row and the rows around it, against a server of its own", () => {
+  for (const [seed, name] of ONE ? [] : FIXED) {
+    it(`stays right (seed ${seed}, ${name})`, async () => {
+      expect(await run(seed, KINDS.find((kind) => kind.name === name)!)).toEqual([]);
+    });
+  }
   for (const kind of KINDS.filter(({ name }) => KIND === undefined || name === KIND)) {
     it(`no gap, no double, no lost editor (${kind.name})`, async () => {
       const failed: string[][] = [];

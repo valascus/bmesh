@@ -110,6 +110,22 @@ describe("held rows and the server's list", () => {
     await expectWhole(h);
   });
 
+  it("T-ED-33 a row that was saved before another filter is in its place in the rows that are read after it (without live patches)", async () => {
+    const h = await mountHeld(small);
+    await h.save("k4", "rank", "0.5");
+    for (const filter of [onlyOpen, undefined]) {
+      h.api.setFilter(filter);
+      await h.settle();
+    }
+    expect(h.screen()).toEqual(["k0", "k4", "k1", "k2", "k3", "k5"]);
+    await h.save("k3", "rank", "40.5"); // only this one goes
+    await h.scroll(30);
+    h.server.state.isSlow = true;
+    await h.scroll(0); // rows that were read before, and are being read again
+    expect(h.server.asks).toHaveLength(1);
+    expect(h.screen().slice(0, 4)).toEqual(["k0", "k4", "k1", "k2"]);
+  });
+
   it("T-ED-33 (B06) a sort that fails and is taken back: no row is missing (without live patches)", async () => {
     const h = await mountHeld(small);
     await h.save("k3", "rank", "40.5");

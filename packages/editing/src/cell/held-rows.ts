@@ -124,6 +124,8 @@ const create = <TRow>(
   let kept: (LivePatch<TRow> & { readonly rowId: string })[] = [];
   /** Without them: rows that may be elsewhere, by the key of the view, and when that was found. */
   const moved = new Map<string, Map<string, number>>();
+  /** What the views that were read name: one of before can still be on screen, or come back. */
+  const namesOf = new Map<string, ReturnType<typeof query.names>>();
   /** Blocks from before a read, and how many rows may have crossed their edges since. */
   const older = new WeakMap<object, { readonly landed: number; readonly by: number }>();
   let clock = 0;
@@ -142,6 +144,12 @@ const create = <TRow>(
   /** While the list is shown again: where the rows that go were. */
   const goneFrom = new Map<string, { readonly index: number; readonly row: RenderRow<TRow> }>();
   const pages = new Set<Page>();
+  /** A view whose blocks are gone is read anew when it comes back: nothing of before is in its rows. */
+  const forget = (): void => {
+    for (const views of [moved, namesOf]) {
+      for (const key of views.keys()) if (cache.blocks(key).length === 0) views.delete(key);
+    }
+  };
 
   const same = <T>(value: T): T => value;
   const nothing = (): undefined => undefined;
@@ -177,8 +185,6 @@ const create = <TRow>(
   /** Rows whose saves are on their way, and may move them. */
   const saving = (): string[] =>
     Array.from(owner.saving()).flatMap((patch) => (ctx.named(patch) ? [patch.rowId] : []));
-  /** What the views that were read name: one of before can still be on screen, or come back. */
-  const namesOf = new Map<string, ReturnType<typeof query.names>>();
   /** May this new value move its row in the view? `ctx.named` says it of the query of now only. */
   const isNamed = (patch: LivePatch<TRow> & { readonly rowId: string }, key: string): boolean => {
     const names = namesOf.get(key);
@@ -452,11 +458,10 @@ const create = <TRow>(
         setApart([patch.rowId]);
         readAgain(true);
       }
-      for (const key of moved.keys()) if (cache.blocks(key).length === 0) moved.delete(key);
+      forget();
     },
     async page(range, signal, read) {
       if (query.isGrouped()) return read();
-      for (const key of namesOf.keys()) if (cache.blocks(key).length === 0) namesOf.delete(key);
       namesOf.set(query.rowKey(), query.names());
       const before = pending();
       owner.loads(isNeeded(range));
@@ -644,6 +649,7 @@ const create = <TRow>(
       reading = undefined;
       isLanding = hasGone = false;
       if (kind !== "query") moved.clear();
+      forget();
       version += 1;
     },
   };
