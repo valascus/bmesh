@@ -92,7 +92,15 @@
   "bmesh.group.collapse": "Hide {label}",
   "bmesh.group.label": "{header}: {value}",
   "bmesh.group.empty": "(empty)",
-  "bmesh.group.select": "Select the {count} items in {label}",
+  "bmesh.group.select": {
+    "one": "Select the {count} item in {label}",
+    "other": "Select the {count} items in {label}"
+  },
+  "bmesh.group.selectUncounted": "Select the items in {label}",
+  "bmesh.selection.column": "Selection",
+  "bmesh.selection.row": "Select {rowName}",
+  "bmesh.selection.loadedRows": "Select the loaded rows",
+  "bmesh.selection.updating": "Updating selection",
   "bmesh.group.itemCount": {
     "one": "{count} item",
     "other": "{count} items"

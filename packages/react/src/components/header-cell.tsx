@@ -20,7 +20,7 @@ export interface HeaderReorderEvent {
 export interface HeaderCellProps<TRow> {
   column: NormalizedColumn<TRow>;
   ariaColIndex: number;
-  label: string;
+  label: ReactNode;
   sortDirection?: SortClause<TRow>["direction"] | undefined;
   sortIndex?: number | undefined;
   width: number;
@@ -202,7 +202,7 @@ export const HeaderCell = <TRow,>({
         <span
           role="separator"
           aria-orientation="vertical"
-          aria-label={format("bmesh.header.resize", { label })}
+          aria-label={format("bmesh.header.resize", { label: String(label) })}
           aria-valuemin={minColumnWidth}
           aria-valuemax={maxColumnWidth}
           aria-valuenow={width}

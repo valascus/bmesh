@@ -67,6 +67,8 @@ export type {
   ViewStorage,
 } from "./view-state/storage";
 export type { UseUrlStateOptions } from "./hooks/use-url-state";
+export { SELECTION_COLUMN_ID, selectionColumn } from "./selection/selection-column";
+export type { SelectionColumnOptions } from "./selection/selection-column";
 export { useSelectionBanner } from "./selection/use-selection-banner";
 export type { SelectionBannerContext, SelectionBannerCopy } from "./selection/use-selection-banner";
 export type { ActionsCellProps } from "./components/actions-cell";

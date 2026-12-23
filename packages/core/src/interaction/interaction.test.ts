@@ -52,7 +52,6 @@ describe("interaction options (D-22)", () => {
     expect(resolved.rowClick).toBe("replace");
     expect(resolved.contextMenuSelection).toBe("preserve");
     expect(resolved.escape).toBe("clear-range");
-    expect(resolved.selectionColumn).toMatchObject({ header: "checkbox", pin: "start" });
     expect(resolved.rangeLimit).toBe(1000);
     expect(resolved).toBe(DEFAULT_INTERACTION_OPTIONS);
   });

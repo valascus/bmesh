@@ -248,6 +248,7 @@
     "extractRowValuesRaw",
     "flattenRenderRows",
     "formatGridMessage",
+    "formatSelectionMessage",
     "getColumnFilterOperators",
     "getColumnValue",
     "getDefaultState",

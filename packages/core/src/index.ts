@@ -191,6 +191,7 @@ export type {
 } from "./i18n/messages";
 export {
   formatGridMessage,
+  formatSelectionMessage,
   formatMessage,
   resolveGridMessage,
   resolveMessage,
@@ -392,7 +393,7 @@ export type {
   LegacyGridStateSelection,
   RangeSelection,
 } from "./selection/selection";
-export { Sel, unionSelections } from "./selection/sel";
+export { Sel, triState, unionSelections } from "./selection/sel";
 export { toggleGroupSelection } from "./selection/group-selection";
 export { canSelectAllMatching } from "./selection/selection-host";
 export { materialiseSelection } from "./selection/materialise";
@@ -544,7 +545,6 @@ export type {
   InteractionOptions,
   ResolvedInteractionOptions,
   RowClickPolicy,
-  SelectionColumnOptions,
 } from "./interaction/interaction-options";
 export { createInteractionHost, interactionOf } from "./interaction/open-row";
 export type {

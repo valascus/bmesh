@@ -1,5 +1,5 @@
 import { sanitizeFormula, type GridApi, type GridSnapshot, type RangeSelection } from "@bmesh/core";
-import { visibleColumnsOf } from "../columns/column-facts";
+import { columnTypeOf, visibleColumnsOf } from "../columns/column-facts";
 
 export type CopyTsvResult =
   | {
@@ -47,10 +47,12 @@ export const buildTsvForRange = <TRow>({
 
   const rowStart = Math.min(anchorRowOffset, focusRowOffset);
   const rowEnd = Math.max(anchorRowOffset, focusRowOffset);
-  const columnsInRange = columns.slice(
-    Math.min(anchorColumnIndex, focusColumnIndex),
-    Math.max(anchorColumnIndex, focusColumnIndex) + 1,
-  );
+  const columnsInRange = columns
+    .slice(
+      Math.min(anchorColumnIndex, focusColumnIndex),
+      Math.max(anchorColumnIndex, focusColumnIndex) + 1,
+    )
+    .filter((column) => columnTypeOf(column) !== "selection");
   // Group, detail and loading rows have no cells to copy.
   const rowIds = snapshot.rowIdByIndex
     .slice(rowStart, rowEnd + 1)

@@ -58,20 +58,21 @@ export interface ScenarioSize {
 }
 
 /**
- * What a real page uses of core and react (council r5, V1). Search, deferred live updates, the
- * checkbox column and totals join when they land.
+ * What a real page uses of core and react (council r5, V1). Search, deferred live updates and
+ * totals join when they land.
  */
 const productPage = (imports: string, parts: string): string => `
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { childRows, InMemoryAdapter, viewState } from "@bmesh/core";
-import { BMesh, useGridApi, useViewState } from "@bmesh/react";
+import { BMesh, selectionColumn, useGridApi, useViewState } from "@bmesh/react";
 ${imports}
 const columns = [{ id: "id", field: "id", header: "Id" }, { id: "name", field: "name", header: "Name" }];
 const getRowId = (row) => String(row.id);
 const adapter = new InMemoryAdapter({ rows: [{ id: 1, name: "a" }], columns, getRowId });
 const App = () => {
-  const api = useGridApi({ adapter, getRowId, childRows: childRows(), viewState: viewState() });
+  const boxes = { columns: [selectionColumn()] };
+  const api = useGridApi({ adapter, getRowId, childRows: childRows(), viewState: viewState(), ...boxes });
   globalThis.__view = useViewState(api);
   return createElement("main", null, ${parts}createElement(BMesh, { api }));
 };

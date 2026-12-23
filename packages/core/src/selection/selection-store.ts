@@ -308,8 +308,7 @@ const createSelectionStore = <TRow>(
   };
   const setResolving = (on: boolean): void => setFlag("selectionResolving", on);
   /** Captures the rows of new ids and forgets what is known of dropped ones. */
-  const retain = (): void => {
-    const selection = get();
+  const retain = (selection = get()): void => {
     const grouped = query.isGrouped();
     for (const ids of [known, lost]) {
       for (const id of ids.keys()) if (!has(id, selection)) ids.delete(id);
@@ -330,7 +329,8 @@ const createSelectionStore = <TRow>(
         if (grouped && (path === null || !fresh)) lost.add(id);
       }
     }
-    if (lost.size === 0) setResolving(false);
+    // It publishes: not before the selection that this is about.
+    if (lost.size === 0 && selection === get()) setResolving(false);
   };
 
   /** The same rows are selected, described anew: no event, and the next publication shows it. */
@@ -622,9 +622,11 @@ const createSelectionStore = <TRow>(
     if (!same && added !== undefined && recount?.selection === previous) {
       recount = { selection: next, value: recount.value + added };
     }
+    // This too: a count is only exact about ids that are known.
+    if (!same) retain(next);
     store.update((s) => ({ ...s, selection: same ? previous : next, selectionAnchorId }));
     if (same) return;
-    retain();
+    if (lost.size === 0) setResolving(false);
     events.selectionChange.emit({ selection: next, previousSelection: previous, source });
   };
   const forgetAnchor = (): void => store.mutate((s) => void (s.selectionAnchorId = undefined));

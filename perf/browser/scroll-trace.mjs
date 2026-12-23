@@ -9,6 +9,9 @@
  * the run's own median of style, layout, pre-paint, paint and layerize, as a multiple of the same of the
  * floor. A normal production build will do for it; `--minify false` is for `--profile`.
  *
+ * `with=apps/examples/dist-perf?boxes` opens the page of that build with a query: `boxes` is the checkbox
+ * column, `pinned` one pinned text column.
+ *
  * Rounds alternate between the builds and the floor in one browser. The floor is a copy of the grid's
  * own document (same elements, attributes and styles) whose rows were made before the run: each frame
  * inserts the next one and removes the oldest with plain DOM calls. "clone" is the same with rows
@@ -26,7 +29,8 @@ const opt = (name, fallback) => {
 };
 const builds = opt("dirs", "new=apps/examples/dist-perf")
   .split(",")
-  .map((pair) => pair.split(/=(.*)/s).slice(0, 2));
+  .map((pair) => pair.split(/=(.*)/s).slice(0, 2))
+  .map(([label, dir]) => [label, ...dir.split("?")]);
 const ROUNDS = Number(opt("rounds", 5));
 const STEPS = Number(opt("steps", 120));
 const THROTTLE = Number(opt("throttle", 4));
@@ -389,7 +393,9 @@ try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     page.on("pageerror", (error) => console.error(label, error.message));
-    await page.goto(`http://127.0.0.1:${servers[index].address().port}/bmesh.html`);
+    await page.goto(
+      `http://127.0.0.1:${servers[index].address().port}/bmesh.html?${builds[index][2] ?? ""}`,
+    );
     await page.waitForFunction(() => "__perf" in window);
     await page.evaluate(install);
     const cdp = await context.newCDPSession(page);

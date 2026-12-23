@@ -67,7 +67,6 @@ export const gridMessages = {
   "bmesh.group.collapse": "Hide {label}",
   "bmesh.group.label": "{header}: {value}",
   "bmesh.group.empty": "(empty)",
-  "bmesh.group.select": "Select the {count} items in {label}",
   "bmesh.group.itemCount": { one: "{count} item", other: "{count} items" },
 
   // Header cell and row actions (react: header-cell.tsx, actions-cell.tsx).
@@ -87,6 +86,19 @@ export const gridMessages = {
   "bmesh.action.failed": 'Action "{actionId}" failed.',
   "bmesh.action.confirmDismissed":
     'Action "{actionId}" was dismissed because its target row was removed.',
+} as const satisfies Record<string, BMeshMessageValue>;
+
+/** The messages of the checkbox column (react: selection-column.tsx), an import of its own. */
+export const selectionMessages = {
+  "bmesh.group.select": {
+    one: "Select the {count} item in {label}",
+    other: "Select the {count} items in {label}",
+  },
+  "bmesh.group.selectUncounted": "Select the items in {label}",
+  "bmesh.selection.column": "Selection",
+  "bmesh.selection.row": "Select {rowName}",
+  "bmesh.selection.loadedRows": "Select the loaded rows",
+  "bmesh.selection.updating": "Updating selection",
 } as const satisfies Record<string, BMeshMessageValue>;
 
 /** The messages of the packages around the grid. */
@@ -205,10 +217,11 @@ const uiMessages = {
 } as const satisfies Record<string, BMeshMessageValue>;
 
 /** The English catalog. */
-export const defaultMessages: typeof gridMessages & typeof uiMessages =
-  /* @__PURE__ */ Object.assign({}, gridMessages, uiMessages);
+export const defaultMessages: typeof gridMessages & typeof selectionMessages & typeof uiMessages =
+  /* @__PURE__ */ Object.assign({}, gridMessages, selectionMessages, uiMessages);
 
 export type GridMessageKey = keyof typeof gridMessages;
+export type SelectionMessageKey = keyof typeof selectionMessages;
 export type BMeshMessageKey = keyof typeof defaultMessages;
 
 export const BMESH_MESSAGE_KEYS = /* @__PURE__ */ Object.keys(
