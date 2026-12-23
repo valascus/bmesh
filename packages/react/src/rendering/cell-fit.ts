@@ -18,9 +18,10 @@
  * ResizeObserver runs after layout and before paint: the cells are re-decided in the frame that
  * changed them. A probe that renders larger than the arithmetic says enlarges the estimate.
  *
- * Selected rows have probes of their own: they need the clip only when an app rule enlarges them
- * (`clipsSelection`). Other states of one row or cell (focused, hovered, highlighted, formatted...)
- * are not detected: structural CSS gives those cells their clip back while the state applies.
+ * The columns are known before the first rows. Their probes are made then, from the cells that a row
+ * would hold, and the styles are read from those: the first rows are written once, with their answer
+ * (PF-MOUNT). A rule can match a real row and not its probe, so the same observer reads the first real
+ * cell of such a column too, before the paint.
  */
 
 /** Set by the row writer on a host-text cell whose text fits (structural CSS drops its clip). */
@@ -29,6 +30,7 @@ export const FITS_ATTR = "data-bmesh-fits";
 /** Text of the probe: every printable class of glyph a cell usually holds. */
 export const FIT_SAMPLE = "0123456789 AMQWabcdefgimw.,-+()%/€";
 
+const SAMPLE_ATTR = "data-bmesh-fit-sample";
 const MARGIN = 1.15;
 const MARGIN_PX = 2;
 
@@ -94,30 +96,33 @@ const hasContent = (element: Element, pseudo: string): boolean => {
   return content !== "none" && content !== "normal" && content !== "";
 };
 
-export interface CellFitHost {
-  /** Reads the styles of columns not seen yet (`CellFit.sample`); writes nothing. */
-  sample(): void;
-  /** Re-decides every cell. */
-  refit(): void;
-}
-
 /** Identifies cells that share their styles: a column looks different in a pinned pane. */
 export const fitKeyOf = (columnId: string, side: string | undefined): string =>
   `${side} ${columnId}`;
 
 export interface CellFit {
-  /** Reads the styles of the cells of `key` (`fitKeyOf`) from one of them, once. */
-  sample(key: string, cell: HTMLElement): void;
-  /** True only when `text` certainly fits. An unknown key answers false and asks for a `settle`. */
-  fits(key: string, text: string, width: number | undefined, height: number): boolean;
+  /**
+   * True only when `text` certainly fits; undefined when the column of `key` (`fitKeyOf`) is not known.
+   * `cell` holds the text: `settle` reads the column from it. A model of the cells, which is never in the
+   * document itself, is read through its probe.
+   */
+  fits(
+    key: string,
+    text: string,
+    width: number | undefined,
+    height: number,
+    cell: HTMLElement,
+    isModel?: boolean,
+  ): boolean | undefined;
   /**
    * False once the probes show that no rule enlarges the text of selected rows. Until then, and
    * whenever such a rule exists, the row composer asks for the clip of the rows it selects.
    */
   clipsSelection(): boolean;
-  register(host: CellFitHost): () => void;
+  /** `refit` decides every cell of a row again. It writes nothing for a column that is not known. */
+  register(refit: () => void): () => void;
   /**
-   * After a commit, before it paints: decides the cells of columns seen for the first time. This is
+   * After a commit, before it paints: reads the columns seen for the first time, and decides. This is
    * the only decision that reads styles; rows entering later cost arithmetic alone.
    * True when it decided anything.
    */
@@ -132,20 +137,31 @@ type ProbeSize = readonly [text: number, inlineBox: number, blockExtent: number]
 /** Attributes of a real cell that its probe must not carry. */
 const NOT_ON_PROBE = ["style", "tabindex", "aria-selected", "data-bmesh-host-text", FITS_ATTR];
 
+const box = (className: string, ...children: Element[]): Element => {
+  const element = document.createElement("div");
+  element.className = className;
+  element.append(...children);
+  return element;
+};
+
 export const createCellFit = (
   measurer: () => TextMeasurer | undefined = createCanvasMeasurer,
 ): CellFit => {
-  const hosts = new Set<CellFitHost>();
+  /** The `refit` of every row. */
+  const rows = new Set<() => void>();
   /** `null`: the column's cells are always clipped. */
   let columns = new Map<string, ColumnMetrics | null>();
   let fonts = new Map<string, Map<number, number>>();
   let measure: TextMeasurer | undefined | null = null;
-  let unsettled = false;
+  /** A cell of every column that was asked for and is not known: a real one, or a model of it. */
+  const asked = new Map<string, HTMLElement>();
   let container: HTMLElement | undefined;
   let observer: ResizeObserver | undefined;
-  /** Keys whose probes are still to be made, with a real cell to copy. */
-  const unprobed = new Map<string, HTMLElement>();
   const probes = new Map<string, HTMLElement[]>();
+  /** Keys that only their probe was read for, until the first real cell comes. */
+  const unproven = new Set<string>();
+  /** Those cells, until they have a layout. */
+  const proofs = new Map<Element, string>();
   let sizes = new WeakMap<Element, ProbeSize>();
   let clipsSelection = true;
 
@@ -161,7 +177,8 @@ export const createCellFit = (
       (stretch !== "100%" && stretch !== "normal") ||
       style.fontVariationSettings !== "normal" ||
       style.writingMode !== "horizontal-tb" ||
-      hasContent(cell, "::before") ||
+      // The text of a probe is its `::before`.
+      (!cell.hasAttribute(SAMPLE_ATTR) && hasContent(cell, "::before")) ||
       hasContent(cell, "::after")
     ) {
       return null;
@@ -240,61 +257,68 @@ export const createCellFit = (
     return grew;
   };
 
-  /** The pane of the probe row that stands for `pane`, made on first use. */
-  const twinOf = (pane: Element, row: Element): Element => {
-    if (pane.hasAttribute("data-bmesh-row-id")) return row;
-    const parent = twinOf(pane.parentElement!, row);
-    let twin = [...parent.children].find((child) => child.className === pane.className);
-    if (twin === undefined) {
-      twin = document.createElement("div");
-      twin.className = pane.className;
-      parent.append(twin);
-    }
-    return twin;
-  };
-
-  /** Copies a real cell into every probe row (even, odd, and both selected), under the same pane. */
+  /** Copies a cell into every probe row (even, odd, and both selected), under the same pane. */
   const addProbes = (): void => {
-    if (container === undefined || observer === undefined || unprobed.size === 0) return;
+    if (container === undefined || observer === undefined) return;
     if (container.firstChild === null) {
       for (const className of ["bmesh-row", "bmesh-row bmesh-row-selected"]) {
         for (const parity of ["even", "odd"]) {
-          const row = document.createElement("div");
-          row.className = className;
+          // The panes of a real row (virtual-row.tsx).
+          const row = box(
+            className,
+            box("bmesh-pane bmesh-pane-start"),
+            box("bmesh-row-main", box("bmesh-row-inner")),
+            box("bmesh-pane bmesh-pane-end"),
+          );
           row.setAttribute("data-bmesh-row-parity", parity);
           if (className !== "bmesh-row") row.setAttribute("aria-selected", "true");
           container.append(row);
         }
       }
     }
-    for (const [key, cell] of unprobed) {
+    for (const [key, cell] of asked) {
+      if (probes.has(key)) continue;
+      const [side] = key.split(" ");
+      const pane = side === "main" ? ".bmesh-row-inner" : `.bmesh-pane-${side}`;
       const cells: HTMLElement[] = [];
       for (const row of container.children) {
-        const parent = twinOf(cell.parentElement!, row);
         const probe = cell.cloneNode(false) as HTMLElement;
         for (const name of NOT_ON_PROBE) probe.removeAttribute(name);
         probe.className = "bmesh-cell";
-        probe.setAttribute("data-bmesh-fit-sample", FIT_SAMPLE);
-        parent.append(probe);
+        probe.setAttribute(SAMPLE_ATTR, FIT_SAMPLE);
+        row.querySelector(pane)!.append(probe);
         observer.observe(probe, { box: "border-box" });
         cells.push(probe);
       }
       probes.set(key, cells);
     }
-    unprobed.clear();
+  };
+
+  const refitAll = (): void => {
+    for (const refit of rows) refit();
   };
 
   const decideAll = (): void => {
-    unsettled = false;
-    // All reads first, then all writes: at most one style recalculation, no layout.
-    for (const host of hosts) host.sample();
-    for (const host of hosts) host.refit();
     addProbes();
+    // All reads first, then all writes: at most one style recalculation, no layout.
+    for (const [key, cell] of asked) {
+      const probe = cell.isConnected ? undefined : probes.get(key)?.[0];
+      if (probe) unproven.add(key);
+      columns.set(key, readMetrics(probe ?? cell));
+      refine(key);
+    }
+    asked.clear();
+    refitAll();
   };
 
-  const redecide = (): void => {
+  /** The rows ask for all their columns again. */
+  const forget = (): void => {
     columns = new Map();
     fonts = new Map();
+    refitAll();
+  };
+  const onFont = (): void => {
+    forget();
     decideAll();
   };
 
@@ -306,8 +330,20 @@ export const createCellFit = (
 
   const onResize = (entries: readonly ResizeObserverEntry[] | undefined): void => {
     let changed = false;
+    /** A real cell is not as its probe had told. */
+    let differs = false;
     for (const { target, contentRect, borderBoxSize } of entries ?? []) {
       if (contentRect.width === 0) continue; // hidden grid
+      const key = proofs.get(target);
+      if (key !== undefined) {
+        proofs.delete(target);
+        observer!.unobserve(target);
+        const told = JSON.stringify(columns.get(key));
+        columns.set(key, readMetrics(target as HTMLElement));
+        refine(key);
+        differs ||= JSON.stringify(columns.get(key)) !== told;
+        continue;
+      }
       changed ||= sizes.has(target);
       sizes.set(target, [
         contentRect.width,
@@ -315,29 +351,26 @@ export const createCellFit = (
         contentRect.bottom,
       ]);
     }
+    // Before the rest: what follows may write, and a new style is read first.
+    if (changed) forget();
     clipsSelection = [...probes.values()].some(
       (cells) => enlarges(cells[2]!, cells[0]!) || enlarges(cells[3]!, cells[1]!),
     );
     // First sizes only refine the decision the mount took; any later one is a change of style.
-    if (changed) redecide();
-    else if ([...probes.keys()].filter(refine).length > 0 || clipsSelection) {
-      for (const host of hosts) host.refit();
-    }
+    if (changed) decideAll();
+    else if ([...probes.keys()].filter(refine).length > 0 || differs || clipsSelection) refitAll();
   };
 
   return {
-    sample(key, cell) {
-      if (columns.has(key)) return;
-      const metrics = readMetrics(cell);
-      columns.set(key, metrics);
-      if (!probes.has(key)) unprobed.set(key, cell);
-      else refine(key);
-    },
-    fits(key, text, width, height) {
+    fits(key, text, width, height, cell, isModel) {
       const metrics = columns.get(key);
       if (metrics === undefined) {
-        unsettled = true;
-        return false;
+        asked.set(key, cell);
+        return undefined;
+      }
+      if (!isModel && unproven.delete(key)) {
+        proofs.set(cell, key);
+        observer?.observe(cell);
       }
       if (metrics === null || width === undefined) return false;
       const { inlineBox, blockExtent, scale } = metrics;
@@ -347,14 +380,14 @@ export const createCellFit = (
       return widthOf(metrics, text) * scale * MARGIN + MARGIN_PX + inlineBox <= width;
     },
     clipsSelection: () => clipsSelection,
-    register(host) {
-      hosts.add(host);
+    register(refit) {
+      rows.add(refit);
       return () => {
-        hosts.delete(host);
+        rows.delete(refit);
       };
     },
     settle() {
-      const due = unsettled;
+      const due = asked.size > 0;
       if (due) decideAll();
       return due;
     },
@@ -363,15 +396,15 @@ export const createCellFit = (
       if (typeof ResizeObserver !== "undefined") observer = new ResizeObserver(onResize);
       // Subset fonts can load without changing the probes' glyphs.
       const fontSet = element.ownerDocument.fonts as FontFaceSet | undefined;
-      fontSet?.addEventListener?.("loadingdone", redecide);
-      columns = new Map();
-      unsettled = true;
+      fontSet?.addEventListener?.("loadingdone", onFont);
+      forget();
       return () => {
         observer?.disconnect();
-        fontSet?.removeEventListener?.("loadingdone", redecide);
+        fontSet?.removeEventListener?.("loadingdone", onFont);
         element.textContent = "";
         container = observer = undefined;
         probes.clear();
+        proofs.clear();
         sizes = new WeakMap();
       };
     },

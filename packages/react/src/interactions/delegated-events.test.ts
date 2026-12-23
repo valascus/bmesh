@@ -1,9 +1,42 @@
 import type { GridApi } from "@bmesh/core";
 import { describe, expect, it, vi } from "vitest";
-import { attachDelegatedEvents } from "./delegated-events";
+import { attachDelegatedEvents, coalescePerFrame, type FrameClock } from "./delegated-events";
 import { createGridInteractions } from "./use-grid-interactions";
 
+const manualClock = () => {
+  const frames = new Map<number, () => void>();
+  let next = 1;
+  const clock: FrameClock = {
+    request: (cb) => {
+      frames.set(next, cb);
+      return next++;
+    },
+    cancel: (handle) => void frames.delete(handle),
+  };
+  const flush = () => {
+    const pending = [...frames.values()];
+    frames.clear();
+    for (const cb of pending) cb();
+  };
+  return { clock, flush };
+};
+
 describe("delegated events (Grid element)", () => {
+  it("PF-DRAG coalesces pointermove to one call per frame with the latest event", () => {
+    const { clock, flush } = manualClock();
+    const calls: number[] = [];
+    const move = coalescePerFrame<number>((value) => calls.push(value), clock);
+    move(1);
+    move(2);
+    move(3);
+    expect(calls).toEqual([]);
+    flush();
+    expect(calls).toEqual([3]);
+    move(4);
+    move.flush();
+    expect(calls).toEqual([3, 4]);
+  });
+
   it("attaches one listener per event type and detaches all of them (INV-13)", () => {
     const grid = document.createElement("div");
     const add = vi.spyOn(grid, "addEventListener");

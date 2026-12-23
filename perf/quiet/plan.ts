@@ -131,7 +131,7 @@ export const stamp = (
   return out;
 };
 
-/** The medians of the rounds, under the same names. */
+/** The medians of the rounds, under the same names; of a count with the limit 0 the largest. */
 export const mergeRounds = (rounds: readonly RoundFiles[]): RoundFiles => {
   const out: RoundFiles = {};
   for (const name of ROUND_FILES) {

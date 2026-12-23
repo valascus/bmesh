@@ -106,12 +106,6 @@ const createChannel = <TRow>(initial: GridOptionValues<TRow>): GridOptionsChanne
   const values: Record<string, unknown> = { ...initial };
   const keys = new Map<string, string>();
   const controlled = new Set<string>();
-  for (const name of CONTROLLED_OPTIONS) {
-    if (initial[name] !== undefined) {
-      controlled.add(name);
-      keys.set(name, structuralKey(initial[name]));
-    }
-  }
   const listeners = new Set<() => void>();
   const stats = { setterCalls: 0 };
   const notify = (): void => {
@@ -123,7 +117,7 @@ const createChannel = <TRow>(initial: GridOptionValues<TRow>): GridOptionsChanne
   };
   let testIds = resolveTestIds();
 
-  return {
+  const channel: GridOptionsChannel<TRow> = {
     get: (name) => values[name] as never,
     isControlled: (name) => controlled.has(name),
     set(name, value) {
@@ -175,6 +169,10 @@ const createChannel = <TRow>(initial: GridOptionValues<TRow>): GridOptionsChanne
     },
     stats,
   };
+  for (const name of CONTROLLED_OPTIONS) channel.applyControlled(name, initial[name]);
+  // What the grid is made with is no change.
+  stats.setterCalls = 0;
+  return channel;
 };
 
 const channels = new WeakMap<object, GridOptionsChannel<unknown>>();

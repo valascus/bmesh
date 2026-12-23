@@ -35,6 +35,35 @@ export const frameClock: FrameClock = {
       : clearTimeout(handle as unknown as ReturnType<typeof setTimeout>),
 };
 
+/** Coalesces calls to one per frame with the latest argument; `flush` runs a pending call now. */
+export const coalescePerFrame = <T>(
+  fn: (value: T) => void,
+  clock: FrameClock = frameClock,
+): { (value: T): void; flush(): void; cancel(): void } => {
+  let pending: { value: T } | undefined;
+  let handle: number | undefined;
+  const run = (): void => {
+    handle = undefined;
+    const next = pending;
+    pending = undefined;
+    if (next !== undefined) fn(next.value);
+  };
+  const call = (value: T): void => {
+    pending = { value };
+    if (handle === undefined) handle = clock.request(run);
+  };
+  call.flush = (): void => {
+    if (handle !== undefined) clock.cancel(handle);
+    run();
+  };
+  call.cancel = (): void => {
+    if (handle !== undefined) clock.cancel(handle);
+    handle = undefined;
+    pending = undefined;
+  };
+  return call;
+};
+
 /** Attaches the listeners; returns the detach. */
 export const attachDelegatedEvents = (
   grid: HTMLElement,

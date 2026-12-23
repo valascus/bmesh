@@ -5,7 +5,7 @@
  * the drawn rows cannot be copied.
  */
 import type { CellRef, GridApi } from "@bmesh/core";
-import { frameClock } from "./delegated-events";
+import { coalescePerFrame } from "./delegated-events";
 import type { FocusControllerRuntime } from "./focus-controller";
 import { listen } from "./listen";
 
@@ -21,23 +21,20 @@ export const createRangeDrag = <TRow>(
   ended: () => void,
 ) => {
   let press: PointerEvent | undefined;
-  let last: PointerEvent;
   let anchor: CellRef;
   let end: CellRef;
   let isDragged: boolean;
-  let frame: number | undefined;
   let unlisten: () => void;
 
   const stop = (): void => {
     if (!press) return;
     press = undefined;
-    frameClock.cancel(frame!);
+    follow.cancel();
     unlisten();
     ended();
   };
-  const step = (): void => {
-    frameClock.cancel(frame!); // a release does not wait for it
-    frame = undefined;
+  /** Moves the end of the range to the pointer. */
+  const follow = coalescePerFrame<PointerEvent>((last) => {
     const { clientX, clientY } = last;
     isDragged ||= Math.hypot(clientX - press!.clientX, clientY - press!.clientY) > THRESHOLD_PX;
     if (!isDragged) return;
@@ -46,19 +43,19 @@ export const createRangeDrag = <TRow>(
     // A query change took the range away: the rows under the pointer are other ones.
     if (!api.getSnapshot().cellRanges?.length) return stop();
     if (cell) api.setCellRanges([{ anchor, focus: (end = cell) }]);
-    if ("isScrolling" in at) frame = frameClock.request(step);
-  };
+    if ("isScrolling" in at) follow(last);
+  });
   const hear = (event: PointerEvent): void => {
     // Another finger, or a pen, has nothing to do with it.
     if (event.pointerId !== press!.pointerId) return;
-    last = event;
     if (event.type === "pointerup") {
       // What is under the pointer now: the wheel may have moved the rows.
-      step();
+      follow(event);
+      follow.flush();
       const isOver = !press;
       stop();
       if (!isOver) focus.moveTo({ kind: "cell", ...end }, { scroll: false });
-    } else if (event.type === "pointermove" && event.buttons) frame ??= frameClock.request(step);
+    } else if (event.type === "pointermove" && event.buttons) follow(event);
     // Cancelled, or released where nobody saw it.
     else stop();
   };
@@ -69,7 +66,7 @@ export const createRangeDrag = <TRow>(
     /** A press: the range from `from` to `cell`. */
     start(from: CellRef, cell: CellRef, event: PointerEvent): void {
       stop();
-      press = last = event;
+      press = event;
       anchor = from;
       end = cell;
       isDragged = false;

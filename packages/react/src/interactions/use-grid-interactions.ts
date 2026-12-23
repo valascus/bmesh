@@ -25,7 +25,7 @@ import { offsetOutside } from "../components/body/retained-rows";
 import { mainPrefixOf } from "../components/horizontal-window";
 import { gridOptionsOf } from "../hooks/grid-options";
 import { buildTsvForRange } from "./copy-tsv";
-import { attachDelegatedEvents, frameClock } from "./delegated-events";
+import { attachDelegatedEvents, coalescePerFrame } from "./delegated-events";
 import {
   createFocusController,
   GROUP_TOGGLE,
@@ -805,44 +805,42 @@ export const createGridInteractions = <TRow>(
   };
 
   // Restore after structure changes (INV-12), coalesced to one check per frame.
-  let restoreFrame: number | undefined;
   /** The element of the grid with the DOM focus, or the last one until it is clear why it lost it. */
   let focused: Element | null = null;
   let sweptRows: unknown;
   let sweptStart: number | undefined;
   const scheduleRestore = (): void => {
-    if (restoreFrame !== undefined || focus.grid() === null) return;
-    restoreFrame = frameClock.request(() => {
-      restoreFrame = undefined;
-      if (focus.grid() === null) return;
-      // The observer sweeps the rows that mount. A control that became focusable in a row that stays
-      // is looked for in the whole grid, once the scroll rests: not in every frame (PF-SCROLL).
-      const { rows, rowsStartIndex } = api.getSnapshot();
-      if (rowsStartIndex !== sweptStart) {
-        sweptStart = rowsStartIndex;
-        scheduleRestore();
-      } else if (rows !== sweptRows) {
-        sweptRows = rows;
-        focus.sweepNested();
-      }
-      settlePendingMove();
-      // The DOM focus stays until the cell is drawn, or the range is dragged out.
-      if (pendingMove !== undefined || drag.isActive()) return;
-      // INV-12: a refresh or refetch empties the window for a moment. The rows that come back
-      // decide where focus lands (same row id, else the clamped index); falling back to the header
-      // now would answer a question that is not settled yet. An empty result (success, no rows)
-      // is not busy and does fall back (E-133), unless the grid counts rows: the data shrank, and
-      // the rows of the new window are on their way.
-      const { queryState, totalCount = 0 } = api.getSnapshot();
-      const busy =
-        queryState.kind === "loading" ||
-        queryState.kind === "refreshing" ||
-        (queryState.kind === "success" && totalCount > 0);
-      if (busy && rows.length === 0 && focus.active()?.kind === "cell") return;
-      if (focus.hasFocus()) focus.restoreAfterStructureChange();
-      else focus.ensureTabStop();
-    });
+    if (focus.grid() !== null) restore();
   };
+  const restore = coalescePerFrame<void>(() => {
+    if (focus.grid() === null) return;
+    // The observer sweeps the rows that mount. A control that became focusable in a row that stays
+    // is looked for in the whole grid, once the scroll rests: not in every frame (PF-SCROLL).
+    const { rows, rowsStartIndex } = api.getSnapshot();
+    if (rowsStartIndex !== sweptStart) {
+      sweptStart = rowsStartIndex;
+      scheduleRestore();
+    } else if (rows !== sweptRows) {
+      sweptRows = rows;
+      focus.sweepNested();
+    }
+    settlePendingMove();
+    // The DOM focus stays until the cell is drawn, or the range is dragged out.
+    if (pendingMove !== undefined || drag.isActive()) return;
+    // INV-12: a refresh or refetch empties the window for a moment. The rows that come back
+    // decide where focus lands (same row id, else the clamped index); falling back to the header
+    // now would answer a question that is not settled yet. An empty result (success, no rows)
+    // is not busy and does fall back (E-133), unless the grid counts rows: the data shrank, and
+    // the rows of the new window are on their way.
+    const { queryState, totalCount = 0 } = api.getSnapshot();
+    const busy =
+      queryState.kind === "loading" ||
+      queryState.kind === "refreshing" ||
+      (queryState.kind === "success" && totalCount > 0);
+    if (busy && rows.length === 0 && focus.active()?.kind === "cell") return;
+    if (focus.hasFocus()) focus.restoreAfterStructureChange();
+    else focus.ensureTabStop();
+  });
 
   /** An element of the grid got the DOM focus. */
   const focusArrived = (element: Element): void => {
@@ -860,10 +858,7 @@ export const createGridInteractions = <TRow>(
     detach?.();
     detach = undefined;
     dropMove();
-    if (restoreFrame !== undefined) {
-      frameClock.cancel(restoreFrame);
-      restoreFrame = undefined;
-    }
+    restore.cancel();
     focus.attach(element);
     if (element === null) return;
     const detachEvents = attachDelegatedEvents(element, {

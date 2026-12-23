@@ -157,7 +157,13 @@ The limit is 0. The trace showed one or two per run of 120 frames, with two caus
 written and cleared during every run; without that the longer wait would hide the first cause. 3 runs each: 9 forced layouts
 before, 0 after. With wheel input and no script that scrolls, 5 runs each: 5 before, 0 after.
 
-A scroll that begins while the fill of a mount or a jump still runs can force one layout, for the rows of that slice.
+**Known limit.** A scroll that begins while the fill of a mount or a jump still runs can force one layout. The fill puts the
+missing columns and the overscan into the document in slices of 3 rows, each in idle time after a frame. The first scroll event
+comes at the start of the next frame, before the browser has laid out that slice, and has to read `scrollTop`. It happens once: the
+event puts the rest of the fill off until the scroll rests. A slice inside the frame would avoid it, and would make frames longer
+that have no scroll at all. `scroll-trace.mjs` waits for the end of the fill, so its count does not show this.
+
+The quiet run takes the largest round of a count with the limit 0, and not the median: one bad round of five fails.
 
 ## What is left
 

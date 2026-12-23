@@ -38,6 +38,7 @@ import {
 } from "../horizontal-window";
 import { isComponentColumn } from "./custom-cell";
 import { offsetOutside, useRetainedRow } from "./retained-rows";
+import { rowTemplatesOf } from "./row-cells";
 import {
   BodyContext,
   VirtualRow,
@@ -369,21 +370,30 @@ const BodyRowsImpl = <TRow,>({
   const viewport = api.getSnapshot().viewport;
   const fullFirst = columnWindow.firstIndex;
   const fullLast = columnWindow.lastIndex;
-  let partialFirst = fullFirst;
-  let partialLast = fullLast;
-  if (viewport.containerWidth > 0 && fullLast >= fullFirst) {
-    const [first, last] = visibleColumnRange(
-      mainPrefixOf(layout),
-      Math.abs(viewport.scrollLeft),
-      viewport.containerWidth,
-    );
-    partialFirst = Math.min(fullLast, Math.max(fullFirst, first - 1));
-    partialLast = Math.max(partialFirst, Math.min(fullLast, last + 1));
-  }
+  /** The columns on screen and one on each side; all of the window while the width is not known. */
+  const partialRange = (): readonly [number, number] => {
+    const { containerWidth, scrollLeft } = api.getSnapshot().viewport;
+    if (containerWidth === 0 || fullLast < fullFirst) return [fullFirst, fullLast];
+    const prefix = mainPrefixOf(layout);
+    const [first, last] = visibleColumnRange(prefix, Math.abs(scrollLeft), containerWidth);
+    const from = Math.min(fullLast, Math.max(fullFirst, first - 1));
+    return [from, Math.max(from, Math.min(fullLast, last + 1))];
+  };
+  const [partialFirst, partialLast] = partialRange();
   const partialWindow = useMemo(
     () => [partialFirst, partialLast] as const,
     [partialFirst, partialLast],
   );
+  // Before the first rows: what decides if a text fits is read from the probe cells alone, and not from
+  // the rows once they are in, which had to be styled for it and written again (PF-MOUNT). React runs
+  // this before it commits anything else, and the first commit has told the grid its width.
+  const isEmpty = rows.length === 0;
+  useEffect(() => {
+    if (!isEmpty || api.getSnapshot().viewport.containerWidth === 0) return;
+    rowTemplatesOf(ctx, partialRange(), rowHeight);
+    if (fit.settle()) ctx.templates.clear();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ctx, fit, isEmpty, rowHeight]);
   const visibleTop = viewport.scrollTop - rowHeight;
   const visibleBottom = viewport.scrollTop + viewport.containerHeight + rowHeight;
   // The focused row never waits for the fill: leaving it out would drop DOM focus (INV-12).
