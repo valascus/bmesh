@@ -152,6 +152,8 @@ const create = <TRow>(
   let isGoing = false;
   /** While the list is shown again: where the rows that go were. */
   const goneFrom = new Map<string, { readonly index: number; readonly row: RenderRow<TRow> }>();
+  /** For the next read of the list: the grid can let it wait for the one before. */
+  let willKeepBusy = false;
   const pages = new Set<Page>();
   /** A view whose blocks are gone is read anew when it comes back: nothing of before is in its rows. */
   const forget = (): void => {
@@ -439,8 +441,8 @@ const create = <TRow>(
   const readAgain = (keepsBusy: boolean): void => {
     hook();
     if (keepsBusy) stay();
+    willKeepBusy = keepsBusy;
     fetch.refresh("revalidate", REREAD);
-    if (reading) reading.keepsBusy = keepsBusy;
   };
   /** The pages that are on their way: once all have answered they land together, or fail together. */
   const settle = (): void => {
@@ -765,12 +767,15 @@ const create = <TRow>(
     halt() {
       under.halt();
       goneFrom.clear();
+      willKeepBusy = false;
       reading = undefined;
       isLanding = false;
     },
     outdate() {
       under.outdate();
       going = pending();
+      const keepsBusy = willKeepBusy;
+      willKeepBusy = false;
       if (going.size + apart.size === 0 || query.isGrouped()) return void (kept = []);
       hook();
       if (!isLanding) goneFrom.clear(); // of a read that was given up
@@ -783,7 +788,7 @@ const create = <TRow>(
         moved.set(query.rowKey(), own);
         kept = [];
       }
-      reading = { since: clock, landed, keepsBusy: false, asked: 0 };
+      reading = { since: clock, landed, keepsBusy, asked: 0 };
     },
     reset(kind) {
       under.reset(kind);
@@ -798,7 +803,7 @@ const create = <TRow>(
       offsets.clear();
       goneFrom.clear();
       reading = undefined;
-      isLanding = hasGone = false;
+      isLanding = hasGone = willKeepBusy = false;
       if (kind !== "query") moved.clear();
       forget();
       version += 1;
