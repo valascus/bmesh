@@ -162,3 +162,17 @@ describe("T-BC-48 cursor, capped page: the last row goes between the two parts",
     g.grid.destroy();
   });
 });
+
+describe("T-BC-49 a page has a row more than twice", () => {
+  it("it shows once, and every other place of it has an id of its own", async () => {
+    const places = new Set([3, 5, 7]);
+    const g = await open(
+      Array.from({ length: 40 }, (_, i): Partial<Item> => (places.has(i) ? { id: "x" } : {})),
+    );
+    const shown = ids(g).slice(0, VISIBLE);
+    expect(shown.filter((id) => id === "x")).toHaveLength(1);
+    const own = g.grid.getSnapshot().rows.map((row) => row.rowId);
+    expect(new Set(own).size).toBe(own.length);
+    g.grid.destroy();
+  });
+});

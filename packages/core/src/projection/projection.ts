@@ -395,14 +395,18 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       const take = Math.min(end, window.lastIndex) - cursor + 1;
       if (take <= 0) return true;
       const offset = cursor - start;
+      // A block that is not up to date can have a row more than once: each place has a slot of its own.
+      let last = -1;
       for (let i = offset; i < offset + take; i += 1) {
         let row = entryRows[i]!;
         // A row shows once: where it landed last, until the other block is read again.
         const own = "parentRowId" in row ? row.parentRowId : getRenderRowId(row);
         if (seen.has(getRenderRowId(row)) || isOldCopy(block, own)) {
-          const slot = block.start + block.ids.indexOf(own);
+          const isLine = "parentRowId" in row;
+          last = block.ids.indexOf(own, isLine ? last : last + 1);
+          const slot = block.start + last;
           // One id per slot: the rows under a row have ids of their own.
-          row = placeholderAt("parentRowId" in row ? `${slot}:${row.rowId}` : slot, "loading");
+          row = placeholderAt(isLine ? `${slot}:${row.rowId}` : slot, "loading");
         }
         const rowId = getRenderRowId(row);
         seen.add(rowId);
