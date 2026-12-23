@@ -817,18 +817,23 @@ export const createDraftSession = <TRow>(
   const create = async (): Promise<CreateOutcome> => {
     if (isDestroyed) return { status: "error", error: destroyedError() };
     if (desk.flight !== undefined) return { status: "busy" };
-    const ids = source.getRowIds().filter((id) => !isEmpty(id));
-    if (ids.length === 0) {
-      announce(text("editing.createEmpty"));
-      return { status: "empty" };
-    }
-    const invalid = ids.filter((id) => {
+    // A listener of the app can remove a draft while they are checked: then it is neither wrong nor sent.
+    const isThere = (id: string): boolean => source.get(id) !== undefined;
+    const full = source.getRowIds().filter((id) => !isEmpty(id));
+    const wrong = full.filter((id) => {
+      if (!isThere(id)) return false;
       const errors = check(id);
       desk.checked.set(id, errors);
       desk.refused.delete(id); // the server decides again
       const isValid = source.validateRow(id);
       return !isValid || Object.keys(errors).length > 0;
     });
+    const ids = full.filter(isThere);
+    if (ids.length === 0) {
+      announce(text("editing.createEmpty"));
+      return { status: "empty" };
+    }
+    const invalid = wrong.filter(isThere);
     const [first] = invalid;
     if (first !== undefined) {
       desk.changed(ids);

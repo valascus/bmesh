@@ -363,6 +363,29 @@ describe("a late answer with fewer rows than items", () => {
       ["Two"],
     ]);
   });
+
+  it("T-CR-13 nor is it an error, when it was wrong; without another one there is nothing to create", async () => {
+    const removeAtCheck = async (values: readonly Record<string, string>[], at: number) => {
+      const t = await mountDrafts();
+      const ids = values.map((each) => t.add(each));
+      const off = t.source.subscribeRow(ids[at]!, () => {
+        off();
+        t.source.remove(ids[at]!);
+      });
+      const outcome = t.session.create();
+      await flush();
+      return { t, ids, outcome };
+    };
+    // The one without a name goes; the other one is fine.
+    const wrong = await removeAtCheck([{ amount: "5" }, { name: "Two" }], 0);
+    expect(wrong.t.creates.map(({ request }) => request.drafts.map(({ id }) => id))).toEqual([
+      [wrong.ids[1]],
+    ]);
+    const only = await removeAtCheck([{ name: "One" }], 0);
+    expect(await only.outcome).toEqual({ status: "empty" });
+    expect(only.t.creates).toEqual([]);
+    expect(only.t.session.getView().isCreating).toBe(false);
+  });
 });
 
 describe("paste", () => {
