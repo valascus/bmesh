@@ -24,21 +24,10 @@ export type EditRejectReason =
   | "row-locked"
   | "not-a-data-row"
   | "controller-declined";
-export interface EditorBinding<TRow> {
-  readonly row: TRow;
-  readonly value: unknown;
-  readonly error: string | undefined;
-  readonly disabled: boolean;
-  setValue(value: unknown): void;
-  setField(columnId: string, value: unknown): void;
-  commit(): void;
-  cancel(): void;
-}
-export interface EditController<TRow> {
+export interface EditController<_TRow = unknown> {
   canEdit(rowId: string, columnId: string): boolean; // sync, pure
   /** true = consumed: an editor is now open on that cell. */
   activate(rowId: string, columnId: string, trigger: EditTrigger, seed?: string): boolean;
-  bind(rowId: string, columnId: string): EditorBinding<TRow>;
 }
 export interface EditSeams<TRow> {
   getCellEditState(rowId: string, columnId: string): CellEditState | undefined;

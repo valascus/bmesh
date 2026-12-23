@@ -30,11 +30,8 @@ export interface CellSurface<TRow> {
   focusEditor(): void;
   /** Focuses the cell of the grid that Tab would go to. */
   focusGrid(): void;
-  /**
-   * Why the editor loses the focus: the user pressed something else, only a scrollbar, or it was not
-   * the user at all (the app moved the focus).
-   */
-  leaving(): "user" | "scrollbar" | "app";
+  /** The editor lost the focus: sends, keeps or goes on with what is typed. */
+  leave(): void;
   dispose(): void;
 }
 
@@ -53,6 +50,11 @@ export interface CellSurfaceOptions<TRow> {
 }
 
 const quote = (value: string): string => value.replace(/["\\]/g, "\\$&").replace(/\n/g, "\\a ");
+
+const setTrue = (element: HTMLElement, name: string, is: boolean): void => {
+  if (is) element.setAttribute(name, "true");
+  else element.removeAttribute(name);
+};
 
 interface MountedMark {
   readonly cell: HTMLElement;
@@ -131,6 +133,12 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
     placeMessage(alert, editorCell, editor?.error ?? editor?.hint);
     const marked = tipFor === undefined || editor !== undefined ? undefined : markOf(tipFor);
     placeMessage(tip, tipFor && cellOf(tipFor), marked?.message);
+  };
+
+  /** The cell whose message shows. */
+  const tipOn = (target: CellTarget | undefined): void => {
+    tipFor = target;
+    placeMessages();
   };
 
   // ── Cells ──
@@ -246,11 +254,8 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
       entry.element.firstElementChild!.textContent = mark.text;
       cell.setAttribute(EDIT, mark.phase);
       cell.setAttribute("aria-label", mark.label);
-      cell.toggleAttribute("aria-busy", false);
-      cell.toggleAttribute("aria-invalid", false);
-      if (mark.phase === "error") cell.setAttribute("aria-invalid", "true");
-      if (mark.phase === "saving" || mark.phase === "unknown")
-        cell.setAttribute("aria-busy", "true");
+      setTrue(cell, "aria-invalid", mark.phase === "error");
+      setTrue(cell, "aria-busy", mark.phase === "saving" || mark.phase === "unknown");
     }
   };
 
@@ -307,12 +312,14 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
       box.left < area.right
     );
   };
-  /** Nobody sends what they do not see: an editor that was scrolled away becomes a draft. */
-  const leaving = (): "user" | "scrollbar" | "app" =>
-    pressed === "user" && !isInView() ? "app" : (pressed ?? "app");
+  /**
+   * The user pressed something else: what is typed is sent. Nobody sends what they do not see: an editor that
+   * was scrolled away becomes a draft, as when the app moved the focus. After a scrollbar the user goes on.
+   */
   const leave = (): void => {
-    if (leaving() === "user") void session.commit("blur");
-    else if (leaving() === "app") session.park();
+    if (pressed === "scrollbar") queueMicrotask(focusEditor);
+    else if (pressed && isInView()) void session.commit("blur");
+    else session.park();
   };
 
   let isCopying = false;
@@ -392,11 +399,8 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
       return;
     }
     // Said when the cell is read, so a scroll does not ask the gate for every cell it mounts.
-    const isReadOnly = !seams.canEdit(target.rowId, target.columnId);
-    if (isReadOnly) target.cell.setAttribute("aria-readonly", "true");
-    else target.cell.removeAttribute("aria-readonly");
-    tipFor = target;
-    placeMessages();
+    setTrue(target.cell, "aria-readonly", !seams.canEdit(target.rowId, target.columnId));
+    tipOn(target);
   };
   /** An editor that is scrolled out of the document gets no blur: any new focus leaves it. */
   const onPageFocusIn = (event: FocusEvent): void => {
@@ -411,23 +415,15 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
   const onPointerOver = (event: PointerEvent): void => {
     const target = targetOf(event);
     if (target === undefined || markOf(target)?.message === undefined) {
-      if (tipFor && !cellOf(tipFor)?.contains(doc.activeElement)) {
-        tipFor = undefined;
-        placeMessages();
-      }
-      return;
-    }
-    if (tipFor?.rowId === target.rowId && tipFor.columnId === target.columnId) return;
-    tipFor = target;
-    placeMessages();
+      if (tipFor && !cellOf(tipFor)?.contains(doc.activeElement)) tipOn(undefined);
+    } else if (tipFor?.rowId !== target.rowId || tipFor.columnId !== target.columnId) tipOn(target);
   };
   const onFocusOut = (): void => {
-    if (tipFor === undefined) return;
-    tipFor = undefined;
-    placeMessages();
+    if (tipFor) tipOn(undefined);
   };
 
   const view = doc.defaultView!;
+  const ending = new AbortController();
   const listeners: [EventTarget, string, EventListener][] = [
     [grid, "keydown", onKeyDown as EventListener],
     [grid, "dblclick", onDoubleClick as EventListener],
@@ -441,7 +437,9 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
     [view, "scroll", placeMessages],
     [view, "resize", placeMessages],
   ];
-  for (const [target, type, listener] of listeners) target.addEventListener(type, listener, true);
+  for (const [target, type, listener] of listeners) {
+    target.addEventListener(type, listener, { capture: true, signal: ending.signal });
+  }
 
   return {
     show(nextEditor, nextMarks) {
@@ -465,12 +463,10 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
     },
     focusEditor,
     focusGrid: () => (grid.querySelector<HTMLElement>('[tabindex="0"]') ?? grid).focus(),
-    leaving,
+    leave,
     dispose() {
       observer.disconnect();
-      for (const [target, type, listener] of listeners) {
-        target.removeEventListener(type, listener, true);
-      }
+      ending.abort();
       for (const [key, entry] of mounted) clearMark(key, entry);
       leaveCell();
       host.remove();

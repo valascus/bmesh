@@ -17,7 +17,6 @@ import {
   editSeamsOf,
   type CellEditState,
   type EditController,
-  type EditorBinding,
   type EditPhase,
   type EditRejectReason,
   type EditSeams,
@@ -29,7 +28,6 @@ const seams: EditSeamsRuntime<Row> = editSeamsOf(api); // `createEditSeams(api)`
 const controller: EditController<Row> = {
   canEdit: (rowId, columnId) => columnId !== "id",
   activate: (rowId, columnId, trigger: EditTrigger) => openEditor(rowId, columnId, trigger),
-  bind: (rowId, columnId): EditorBinding<Row> => bindEditor(rowId, columnId),
 };
 const attached = seams.attachEditController(controller); // a second attach returns err
 ```

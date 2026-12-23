@@ -139,9 +139,13 @@ No request for a re-render, a resize, a column move or a selection; no duplicate
 
 **Open:**
 
-1. Sizes: cells 26,093 B against 23,330, and 71,087 B minified against 68,534. Everything else is under its ceiling. The hunt of 5.2 comes first; what is left goes to the council, and so does the baseline of the 3% growth limit.
+1. Sizes, after the hunt of 5.2: cells 25,716 B against 23,330, and 68,947 B minified against 68,534. Everything else is under its ceiling. What is left goes to the council, and so does the baseline of the 3% growth limit.
 2. While pages that have landed wait for others that are on their way, nothing is published, also not the scroll offset (T-ED-29 seeds 9100204 and 80200104, T-ED-35 seeds 43000386 and 43000345: the test compares with an offset that the user has left). The rows of the new place come with the last page. Letting the offset through needs a few bytes in core.
-3. Older than this part and not looked into: soak 70003 (flat cursor), 70092 (deferred) and 410003 (deferred, cursor).
+3. Found by the last seeds of the hunt, and older than it (the same on the commit before it):
+   - T-ED-29 seed 90400552: a row whose save is on its way, and does not change its place, is lost from the loaded rows when another row that moved pushes it over the edge of a page that is read again. It was not on screen. To keep every such row apart is not the answer: that opens gaps (T-ED-35 seeds 90200408 and 41000456).
+   - T-ED-29 seed 90400679: after a scroll that loaded rows, all rows stand one place too far down while the page of a row that is edited above them is still to be read.
+   - T-ED-35 seed 90200452 (polled, a page is cut short): the user scrolls while pages wait, and then the first row moves by 3. It looks like item 2.
+4. Older than this part and not looked into: soak 70003 (flat cursor), 70092 (deferred) and 410003 (deferred, cursor).
 
 **Limits that stay and are documented:**
 
@@ -154,7 +158,9 @@ No request for a re-render, a resize, a column move or a selection; no duplicate
 
 The council asked for it before row mode. Go through the sessions branch by branch, **the session of new items first**, because row mode has a source of drafts as it has. Take out only what a test shows to be dead or double. A branch that a review brought stays, unless the test of that finding passes without it. An independent reviewer reads each removal. The new module of 5.1 (about 8.9 KB minified) is part of the hunt.
 
-**Done for the session of new items** (2026-12-23): 1,712 B minified and 328 B gzip less, with the fixes of the review in it. Still to do: the session of cells with the module of 5.1.
+**Done for the session of new items** (2026-12-23): 1,712 B minified and 328 B gzip less, with the fixes of the review in it.
+
+**Done for the session of cells and the module of 5.1** (2026-12-23): 2,140 B minified and 377 B gzip less. The minified size is the one to go by: gzip swings by 100 B with the order of the names. No branch of a review went. What is left is one rule each; more has to come out of what the feature promises.
 
 ### 5.3 Row mode of `@bmesh/editing`
 

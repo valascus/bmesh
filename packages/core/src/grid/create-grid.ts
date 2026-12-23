@@ -241,8 +241,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
   // Rows kept outside the cache (INV-8): the selected ids' and the open row's.
   const openRow = () => attachedInteractionOf(api);
-  const rowsLanded = (rows: readonly TRow[], scope?: PathKey): void => {
-    childRows?.landed?.(rows);
+  const rowsLanded = (rows: readonly TRow[], scope?: PathKey, offset?: number): void => {
+    childRows?.landed?.(rows, offset);
     if (fetch.isOutdated()) return;
     selection.noteRows(rows, scope);
     openRow()?.noteRows(rows);

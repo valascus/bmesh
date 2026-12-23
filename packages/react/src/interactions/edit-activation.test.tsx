@@ -63,9 +63,6 @@ const attach = (api: GridApi<Item>, log: string[]) => {
       log.push(`edit ${rowId}/${columnId} ${trigger}`);
       return true;
     },
-    bind: () => {
-      throw new Error("not used");
-    },
   };
   const attached = editSeamsOf(api).attachEditController(controller);
   if (!attached.ok) throw new Error(attached.error.message);

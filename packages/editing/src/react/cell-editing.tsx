@@ -249,15 +249,9 @@ export const CellEditing = <TRow,>({ session }: CellEditingProps<TRow>): ReactEl
     const isInside = (element: Element | null): boolean =>
       element !== null && (host.contains(element) || element.closest(`[${EDITOR_ATTR}]`) !== null);
     const next = event.relatedTarget;
-    const leave = (): void => {
-      const why = surface.current?.leaving();
-      if (why === "user") void session.commit("blur");
-      else if (why === "app") session.park();
-      else queueMicrotask(() => surface.current?.focusEditor());
-    };
+    const leave = (): void => surface.current?.leave();
     if (next !== null) {
-      if (isInside(next) || next === host.parentElement) return;
-      leave();
+      if (!isInside(next) && next !== host.parentElement) leave();
       return;
     }
     // No next element: a click on the page, the window lost the focus, or the cell was taken out of
