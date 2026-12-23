@@ -587,6 +587,8 @@ const create = <TRow>(
   const rows: HeldRows<TRow> = {
     own(next) {
       owner = next;
+      // In its time: what is loaded is older than each of its saves.
+      loadedAt = next.now();
       return () => {
         if (owner !== next) return;
         // A save on its way can still move its row.
