@@ -415,9 +415,9 @@ const decode = (raw: unknown): DecodedView => {
   // A `density` that is not a { rowHeight } object (e.g. other-grid's "Comfortable") is dropped.
   const heights = decodeDensity(density);
   const droppedKeys = Object.keys(others);
-  if (density !== undefined && !heights) {
+  if (density != null && !heights) {
     droppedKeys.unshift("density");
-    leaveOut("density", { density });
+    dropped.push({ facet: "density", ref: "density", widensResult: false });
   }
   leaveOut("unknown", others);
   leaveOut("unknown", otherLayout, "columns.");
@@ -425,12 +425,12 @@ const decode = (raw: unknown): DecodedView => {
   const clauses = <T>(list: unknown, path: "sort" | "groupBy", isOptional: boolean): readonly T[] =>
     listAt(list, path).map((clause) => {
       const { columnId, direction, ...more } = isRecord(clause) ? clause : {};
-      if (!isText(columnId) || !(isDirection(direction) || (isOptional && !direction))) {
+      if (!isText(columnId) || !(isDirection(direction) || (isOptional && direction == null))) {
         refuse(`${path} must have a columnId and a direction.`);
       }
       if (more.nulls === "last") delete more.nulls; // the default
       leaveOut(path, more, `${columnId}.`);
-      return definedProps({ columnId, direction }) as T;
+      return definedProps({ columnId, direction: direction ?? undefined }) as T;
     });
   const state: ViewState = {
     version: VERSION,

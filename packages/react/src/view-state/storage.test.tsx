@@ -252,3 +252,50 @@ describe("T-VS-14 a view that the page remembers", () => {
     expect(new Set(orders)).toEqual(new Set(["amount,id"]));
   });
 });
+
+describe("what the page remembers, and what it leaves alone", () => {
+  it("T-VS-24 stored text with a bigint does not crash the page at every load", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    localStorage.setItem(
+      KEY,
+      `{"version":1,"filters":{"amount":{"op":"gte","value":{"$bmeshBigInt":"10"}}}}`,
+    );
+    const page = <Page storage={createLocalStorageViewStorage(KEY)} adapter={makeAdapter()} />;
+    expect(() => render(page)).not.toThrow();
+  });
+
+  it("T-VS-29 a row height of 0.05 px does not mount every row", async () => {
+    localStorage.setItem(KEY, `{"version":1,"density":{"rowHeight":0.05}}`);
+    const adapter = new InMemoryAdapter<Row>({
+      rows: Array.from({ length: 2_000 }, (_, i) => ({ id: `r${i}`, amount: i })),
+      columns: makeAdapter().columns,
+      getRowId,
+    });
+    const { container } = render(
+      <Page storage={createLocalStorageViewStorage(KEY)} adapter={adapter} />,
+    );
+    act(() => void api.setViewport({ containerHeight: 600, containerWidth: 800 }));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(container.querySelectorAll('[role="row"]').length).toBeLessThan(500);
+  });
+
+  it("T-VS-30 columns that come later do not replace the stored view: the user changed nothing", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    localStorage.setItem(
+      KEY,
+      encodeViewState(saved({ filters: { amount: { op: "gte", value: 3 } } })),
+    );
+    const before = stored();
+    const storage = createLocalStorageViewStorage(KEY);
+    const early = new InMemoryAdapter<Row>({
+      rows: [],
+      columns: [{ id: "id", field: "id", type: "string" }],
+      getRowId,
+    });
+    const { rerender } = render(<Page storage={storage} adapter={early} />);
+    rerender(<Page storage={storage} adapter={makeAdapter()} />);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(stored()).toEqual(before);
+  });
+});

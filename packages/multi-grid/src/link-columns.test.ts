@@ -288,4 +288,16 @@ describe("linkColumns (§7.12, §8.8)", () => {
     await Promise.all([a.settle(), b.settle()]);
     expect([a.getRows.mock.calls.length, b.getRows.mock.calls.length]).toEqual([1, 0]);
   });
+
+  it("T-LK-09 what a link copied is not taken for a change of that grid later", () => {
+    const a = makeGrid(["x", "y"]);
+    const b = makeGrid(["x", "y"]);
+    linkColumns([a.api, b.api]);
+    a.api.setColumnWidth("x", 200);
+    // Set aside from the link, as another link would.
+    a.api.applyColumnState({ widths: { x: 300 } }, { origin: "link" });
+    b.api.setColumnWidth("y", 90);
+    expect(a.columns().widths).toEqual({ x: 300, y: 90 });
+    expect(b.columns().widths).toEqual({ x: 200, y: 90 });
+  });
 });
