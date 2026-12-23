@@ -268,16 +268,17 @@ export const createRowLedger = <TRow>(
         if (ignored.has(field)) continue;
         const last = said.get(field);
         const save = told.get(field);
+        // Of a row that is not loaded nothing is known but what was said.
+        const isNews = known
+          ? !isSame(field, known[field], value)
+          : last !== undefined && !isSame(field, last.value, value);
         const isPassed =
           save !== undefined &&
           last?.isPatch &&
           isSame(field, last.value, value) &&
           !isSame(field, save.value, value);
         if (isPassed) told.delete(field);
-        else if (
-          save !== undefined ||
-          (doubts && (doubts.has(field) || !isSame(field, known?.[field], value)))
-        ) {
+        else if (save !== undefined || (doubts && (doubts.has(field) || isNews))) {
           told.set(field, { at: startedAt, value });
         }
         if (last === undefined || last.at < startedAt) said.set(field, { at: startedAt, value });

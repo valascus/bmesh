@@ -174,6 +174,51 @@ describe("a save while live changes wait", () => {
     expect(h.session.getEditing().map(({ error }) => error)).toEqual([undefined]);
   });
 
+  it("T-ED-16 a delete that waits is still known after a remount: a value that is being checked is not sent", async () => {
+    let settle: (message?: string) => void = () => {};
+    const h = await mount({
+      validateCell: () => new Promise<string | undefined>((resolve) => void (settle = resolve)),
+    });
+    const row = h.server.rows[1]!;
+    h.server.rows.splice(1, 1);
+    h.emit([{ kind: "row-delete", rowId: "r1", row, index: 1 }]);
+    await h.settle();
+    h.edit("r1", "amount", "9");
+    void h.session.commit("blur");
+    expect(phaseOf(h, "r1", "amount")).toBe("saving");
+    h.session.attach()();
+    h.session.attach();
+    await apply(h);
+    settle();
+    await h.settle();
+    expect(h.saves).toHaveLength(0);
+    expect(h.session.getEditing()).toMatchObject([
+      { rowId: "r1", columnId: "amount", phase: "error", error: "This item was removed" },
+    ]);
+  });
+
+  it("T-ED-13 a row that is not loaded is not read again for every change of it", async () => {
+    const h = await mount({ deferred: false });
+    save(h, "r1", "amount", "50");
+    h.saves[0]!.answer(h.saves[0]!.handle());
+    await h.settle();
+    h.api.setFilter({
+      kind: "predicate",
+      predicate: { field: "status", op: Operator.Eq, value: "matched" },
+    } as never);
+    await h.settle();
+    expect(h.api.getRow("r1")).toBeUndefined();
+    const reads = (): number => h.requests.filter(({ filter }) => filter?.kind === "id-in").length;
+    h.emit([write(h, "r1", { amount: "60" })]); // from before the save, for all the grid knows
+    await h.settle();
+    expect(reads()).toBe(1);
+    for (let i = 0; i < 6; i += 1) {
+      h.emit([write(h, "r1", i % 2 ? { name: `N${i}` } : { due: `2028-01-1${i}` })]);
+      await h.settle();
+    }
+    expect(reads()).toBe(1);
+  });
+
   it("T-ED-13 a change of the cell from before the save is over; one from after it goes over it with the apply", async () => {
     // Known order: it waits already when the user saves, and the answer has the user's value.
     const h = await mount();

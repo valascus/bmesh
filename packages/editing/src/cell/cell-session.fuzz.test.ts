@@ -1170,7 +1170,10 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
         if (openKey() === sent.split("=")[0]) return false;
         const [key, value] = sent.split("=") as [string, string];
         const isKnown = history.get(key)!.some((version) => version.value === value);
-        return isKnown && isVisible(key.split(".")[0]!) && shownOn(key) === value;
+        const rowId = key.split(".")[0]!;
+        // Deleted since: it can be off the screen by now, too.
+        const isDeleted = !h.server.rows.some(({ id }) => id === rowId);
+        return isKnown && (isDeleted || (isVisible(rowId) && shownOn(key) === value));
       });
       if (!isTrue) problems.push(`said "${text}", and no saved value is on screen`);
     }
