@@ -48,7 +48,7 @@ Search, live updates, totals and the checkbox column have ceilings in gzip: the 
 | Live updates, on the work branch           | 18,759   | 7,351 | 7,383   |
 | Live updates, with the held rows merged in | 18,763   | 7,397 | 7,383   |
 
-Nobody touched live updates: 4 B more minified, 46 B more gzip, and the build fails. In the last two days this happened with three parts. The optional parts (export, copy, open row, keep on top) had the same problem; council r9 holds them by their **minified** size plus 3%.
+Nobody touched live updates: 4 B more minified, 46 B more gzip, and the build fails. On 2026-12-23 alone it happened with three parts: live updates, the checkbox column and the column parts. The optional parts (export, copy, open row, keep on top) had the same problem; council r9 holds them by their **minified** size plus 3%.
 
 **Proposal:** the same rule for these four parts. The minified size of today plus 3% binds, and the gzip figure is reported. The ceilings of whole pages (typical grid, core, product page, column parts) stay in gzip and do not change.
 
