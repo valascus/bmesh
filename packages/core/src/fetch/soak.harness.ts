@@ -2416,8 +2416,23 @@ export const soak = async (
       grid.refresh();
       await quiet();
     }
-    const sent = log.length;
+    let sent = log.length;
+    const restedAt = clock.t;
     await clock.run(3000, always);
+    // The rest above can be shorter than the second after which the count is read, once, when inserts
+    // and deletes crossed the first answers (T-BC-50): that one request is no unrest.
+    const last = log[sent];
+    if (
+      log.length === sent + 1 &&
+      !isGrouped() &&
+      last!.at - restedAt < 1_000 &&
+      last!.reason?.kind === "invalidate" &&
+      last!.reason.source === "row" &&
+      last!.reason.detail === undefined
+    ) {
+      sent += 1;
+      await clock.run(3000, always);
+    }
     if (log.length !== sent) fail("a request at rest");
     const found = problems(server, grid, config, loose);
     if (config.select) {
