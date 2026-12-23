@@ -28,6 +28,42 @@ test("perf-finance-split renders rows in both grids", async ({ page }) => {
   expect(handle!.right).toBeGreaterThan(0);
 });
 
+test("T-PF-09 PF-EXPANDALL: expand all in both grids has at most 5 requests in flight", async ({
+  page,
+}) => {
+  await page.goto("/?example=perf-finance-split-grouped");
+  await expect(page.locator("[data-perf-grid] .bmesh-group-row").first()).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect.poll(() => page.evaluate(() => window.__bmeshPerfSplit!.inFlight.now)).toBe(0);
+  const before = await page.evaluate(() => {
+    const split = window.__bmeshPerfSplit!;
+    split.inFlight.max = 0;
+    const calls = [split.left.adapter.calls, split.right.adapter.calls];
+    for (const { api } of [split.left, split.right]) api.expandAllGroups();
+    return calls;
+  });
+  const slotsLeft = () =>
+    page.evaluate(() => {
+      const { left, right, inFlight } = window.__bmeshPerfSplit!;
+      const rows = [left, right].flatMap(({ api }) => api.getSnapshot().rows);
+      return inFlight.now + rows.filter((row) => row.kind === "placeholder").length;
+    });
+  await expect(page.locator("[data-perf-grid] .bmesh-row[data-bmesh-row-id]").first()).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect.poll(slotsLeft, { timeout: 15_000 }).toBe(0);
+  const after = await page.evaluate(() => {
+    const { left, right, inFlight } = window.__bmeshPerfSplit!;
+    return { max: inFlight.max, calls: [left.adapter.calls, right.adapter.calls] };
+  });
+  expect(after.max).toBeGreaterThan(0);
+  expect(after.max).toBeLessThanOrEqual(5);
+  // Only what is in the window and its overscan, of thousands of groups.
+  for (const [i, calls] of after.calls.entries())
+    expect(calls - before[i]!).toBeLessThanOrEqual(12);
+});
+
 /** What is wrong with the cells of the left grid's rows: order, place, text, duplicates. */
 const cellFaults = (page: Page): Promise<{ cells: number; columns: number; faults: string[] }> =>
   page.evaluate(() => {

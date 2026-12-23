@@ -77,6 +77,15 @@ export default defineConfig(async () => ({
       { find: /^react-dom$/, replacement: here("./node_modules/react-dom/index.js") },
       { find: "@bmesh/adapter-kit", replacement: fromRoot("packages/adapter-kit/src/index.ts") },
       { find: "@bmesh/base-ui", replacement: fromRoot("packages/base-ui/src/index.ts") },
+      {
+        find: "@bmesh/editing/styles.css",
+        replacement: fromRoot("packages/editing/src/styles.css"),
+      },
+      {
+        find: "@bmesh/editing/react",
+        replacement: fromRoot("packages/editing/src/react/index.ts"),
+      },
+      { find: "@bmesh/editing", replacement: fromRoot("packages/editing/src/index.ts") },
       { find: "@bmesh/multi-grid", replacement: fromRoot("packages/multi-grid/src/index.ts") },
       { find: "@bmesh/finance", replacement: fromRoot("packages/finance/src/index.ts") },
       { find: "@bmesh/react/styles.css", replacement: fromRoot("packages/react/src/styles.css") },
@@ -99,6 +108,7 @@ export default defineConfig(async () => ({
     rollupOptions: {
       input: {
         bmesh: here("./perf/bmesh.html"),
+        editing: here("./perf/editing.html"),
         "finance-split": here("./perf/finance-split.html"),
         "items-prototype": here("./perf/items-prototype.html"),
         ...(hasOtherGrid && !profiling ? { othergrid: here("./perf/othergrid.html") } : {}),

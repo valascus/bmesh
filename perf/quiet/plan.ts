@@ -14,7 +14,7 @@ export interface Build {
 
 export interface Step {
   readonly id: string;
-  readonly kind: "build" | "commits" | "grid" | "group" | "scroll" | "pinned";
+  readonly kind: "build" | "commits" | "grid" | "group" | "editing" | "scroll" | "pinned";
   /** `undefined` for the two scroll steps: all builds take turns inside them. */
   readonly build?: Build;
   readonly round: number;
@@ -40,6 +40,8 @@ export const planSteps = (
   builds: readonly Build[],
   rounds: { readonly grid: number; readonly group: number; readonly scroll: number },
   hasPinnedPage = false,
+  /** Builds from before the page of PF-TYPE and PF-PASTE have none to measure. */
+  hasEditingPage: (build: Build) => boolean = () => false,
 ): readonly Step[] => {
   const steps: Step[] = builds.flatMap((build) => [
     { id: `build ${build.name}`, kind: "build", build, round: 0 } as const,
@@ -52,6 +54,9 @@ export const planSteps = (
       for (const kind of ["grid", "group"] as const) {
         if (round <= rounds[kind])
           steps.push({ id: `${kind} ${round} ${build.name}`, kind, build, round });
+      }
+      if (round <= rounds.grid && hasEditingPage(build)) {
+        steps.push({ id: `editing ${round} ${build.name}`, kind: "editing", build, round });
       }
     }
     if (round <= rounds.scroll) {
@@ -79,6 +84,7 @@ const at = (value: unknown, ...path: string[]): unknown =>
 export interface RoundFiles {
   "browser-bmesh.json"?: Json;
   "browser-finance-split-grouped.json"?: Json;
+  "browser-editing.json"?: Json;
   "scroll-trace.json"?: Json;
   /** The page with a pinned column, over a floor of its own (council v2-budgets r8, Z4). */
   "scroll-trace-pinned.json"?: Json;
@@ -86,6 +92,7 @@ export interface RoundFiles {
 export const ROUND_FILES = [
   "browser-bmesh.json",
   "browser-finance-split-grouped.json",
+  "browser-editing.json",
   "scroll-trace.json",
   "scroll-trace-pinned.json",
 ] as const satisfies readonly (keyof RoundFiles)[];

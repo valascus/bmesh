@@ -56,7 +56,15 @@ const NOT_DONE = 3;
 /** No command inside a step may take longer. */
 const COMMAND_MS = 8 * 60_000;
 /** What a step is expected to take before one of its kind has run, in seconds. */
-const EXPECTED = { build: 120, commits: 60, grid: 150, group: 60, scroll: 120, pinned: 120 };
+const EXPECTED = {
+  build: 120,
+  commits: 60,
+  grid: 150,
+  group: 60,
+  editing: 40,
+  scroll: 120,
+  pinned: 120,
+};
 
 const fail = (message) => {
   console.error(message);
@@ -139,7 +147,9 @@ const reference = builds.find(isReference);
 const pinnable = builds.filter(({ commit }) =>
   hasPinnedPage(git("show", `${commit}:apps/examples/perf/bmesh-host.tsx`)),
 );
-const steps = planSteps(builds, rounds, pinnable.length > 0);
+const hasEditingPage = ({ commit }) =>
+  git("ls-tree", "--name-only", commit, "apps/examples/perf/editing.html") !== "";
+const steps = planSteps(builds, rounds, pinnable.length > 0, hasEditingPage);
 const pagesOf = (build) => join(PAGES, build.commit.slice(0, 12));
 const roundDir = (build, round) => join(OUT, build.name, String(round));
 
@@ -325,6 +335,11 @@ const runStep = {
     const dir = roundDir(step.build, step.round);
     await spec(step, "finance-split", "grouped", dir);
     written(join(dir, "browser-finance-split-grouped.json"));
+  },
+  async editing(step) {
+    const dir = roundDir(step.build, step.round);
+    await spec(step, "editing.perf", "editing", dir);
+    written(join(dir, "browser-editing.json"));
   },
   scroll: (step) => traceScroll(step, builds, "", "scroll-trace.json"),
   pinned: (step) => traceScroll(step, pinnable, `?${PINNED_PAGE}`, "scroll-trace-pinned.json"),

@@ -256,9 +256,10 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     unit: "count",
     limits: { maxInFlight: 5 },
     regressionKey: null,
+    // Also in every run of the browser tests: apps/examples/tests/perf-finance-split.spec.ts.
     measuredBy: ["T-PF-09"],
     gatePhase: "P4",
-    gating: false,
+    gating: true, // a count, so the computer does not matter
   },
   {
     id: "PF-JUMP",
@@ -351,6 +352,8 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     metric: "Scaled scroll",
     budget: "2,000,000 rows at 32 px in Chromium and Firefox; bottom row exact",
     unit: "count",
+    // No number to compare: T-PF-08 in apps/examples/tests/perf/render-gates.perf.spec.ts passes or fails, in
+    // both browsers, with the browser tests of ci.yml.
     limits: {},
     regressionKey: null,
     measuredBy: ["T-PF-08"],
@@ -411,10 +414,13 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     budget: "<= 2 ms scripting; only the editor re-renders",
     unit: "ms",
     limits: { scriptingMs: 2 },
+    reported: ["cellMs", "draftMs", "cellCommits", "draftCommits"],
     regressionKey: "scriptingMs",
+    // What renders is counted in every run of the unit tests (T-ED-04 and "PF-TYPE" in draft-band.test.tsx).
     measuredBy: ["T-ED-04"],
     gatePhase: "P12",
     gating: false,
+    quietGate: true,
   },
   {
     id: "PF-PASTE",
@@ -422,10 +428,12 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     budget: "one commit; <= 50 ms scripting",
     unit: "ms",
     limits: { commits: 1, scriptingMs: 50 },
+    reported: ["commitsToPaint", "paintMs", "unthrottledMs"],
     regressionKey: "scriptingMs",
     measuredBy: ["T-CR-05"],
     gatePhase: "P12",
     gating: false,
+    quietGate: true,
   },
   {
     id: "PF-BUNDLE",
