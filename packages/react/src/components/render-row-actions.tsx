@@ -85,7 +85,12 @@ const drawActions = <TRow,>(
         &#8942;
       </button>
       {open ? (
-        <div role="menu" className="bmesh-actions-kebab-menu" popover="manual">
+        <div
+          role="menu"
+          className="bmesh-actions-kebab-menu"
+          popover="auto"
+          onToggle={(event) => setOpen(event.newState === "open")}
+        >
           {buttons}
         </div>
       ) : null}

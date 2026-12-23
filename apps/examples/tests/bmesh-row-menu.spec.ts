@@ -191,18 +191,18 @@ for (const of of PAGES) {
         .toBe(0);
     });
 
-    test("two menus stand each at its own button, in Firefox too", async ({ page }) => {
+    test("one menu is open at a time, at its own button, and its button closes it, in Firefox too", async ({
+      page,
+    }) => {
       await open(page, of);
-      const first = kebabs(page).nth(0);
-      const other = kebabs(page).nth(8);
-      await first.click();
-      await other.click();
-      await expect(menu(page)).toHaveCount(2);
-      for (const [index, button] of [first, other].entries()) {
-        const at = (await button.boundingBox())!;
-        const box = (await menu(page).nth(index).boundingBox())!;
-        expect(Math.abs(box.y - (at.y + at.height))).toBeLessThanOrEqual(4);
+      for (const button of [kebabs(page).nth(0), kebabs(page).nth(8), kebabs(page).nth(4)]) {
+        await button.click();
+        await expect(menu(page)).toHaveCount(1);
+        await expect(page.locator('.bmesh-actions-kebab[aria-expanded="true"]')).toHaveCount(1);
+        await expectWhole(page, button);
       }
+      await kebabs(page).nth(4).click({ delay: 120 });
+      await expect(menu(page)).toHaveCount(0);
     });
 
     test("the keys: into the menu and back to the cell, one tab stop, in Firefox too", async ({

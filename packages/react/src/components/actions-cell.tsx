@@ -123,7 +123,8 @@ export const RowActions = <TRow,>({
         <div
           role="menu"
           className="bmesh-actions-kebab-menu"
-          popover="manual" // the grid shows it (focus-controller.ts)
+          popover="auto" // the grid shows it (focus-controller.ts), the browser closes it
+          onToggle={(event) => setOpen(event.newState === "open")}
         >
           {visible.map((action) => renderButton(action, true))}
         </div>
