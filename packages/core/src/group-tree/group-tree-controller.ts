@@ -36,10 +36,10 @@ import {
 import { deepValueEquals } from "../grid/state-codec";
 import type { ChildRows } from "../rows/child-rows-model";
 import {
-  createGroupTreeCore,
+  createGroupTree,
   type ExpansionDefault,
   type ExpansionState,
-  type GroupTreeCore,
+  type GroupTree as PureGroupTree,
   type GroupUpdatePatch,
 } from "./group-tree";
 import {
@@ -74,14 +74,6 @@ export interface GroupTreeControllerDeps<TRow> {
   expansionChanged(kind: "single" | "bulk"): void;
 }
 
-/** What the tree keeps of a group row: not the row itself, which may hold inline children. */
-interface NodeMeta {
-  /** Adapters may add it to a group row; `sentinel` marks an empty group (INV-16). */
-  readonly meta?: { readonly sentinel?: unknown } | undefined;
-}
-
-const metaOf = (group: object): NodeMeta => ({ meta: (group as NodeMeta).meta });
-
 /** Rows and groups a group row brings with it. */
 const inlineSize = <TRow>(children: GroupChildren<TRow> | undefined): number =>
   children === undefined
@@ -91,11 +83,11 @@ const inlineSize = <TRow>(children: GroupChildren<TRow> | undefined): number =>
       : children.groups.reduce((n, group) => n + 1 + inlineSize(group.children), 0);
 
 export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<TRow> {
-  tree(): GroupTreeCore<TRow, NodeMeta>;
+  tree(): PureGroupTree<TRow>;
   /** The number of rows under a data row changed: resizes its slot. */
   syncChildren(rowId: string): void;
   /** These blocks were evicted: the children that came inline with their groups go with them. */
-  releaseInline(evicted: ReturnType<GroupTreeCore<TRow>["evict"]>): void;
+  releaseInline(evicted: ReturnType<PureGroupTree<TRow>["evict"]>): void;
   /** Forgets the groups that are on no list any more. */
   sweep(): void;
   /**
@@ -182,8 +174,8 @@ export const createGroupTreeController = <TRow>(
   };
   let expansion: GroupExpansion = { expandedGroups: [] };
 
-  const createTree = (state?: ExpansionState): GroupTreeCore<TRow, NodeMeta> =>
-    createGroupTreeCore<TRow, NodeMeta>({
+  const createTree = (state?: ExpansionState): PureGroupTree<TRow> =>
+    createGroupTree<TRow>({
       groupBy: fieldsOf(query.committed().groupBy),
       getRowId: ctx.getRowId,
       blockSize: deps.blockSize(),
@@ -191,7 +183,6 @@ export const createGroupTreeController = <TRow>(
       retained: deps.retained,
       queryKey: query.rowKey(),
       ...(state !== undefined ? { expansion: state } : {}),
-      isSentinel: (input) => input.meta?.meta?.sentinel === true,
     });
   let tree = createTree();
 
@@ -342,7 +333,7 @@ export const createGroupTreeController = <TRow>(
       adopted.map((group) => ({
         key: { field: String(group.field), value: group.key },
         rowCount: (group.rowCount as number | null | undefined) ?? null,
-        meta: metaOf(group),
+        meta: (group as { readonly meta?: unknown }).meta, // adapters may add it (INV-16)
         ...(group.children?.kind === "groups"
           ? { childCount: group.children.groups.length }
           : group.childCount !== undefined
@@ -608,7 +599,7 @@ export const createGroupTreeController = <TRow>(
           : {}),
         ...(patch.meta !== undefined ? { meta: patch.meta } : {}),
       };
-      if (!tree.applyPatch({ ...patch, meta: metaOf(next) }).applied) return false;
+      if (!tree.applyPatch(patch)) return false;
       // The patch is newer than the count the children came with.
       if (patch.rowCount !== undefined) childReported.delete(patch.pathKey);
       groups.set(patch.pathKey, next);

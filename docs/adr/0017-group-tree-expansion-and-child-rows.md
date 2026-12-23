@@ -40,4 +40,4 @@ The first grid kept its open groups as a list of ids, dropped from that list wha
 - Opening and closing keeps the first visible row in place, and focus goes to the group that now stands for a row it hides.
 - The number of rows of a view with groups that were not loaded is a lower bound; scrolling to the end of an expand-all can grow it.
 - Opening a group draws the rows on screen in one commit. That costs at most 60 ms of work at 4x throttle and 1.15 times the reference build (council v2-budgets r8, Z1); twice the time of plain DOM stays the target and is just missed (2.1). What is left is mostly React creating the cells.
-- The pieces for rows kept on top (`setHeldRows`) are in the tree and wait for P12.
+- Rows kept on top come through the seam of the child rows (DV-12-35). The tree has nothing of its own for them (DV-04-51).

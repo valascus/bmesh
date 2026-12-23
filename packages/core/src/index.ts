@@ -465,9 +465,8 @@ export type {
 /**
  * Pure group tree (master plan §7.2, D-9): paged group nodes keyed by path key, per-level
  * expansion with O(1) expand-all, `group-update` patches, count-0 removal (INV-16) and the slot
- * index space (`locate`, `displayIndexOf`, `windowDemand`, INV-18 aria helpers). Not yet wired into
- * `createGrid`. `GroupNode`/`NodeStatus` are exported as `GroupTreeNode`/`GroupTreeNodeStatus` to
- * avoid the legacy `GroupRow` and adapter-kit `GroupNode` names.
+ * index space (`locate`, `displayIndexOf`, `windowBlocks`, INV-18 aria helpers): the tree that every
+ * grouped grid runs on. `NodeStatus` is exported as `GroupTreeNodeStatus`.
  */
 export {
   compareGroupKeys,
@@ -479,15 +478,11 @@ export type {
   CreateGroupTreeOptions,
   ExpansionDefault,
   ExpansionState,
-  GroupNode as GroupTreeNode,
   GroupTree,
   GroupTreeAriaBands,
-  GroupTreeBlockDemand,
   GroupTreeDisplayRow,
   GroupTreeEntry,
   GroupTreeNodeInput,
-  GroupTreePatchResult,
-  GroupTreeRowMove,
   GroupTreeWindowBlock,
   GroupUpdatePatch,
   NodeStatus as GroupTreeNodeStatus,
