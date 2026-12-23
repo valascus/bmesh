@@ -193,7 +193,7 @@ live patch costs nothing more: the session does not pass on an echo that says no
 the filter and the totals do not use, nothing moves on screen. When the groups could not be read after a
 save, the echo reads them again.
 
-The counts and totals are those of the moment after the answer. A server that works them out later has to say
+The totals are those of the moment after the answer. A server that works them out later has to say
 so, with a `group-update` patch or an invalidate: the echo of the saved row does not make the grid ask twice.
 
 ### While live changes wait

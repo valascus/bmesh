@@ -173,40 +173,42 @@ describe("editing next to live changes", () => {
     expect(groups.sort()).toEqual(["matched 1", "open 4"]);
   });
 
-  it("T-LV-67 grouped: totals that the server works out later need a word of the server", async () => {
+  it("T-LV-67 grouped: a total that the server works out later needs a word of the server", async () => {
     for (const word of ["none", "echo", "group-update", "invalidate"] as const) {
       const h = await mount({ deferred: false });
-      h.api.setAggregations([{ function: "sum", field: "amount", as: "total" }] as never);
+      // The server has the rows at once, and the totals of the groups later.
+      let total = 14;
+      const adapter = h.nextAdapter();
+      const getRows = adapter.getRows.bind(adapter);
+      adapter.getRows = async (query, context) => {
+        const result = await getRows(query, context);
+        if (!result.ok || result.value.kind !== "grouped") return result;
+        const groups = result.value.groups.map((group) => ({ ...group, aggregations: { total } }));
+        return { ok: true, value: { ...result.value, groups } };
+      };
+      h.api.setAdapter(adapter);
       h.api.setGroupBy([{ field: "status" }]);
       h.api.expandAllGroups();
       await h.settle();
-      const total = (): unknown => {
+      const shown = (): unknown => {
         const [group] = h.api.getSnapshot().rows;
-        return group?.kind === "group" ? Number(group.group.aggregations?.total) : undefined;
+        return group?.kind === "group" ? group.group.aggregations.total : undefined;
       };
-      const before = total();
-      expect(before).toBeGreaterThan(0);
+      expect(shown()).toBe(14);
       save(h, "r1", "amount", "50");
-      // The answer has the new value, the groups are still those of before.
-      const { amount } = h.server.rows[1]!;
-      const row = store(h);
-      h.server.rows[1] = { ...row, amount };
-      h.saves[0]!.answer(row);
+      h.saves[0]!.answer(store(h));
       await h.settle();
-      expect(total()).toBe(before);
-      h.server.rows[1] = row;
-      const [group] = h.api.getSnapshot().rows;
-      if (word === "echo") h.emit([cell("amount", "50", amount!)]);
+      expect([h.api.getRow("r1")?.amount, shown()]).toEqual(["50", 14]);
+      total = 62;
+      if (word === "echo") h.emit([cell("amount", "50", "2.00")]);
       if (word === "invalidate") h.api.invalidate("totals");
-      if (word === "group-update" && group?.kind === "group") {
-        const aggregates = { total: Number(before) + 48 };
-        h.emit([
-          { kind: "group-update", pathKey: encodePathKey(group.group.path), aggregates } as never,
-        ]);
+      if (word === "group-update") {
+        const pathKey = encodePathKey([{ field: "status", value: "open" }]);
+        h.emit([{ kind: "group-update", pathKey, aggregates: { total } }]);
       }
       await h.settle();
       const isTold = word === "group-update" || word === "invalidate";
-      expect([word, total()]).toEqual([word, isTold ? Number(before) + 48 : before]);
+      expect([word, shown()]).toEqual([word, isTold ? 62 : 14]);
     }
   });
 });
