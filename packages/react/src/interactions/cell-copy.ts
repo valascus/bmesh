@@ -113,7 +113,7 @@ export const cellCopy = ({ limit = 5_000, onCopy }: CellCopyOptions = {}): ApiEx
           return ended(isAborted ? "aborted" : "failed", { error: read.error });
         }
         case "ready": {
-          const { text, cells, rows, skippedRows, newerThanScreen } = read;
+          const { text, cells, rows, skippedRows, newerThanScreen, unsavedCells } = read;
           const isWritten = await written;
           if (isWritten) noteCopied(text);
           if (!isWritten) {
@@ -121,7 +121,9 @@ export const cellCopy = ({ limit = 5_000, onCopy }: CellCopyOptions = {}): ApiEx
             return ended("blocked", { text });
           }
           const key = skippedRows > 0 ? "grid.copiedCellsWithSkipped" : "grid.copiedCells";
-          say(key, { cellCount: cells, skippedRowCount: skippedRows }, cells);
+          if (unsavedCells)
+            say("grid.copiedSaved", { cellCount: cells, unsavedCells }, unsavedCells);
+          else say(key, { cellCount: cells, skippedRowCount: skippedRows }, cells);
           return {
             outcome: "copied",
             cells,
@@ -129,6 +131,7 @@ export const cellCopy = ({ limit = 5_000, onCopy }: CellCopyOptions = {}): ApiEx
             skippedRows,
             text,
             ...(newerThanScreen && { newerThanScreen }),
+            ...(unsavedCells && { unsavedCells }),
           };
         }
       }

@@ -25,6 +25,8 @@ export interface CopyCellsResult {
   readonly text?: string | undefined;
   /** Live changes wait, and rows that were not loaded came as the server has them now. */
   readonly newerThanScreen?: true;
+  /** Cells with a value on screen that is not saved: what was copied is the saved one. */
+  readonly unsavedCells?: number;
   readonly error?: GridError | undefined;
 }
 

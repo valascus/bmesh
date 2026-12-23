@@ -96,6 +96,11 @@ export const copyMessages = {
     one: "Copy up to {limit} row at a time",
     other: "Copy up to {limit} rows at a time",
   },
+  "grid.copiedSaved": {
+    one: "Cells copied: {cellCount}. {unsavedCells} has a change that is not saved; its saved value was copied.",
+    other:
+      "Cells copied: {cellCount}. {unsavedCells} have changes that are not saved; their saved values were copied.",
+  },
   "grid.copyDenied": "Copy was blocked by the browser",
   "grid.copyFailed": "The rows could not be read. Nothing was copied.",
 } as const satisfies Record<string, BMeshMessageValue>;

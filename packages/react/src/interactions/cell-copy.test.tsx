@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createGrid,
   deferredLive,
+  editSeamsOf,
   InMemoryAdapter,
   type Adapter,
   type CopyCellsResult,
@@ -161,6 +162,18 @@ describe("T-EX-01 copying cells", () => {
     expect(written).toEqual([
       '#r0\t"a\tb"\t-1000.50\r\n#r1\t"""x""\ny"\t-1001.50\r\n#r2\t\'=1\t-1002.50',
     ]);
+  });
+
+  it("copies the saved value of a cell that is not saved, and says so", async () => {
+    const { api, select, press, written, results, said } = await mount();
+    const seams = editSeamsOf(api);
+    seams.attachEditController({ canEdit: () => true, activate: () => false, bind: vi.fn() });
+    seams.setCellEditState("r1", "payee", { phase: "error", draft: "New", token: 1 });
+    select(["r1", "payee"], ["r2", "payee"]);
+    await press();
+    expect(written).toEqual(["Payee 1\r\nPayee 2"]);
+    expect(results[0]!.unsavedCells).toBe(1);
+    expect(said.at(-1)).toContain("1 has a change that is not saved");
   });
 
   it("leaves groups out and says so", async () => {

@@ -3,6 +3,7 @@
  * that are not loaded. No DOM: the react package writes it (`cellCopy`).
  */
 import { gridError, type GridError } from "../adapter/errors";
+import { attachedEditSeamsOf } from "../editing/edit-seams";
 import type { GridApi } from "../grid/grid-api";
 import { rangeEndpoint, resolveRange, type RangeEndpoint } from "../selection/range-resolver";
 import type { RangeSelection } from "../selection/selection";
@@ -33,6 +34,7 @@ export type ReadCellsResult =
       /** Rows of the range without cells of their own: groups, details. */
       readonly skippedRows: number;
       readonly newerThanScreen?: true;
+      readonly unsavedCells?: number;
     }
   /** Nothing in the range has a value. */
   | { readonly status: "empty" }
@@ -103,15 +105,18 @@ export const readCells = <TRow>(
     }
   }
 
+  const edit = attachedEditSeamsOf(api);
+  let unsavedCells = 0;
   const writers = columns.map((column) => {
     const { copyValue } = column.column;
     const write = columnWriter(column);
-    return (row: TRow) => {
-      const value = copyValue ? copyValue(row) : column.value(row);
+    return ({ id, row }: Entry<TRow>) => {
+      if (edit?.getCellEditState(id, column.id)) unsavedCells += 1;
+      const value = copyValue ? copyValue(row!) : column.value(row!);
       return copiedCell(write(value), value);
     };
   });
-  const line = (row: TRow): string => writers.map((write) => write(row)).join("\t");
+  const line = (entry: Entry<TRow>): string => writers.map((write) => write(entry)).join("\t");
   const ready = (lines: readonly string[], isNewer: boolean): ReadCellsResult =>
     lines.length === 0
       ? { status: "empty" }
@@ -122,12 +127,13 @@ export const readCells = <TRow>(
           cells: lines.length * columns.length,
           skippedRows: skipped,
           ...(isNewer && { newerThanScreen: true as const }),
+          ...(unsavedCells > 0 && { unsavedCells }),
         };
-  const write = async (rows: readonly TRow[], isNewer: boolean): Promise<ReadCellsResult> => {
+  const write = async (all: readonly Entry<TRow>[], isNewer: boolean): Promise<ReadCellsResult> => {
     const breath = createBreath();
     const lines: string[] = [];
-    for (const row of rows) {
-      lines.push(line(row));
+    for (const entry of all) {
+      lines.push(line(entry));
       if (!breath.due()) continue;
       await breath.take();
       if (signal?.aborted) return aborted();
@@ -135,10 +141,9 @@ export const readCells = <TRow>(
     return ready(lines, isNewer);
   };
   if (from >= 0 && gaps === 0) {
-    const rows = entries.map(({ row }) => row!);
-    return rows.length * columns.length > CELLS_AT_ONCE
-      ? write(rows, false)
-      : ready(rows.map(line), false);
+    return entries.length * columns.length > CELLS_AT_ONCE
+      ? write(entries, false)
+      : ready(entries.map(line), false);
   }
 
   // ── Rows that are not loaded: which they are, then their values ──
@@ -215,7 +220,7 @@ export const readCells = <TRow>(
       const isNewer = rows.size > 0 && api.getSnapshot().live?.stale === true;
       // A loaded row is copied as it is on screen.
       return write(
-        all.map(({ id, row }) => row ?? api.getRow(id) ?? rows.get(id)!),
+        all.map(({ id, row }) => ({ id, row: row ?? api.getRow(id) ?? rows.get(id)! })),
         isNewer,
       );
     } finally {
