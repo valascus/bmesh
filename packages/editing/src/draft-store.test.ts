@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createDraftStore } from "./draft-store";
+import type { PasteGridResult } from "./types";
 
 type Row = { amount: string | null; account: string | null; currency: string | null };
 const empty = (): Row => ({ amount: null, account: null, currency: null });
@@ -180,5 +181,39 @@ describe("createDraftStore", () => {
         .applied,
     ).toBe(0);
     expect(list).not.toHaveBeenCalled();
+  });
+
+  it("T-CR-07 a paste of wrong cells takes as long in wide rows as in many", () => {
+    /** The best of a few: the same 40,000 errors each time. */
+    const timeOf = (rows: number, columns: number): number => {
+      const columnIds = Array.from({ length: columns }, (_, at) => `c${at}`);
+      const result: PasteGridResult = {
+        rows: Array.from({ length: rows }, () => columnIds.map(() => null)),
+        columnIds,
+        truncated: false,
+        skippedColumns: [],
+        droppedCells: 0,
+        errors: Array.from({ length: rows }, (_, row) =>
+          columnIds.map((columnId) => ({
+            code: "invalid-number" as const,
+            row,
+            columnId,
+            value: "x",
+            message: "No",
+          })),
+        ).flat(),
+      };
+      const times = Array.from({ length: 5 }, () => {
+        const store = createDraftStore();
+        const first = store.add();
+        if (!first.ok) throw new Error("add failed");
+        const start = performance.now();
+        store.applyPaste(result, { startDraftId: first.value });
+        return performance.now() - start;
+      });
+      return Math.min(...times);
+    };
+    timeOf(400, 100); // warm
+    expect(timeOf(100, 400) / timeOf(400, 100)).toBeLessThan(2.5);
   });
 });
