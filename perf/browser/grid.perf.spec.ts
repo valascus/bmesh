@@ -236,7 +236,12 @@ for (const host of HOSTS) {
           const run = await streamPatches(page, options).finally(async () => {
             traced = await stop();
           });
-          const script = scriptPerFrame(traced, "bmesh:patches:start", "bmesh:patches:end");
+          const script = scriptPerFrame(
+            traced,
+            "bmesh:patches:start",
+            "bmesh:patches:end",
+            THROTTLE,
+          );
           return run && { ...run, script };
         });
       }

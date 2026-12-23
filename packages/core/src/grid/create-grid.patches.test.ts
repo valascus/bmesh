@@ -52,6 +52,35 @@ describe("createGrid live updates", () => {
     grid.destroy();
   });
 
+  it("a row listener hears which field a cell patch changed, and none after a row patch or new words", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    let push!: PatchObserver<Row>;
+    const subscribe = (observer: PatchObserver<Row>) => ((push = observer), () => {});
+    const grid = createGrid({
+      adapter: Object.assign(adapter, { subscribe }),
+      getRowId: (r) => r.id,
+      scheduler,
+    });
+    await drain(scheduler);
+    const heard: (string | undefined)[] = [];
+    grid.subscribeRow("0", (field) => heard.push(field));
+    const [row] = initial as [Row];
+    push.onPatches!([
+      { kind: "cell-update", rowId: "0", field: "amount", value: 5, previousValue: 0 },
+      { kind: "cell-update", rowId: "0", field: "status", value: "closed", previousValue: "open" },
+    ]);
+    await drain(scheduler);
+    expect(heard).toEqual(["amount", "status"]);
+    push.onPatches!([
+      { kind: "row-update", rowId: "0", row: { ...row, amount: 6 }, previousRow: row },
+    ]);
+    await drain(scheduler);
+    grid.setLocale("pt-PT");
+    expect(heard).toEqual(["amount", "status", undefined, undefined]);
+    grid.destroy();
+  });
+
   it("notifyCell fires per (rowId, columnId) on a cell-update flush", async () => {
     const scheduler = createManualScheduler();
     const adapter = makeAdapter();

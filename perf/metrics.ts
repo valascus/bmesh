@@ -355,11 +355,26 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
     { maxInFlight: num(asRecord(grouped?.expandAll)?.maxInFlight) },
     "browser-finance-split-grouped.json expandAll (both grids, shared scheduler)",
   );
+  const patchStream = asRecord(browser?.patchStream);
+  const patchScript = (view: string, key: string): number | undefined =>
+    num(asRecord(asRecord(patchStream?.[view])?.script)?.[key]);
   add(
     "PF-PATCH",
-    { flushMsPerFrame: num(browser?.patchMsPerBurst) },
-    "browser-bmesh.json patchMsPerBurst (1,000 patches per batch, per batch ms)",
-    { notes: "reactRenders for default text cells not measured separately" },
+    {
+      flushMsPerFrame: patchScript("flat", "p95"),
+      reactRenders: num(asRecord(asRecord(browserCommits?.patchStream)?.flat)?.commits),
+      flushP50Ms: patchScript("flat", "p50"),
+      flushCpuP95Ms: patchScript("flat", "cpuP95"),
+      patchesPerSecond: num(asRecord(patchStream?.flat)?.perSecond),
+      deferredApplyP95Ms: patchScript("deferredApply", "p95"),
+      groupedP95Ms: patchScript("grouped", "p95"),
+      burstToPaintMs: num(browser?.patchMsPerBurst),
+    },
+    "browser-bmesh.json patchStream (T-PF-06: 1,000 cell patches a second on visible rows for 4 s, all script of the page per frame, 4x CPU throttle) + browser-bmesh-commits.json patchStream (commits)",
+    {
+      notes:
+        "flushMsPerFrame is the p95. The page sends the patches too, and that is in it. burstToPaintMs is 1,000 patches in one frame up to the paint, which this metric was before 2026-12-23. In a grouped view every push reads the groups again, and the page's own adapter answers in the same thread",
+    },
   );
   // `packages/core/bench/core.bench.ts` "live patches": 5,000 cell patches through the real
   // LiveController (patch queue + coalescing + cache application) and one scheduler tick, i.e. the

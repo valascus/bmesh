@@ -45,6 +45,40 @@ describe("createStyleComposer", () => {
     }
   });
 
+  it("flashes of one task share a timer; one that flashes again stays, and no timer is left behind", async () => {
+    vi.useFakeTimers();
+    try {
+      const [a, b] = [document.createElement("div"), document.createElement("div")];
+      const [first, second] = [createStyleComposer(a), createStyleComposer(b)];
+      first.flash("up", 400);
+      second.flash("up", 400);
+      expect(vi.getTimerCount()).toBe(1);
+      await Promise.resolve();
+      vi.advanceTimersByTime(300);
+      second.flash("down", 400);
+      expect(vi.getTimerCount()).toBe(2);
+      vi.advanceTimersByTime(100);
+      expect(a.hasAttribute("data-bmesh-cell-flash")).toBe(false);
+      expect(b.getAttribute("data-bmesh-cell-flash")).toBe("down");
+      vi.advanceTimersByTime(299);
+      expect(b.hasAttribute("data-bmesh-cell-flash")).toBe(true);
+      vi.advanceTimersByTime(1);
+      expect(b.hasAttribute("data-bmesh-cell-flash")).toBe(false);
+      first.flash("up", 400);
+      second.flash("up", 400);
+      first.recycle();
+      expect(vi.getTimerCount()).toBe(1);
+      second.clearFlash();
+      expect(vi.getTimerCount()).toBe(0);
+      // In the same task, after the batch emptied: a timer of its own.
+      first.flash("up", 400);
+      vi.advanceTimersByTime(400);
+      expect(a.hasAttribute("data-bmesh-cell-flash")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("cancels a pending flash timer on recycle and clears all owned classes/styles", () => {
     vi.useFakeTimers();
     try {

@@ -36,6 +36,44 @@ describe("host cell writer (row-cells)", () => {
     expect(cell.firstChild).toBe(text);
   });
 
+  it("after a cell patch asks for the cells of that field alone, and those an app function computes", () => {
+    const text = { type: "string" };
+    const columns = [
+      { kind: "schema", id: "own", column: { ...text, field: "own" } },
+      { kind: "schema", id: "renamed", column: { ...text, field: "patched" } },
+      { kind: "schema", id: "getter", column: { ...text, valueGetter: () => 1 } },
+      {
+        kind: "schema",
+        id: "words",
+        column: { ...text, field: "x" },
+        overlay: { formatValue: String },
+      },
+      { kind: "schema", id: "wide", column: { ...text, field: "y" }, overlay: { width: 90 } },
+      { kind: "view-only", id: "view", overlay: { valueGetter: () => 1 } },
+    ];
+    let asked: string[] = [];
+    const api = {
+      getNormalizedColumns: () => columns,
+      getFormattedCellValue: (_r: string, c: string) => (asked.push(c), "x"),
+      getLastChange: () => undefined,
+    } as unknown as GridApi<unknown>;
+    const row = document.createElement("div");
+    for (const { id } of columns) {
+      const cell = document.createElement("div");
+      cell.setAttribute("data-bmesh-column-id", id);
+      cell.setAttribute("data-bmesh-host-text", "");
+      row.append(cell);
+    }
+    const writer = createHostCellWriter(api, "r1", row);
+    writer.sync();
+    asked = [];
+    writer.update("patched");
+    expect(asked).toEqual(["renamed", "getter", "words", "view"]);
+    asked = [];
+    writer.update();
+    expect(asked).toEqual(columns.map(({ id }) => id));
+  });
+
   it("flashes only the cells whose last change is new, then clears", () => {
     vi.useFakeTimers();
     let change: LastChange | undefined;
