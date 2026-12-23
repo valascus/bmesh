@@ -49,6 +49,12 @@ const money = (value: unknown, row: Account): string =>
   formatMoney(typeof value === "string" ? value : null, row.currency, { locale: LOCALE });
 
 /**
+ * Hidden at first. A `ColumnDef` has a `hidden` of its own, but the grid does not read it, so the
+ * page says it in `initialState`.
+ */
+export const HIDDEN_COLUMNS: readonly string[] = ["currency"];
+
+/**
  * What the adapter has. `clock` answers "today" for the words that depend on it. Only the status and
  * the currency group the rows.
  */
@@ -73,14 +79,16 @@ export const closeColumns = (clock: FinanceClock): readonly ColumnDef<Account>[]
     truncate: true,
     groupable: false,
   },
+  // `match` and `signOff` name their field although the value roles do the work: the header sorts
+  // only columns that have one.
   {
     id: "match",
+    field: "match",
     header: `Items in ${PERIOD}`,
     type: "custom",
     width: 340,
     groupable: false,
     filterUnit: "%",
-    valueGetter: (row) => match(row).caption,
     // The exact share, not the floored one of the words: 99.55% sorts above 99%.
     sortValue: (row) => match(row).sortValue,
     filterValue: (row) => match(row).sortValue,
@@ -109,7 +117,6 @@ export const closeColumns = (clock: FinanceClock): readonly ColumnDef<Account>[]
     header: "Currency",
     type: "string",
     width: 100,
-    hidden: true,
     groupable: true,
   },
   {
@@ -125,11 +132,11 @@ export const closeColumns = (clock: FinanceClock): readonly ColumnDef<Account>[]
   },
   {
     id: "signOff",
+    field: "signOff",
     header: "Sign-off",
     type: "custom",
     width: 260,
     groupable: false,
-    valueGetter: (row) => signOff(row, clock).caption,
     sortValue: (row) => signOff(row, clock).sortValue,
     searchText: (row) => signOff(row, clock).searchText,
     exportValue: (row) => signOff(row, clock).exportValue,

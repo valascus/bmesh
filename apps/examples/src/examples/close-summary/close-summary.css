@@ -3,6 +3,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  /* As narrow as the window: the grid scrolls its columns, not the page. */
+  min-inline-size: 0;
   padding: 8px 12px;
   background: var(--bmesh-color-surface);
   color: var(--bmesh-color-text);

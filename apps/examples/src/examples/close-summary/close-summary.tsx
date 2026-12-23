@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Popover } from "@base-ui/react/popover";
 import {
   BMeshBulkToolbar,
@@ -10,10 +10,12 @@ import {
   BMeshToolbarSearch,
 } from "@bmesh/base-ui";
 import {
+  densityOf,
   materialiseSelection,
   querySurface,
   type BulkAction,
   type GridApi,
+  type GridState,
   type Selection,
 } from "@bmesh/core";
 import {
@@ -36,7 +38,14 @@ import "../styles";
 import "@bmesh/themes/finance.css";
 import "./close-summary.css";
 import { ExampleShell, GridFrame, visuallyHiddenLiveStyle } from "../example-shell";
-import { closeColumns, closeOverlays, PERIOD, STATUS, STATUS_VALUES } from "./columns";
+import {
+  closeColumns,
+  closeOverlays,
+  HIDDEN_COLUMNS,
+  PERIOD,
+  STATUS,
+  STATUS_VALUES,
+} from "./columns";
 import type { CloseStatus, Account } from "./fixture";
 import { getRowId, makeCloseServer, type CloseLog } from "./server";
 
@@ -45,6 +54,12 @@ const clock: FinanceClock = { now: () => Date.now(), timeZone: "Europe/London" }
 
 /** The most accounts one Close takes. */
 const CLOSE_LIMIT = 10_000;
+
+/** What the grid starts with, and what "Reset columns" goes back to. */
+const firstColumns = { hidden: HIDDEN_COLUMNS };
+const initialState = {
+  columns: { order: [], widths: {}, pinned: {}, ...firstColumns },
+} as unknown as GridState<Account>;
 
 /** "Today", which moves on at the next midnight of the business time zone (E-136). */
 const useToday = (): string => {
@@ -123,7 +138,7 @@ const Toolbar = ({
       <span className="close-spacer" />
       <BMeshToolbarSearch api={api} model={model} />
       <BMeshToolbarCustomise api={api} model={model} />
-      <BMeshColumnChooser api={api} />
+      <BMeshColumnChooser api={api} defaults={firstColumns} />
       <BMeshExportMenu api={api} fileName="close-summary" />
     </div>
   );
@@ -206,12 +221,18 @@ export const CloseSummaryExample = () => {
     adapter: server.adapter,
     getRowId,
     columns: overlays,
+    initialState,
     clock,
     querySurface: querySurface(),
     interaction: { rowName: (row: Account) => row.name },
     portalContainer: container,
   });
   const ready = useReadyToClose(api);
+
+  // Until a look is set the theme stripes the rows while "Banded rows" says it does not.
+  useLayoutEffect(() => {
+    densityOf(api).setLook({ banded: false, lines: "horizontal" });
+  }, [api]);
 
   useEffect(() => {
     if (!import.meta.env.DEV) return;
