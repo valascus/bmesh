@@ -98,9 +98,14 @@ export interface ResolveTarget<TRow> {
 
 /** What a view reads and writes (master plan §8.3.1). */
 export interface QuerySurfaceView<TRow> {
-  /** Whether a view keeps the slot: `user`, and `quick:*` unless it was set with `persist: false`. */
-  keeps(name: string): boolean;
-  /** The slots that a view keeps. */
+  /** Whether a saved slot has the form of a filter. */
+  isFilter(filter: unknown): boolean;
+  /**
+   * The filter of a slot of a saved view, with its values typed as the columns have them. Undefined when
+   * no view keeps this slot, or when the adapter or a column cannot filter so.
+   */
+  fit(name: string, filter: FilterExpr<TRow>): FilterExpr<TRow> | undefined;
+  /** The slots that a view keeps: `user`, and `quick:*` unless it was set with `persist: false`. */
   slots(state: SurfaceState<TRow>): FilterSlots<TRow>;
   /** `state` with `slots` in place of those that a view keeps. */
   withSlots(state: SurfaceState<TRow>, slots: FilterSlots<TRow>): SurfaceState<TRow>;

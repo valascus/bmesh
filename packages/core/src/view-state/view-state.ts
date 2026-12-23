@@ -7,7 +7,8 @@ import {
   type ColumnFiltersState,
   isColumnFilterOperator,
 } from "../filtering/column-filter-model";
-import { allOperators, type Operator } from "../filtering/operators";
+import { isFilterExpr, isFilterValue } from "../filtering/is-filter-expr";
+import type { Operator } from "../filtering/operators";
 import type { ClearableGridStatePatch, ColumnWidth, GridState } from "../grid/grid-state";
 import { definedProps } from "../grid/internal/defined-props";
 import type { ExpansionDefault } from "../group-tree/group-tree";
@@ -121,28 +122,14 @@ export interface ViewStateChange {
 
 export type ViewStateListener = (state: ViewState, change: ViewStateChange) => void;
 
-export const VIEW_FACETS: readonly ViewFacet[] = [
-  "order",
-  "widths",
-  "hidden",
-  "pinned",
-  "labels",
-  "computedColumns",
-  "sort",
-  "groupBy",
-  "expansionDefaults",
-  "filters",
-  "filterSlots",
-  "density",
-];
-
 /**
- * What a number in a view, or a list of filter values, may be. Outside of it is no view that somebody
- * made, but the page would mount every row, or stand still: that part is dropped and reported.
+ * What the sizes in a view may be, in px. Outside of it is no view that somebody made, and the page
+ * would mount every row: that part is dropped and reported. For filter values: `MAX_FILTER_VALUES`.
  */
-const LIMITS = { height: [8, 1_000], width: [8, 10_000], filterValues: [0, 10_000] } as const;
-export const isWithin = (limit: keyof typeof LIMITS, value: number): boolean =>
-  value >= LIMITS[limit][0] && value <= LIMITS[limit][1];
+const MIN_SIZE = 8;
+const MAX_HEIGHT = 1_000;
+const MAX_WIDTH = 10_000;
+const isWithin = (value: number, max: number): boolean => value >= MIN_SIZE && value <= max;
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === "object" && !Array.isArray(v);
@@ -212,6 +199,11 @@ const FACET_VALUES: Readonly<Record<ViewFacet, (s: ViewState) => unknown>> = {
   density: (s) => s.density,
 };
 
+/** Every facet, in the order in which they are reported. */
+export const VIEW_FACETS: readonly ViewFacet[] = /* @__PURE__ */ Object.keys(
+  FACET_VALUES,
+) as ViewFacet[];
+
 const facetEquals = (facet: ViewFacet, a: ViewState, b: ViewState): boolean =>
   deepValueEquals(FACET_VALUES[facet](a), FACET_VALUES[facet](b));
 
@@ -227,8 +219,9 @@ export const diffViewState = (
   b: ViewState,
   options?: { ignore?: readonly ViewFacet[] },
 ): readonly ViewFacet[] => {
-  const ignore = new Set(options?.ignore ?? []);
-  return VIEW_FACETS.filter((facet) => !ignore.has(facet) && !facetEquals(facet, a, b));
+  return VIEW_FACETS.filter(
+    (facet) => !options?.ignore?.includes(facet) && !facetEquals(facet, a, b),
+  );
 };
 
 // ─── Codec ─────────────────────────────────────────────────────────────────────
@@ -260,39 +253,31 @@ export const encodeViewState = (state: ViewState): string =>
 const isStringArray = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((x) => typeof x === "string");
 
-const isFilterValue = (v: unknown): v is string | number | boolean =>
-  v instanceof Date
-    ? !Number.isNaN(+v)
-    : typeof v === "number"
-      ? Number.isFinite(v)
-      : ["string", "boolean", "bigint"].includes(typeof v);
-
 const isPositive = (v: unknown): v is number => isFilterValue(v) && typeof v === "number" && v > 0;
 
-/** Leaves the decoder; the message is the end of "Invalid view state: ". */
-const refuse = (message: string): never => {
-  throw gridError("validation", `Invalid view state: ${message}`);
+/** Leaves the decoder. `path`: the part that is not as in {@link ViewState}. */
+const refuse = (path: string, why = "is not valid"): never => {
+  throw gridError("validation", `Invalid view state: ${path} ${why}.`);
 };
 
 const recordAt = (raw: unknown, path: string): Record<string, unknown> =>
-  isRecord(raw) ? raw : refuse(`${path} must be an object.`);
+  isRecord(raw) ? raw : refuse(path);
 
 const listAt = (raw: unknown, path: string): readonly unknown[] =>
-  Array.isArray(raw) ? raw : refuse(`${path} must be an array.`);
+  Array.isArray(raw) ? raw : refuse(path);
 
 const idsAt = (raw: unknown, path: string): readonly string[] =>
-  isStringArray(raw) ? [...raw] : refuse(`${path} must be a string array.`);
+  isStringArray(raw) ? [...raw] : refuse(path);
 
 /** Every entry of the object at `path` as it is, if `isValid`. */
 const entriesAt = <T>(
   raw: unknown,
   path: string,
-  expected: string,
   isValid: (entry: unknown) => entry is T,
 ): Record<string, T> => {
   const entries = recordAt(raw, path);
   for (const [id, entry] of Object.entries(entries)) {
-    if (!isValid(entry)) refuse(`${path}["${id}"] ${expected}`);
+    if (!isValid(entry)) refuse(`${path}.${id}`);
   }
   return entries as Record<string, T>;
 };
@@ -307,7 +292,7 @@ const decodeDensity = (raw: unknown): ViewDensity | undefined => {
   if (!isRecord(raw)) return undefined;
   const { rowHeight, headerHeight, groupRowHeight } = raw;
   return [rowHeight, headerHeight ?? 32, groupRowHeight ?? 32].every(
-    (v) => isPositive(v) && isWithin("height", v),
+    (v) => isPositive(v) && isWithin(v, MAX_HEIGHT),
   )
     ? (definedProps({ rowHeight, headerHeight, groupRowHeight }) as unknown as ViewDensity)
     : undefined;
@@ -315,57 +300,34 @@ const decodeDensity = (raw: unknown): ViewDensity | undefined => {
 
 const decodeFilterModel = (raw: unknown, id: string): ColumnFilterModel => {
   const { op, value, values } = isRecord(raw) ? raw : {};
-  const isList = (v: unknown): boolean => Array.isArray(v) && v.every(isFilterValue);
-  let model: object | undefined;
-  if (op === "isNull" || op === "isNotNull") model = { op };
-  else if (op === "in" || op === "notIn") model = isList(values) ? { op, values } : undefined;
-  else if (op === "between") {
-    model = isList(value) && (value as unknown[]).length === 2 ? { op, value } : undefined;
-  } else if (isColumnFilterOperator(op as Operator) && isFilterValue(value)) model = { op, value };
-  return (model as ColumnFilterModel) ?? refuse(`filters["${id}"] is not a column filter.`);
-};
-
-/** Deeper filters are not a view that somebody made, and would end the recursion with a throw. */
-const MAX_FILTER_DEPTH = 64;
-
-const isFilterExpr = (expr: unknown, depth = 0): expr is SerializedFilterExpr => {
-  if (!isRecord(expr) || depth > MAX_FILTER_DEPTH) return false;
-  const { kind, children, child, ids, predicate } = expr;
-  if (kind === "false") return true;
-  if (kind === "id-in") return isStringArray(ids);
-  if (kind === "not") return isFilterExpr(child, depth + 1);
-  if (kind === "and" || kind === "or") {
-    return Array.isArray(children) && children.every((part) => isFilterExpr(part, depth + 1));
-  }
-  if (kind !== "predicate" || !isRecord(predicate)) return false;
-  const { field, op, value } = predicate;
-  return (
-    isText(field) &&
-    allOperators.includes(op as Operator) &&
-    [value].flat().every((v) => v == null || isFilterValue(v))
-  );
+  const isIn = op === "in" || op === "notIn";
+  if (op === "isNull" || op === "isNotNull") return { op };
+  const operands = isIn ? values : op === "between" ? value : [value];
+  const isValid =
+    isColumnFilterOperator(op as Operator) &&
+    Array.isArray(operands) &&
+    operands.every(isFilterValue) &&
+    (op !== "between" || operands.length === 2);
+  return isValid
+    ? ((isIn ? { op, values } : { op, value }) as ColumnFilterModel)
+    : refuse(`filters.${id}`);
 };
 
 const VERSION = 1;
 
-/** From one version to the next, by the version it starts from. */
-const MIGRATIONS: readonly ((view: Record<string, unknown>) => Record<string, unknown>)[] = [
-  // 0: the view part of a saved `GridState`, which names fields and `columnFilters`.
-  ({ columnFilters, ...view }) => {
-    const named = (clauses: unknown): unknown =>
-      clauses &&
-      listAt(clauses, "sort and groupBy").map((clause) => {
-        const { field, ...others } = isRecord(clause) ? clause : {};
-        return { columnId: field, ...others };
-      });
-    return {
-      filters: columnFilters,
-      ...view,
-      sort: named(view.sort),
-      groupBy: named(view.groupBy),
-    };
-  },
-];
+/** Version 0, the view part of a saved `GridState`: it names fields and `columnFilters`. */
+const fromGridState = ({
+  columnFilters,
+  ...view
+}: Record<string, unknown>): Record<string, unknown> => {
+  const named = (clauses: unknown): unknown =>
+    clauses &&
+    listAt(clauses, "sort or groupBy").map((clause) => {
+      const { field, ...others } = isRecord(clause) ? clause : {};
+      return { columnId: field, ...others };
+    });
+  return { filters: columnFilters, ...view, sort: named(view.sort), groupBy: named(view.groupBy) };
+};
 
 /** A key that may have made the list shorter. */
 const FILTER_KEY = /filter|search|quer|param|scope|where/i;
@@ -381,7 +343,7 @@ interface DecodedView {
   readonly dropped: readonly DroppedRef[];
 }
 
-const decode = (raw: unknown): DecodedView => {
+const decode = (raw: unknown, isSlot: (expr: unknown) => boolean): DecodedView => {
   const dropped: DroppedRef[] = [];
   const leaveOut = (facet: ViewFacet | "unknown", others: object, path = ""): void => {
     for (const [key, value] of Object.entries(others)) {
@@ -393,10 +355,11 @@ const decode = (raw: unknown): DecodedView => {
   let view = recordAt(isText(raw) ? JSON.parse(raw) : raw, "a view");
   const { version } = view;
   if (typeof version !== "number" || !Number.isInteger(version) || version < 0) {
-    return refuse("it has no version.");
+    return refuse("version");
   }
-  if (version > VERSION) refuse(`version ${version} is newer than this grid reads.`);
-  for (const migrate of MIGRATIONS.slice(version)) view = migrate(view);
+  if (version > VERSION) refuse(`version ${version}`, "is newer than this grid reads");
+  // A next version adds its step here.
+  if (version < 1) view = fromGridState(view);
 
   // What is left is not part of a view, e.g. other-grid's `quickFilterValues`.
   const {
@@ -426,7 +389,7 @@ const decode = (raw: unknown): DecodedView => {
     listAt(list, path).map((clause) => {
       const { columnId, direction, ...more } = isRecord(clause) ? clause : {};
       if (!isText(columnId) || !(isDirection(direction) || (isOptional && direction == null))) {
-        refuse(`${path} must have a columnId and a direction.`);
+        refuse(path);
       }
       if (more.nulls === "last") delete more.nulls; // the default
       leaveOut(path, more, `${columnId}.`);
@@ -436,18 +399,18 @@ const decode = (raw: unknown): DecodedView => {
     version: VERSION,
     columns: {
       order: idsAt(order ?? [], "columns.order"),
-      widths: entriesAt(widths ?? {}, "columns.widths", "must be > 0 or auto.", isWidth),
+      widths: entriesAt(widths ?? {}, "columns.widths", isWidth),
       hidden: idsAt(hidden ?? [], "columns.hidden"),
-      pinned: entriesAt(pinned ?? {}, "columns.pinned", "must be start or end.", isSide),
+      pinned: entriesAt(pinned ?? {}, "columns.pinned", isSide),
       ...(labels !== undefined && {
-        labels: entriesAt(labels, "columns.labels", "must be a string.", isText),
+        labels: entriesAt(labels, "columns.labels", isText),
       }),
     },
     ...(computedColumns !== undefined && {
       computedColumns: listAt(computedColumns, "computedColumns").map((column) => {
         const { id, expression, dataType, header } = isRecord(column) ? column : {};
         if (![id, expression, dataType, header ?? ""].every(isText)) {
-          refuse("computedColumns must have an id, expression and dataType.");
+          refuse("computedColumns");
         }
         return definedProps({ id, expression, dataType, header }) as unknown as ComputedColumnDef;
       }),
@@ -456,9 +419,7 @@ const decode = (raw: unknown): DecodedView => {
     groupBy: clauses(groupBy, "groupBy", true),
     ...(expansionDefaults !== undefined && {
       expansionDefaults: listAt(expansionDefaults, "expansionDefaults").map((level) =>
-        level === "collapsed" || level === "expanded"
-          ? level
-          : refuse("expansionDefaults must be collapsed or expanded."),
+        level === "collapsed" || level === "expanded" ? level : refuse("expansionDefaults"),
       ),
     }),
     filters: Object.fromEntries(
@@ -471,13 +432,29 @@ const decode = (raw: unknown): DecodedView => {
       filterSlots: entriesAt(
         reviveSpecialValues(filterSlots),
         "filterSlots",
-        "is not a filter expression.",
-        (expr): expr is SerializedFilterExpr => isFilterExpr(expr),
+        (expr): expr is SerializedFilterExpr => isSlot(expr),
       ),
     }),
     ...(heights && { density: heights }),
   };
   return { state, droppedKeys, dropped };
+};
+
+/** @internal `isSlot`: whether something is a filter; the grid without slots has no such check. */
+export const decodeView = (
+  raw: unknown,
+  isSlot: (expr: unknown) => boolean,
+): AdapterResult<DecodedView> => {
+  try {
+    return ok(decode(raw, isSlot));
+  } catch (cause) {
+    const isOurs = isRecord(cause) && cause.kind === "validation";
+    return err(
+      isOurs
+        ? (cause as unknown as GridError)
+        : gridError("validation", "Invalid view state.", cause),
+    );
+  }
 };
 
 /**
@@ -486,18 +463,8 @@ const decode = (raw: unknown): DecodedView => {
  * keys (e.g. other-grid's `density`, `quickFilterValues`) are dropped, not treated as errors. `droppedKeys`
  * has them, and `dropped` everything that was left out, as `applyViewState` reports it.
  */
-export const decodeViewState = (raw: string | unknown): AdapterResult<DecodedView> => {
-  try {
-    return ok(decode(raw));
-  } catch (cause) {
-    const isOurs = isRecord(cause) && cause.kind === "validation";
-    return err(
-      isOurs
-        ? (cause as unknown as GridError)
-        : gridError("validation", "Invalid view state: it cannot be read.", cause),
-    );
-  }
-};
+export const decodeViewState = (raw: string | unknown): AdapterResult<DecodedView> =>
+  decodeView(raw, isFilterExpr);
 
 // ─── GridState bridge (used by the `viewState` option) ─────────────────────────
 
@@ -553,7 +520,7 @@ export const resolveViewStateRefs = (
     columns.widths,
     keep("widths", (id) => {
       const width = columns.widths[id]!;
-      return width === "auto" || isWithin("width", width);
+      return width === "auto" || isWithin(width, MAX_WIDTH);
     }),
   );
   const hidden = [...new Set(columns.hidden)].filter(
@@ -600,20 +567,18 @@ export const viewStateToPatch = <TRow>(
 ): ClearableGridStatePatch<TRow> => {
   const changed = new Set(facets);
   const patch: ClearableGridStatePatch<TRow> = {};
-  const columns: NonNullable<ClearableGridStatePatch<TRow>["columns"]> = {};
   const { order, widths, hidden, pinned } = view.columns;
   const inView = new Set(order);
   // Not those of columns that are gone: they would come back with the column.
   const isOther = (id: string): boolean => !inView.has(id) && allIds.includes(id);
-  if (changed.has("order")) {
-    let next = 0;
-    columns.order = completeOrder(current.order, allIds).map((id) =>
-      isOther(id) ? id : order[next++]!,
-    );
-  }
-  if (changed.has("widths")) columns.widths = { ...pick(current.widths, isOther), ...widths };
-  if (changed.has("hidden")) columns.hidden = [...current.hidden.filter(isOther), ...hidden];
-  if (changed.has("pinned")) columns.pinned = { ...pick(current.pinned, isOther), ...pinned };
+  let next = 0;
+  const layout = {
+    order: completeOrder(current.order, allIds).map((id) => (isOther(id) ? id : order[next++]!)),
+    widths: { ...pick(current.widths, isOther), ...widths },
+    hidden: [...current.hidden.filter(isOther), ...hidden],
+    pinned: { ...pick(current.pinned, isOther), ...pinned },
+  };
+  const columns = pick<unknown>(layout, (facet) => changed.has(facet as ViewFacet));
   if (Object.keys(columns).length > 0) patch.columns = columns;
   if (changed.has("sort")) {
     patch.sort = view.sort.map(

@@ -15,6 +15,8 @@ import type { QueryFacet } from "../diagnostics/fetch-reason";
 import { getColumnFilterOperators } from "../filtering/column-filter-model";
 import { validateFilter } from "../filtering/evaluate-filter";
 import { Operator, validOperatorsByColumnType } from "../filtering/operators";
+import { isFilterExpr } from "../filtering/is-filter-expr";
+import { MAX_FILTER_VALUES, typedOperand } from "../filtering/typed-operand";
 import { valueOrThrow } from "../grid/grid-config-error";
 import { filtersCanonicallyEqual } from "../grid/internal/equality";
 import type { ViewQuery } from "../grid/internal/seams";
@@ -87,6 +89,39 @@ const checkFilter = <TRow>(
   if (!valid.ok) return valid;
   const key = canonicalFilterKey(filter);
   return key.ok ? ok(undefined) : key;
+};
+
+/** The filter with typed values; undefined when one does not fit its column. */
+const typedFilter = <TRow>(
+  filter: FilterExpr<TRow>,
+  columns: readonly ColumnDef<TRow>[],
+): FilterExpr<TRow> | undefined => {
+  switch (filter.kind) {
+    case "not": {
+      const child = typedFilter(filter.child, columns);
+      return child && { ...filter, child };
+    }
+    case "and":
+    case "or": {
+      const children = filter.children.flatMap((child) => typedFilter(child, columns) ?? []);
+      return children.length < filter.children.length ? undefined : { ...filter, children };
+    }
+    case "id-in":
+      return filter.ids.length > MAX_FILTER_VALUES ? undefined : filter;
+    case "false":
+      return filter;
+    case "predicate": {
+      const { field, value } = filter.predicate;
+      const column =
+        columns.find((c) => isFieldBackedColumn(c) && c.field === field) ??
+        columns.find((c) => namesOf(c).includes(field));
+      if (!column || value === undefined) return filter;
+      const typed = typedOperand(column, value);
+      return typed === undefined
+        ? undefined
+        : { ...filter, predicate: { ...filter.predicate, value: typed } };
+    }
+  }
 };
 
 const definitionOf = <TRow>({ id, type, header, source }: ColumnDef<TRow>): readonly unknown[] => [
@@ -357,7 +392,11 @@ const createQuerySurface = <TRow>(
     changed,
     matchesOther,
     view: {
-      keeps: inViews,
+      isFilter: (filter) => isFilterExpr(filter),
+      fit(name, filter) {
+        const fit = inViews(name) ? typedFilter(filter, schema()) : undefined;
+        return fit && checkFilter(fit, schema(), capabilitiesNow()).ok ? fit : undefined;
+      },
       slots: ({ slots }) =>
         Object.fromEntries(Object.entries(slots).filter(([name]) => inViews(name))),
       withSlots: (state, slots) => ({
