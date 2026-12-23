@@ -14,6 +14,7 @@ import type {
   Observable,
   RequestScheduler,
   SelectionPolicy,
+  TotalsModel,
   ViewFacet,
   ViewState,
 } from "@bmesh/core";
@@ -24,14 +25,6 @@ import type { ReactColumnOverlay } from "./react-column-overlay";
 
 /** §7.12 view state as persisted by the app. Placeholder until P8: today's `ViewState`. */
 export type PersistedViewState = ViewState;
-/** §7.10 totals spec. Placeholder until P7. */
-export interface TotalsSpec {
-  readonly columns: readonly string[];
-}
-/** §7.10 totals state. Placeholder until P7; the snapshot source reports `undefined`. */
-export interface TotalsState {
-  readonly status: "idle" | "loading" | "success" | "error";
-}
 /** Announcement categories for the `announcer` option (stream (c) finalises the list). */
 export type AnnouncementKind =
   | "loading"
@@ -186,7 +179,7 @@ export type UseGridApiOptions<TRow> = CurrentUseGridApiOptions<TRow> & {
   readonly density?: Density;
   readonly look?: Partial<LookOptions>;
   readonly live?: LiveModel;
-  readonly totals?: TotalsSpec;
+  readonly totals?: TotalsModel;
   /** Latest-ref; default system clock and zone. Drives FormatContext.now() and the midnight timer (§8.18.3). */
   readonly clock?: { readonly now: () => number; readonly timeZone: string };
   /** undefined: internal live region. false: silent. function: the app announces. */

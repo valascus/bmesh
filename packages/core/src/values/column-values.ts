@@ -69,6 +69,8 @@ export interface ColumnValuesDeps<TRow> {
   readonly initialStateRefs?: StateRefs;
   readonly locale: string;
   readonly messages: BMeshMessages;
+  /** Epoch ms: the clock of the formats. */
+  readonly now: () => number;
   readonly store: ColumnValuesStore<TRow>;
   /** Loaded-row lookup by id (the projection's `row()`). */
   readonly row: (rowId: string) => TRow | undefined;
@@ -144,7 +146,7 @@ export const createColumnValues = <TRow>(
     get messages() {
       return messages;
     },
-    now: () => ctx.scheduler.now(),
+    now: deps.now,
   };
 
   /** The last layout and what it was made of: each focus move asks for the visible columns. */

@@ -24,16 +24,18 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
+import { visibleColumnsOf } from "../columns/column-facts";
 import { effectiveLayout } from "../columns/money-floor";
 import { isWholeMatch, shownCount } from "../selection/shown-count";
 import {
   formatGridMessage,
   geometryOf,
+  type FilterSlotName,
   type GridApi,
   type GridQueryState,
   type GridSnapshot,
 } from "@bmesh/core";
-import { computeAriaColCount, gridAriaAttrs, resolveGridRole } from "../aria/aria-attrs";
+import { ariaRowsOf, resolveGridRole } from "../aria/aria-attrs";
 import { bodyScrollerOf, createDomGeometryProvider } from "../geometry/dom-geometry";
 import { gridOptionsOf } from "../hooks/grid-options";
 import { BMeshProvider, useGridApiContext } from "../hooks/use-grid-api-context";
@@ -42,7 +44,6 @@ import {
   shallowEqual,
   useGridSelector as useChromeSelector,
   useSnapshotSelector as useGridSelector,
-  type GridSelectorState,
 } from "../hooks/use-grid-selector";
 import { NOT_DEFERRED } from "../store/snapshot-source";
 import { readMessage } from "../i18n/read-message";
@@ -106,7 +107,7 @@ export interface BMeshBodyProps<TRow> extends Omit<
 }
 
 export interface BMeshFooterProps<TRow> {
-  /** Default: Totals row when api totals are configured and visible, else Count footer. */
+  /** Default: how many rows match ("About N" for an estimate, nothing when it is not known). */
   readonly renderFooter?: (ctx: FooterRenderContext<TRow>) => ReactNode;
   readonly mode?: BMeshFooterMode;
 }
@@ -125,7 +126,7 @@ export interface BMeshOverlayProps {
 
 // ─── Internal runtime contexts ────────────────────────────────────────────────
 
-type Edge = "top" | "right" | "bottom" | "left";
+type Edge = (typeof EDGES)[number];
 type Reserve = Readonly<Record<Edge, number>>;
 
 interface RootRuntime {
@@ -174,16 +175,7 @@ const devErrorOnce = (api: object, code: string, message: string): void => {
 
 // ─── Root ─────────────────────────────────────────────────────────────────────
 
-const sumReserves = (reserves: ReadonlyMap<symbol, Reserve>): Reserve => {
-  const total = { top: 0, right: 0, bottom: 0, left: 0 };
-  for (const reserve of reserves.values()) {
-    total.top += reserve.top;
-    total.right += reserve.right;
-    total.bottom += reserve.bottom;
-    total.left += reserve.left;
-  }
-  return total;
-};
+const EDGES = ["top", "right", "bottom", "left"] as const;
 
 const Root = <TRow,>({ api, className, children }: BMeshRootProps<TRow>): ReactElement => {
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -212,16 +204,13 @@ const Root = <TRow,>({ api, className, children }: BMeshRootProps<TRow>): ReactE
   const applyReserve = useCallback(() => {
     const root = rootRef.current;
     if (root === null) return;
-    const total = sumReserves(reserves);
-    for (const edge of ["top", "right", "bottom", "left"] as const) {
-      root.style.setProperty(`--bmesh-reserve-${edge}`, `${total[edge]}px`);
-    }
     const scroller = bodyScrollerOf(root);
-    if (scroller === null) return;
-    scroller.style.scrollPaddingTop = total.top > 0 ? `${total.top}px` : "";
-    scroller.style.scrollPaddingRight = total.right > 0 ? `${total.right}px` : "";
-    scroller.style.scrollPaddingBottom = total.bottom > 0 ? `${total.bottom}px` : "";
-    scroller.style.scrollPaddingLeft = total.left > 0 ? `${total.left}px` : "";
+    for (const edge of EDGES) {
+      let total = 0;
+      for (const reserve of reserves.values()) total += reserve[edge];
+      root.style.setProperty(`--bmesh-reserve-${edge}`, `${total}px`);
+      scroller?.style.setProperty(`scroll-padding-${edge}`, total > 0 ? `${total}px` : "");
+    }
   }, [reserves]);
 
   const setReserve = useCallback(
@@ -339,9 +328,7 @@ const selectChrome = <TRow,>(snapshot: GridSnapshot<TRow>) => ({
   // count instead.
   hasRows: snapshot.rows.length > 0,
   rowCount: snapshot.totalCount ?? snapshot.rowIdByIndex.length,
-  startCount: snapshot.columnLayout.visibleStart.length,
-  mainCount: snapshot.columnLayout.visibleMain.length,
-  endCount: snapshot.columnLayout.visibleEnd.length,
+  colCount: visibleColumnsOf(snapshot.columnLayout).length,
   pinnedTopCount: snapshot.pinnedTop.length,
   pinnedBottomCount: snapshot.pinnedBottom.length,
   messages: snapshot.messages,
@@ -363,15 +350,24 @@ const Header = <TRow,>(props: BMeshHeaderProps<TRow>): ReactElement => {
   return <HeaderRow<TRow> prefetchColumns={prefetchColumns} slots={props} onAnnounce={announce} />;
 };
 
-const childProps = <P,>(children: ReactNode, type: unknown): P | undefined => {
-  let found: P | undefined;
+/** The props of the Body, and how many footer rows there are: every other part but the Header is one. */
+const partsOf = <TRow,>(children: ReactNode) => {
+  let body: BMeshBodyProps<TRow> | undefined;
+  let footerRows = 0;
   Children.forEach(children, (child) => {
-    if (found === undefined && isValidElement(child) && child.type === type) {
-      found = child.props as P;
-    }
+    if (!isValidElement<BMeshFooterProps<TRow>>(child)) return;
+    if (child.type === Body) body = child.props as BMeshBodyProps<TRow>;
+    else if (child.type !== Header && child.props.mode !== "none") footerRows += 1;
   });
-  return found;
+  return { body, footerRows };
 };
+
+/** `aria-rowcount` without the footer; -1 while it is not known. */
+export const useAriaRows = <TRow,>(api: GridApi<TRow>): number =>
+  useChromeSelector(
+    api,
+    useMemo(() => ariaRowsOf(api), [api]),
+  );
 
 const useAnnouncements = <TRow,>(
   api: GridApi<TRow>,
@@ -457,7 +453,7 @@ const Grid = <TRow,>({
   const { rowMap, announce } = useRootRuntime("Grid");
   const chrome = useChrome(api);
   const gridTestId = useTestId(api, "grid");
-  const body = childProps<BMeshBodyProps<TRow>>(children, Body);
+  const { body, footerRows } = partsOf<TRow>(children);
   const hasDetailRows = body?.renderDetail !== undefined;
   const gridRef = useRef<HTMLDivElement | null>(null);
   useTruncationTooltip(api, gridRef); // delegated tooltip on the Grid element (P2 stream d)
@@ -505,7 +501,10 @@ const Grid = <TRow,>({
       if (child === null || child === undefined || typeof child === "boolean") return;
       if (
         isValidElement(child) &&
-        (child.type === Header || child.type === Body || child.type === Footer)
+        (child.type === Header ||
+          child.type === Body ||
+          child.type === Footer ||
+          (child.type as { readonly isFooter?: true }).isFooter)
       ) {
         return;
       }
@@ -517,26 +516,8 @@ const Grid = <TRow,>({
     });
   }
 
-  // INV-18: a grouped view counts its display rows, not its leaves; unknown (-1) while any group on
-  // display has an unknown size.
-  const selectAriaTotal = useCallback(
-    ({ groupBy, totalCount: total }: GridSelectorState<TRow>): number | undefined => {
-      if (groupBy.length === 0) {
-        const lines = api._childRowCount?.() ?? 0;
-        return lines < 0 || total === undefined ? undefined : total + lines;
-      }
-      const size = api._groupedRowCount();
-      return size < 0 ? undefined : size;
-    },
-    [api],
-  );
-  const ariaTotal = useChromeSelector(api, selectAriaTotal);
-
-  const colCount = computeAriaColCount({
-    start: chrome.startCount,
-    main: chrome.mainCount,
-    end: chrome.endCount,
-  });
+  const ariaRows = useAriaRows(api);
+  const { colCount } = chrome;
   const prefetchColumns = body?.prefetchColumns ?? 3;
   const runtime = useMemo<GridRuntime>(
     () => ({ interactions, prefetchColumns, colCount }),
@@ -562,13 +543,11 @@ const Grid = <TRow,>({
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
         aria-multiselectable={true}
-        {...gridAriaAttrs({
-          totalCount: ariaTotal,
-          colCount,
-          busy: chrome.ranging || isGridBusy(chrome.queryState),
-          pinnedTopCount: chrome.pinnedTopCount,
-          pinnedBottomCount: chrome.pinnedBottomCount,
-        })}
+        aria-colcount={colCount}
+        aria-rowcount={ariaRows < 0 ? ariaRows : ariaRows + footerRows}
+        aria-busy={chrome.ranging || isGridBusy(chrome.queryState) || undefined}
+        // The rows are those of the query before this one (§8.10).
+        data-bmesh-stale={chrome.queryState.kind === "refreshing" || undefined}
       >
         {children}
       </div>
@@ -611,6 +590,7 @@ const ConnectedPinnedRowPanel = <TRow,>({
   const view = useGridSelector(api, select, shallowEqual);
   return (
     <PinnedRowPanel
+      api={api}
       position={position}
       rows={position === "top" ? view.pinnedTop : view.pinnedBottom}
       view={view}
@@ -658,9 +638,15 @@ const Body = <TRow,>(props: BMeshBodyProps<TRow>): ReactElement => {
   const filters = useGridSelector(api, selectFilterState<TRow>, shallowEqual);
   const state = api.getState();
   const columnFilterIds = Object.keys(filters.columnFilters ?? {});
+  // The app's `scope` is no filter of the user: it is not named, and stays (E-170).
+  const slots = Object.keys(api.getFilterSlots()).filter((name) => name !== "scope");
   const activeSlots = [
-    ...(state.filter !== undefined ? ["user"] : []),
-    ...(columnFilterIds.length > 0 ? ["column"] : []),
+    ...new Set([
+      ...(state.filter !== undefined ? ["user"] : []),
+      ...(columnFilterIds.length > 0 ? ["view"] : []),
+      ...(api.getSearch() ? ["search"] : []),
+      ...slots,
+    ]),
   ];
   const resolved = resolveGridState<TRow>({
     queryState: chrome.queryState,
@@ -673,7 +659,10 @@ const Body = <TRow,>(props: BMeshBodyProps<TRow>): ReactElement => {
       activeSlots,
       clearFilters: () => {
         api.clearAllColumnFilters();
-        api.setFilter(undefined);
+        api.setFilter();
+        for (const name of slots) api.setFilterSlot(name as FilterSlotName, undefined);
+        api.setSearch("");
+        api.flushQuery();
       },
     },
   });
@@ -716,35 +705,40 @@ const Body = <TRow,>(props: BMeshBodyProps<TRow>): ReactElement => {
 
 // ─── Footer ───────────────────────────────────────────────────────────────────
 
-const Footer = <TRow,>({
-  renderFooter,
-  mode = "auto",
-}: BMeshFooterProps<TRow>): ReactElement | null => {
+const Footer = <TRow,>({ renderFooter, mode }: BMeshFooterProps<TRow>): ReactElement | null => {
+  // Reads the capabilities in render: compiled, it would keep those of the first adapter for ever.
+  "use no memo";
   const api = useGridApiContext<TRow>();
   const { colCount } = useGridRuntime("Footer");
-  const chrome = useChrome(api);
+  const { totalCount, rowCount, messages, locale } = useChrome(api);
+  const ariaRows = useAriaRows(api);
   const testId = useTestId(api, "footer");
-  if (mode === "none") return null;
-  const messages = (key: string, fallback: string) => readMessage(chrome.messages, key, fallback);
-  const context: FooterRenderContext<TRow> = {
-    api,
-    totalCount: chrome.totalCount,
-    rowCount: chrome.rowCount,
-    messages,
-  };
-  // Totals arrive in P7; until then "auto" and "totals" fall back to the count footer.
-  const count = chrome.totalCount ?? chrome.rowCount;
-  const content =
-    renderFooter?.(context) ??
-    formatGridMessage(
-      chrome.messages,
-      "footer.count",
-      chrome.locale ?? "en-US",
-      { count: count.toLocaleString(chrome.locale) },
-      count,
-    );
+  // Without a count there is no number to show: that of the loaded rows is another one (INV-7).
+  if (mode === "none" || (!renderFooter && !totalCount)) return null;
+  const precision = api.getCapabilities().totalCount;
+  const content = renderFooter
+    ? renderFooter({
+        api,
+        totalCount,
+        rowCount,
+        precision,
+        messages: (key, fallback) => readMessage(messages, key, fallback),
+      })
+    : formatGridMessage(
+        messages,
+        precision === "exact" ? "footer.count" : "footer.countApproximate",
+        locale ?? "en-US",
+        { count: totalCount!.toLocaleString(locale) },
+        totalCount,
+      );
   return (
-    <div role="row" className="bmesh-footer" data-bmesh-part="footer" data-testid={testId}>
+    <div
+      role="row"
+      aria-rowindex={ariaRows < 0 ? undefined : ariaRows + 1}
+      className="bmesh-footer"
+      data-bmesh-part="footer"
+      data-testid={testId}
+    >
       <div role="gridcell" className="bmesh-footer-cell" aria-colspan={Math.max(1, colCount)}>
         {content}
       </div>
@@ -760,24 +754,22 @@ const Overlay = ({ anchor = "root", reserve, children }: BMeshOverlayProps): Rea
   const testId = useTestId(api, "overlay");
   const ref = useRef<HTMLDivElement | null>(null);
   const [id] = useState(() => Symbol("bmesh-overlay"));
-  const top = reserve?.top === true;
-  const right = reserve?.right === true;
-  const bottom = reserve?.bottom === true;
-  const left = reserve?.left === true;
+  const edges = EDGES.filter((edge) => reserve?.[edge]).join();
 
   useLayoutEffect(() => {
     const element = ref.current;
-    if (element === null || !(top || right || bottom || left)) {
+    if (element === null || !edges) {
       setReserve(id, undefined);
       return undefined;
     }
     const measure = (): void => {
-      const rect = element.getBoundingClientRect();
+      const { width, height } = element.getBoundingClientRect();
+      const of = (edge: Edge, size: number): number => (edges.includes(edge) ? size : 0);
       setReserve(id, {
-        top: top ? rect.height : 0,
-        bottom: bottom ? rect.height : 0,
-        left: left ? rect.width : 0,
-        right: right ? rect.width : 0,
+        top: of("top", height),
+        bottom: of("bottom", height),
+        left: of("left", width),
+        right: of("right", width),
       });
     };
     measure();
@@ -788,7 +780,7 @@ const Overlay = ({ anchor = "root", reserve, children }: BMeshOverlayProps): Rea
       observer?.disconnect();
       setReserve(id, undefined);
     };
-  }, [id, setReserve, top, right, bottom, left]);
+  }, [id, setReserve, edges]);
 
   return (
     <div

@@ -58,7 +58,7 @@ export const useRowFormatComposer = <TRow>({
       composerRef.current = composer;
     }
     const row = api.getRow(current.rowId);
-    const ctx = formatContextOf(current);
+    const ctx = formatContextOf(current, api);
     const classes = row === undefined ? [] : deriveRowClasses(current.rowFormat, row, ctx);
     const style = row === undefined ? undefined : deriveRowStyle(current.rowFormat, row, ctx);
     composer.apply({ classes, style });

@@ -425,7 +425,7 @@ export const createEditSession = <TRow>(
 
   const context = (): TextContext => {
     const { locale: own = "en-US", messages = {} } = api.getSnapshot();
-    return { locale: own, messages };
+    return { locale: own, messages, now: api._now };
   };
   const emit = (event: EditSessionEvent): void => {
     for (const listener of Array.from(eventListeners)) listener(event);

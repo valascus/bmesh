@@ -103,12 +103,23 @@
   "bmesh.actions.moreFor": "More actions: {rowName}",
   "grid.rowNameFallback": "item without a reference",
   "bmesh.state.retry": "Try again",
-  "bmesh.state.noRows": "No rows match.",
+  "bmesh.state.noRows": "No rows yet.",
+  "bmesh.state.noMatch": "No rows match.",
   "bmesh.state.clearFilters": "Clear filters",
   "footer.count": {
     "one": "{count} row",
     "other": "{count} rows"
   },
+  "footer.countApproximate": "About {count} rows",
+  "totals.label": {
+    "one": "Total, {count} item",
+    "other": "Total, {count} items"
+  },
+  "totals.labelApproximate": "Total, about {count} items",
+  "totals.labelUncounted": "Total",
+  "totals.unknown": "not known",
+  "totals.unknownWhy": "An amount could not be read, so this total is not known.",
+  "totals.failed": "The totals could not be loaded.",
   "bmesh.action.failed": "Action \"{actionId}\" failed.",
   "bmesh.action.confirmDismissed": "Action \"{actionId}\" was dismissed because its target row was removed.",
   "bmesh.bulk.label": "Bulk actions",

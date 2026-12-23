@@ -182,7 +182,7 @@ export type { GridLifecycleStatus, LifecycleApi, LifecycleMachine } from "./life
 export { createLifecycleMachine, lifecycleError } from "./lifecycle/lifecycle";
 export { defaultFormatValue } from "./grid/default-format-value";
 export { BMESH_MESSAGE_KEYS, defaultMessages, gridMessages } from "./i18n/messages";
-export type { GridMessageKey } from "./i18n/messages";
+export type { GridMessageKey, TotalsMessageKey } from "./i18n/messages";
 export type {
   BMeshMessageKey,
   BMeshMessages,
@@ -192,6 +192,7 @@ export type {
 export {
   formatGridMessage,
   formatMessage,
+  formatTotalsMessage,
   resolveGridMessage,
   resolveMessage,
 } from "./i18n/resolve-message";
@@ -599,3 +600,7 @@ export type {
 } from "./live/live-model";
 export type { ChildRowsOptions } from "./rows/child-rows";
 export type { ChildRowsApi, ChildRowsModel, ChildRowsState } from "./rows/child-rows-model";
+export { totals } from "./totals/totals";
+export { formatTotal } from "./totals/format-total";
+export type { FormatTotalOptions } from "./totals/format-total";
+export type { TotalsApi, TotalsModel, TotalsSpec, TotalsState } from "./totals/totals-model";

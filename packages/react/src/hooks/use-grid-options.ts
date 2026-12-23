@@ -24,7 +24,7 @@ export const useTestId = <TRow>(api: GridApi<TRow>, part: GridPart): string | un
   useChannelValue(api, () => gridOptionsOf(api).testId(part));
 
 /** A controlled-by-value option (density, look, ...). */
-export const useGridOption = <TRow, K extends "density" | "look" | "live" | "totals">(
+export const useGridOption = <TRow, K extends "density" | "look">(
   api: GridApi<TRow>,
   name: K,
 ): GridOptionValues<TRow>[K] => useChannelValue(api, () => gridOptionsOf(api).get(name));

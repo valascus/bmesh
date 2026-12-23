@@ -6,6 +6,8 @@ import type {
   QuerySurfaceModel,
   SurfaceState,
 } from "../query/query-surface-model";
+import type { AggregateValue } from "../aggregates/aggregates";
+import type { TotalsApi, TotalsModel } from "../totals/totals-model";
 import type { AdapterCapabilities, ExportFormat } from "../adapter/capabilities";
 import type { AdapterResult } from "../adapter/errors";
 import type { ColumnDef } from "../columns/column-def";
@@ -123,6 +125,8 @@ export interface CreateGridOptions<TRow> {
   filterDebounceMs?: number;
   sortDebounceMs?: number;
   scheduler?: Scheduler;
+  /** What `FormatContext.now()` returns, in epoch ms, for formats such as "overdue". Default: `Date`. */
+  clock?: { now(): number };
   /**
    * Block cache policy overrides (master plan §7.3, D-7), for every view. `retained` adds app-owned INV-8 rows (keep-on-top) to the focused, open,
    * editing and draft rows the grid already keeps from eviction.
@@ -158,6 +162,11 @@ export interface CreateGridOptions<TRow> {
    * return an error and their code is not bundled.
    */
   querySurface?: QuerySurfaceModel<TRow>;
+  /**
+   * Sums over all rows that match the query, one per currency: `totals({ columns, by })`. Without it
+   * `setTotals` returns an error and the code is not bundled.
+   */
+  totals?: TotalsModel;
   patchQueue?: {
     maxQueueSize?: number;
     maxQueueAge?: number;
@@ -221,7 +230,7 @@ export interface ApplyStateOptions {
 }
 
 export interface GridApi<TRow>
-  extends LifecycleApi<TRow>, ChildRowsApi, QuerySurfaceApi<TRow>, LiveApi {
+  extends LifecycleApi<TRow>, ChildRowsApi, QuerySurfaceApi<TRow>, LiveApi, TotalsApi {
   /**
    * Notified synchronously on every snapshot change. `render` is for code that renders the
    * snapshot: a new query's loading state is then announced only when the adapter does not answer
@@ -473,6 +482,9 @@ export interface GridApi<TRow>
   _displayRows(): DisplayRows<TRow>;
   /** @internal The id of the group a loaded group or row sits in. */
   _parentGroupId(rowId: string): string | undefined;
+  /** @internal What `FormatContext.now()` returns. */ _now(): number;
+  /** @internal With the `totals` option: the subtotal of a column it sums, as text. */
+  _totalText?(columnId: string, value: AggregateValue): string | undefined;
   /** @internal */ _emitWarning(event: GridWarningEvent): void;
   /** @internal */ _ackScrollRequest(id: number): void;
   /** @internal */ _ackFocusRequest(id: number): void;

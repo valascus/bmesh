@@ -315,6 +315,7 @@ describe("P2 composition parts (§7.8)", () => {
     const api = await runningGrid();
     const channel = initGridOptions(api, { getTestId: (part) => `orders-${part}` });
     const { container } = render(<Composed api={api} />);
+    await startAndSettle(api); // there is no count, so no footer, before that
     expect(channel.testId("select-all")).toBe("orders-select-all");
     expect(channel.testId(rowCheckboxPart(12))).toBe("orders-row-12-checkbox");
     expect(container.querySelector('[data-testid="orders-grid"]')?.getAttribute("role")).toBe(

@@ -1,0 +1,42 @@
+# Query surface: search, filter slots, computed columns, and the values of a column
+
+Status: Accepted (2026-12-23, phase v2-07). Amends ADR-0008 (computed columns) and ADR-0009 (sorting and filtering by field values). Source: master plan `the v2 plan` D-16, D-17, D-23, D-24, D-29, §7.10, §7.11, §7.15; phase plan `docs/plans/2026-12-21-phase-v2-07-query-surface.md`, D-P7-a1 to a17. The output of values (copy and export) is built in phase v2-08, stream d.
+
+The first grid had one filter. A quick filter of the page, the filter of a column, the limits of a user's role and a search all had to be put together by the app, and taken apart again when one of them changed. Whoever forgot one showed rows that should not be there. And a cell that was drawn by the app sorted, searched and exported by the raw field, not by the figure in it.
+
+## Decision
+
+### The query has named parts
+
+- **Filter slots.** `setFilterSlot(name, filter)` writes one of `scope`, `view`, `user`, `search` or `quick:<name>`; the grid joins them with "and". A slot is replaced or cleared alone. `scope` is what the page allows at all: no view holds it, no "clear filters" removes it, and it never counts as a filter of the user.
+- **Search** is a part of its own. An adapter that can search gets text and columns (`Query.search`). For any other the grid makes a filter of it, over the columns that can be searched, hidden ones too. Typing waits 250 ms for a remote adapter and not at all for one in memory; everything an app calls is sent at once and takes what waits along.
+- **Params** go to the server as they are, for what no filter can say.
+- Several changes in one frame are one request. The key of a query is made of its parts in a fixed order, so the same question asked in another way is the same question.
+
+### Computed columns are columns
+
+- The definitions can be replaced while the grid lives (`setComputedColumns`). The query carries those that are visible or used by a filter, a sort, a group or the scope of a selection: a server that is not told of a column it is asked to filter by finds nothing.
+- Showing a computed column asks once. Hiding one never asks.
+
+### A column has values for each use
+
+- `sortValue`, `filterValue`, `searchText`, `copyValue` and `exportValue` say what a column is for each use; `serverKey` what the server calls it. `valueGetter` is for the screen alone. A derived column without a `serverKey` cannot be sorted or filtered on a remote adapter, and says so.
+- Amounts compare as decimals, never as text or floats. **A value that does not compare with its column matches no `gt`, `gte`, `lt`, `lte` or `between`** (T-QS-22): "1,000" in an amount finds nothing rather than everything.
+- Empty values come last in both directions. An adapter that cannot do that says so (`sorting.nulls`).
+
+### It is an option
+
+`querySurface()` turns on search, slots, params and computed columns. Without it their methods return an error that names the option, and a grid does not carry the code (council v2-budgets r4).
+
+## Rejected
+
+- **One filter, put together by the app**: the start of the problem.
+- **Search as a filter only**: a server with a real text search could not use it, and a selection could not tell the two apart.
+- **Search in the app only**: each page would do its own waiting, its own columns and its own mistakes.
+- **Computed columns fixed at creation**: saved views bring their own.
+
+## Consequences
+
+- While a search that the server does itself or params are in force, "select all" is refused: the scope of a selection cannot hold them yet, and a select-all would take rows the user does not see. Bringing them into the scope adds to the contract of an adapter and is for the council.
+- `getEffectiveFilter()` commits a search that waits. A listener that calls it on every change ends the waiting.
+- In memory, a column that is drawn by the app now sorts and filters by `sortValue` and `filterValue`, where it used the raw field before.

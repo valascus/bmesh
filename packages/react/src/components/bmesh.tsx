@@ -6,7 +6,7 @@ import type { ReactElement } from "react";
 import type { GridApi } from "@bmesh/core";
 import { useGridApi } from "../hooks/use-grid-api";
 import type { BMeshChromeProps, BMeshProps } from "../types/bmesh-props";
-import { BMeshParts } from "./parts";
+import { BMeshParts, type BMeshGridProps, type BMeshHeaderProps } from "./parts";
 
 const BMeshComposed = <TRow,>({
   api,
@@ -15,6 +15,7 @@ const BMeshComposed = <TRow,>({
   api: GridApi<TRow>;
   props: BMeshChromeProps<TRow>;
 }): ReactElement => {
+  // What is left are the slots of the Body, and options of `useGridApi` that it does not read.
   const {
     toolbar,
     footer,
@@ -23,57 +24,22 @@ const BMeshComposed = <TRow,>({
     "aria-labelledby": ariaLabelledBy,
     renderColumnHeaderControls,
     renderColumnFilterControl,
-    customRenderers,
-    prefetchColumns,
-    renderLoading,
-    renderError,
-    renderEmpty,
-    renderBanner,
-    renderGroupRow,
-    renderChildRowsStatus,
-    renderDetail,
-    detailRowMinHeight,
-    detailRowMaxHeight,
-    actionsDisplayMax,
-    requestConfirm,
+    ...body
   } = props;
-  const gridAria = {
-    ...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {}),
-    ...(ariaLabelledBy !== undefined ? { "aria-labelledby": ariaLabelledBy } : {}),
-  };
-  const bodyProps = {
-    customRenderers,
-    prefetchColumns,
-    renderLoading,
-    renderError,
-    renderEmpty,
-    renderBanner,
-    renderGroupRow,
-    renderChildRowsStatus,
-    renderDetail,
-    detailRowMinHeight,
-    detailRowMaxHeight,
-    actionsDisplayMax,
-    requestConfirm,
-  };
-  // Drop undefined slots so `exactOptionalPropertyTypes` holds and Body sees only what was given.
-  const definedBodyProps = Object.fromEntries(
-    Object.entries(bodyProps).filter(([, value]) => value !== undefined),
-  );
-  const headerProps = {
-    ...(renderColumnHeaderControls ? { renderColumnHeaderControls } : {}),
-    ...(renderColumnFilterControl ? { renderColumnFilterControl } : {}),
-  };
+  const gridAria = { "aria-label": ariaLabel, "aria-labelledby": ariaLabelledBy };
+  const header = { renderColumnHeaderControls, renderColumnFilterControl };
   return (
     <BMeshParts.Root api={api}>
       {toolbar}
-      <BMeshParts.Grid {...gridAria}>
-        <BMeshParts.Header<TRow> {...headerProps} />
-        <BMeshParts.Body<TRow> {...definedBodyProps} />
-        {footer === undefined ? null : typeof footer === "function" ? (
+      <BMeshParts.Grid {...(gridAria as Omit<BMeshGridProps, "children">)}>
+        <BMeshParts.Header<TRow> {...(header as BMeshHeaderProps<TRow>)} />
+        <BMeshParts.Body<TRow> {...body} />
+        {typeof footer === "string" ? (
+          <BMeshParts.Footer<TRow> mode={footer} />
+        ) : typeof footer === "function" ? (
           <BMeshParts.Footer<TRow> renderFooter={footer} />
         ) : (
-          <BMeshParts.Footer<TRow> mode={footer} />
+          footer
         )}
       </BMeshParts.Grid>
       {overlay === undefined ? null : <BMeshParts.Overlay>{overlay}</BMeshParts.Overlay>}

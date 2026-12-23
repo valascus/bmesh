@@ -19,7 +19,7 @@ import type {
   TotalCountPrecision,
   TriState,
 } from "@bmesh/core";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import type { CustomRendererRegistry } from "./react-column-overlay";
 import type { UseGridApiOptions } from "../hooks/use-grid-api";
 import type { RequestConfirm } from "../interactions/run-row-action";
@@ -211,10 +211,14 @@ export interface ChildRowsStatusRenderContext {
 export interface FooterRenderContext<TRow> {
   readonly api: GridApi<TRow>;
   readonly totalCount: number | undefined;
+  /** `totalCount`, or how many rows are loaded while that is not known. */
   readonly rowCount: number;
+  /** How well the adapter counts: say "about" for `approximate`. */
+  readonly precision: TotalCountPrecision;
   readonly messages: MessageReader;
 }
 
+/** `<BMesh.Footer>` counts in every mode but `none`; sums are a part of their own, `<TotalsFooter>`. */
 export type BMeshFooterMode = "auto" | "totals" | "count" | "none";
 
 export interface BMeshSlots<_TRow> {
@@ -246,8 +250,8 @@ export interface BMeshChromeProps<TRow> extends BMeshSlots<TRow> {
   "aria-labelledby"?: string;
   /** App chrome rendered inside Root, above (outside) the Grid. */
   toolbar?: ReactNode;
-  /** Footer mode or a custom footer renderer. Default: no footer row. */
-  footer?: BMeshFooterMode | ((context: FooterRenderContext<TRow>) => ReactNode);
+  /** Footer mode, a custom footer renderer, or a footer row such as `<TotalsFooter />`. Default: none. */
+  footer?: BMeshFooterMode | ReactElement | ((context: FooterRenderContext<TRow>) => ReactNode);
   /** Rendered in a `<BMesh.Overlay>` inside Root. */
   overlay?: ReactNode;
 }

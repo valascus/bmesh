@@ -1,4 +1,4 @@
-import type { SortClause } from "@bmesh/core";
+import type { GridApi, SortClause } from "@bmesh/core";
 
 export type AriaSortValue = "ascending" | "descending" | "none";
 
@@ -70,24 +70,27 @@ export const computeBandRowIndex = (
 };
 
 /**
- * `aria-rowcount` (INV-18): h + d + k + data rows + rows after the data; -1 while the data size is
- * unknown. The number form keeps the old signature (pinned-top, pinned-bottom).
+ * `aria-rowcount` without footer rows (INV-18): header, pinned rows and data; -1 while the number of
+ * data rows is unknown or an estimate (E-23). A grouped view counts its display rows, not its leaves.
+ * A footer row comes after all of them, so its `aria-rowindex` is one more.
  */
-export const computeAriaRowCount = (
-  totalCount: number | undefined,
-  pinnedTopCount: number | AriaRowTerms = 0,
-  pinnedBottomCount = 0,
-): number => {
-  if (totalCount === undefined) return -1;
-  const t =
-    typeof pinnedTopCount === "number"
-      ? termsOf({ keepOnTop: pinnedTopCount, after: pinnedBottomCount })
-      : termsOf(pinnedTopCount);
-  return t.header + t.drafts + t.keepOnTop + totalCount + t.after;
-};
-
-export const computeAriaColCount = (counts: { start: number; main: number; end: number }): number =>
-  counts.start + counts.main + counts.end;
+export const ariaRowsOf =
+  <TRow>(
+    api: Pick<
+      GridApi<TRow>,
+      "_childRowCount" | "_groupedRowCount" | "getCapabilities" | "getSnapshot"
+    >,
+  ) =>
+  ({ groupBy }: { readonly groupBy: readonly unknown[] }): number => {
+    const { totalCount = -1, pinnedTop, pinnedBottom } = api.getSnapshot();
+    let size = api.getCapabilities().totalCount === "exact" ? totalCount : -1;
+    if (groupBy.length > 0) size = api._groupedRowCount();
+    else if (size >= 0) {
+      const lines = api._childRowCount?.() ?? 0;
+      size = lines < 0 ? -1 : size + lines;
+    }
+    return size < 0 ? -1 : 1 + pinnedTop.length + size + pinnedBottom.length;
+  };
 
 export const computeAriaSort = (
   direction: SortClause<unknown>["direction"] | undefined,
@@ -95,35 +98,4 @@ export const computeAriaSort = (
   if (direction === "asc") return "ascending";
   if (direction === "desc") return "descending";
   return "none";
-};
-
-export const gridAriaAttrs = (input: {
-  totalCount: number | undefined;
-  colCount: number;
-  busy: boolean;
-  pinnedTopCount?: number;
-  pinnedBottomCount?: number;
-  /** INV-18 d and footer rows (defaults 0). */
-  draftCount?: number;
-  footerRowCount?: number;
-}): {
-  "aria-colcount": number;
-  "aria-rowcount": number;
-  "aria-busy"?: true;
-} => {
-  const rowCount = computeAriaRowCount(input.totalCount, {
-    drafts: input.draftCount ?? 0,
-    keepOnTop: input.pinnedTopCount ?? 0,
-    after: (input.pinnedBottomCount ?? 0) + (input.footerRowCount ?? 0),
-  });
-  const attrs: {
-    "aria-colcount": number;
-    "aria-rowcount": number;
-    "aria-busy"?: true;
-  } = {
-    "aria-colcount": input.colCount,
-    "aria-rowcount": rowCount,
-  };
-  if (input.busy) attrs["aria-busy"] = true;
-  return attrs;
 };

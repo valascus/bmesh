@@ -1,7 +1,7 @@
 // usage: node speed-table.mjs <dir>: medians per version, with the lowest and highest run.
 import fs from "node:fs"; const d=process.argv[2]; const J=f=>JSON.parse(fs.readFileSync(d+"/"+f,"utf8"));
 const med=a=>{const s=[...a].sort((x,y)=>x-y); return s[s.length>>1]}; const files=fs.readdirSync(d);
-const vs=[...new Set(files.filter(f=>/^grid-/.test(f)).map(f=>f.replace(/^grid-(.*)-\d+\.json$/,"$1")))].sort();
+const vs=[...new Set(files.filter(f=>f.startsWith("grid-")).map(f=>f.replace(/^grid-(.*)-\d+\.json$/,"$1")))].sort();
 const of=(k,v)=>files.filter(f=>f.startsWith(`${k}-${v}-`)&&/^\d+\.json$/.test(f.slice(k.length+v.length+2))).map(J);
 const G=Object.fromEntries(vs.map(v=>[v,of("grid",v)])), S=Object.fromEntries(vs.map(v=>[v,of("group",v)]));
 console.log("".padEnd(30)+"limit".padEnd(7)+vs.map(v=>v.padEnd(18)).join(""));

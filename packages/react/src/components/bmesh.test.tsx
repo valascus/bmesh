@@ -56,6 +56,8 @@ const makeApi = (): GridApi<Row> => {
     getSelectionCount: () => ({ value: 0, precision: "exact" as const }),
     getSnapshot: () => snapshot,
     getCapabilities: () => defaultInMemoryCapabilities(),
+    getFilterSlots: () => ({}),
+    getSearch: () => undefined,
     subscribeCell: () => () => {},
     subscribeRow: () => () => {},
     subscribeViewport: () => () => {},
