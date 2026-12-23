@@ -41,3 +41,37 @@ test("header and pinned cells remain anchored while scrolling", async ({ page })
   expect(Math.abs(after.headerTop! - before.headerTop!)).toBeLessThanOrEqual(2);
   expect(Math.abs(after.pinnedLeft! - before.pinnedLeft!)).toBeLessThanOrEqual(2);
 });
+
+test("T-CP-42 the compositor moves the pinned rows sideways, with the rows of the body", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 420, height: 700 });
+  await page.goto("/?example=sticky-pinned");
+  await expect(page.locator(".bmesh-row").first()).toBeVisible();
+  const cellsAt = () =>
+    page.evaluate(() => {
+      const column = document
+        .querySelector(".bmesh-row .bmesh-row-inner [data-bmesh-column-id]")!
+        .getAttribute("data-bmesh-column-id");
+      const left = (row: string) =>
+        document
+          .querySelector(`${row} .bmesh-row-inner [data-bmesh-column-id="${column}"]`)!
+          .getBoundingClientRect().left;
+      return [".bmesh-row", ".bmesh-pinned-top", ".bmesh-pinned-bottom"].map(left);
+    });
+  const before = await cellsAt();
+  const by = await page.locator(".bmesh-viewport").evaluate((element) => {
+    element.scrollLeft = 60;
+    return element.scrollLeft;
+  });
+  expect(by, "the fixture must overflow horizontally").toBeGreaterThan(20);
+  await expect
+    .poll(async () => (await cellsAt()).map((left, i) => Math.round(before[i]! - left)))
+    .toEqual([by, by, by]);
+  const written = await page
+    .locator(".bmesh-pinned-panel")
+    .evaluateAll((all) =>
+      all.map((panel) => (panel as HTMLElement).style.getPropertyValue("--bmesh-scroll-x")),
+    );
+  expect(written, "no script write in a scroll frame").toEqual(["0px", "0px"]);
+});

@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { Sel, createGrid, interactionOf, scopedSelection, type GridApi } from "@bmesh/core";
+import {
+  Sel,
+  createGrid,
+  densityOf,
+  interactionOf,
+  scopedSelection,
+  type GridApi,
+} from "@bmesh/core";
 import { createManualScheduler, type ManualScheduler } from "@bmesh/core/testing";
 import { makeCountingAdapter, testGetRowId, type TestRow } from "../hooks/test-adapters";
 import { gridSourceOf } from "./grid-source";
@@ -46,6 +53,35 @@ describe("gridSourceOf (snapshot adapter)", () => {
       source.subscribeSnapshot(() => {}),
     ];
     expect(spy).toHaveBeenCalledTimes(1);
+    for (const off of offs) off();
+  });
+
+  it("T-RN-24 tells of other words once, and never of a scroll", async () => {
+    const { api, scheduler } = await startedGrid();
+    const source = gridSourceOf(api);
+    const words = vi.fn();
+    const all = vi.fn();
+    const offs = [source.subscribeWords(words), source.subscribeSnapshot(all)];
+    api.setViewport({ scrollLeft: 10 });
+    await drain(scheduler);
+    words.mockClear(); // the first publication says what the words are
+    all.mockClear();
+
+    api.setViewport({ scrollLeft: 40 });
+    await drain(scheduler);
+    api.setViewport({ scrollTop: 64 });
+    await drain(scheduler);
+    expect(all).toHaveBeenCalled();
+    expect(words).not.toHaveBeenCalled();
+
+    api.setMessages({ "grid.loading": "Wait" });
+    api.setViewport({ scrollLeft: 0 });
+    await drain(scheduler);
+    expect(words).toHaveBeenCalledTimes(1);
+    api.setLocale("de-DE");
+    api.setViewport({ scrollLeft: 20 });
+    await drain(scheduler);
+    expect(words).toHaveBeenCalledTimes(2);
     for (const off of offs) off();
   });
 
@@ -301,5 +337,43 @@ describe("gridSourceOf (snapshot adapter)", () => {
     expect(unsubscribe).not.toHaveBeenCalled();
     b();
     expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("T-CP-44 what a selector reads is what the grid has", () => {
+  it("the look: the one that was set, and its listeners hear of it", async () => {
+    const { api } = await startedGrid();
+    const source = gridSourceOf(api);
+    densityOf(api).setLook({ banded: false });
+    expect(source.getSelectorState().look).toEqual({ banded: false, lines: "all" });
+    const heard = vi.fn();
+    const off = source.subscribeChrome(heard);
+    densityOf(api).setLook({ lines: "none" });
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(source.getSelectorState().look).toEqual({ banded: false, lines: "none" });
+    const state = source.getSelectorState();
+    densityOf(api).setLook({ lines: "none" });
+    expect(source.getSelectorState()).toBe(state);
+    off();
+    densityOf(api).setLook({ lines: "all" });
+    expect(heard).toHaveBeenCalledTimes(1);
+    api.destroy();
+  });
+
+  it.each(["exact", "approximate"] as const)("a count that is %s says so", async (totalCount) => {
+    const scheduler = createManualScheduler();
+    const { adapter } = makeCountingAdapter();
+    const api = createGrid<TestRow>({
+      adapter: { ...adapter, capabilities: { ...adapter.capabilities, totalCount } },
+      getRowId: testGetRowId,
+      scheduler,
+    });
+    api.start();
+    expect(gridSourceOf(api).getSelectorState().totalCountPrecision).toBe("none");
+    await drain(scheduler);
+    const { totalCount: total, totalCountPrecision } = gridSourceOf(api).getSelectorState();
+    expect(total).toBeGreaterThan(0);
+    expect(totalCountPrecision).toBe(totalCount);
+    api.destroy();
   });
 });

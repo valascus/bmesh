@@ -33,6 +33,16 @@ that there is none. A view that is rejected, or that names columns the grid does
 on the console, in production too. `initial` is read once per `gridKey`: give a view that loads later to
 `applyViewState`.
 
+A page can have a default view of its own, `defaults` (`ViewDefaults`: `sort`, `groupBy` and `filters`):
+
+```ts
+viewState({ initial: saved, defaults: { sort: [{ columnId: "date", direction: "desc" }] } });
+```
+
+The grid opens with it when there is no `initial`, `resetViewState()` goes back to it, and `isDirty` of
+`useViewState` compares with it. The columns of the default view are as their definitions say: `hidden`,
+`width`, `pinned` and the order. Use it instead of a sort in `initialState`, not with one.
+
 Without the option (its type is `ViewStateModel`) `getViewState`, `getDefaultViewState`,
 `subscribeViewState` and `useViewState` throw a `GridConfigError`, and `applyViewState` and
 `resetViewState` return an error. An empty view would be worse: the app could save it over a real one.

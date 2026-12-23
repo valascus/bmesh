@@ -75,10 +75,10 @@ export const BUNDLE_CAPS = {
    */
   productPageGzipBytes: 136 * 1024,
   /**
-   * The product page plus every part of P8-d (`s-product-columns`): 14,626 B over the page (council r9, Y3),
-   * on a tree where the page has 137,742.
+   * Every part of P8-d (`s-product-columns`), over the product page of the same tree: measured 14,200 plus 3%
+   * (council r9, Y3).
    */
-  productColumnsGzipBytes: 152_368,
+  columnPartsGzipBytes: 14_626,
   /** Canary: a `useGridApi`-only import with `@bmesh/core` external. */
   canaryReactGzipBytes: 3.5 * 1024,
   /** Canary: a `GridConfigError`-only import from `@bmesh/core`. */
@@ -471,9 +471,30 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     id: "PF-BUNDLE-COLUMNS",
     metric: "Gzip size of the product page plus column menu, chooser and toolbar with their models",
     budget:
-      "<= 142.1 KB (measured 140.7 when P8-d landed, on the page of council r8, plus 1%), provisional",
+      "<= 14,626 B over the product page of the same tree (council r9, Y3); the whole page is reported",
     unit: "bytes",
-    limits: { productColumnsGzipBytes: BUNDLE_CAPS.productColumnsGzipBytes },
+    limits: { columnPartsGzipBytes: BUNDLE_CAPS.columnPartsGzipBytes },
+    reported: ["productColumnsGzipBytes"],
+    regressionKey: null,
+    measuredBy: ["T-BN-07"],
+    gatePhase: "P8",
+    gating: true,
+  },
+  {
+    id: "PF-BUNDLE-OPT-IN",
+    metric: "Minified size of each part that a page may add, over the product page",
+    budget:
+      "each at most 3% over its recorded size (council r9, Y3); the page with everything is reported, and the owner is told",
+    unit: "bytes",
+    // Minified and not gzip: the gzip of a small part moves by 60 to 180 B with the rest of the page, which is
+    // more than 3% of it. Recorded on 2026-12-23: 10,440, 12,694, 3,776 and 3,916 B; gzip 4.1, 5.1, 1.3 and 1.4 KB.
+    limits: {
+      "block-export": 10_753,
+      "cell-copy": 13_074,
+      "open-row": 3_889,
+      "keep-on-top": 4_033,
+    },
+    reported: ["everythingGzipBytes"],
     regressionKey: null,
     measuredBy: ["T-BN-07"],
     gatePhase: "P8",

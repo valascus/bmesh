@@ -887,6 +887,20 @@ describe("getSelectionSummary", () => {
     expect(out.ok && out.value.byDimension[0]?.value).toBe("9.90");
   });
 
+  it("T-SL-23 a row left out of a select-all that lands again as it was does not make it stale", async () => {
+    const t = setup({ blockCache: { blockSize: 20, maxBlocks: 6 } });
+    await t.drain();
+    t.grid.selectAllMatching();
+    t.grid.deselectRows(["r0"]);
+    await getSelectionSummary(t.grid, { aggregations });
+    for (const scrollTop of [3_000, 6_000, 9_000, 12_000, 0]) {
+      t.grid.setViewport({ scrollTop });
+      await t.drain();
+    }
+    expect(t.grid.getRow("r0")).toBeDefined();
+    expect(peekSelectionSummary(t.grid, { aggregations })?.stale).toBe(false);
+  });
+
   it("T-SL-23 without summariseSelection it is an error, never a partial sum", async () => {
     const t = setup({}, ["summariseSelection"]);
     await t.drain();

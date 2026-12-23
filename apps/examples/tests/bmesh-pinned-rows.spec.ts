@@ -121,3 +121,62 @@ test("T-RN-22 a pinned pane leaves the line at the bottom of its row free", asyn
   expect(rows.length).toBeGreaterThan(10);
   for (const row of rows) expect(row).toEqual({ line: 1, above: 0, below: 1 });
 });
+
+test("T-CP-43 panes stick only while the columns do not fit, and are never late", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 900 });
+  await page.goto("/?example=items-workbench");
+  await expect(page.locator(".bmesh-row [data-bmesh-column-id]").first()).toBeVisible();
+  const pane = page.locator(".bmesh-viewport .bmesh-row > .bmesh-pane-end").first();
+  const isAsked = await page.evaluate(() => CSS.supports("container-type", "scroll-state"));
+  const free = isAsked ? "relative" : "sticky";
+  await expect(pane).toHaveCSS("position", free);
+
+  // What a frame painted is what the next one finds before anything changes: read there, in each frame.
+  const late = await page.evaluate(async () => {
+    const root = document.querySelector<HTMLElement>(".iw-page")!;
+    const viewport = root.querySelector<HTMLElement>(".bmesh-viewport")!;
+    const { standard } = (
+      window as unknown as {
+        itemsWorkbench: {
+          apis: { standard: { setColumnWidth(id: string, width: number): unknown } };
+        };
+      }
+    ).itemsWorkbench.apis;
+    const frame = () => new Promise(requestAnimationFrame);
+    const out: string[] = [];
+    let scrollable = 0;
+    const act = async (name: string, change: () => void): Promise<void> => {
+      await frame();
+      change();
+      for (let i = 1; i <= 12; i += 1) {
+        await frame();
+        const view = viewport.getBoundingClientRect();
+        const right = view.left + viewport.clientLeft + viewport.clientWidth;
+        if (viewport.scrollWidth > viewport.clientWidth) scrollable += 1;
+        const [start, end] = [".bmesh-pane-start", ".bmesh-pane-end"].map((side) =>
+          viewport.querySelector(`.bmesh-row > ${side}`)!.getBoundingClientRect(),
+        );
+        const off = Math.max(
+          Math.abs(start!.left - view.left - viewport.clientLeft),
+          // While the columns fit, the last pane ends where the row does.
+          Math.max(0, end!.right - right),
+        );
+        if (off > 1) out.push(`${name}, frame ${i}: ${off} px`);
+      }
+    };
+    await act("a smaller page", () => (root.style.inlineSize = "1200px"));
+    await act("a scroll", () => (viewport.scrollLeft = 200));
+    await act("a larger page", () => (root.style.inlineSize = ""));
+    await act("a wider column", () => void standard.setColumnWidth("description", 900));
+    await act("a scroll", () => (viewport.scrollLeft = 200));
+    await act("a narrower column", () => void standard.setColumnWidth("description", 200));
+    return { out, scrollable };
+  });
+  expect(late.out).toEqual([]);
+  expect(late.scrollable, "frames that could scroll sideways").toBeGreaterThan(30);
+  await expect(pane).toHaveCSS("position", free);
+  await page.setViewportSize({ width: 1200, height: 900 });
+  await expect(pane).toHaveCSS("position", "sticky");
+});

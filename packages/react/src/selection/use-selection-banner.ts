@@ -12,6 +12,8 @@ export interface SelectionBannerCopy {
 }
 
 export interface SelectionBannerContext extends SelectionBannerCopy {
+  /** The grid, which gets the focus of a banner that goes away with its own act. */
+  api: GridApi<unknown>;
   visible: boolean;
   /** Every matching row is selected; false once one was unticked: show `selectedCount` then. */
   isAllMatching: boolean;
@@ -55,6 +57,7 @@ export const useSelectionBanner = <TRow>(api: GridApi<TRow>): SelectionBannerCon
     (base === "all" || (rules.size + include.size > 0 && hasMoreThanLoaded));
 
   return {
+    api: api as GridApi<unknown>,
     visible,
     isAllMatching,
     canSelectAll: offered.ok,

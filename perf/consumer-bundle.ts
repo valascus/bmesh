@@ -31,6 +31,8 @@
  *                  with their models; `@base-ui/react` is left out (a gate of its own, council r8, Z3)
  *   t-columns-model p with `useColumnChooser` and `useToolbarModel` alone, for an app with its own
  *                  design system (report only)
+ *   o-*            p with one of the optional parts that a page may add (PF-BUNDLE-OPT-IN)
+ *   u-everything   s with all of those and all of @bmesh/editing (report only: the owner is told, r9)
  *   d-canary       `import { useGridApi } from "@bmesh/react"` alone, core bundled in (report only: it can
  *                  never be smaller than createGrid)
  *   e-canary-react the same import with `@bmesh/core` external (PF-BUNDLE-CANARY: React tree-shaking)
@@ -98,6 +100,21 @@ const PAGE_PARTS = {
   },
 } as const satisfies Readonly<Record<string, PagePart>>;
 
+/** Parts that a page may add to it, each with a recorded size (PF-BUNDLE-OPT-IN; council r9, Y3). */
+const OPT_IN = {
+  "block-export": { core: "blockExport", option: "exporter: blockExport()" },
+  "cell-copy": { react: "cellCopy", option: "copier: cellCopy()" },
+  "open-row": { core: "trackOpenRow", option: "openRow: trackOpenRow()" },
+  "keep-on-top": { core: "keepOnTop", option: "keepOnTop: keepOnTop()" },
+} as const satisfies Readonly<Record<string, PagePart>>;
+
+const importsOf = (parts: readonly PagePart[]): string =>
+  (["core", "react"] as const)
+    .map((name) => [name, parts.flatMap((part) => part[name] ?? [])] as const)
+    .filter(([, names]) => names.length > 0)
+    .map(([name, names]) => `import { ${names.join(", ")} } from "@bmesh/${name}";`)
+    .join(" ");
+
 /** The scenario of the page without each part. */
 export const WITHOUT_PART: Readonly<Record<string, string>> = Object.fromEntries(
   Object.keys(PAGE_PARTS).map((part) => [part, `p-without-${part}`]),
@@ -132,6 +149,12 @@ const App = () => {
 createRoot(document.getElementById("app")).render(createElement(App));
 `;
 };
+
+/** Everything of P8-d: column menu, "+", chooser and toolbar parts. */
+const COLUMN_PARTS = `import { BMeshColumnChooser, BMeshColumnHeaderControls, BMeshToolbarCustomise, BMeshToolbarFilters, BMeshToolbarGroups, BMeshToolbarSearch, BMeshToolbarSort } from "@bmesh/base-ui"; import { useToolbarModel } from "@bmesh/react";
+const parts = [BMeshColumnChooser, BMeshToolbarCustomise, BMeshToolbarFilters, BMeshToolbarGroups, BMeshToolbarSearch, BMeshToolbarSort];
+const Toolbar = ({ api }) => { const model = useToolbarModel(api); return parts.map((part) => createElement(part, { key: part.name, api, model })); };`;
+const COLUMN_PROPS = `renderColumnHeaderControls: (context) => createElement(BMeshColumnHeaderControls, { context, insert: true })`;
 
 const ENTRIES: Readonly<Record<string, string>> = {
   "a-typical": `
@@ -173,20 +196,32 @@ globalThis.__grid = createGrid({ adapter, getRowId, ...options });
     `import { BMeshBulkToolbar, BMeshColumnHeaderControls, BMeshSelectAllBanner, DefaultFilterChipBar } from "@bmesh/base-ui";`,
     `...[BMeshBulkToolbar, BMeshColumnHeaderControls, BMeshSelectAllBanner, DefaultFilterChipBar].map((part) => createElement(part, { key: part.name, api })), `,
   ),
-  "s-product-columns": productPage(
-    `import { BMeshColumnChooser, BMeshColumnHeaderControls, BMeshToolbarCustomise, BMeshToolbarFilters, BMeshToolbarGroups, BMeshToolbarSearch, BMeshToolbarSort } from "@bmesh/base-ui"; import { useToolbarModel } from "@bmesh/react";
-const parts = [BMeshColumnChooser, BMeshToolbarCustomise, BMeshToolbarFilters, BMeshToolbarGroups, BMeshToolbarSearch, BMeshToolbarSort];
-const Toolbar = ({ api }) => { const model = useToolbarModel(api); return parts.map((part) => createElement(part, { key: part.name, api, model })); };`,
-    `createElement(Toolbar, { api }), `,
-    undefined,
-    {
-      props: `renderColumnHeaderControls: (context) => createElement(BMeshColumnHeaderControls, { context, insert: true })`,
-    },
-  ),
+  "s-product-columns": productPage(COLUMN_PARTS, `createElement(Toolbar, { api }), `, undefined, {
+    props: COLUMN_PROPS,
+  }),
   "t-columns-model": productPage(
     `import { useColumnChooser, useToolbarModel } from "@bmesh/react";
 const Models = ({ api }) => { globalThis.__models = [useColumnChooser(api), useToolbarModel(api)]; return null; };`,
     `createElement(Models, { api }), `,
+  ),
+  ...Object.fromEntries(
+    Object.entries(OPT_IN).map(([name, part]) => [
+      `o-${name}`,
+      productPage(importsOf([part]), "", undefined, { options: part.option }),
+    ]),
+  ),
+  "u-everything": productPage(
+    `${COLUMN_PARTS} ${importsOf(Object.values(OPT_IN))}
+import * as editing from "@bmesh/editing"; import * as editingParts from "@bmesh/editing/react";
+globalThis.__editing = [editing, editingParts];`,
+    `createElement(Toolbar, { api }), `,
+    undefined,
+    {
+      options: Object.values(OPT_IN)
+        .map(({ option }) => option)
+        .join(", "),
+      props: COLUMN_PROPS,
+    },
   ),
   "d-canary": `
 import { useGridApi } from "@bmesh/react";
@@ -210,6 +245,7 @@ const EXTRA_EXTERNAL: Readonly<Record<string, readonly string[]>> = {
   "e-canary-react": ["@bmesh/core"],
   "q-product-ui": ["@base-ui/react", "@base-ui/react/*"],
   "s-product-columns": ["@base-ui/react", "@base-ui/react/*"],
+  "u-everything": ["@base-ui/react", "@base-ui/react/*"],
 };
 
 const compress = (text: string, scenario: string, minBytes: number): ScenarioSize => ({
@@ -232,14 +268,14 @@ const srcPlugin = (root: string): Bun.BunPlugin => ({
 });
 
 /**
- * A scratch consumer project whose `node_modules/@bmesh/{core,react,base-ui}` are junctions to the
+ * A scratch consumer project whose `node_modules/@bmesh/{core,react,base-ui,editing}` are junctions to the
  * workspace packages, so `@bmesh/*` resolves as it does for an installed consumer: through each
  * package's `exports` map to `dist`, with its `sideEffects` field honoured.
  */
 const makeConsumerProject = (root: string): string => {
   const dir = mkdtempSync(join(tmpdir(), "bmesh-consumer-"));
   mkdirSync(join(dir, "node_modules", "@bmesh"), { recursive: true });
-  for (const pkg of ["core", "react", "base-ui"]) {
+  for (const pkg of ["core", "react", "base-ui", "editing"]) {
     symlinkSync(join(root, "packages", pkg), join(dir, "node_modules", "@bmesh", pkg), "junction");
   }
   return dir;
@@ -354,6 +390,21 @@ const wholeDistBytes = (
   wholeDistReactGzipBytes: entryGzipBytes(join(root, "packages/react/dist/index.js")),
 });
 
+/** Bytes that each optional part adds to the product page. */
+export const optInSizes = (
+  sizes: readonly Pick<ScenarioSize, "scenario" | "gzipBytes" | "minBytes">[],
+  of: "gzipBytes" | "minBytes",
+): Readonly<Record<string, number>> => {
+  const sizeOf = (scenario: string) => sizes.find((size) => size.scenario === scenario)?.[of];
+  const page = sizeOf("p-product-page");
+  return Object.fromEntries(
+    Object.keys(OPT_IN).flatMap((part) => {
+      const whole = sizeOf(`o-${part}`);
+      return page === undefined || whole === undefined ? [] : [[part, whole - page]];
+    }),
+  );
+};
+
 /** Gzip bytes that each part adds to the product page: the page less the page without it. */
 export const partSizes = (
   sizes: readonly Pick<ScenarioSize, "scenario" | "gzipBytes">[],
@@ -390,6 +441,13 @@ const main = async (): Promise<number> => {
   process.stdout.write("parts of p-product-page (gzip bytes, the page less the page without it)\n");
   for (const [part, bytes] of Object.entries(partSizes(sizes))) {
     process.stdout.write(`  ${part.padEnd(14)} ${String(bytes).padStart(6)}  ${kb(bytes)} KB\n`);
+  }
+
+  process.stdout.write("parts that a page may add (bytes over p-product-page: minified, gzip)\n");
+  const gzipped = optInSizes(sizes, "gzipBytes");
+  for (const [part, bytes] of Object.entries(optInSizes(sizes, "minBytes"))) {
+    const packed = String(gzipped[part]).padStart(6);
+    process.stdout.write(`  ${part.padEnd(14)} ${String(bytes).padStart(6)} ${packed}\n`);
   }
 
   const jsonFile = valueOf("--json");

@@ -183,6 +183,10 @@ export type UseGridApiOptions<TRow> = CurrentUseGridApiOptions<TRow> & {
   /** undefined: internal live region. false: silent. function: the app announces. */
   readonly announcer?: false | ((message: string, kind: AnnouncementKind) => void);
   readonly getTestId?: (part: GridPart) => string | undefined;
+  /**
+   * Menus and popovers render into it, e.g. to get the theme of the page. Make the element before the first
+   * render: one that comes from `ref={setContainer}` renders the whole page a second time before its rows.
+   */
   readonly portalContainer?: HTMLElement | null;
   /** Defer "initial" until the viewport has a non-zero size (default true). */
   readonly deferUntilSized?: boolean;

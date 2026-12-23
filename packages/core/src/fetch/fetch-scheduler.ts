@@ -88,6 +88,7 @@ export interface FetchSchedulerOptions {
   readonly maxRowsPerRequest: number;
   readonly maxLoadedRows?: number | undefined;
   readonly initialRange?: Range | undefined;
+  readonly scrollOnQueryChange?: "top" | "keep" | undefined;
   /** Resolved block cache policy (§7.3). `blockSize` is capped at the maximum page per adapter. */
   readonly blockPolicy: BlockCachePolicy;
   /** App-shared scheduler (D-8); default a private one with `blockPolicy.maxConcurrent`. */
@@ -183,7 +184,10 @@ export interface FetchSchedulerDeps<TRow> {
     getSnapshot(): GridSnapshot<TRow>;
     dispatch(event: StateEvent<TRow>): void;
   };
-  readonly viewport: Pick<ViewportController<TRow>, "withLive" | "planRange" | "publishPending">;
+  readonly viewport: Pick<
+    ViewportController<TRow>,
+    "withLive" | "planRange" | "publishPending" | "toTop"
+  >;
   readonly projection: Pick<
     LegacyProjection<TRow>,
     "scrollExtent" | "setAdapterPinned" | "settle" | "republish" | "row"
@@ -1269,8 +1273,29 @@ export const createFetchScheduler = <TRow>(
     (query.isGrouped() ? deps.groups().tree().cache : blockCache).recheck();
   };
 
+  let placedKey: string | undefined;
+  /**
+   * Another query starts at its top (§8.10.3). Not the first one, one that was undone before it was
+   * asked for, or one that reads more of the same rows.
+   */
+  const placeQuery = (): void => {
+    const key = query.rowKey();
+    if (
+      placedKey !== undefined &&
+      placedKey !== key &&
+      options.scrollOnQueryChange !== "keep" &&
+      pendingPlanReason?.kind === "query-changed" &&
+      pendingPlanReason.facets.some((f) => f !== "aggregations" && f !== "computedColumns")
+    ) {
+      viewport.toTop();
+      lastPlannedScrollTop = 0;
+    }
+    placedKey = key;
+  };
+
   const planAndFetch = (): void => {
     if (!ctx.isLive()) return;
+    placeQuery();
     cancelPlan(); // this plan covers whatever else was scheduled
     if (pendingPlanReason?.kind === "query-changed" && !queryPlannedThisFrame) {
       queryPlannedThisFrame = true;
@@ -1349,6 +1374,7 @@ export const createFetchScheduler = <TRow>(
 
   const initial = (): void => {
     if (!ctx.isLive()) return;
+    placeQuery();
     viewport.publishPending(); // a scroll made while the grid was stopped
     if (query.isGrouped()) {
       noteReason(firstFetchReason);

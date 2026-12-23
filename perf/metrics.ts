@@ -23,7 +23,7 @@
  *   pf-leak.json         T-LC-06 / T-PF-12 200 StrictMode cycles (`bunx playwright test --grep "@perf memory"`)
  */
 import { existsSync, readFileSync } from "node:fs";
-import { partSizes } from "./consumer-bundle.ts";
+import { optInSizes, partSizes } from "./consumer-bundle.ts";
 import { join } from "node:path";
 import {
   GROUP_OVER_FLOOR_TARGET,
@@ -149,6 +149,10 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
     : undefined;
   const consumerGzip = (scenario: string): number | undefined =>
     num(consumer?.find((entry) => entry.scenario === scenario)?.gzipBytes);
+  const over = (scenario: string, base: string): number | undefined => {
+    const [whole, rest] = [consumerGzip(scenario), consumerGzip(base)];
+    return whole === undefined || rest === undefined ? undefined : whole - rest;
+  };
   const fetchSession = readJson(dir, "fetch-session.json");
   const grouped = readJson(dir, "browser-finance-split-grouped.json");
   const groupSample = (level: "groupsOfGroups" | "groupsOfRows", kind: string) =>
@@ -510,8 +514,19 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
   );
   add(
     "PF-BUNDLE-COLUMNS",
-    { productColumnsGzipBytes: consumerGzip("s-product-columns") },
-    "consumer-bundle.json (scenario s-product-columns)",
+    {
+      columnPartsGzipBytes: over("s-product-columns", "p-product-page"),
+      productColumnsGzipBytes: consumerGzip("s-product-columns"),
+    },
+    "consumer-bundle.json (scenario s-product-columns, less p-product-page)",
+  );
+  add(
+    "PF-BUNDLE-OPT-IN",
+    {
+      ...optInSizes(consumer ?? [], "minBytes"),
+      everythingGzipBytes: consumerGzip("u-everything"),
+    },
+    "consumer-bundle.json (scenarios o-*, less p-product-page; u-everything)",
   );
   add(
     "PF-BUNDLE-CANARY",

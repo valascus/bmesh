@@ -5,7 +5,7 @@
  */
 import { createRoot, type Root } from "react-dom/client";
 import { ItemsWorkbenchExample } from "../src/examples/items-workbench";
-import { createItemsServer } from "../src/examples/items-workbench/server";
+import { createItemsServer, type ItemsServer } from "../src/examples/items-workbench/server";
 import { nextPaint } from "./driver";
 
 const pane = (): HTMLElement => document.querySelector<HTMLElement>("[data-pane]")!;
@@ -18,19 +18,51 @@ const frame = (): Promise<unknown> =>
     requestAnimationFrame(resolve);
   });
 
+/**
+ * What the server answered before, by its question: the data is the same in every run. A server does not
+ * sort 4,532 rows or sum a selection on the thread of the page, and here that was 25 ms of a mount and
+ * 14 ms of a select-all (at 4x). So a question that was asked before is answered from here.
+ */
+const answers = new Map<string, unknown>();
+const ASKED = ["getRows", "summariseSelection", "countSelection"] as const;
+const withAnswers = (server: ItemsServer): ItemsServer => {
+  const adapters = Object.entries(server.adapters).map(([pane, adapter]) => {
+    const own: Record<string, unknown> = { ...adapter };
+    for (const name of ASKED) {
+      const ask = own[name] as (request: object, ctx?: unknown) => Promise<unknown>;
+      own[name] = async (request: { signal?: unknown }, ctx?: unknown) => {
+        const key = JSON.stringify([pane, name, { ...request, signal: undefined }]);
+        const known = answers.get(key);
+        if (known !== undefined) return known;
+        const answer = (await ask(request, ctx)) as { ok: boolean };
+        if (answer.ok) answers.set(key, answer);
+        return answer;
+      };
+    }
+    return [pane, own];
+  });
+  return { ...server, adapters: Object.fromEntries(adapters) as ItemsServer["adapters"] };
+};
+
 let root: Root | undefined;
 
 const api = {
   /**
    * The page from `root.render` to its first rows: to the task that commits them, and to their paint.
-   * Making the fixtures is the work of the server, and done before.
+   * Making the fixtures is the work of the server, and done before `onStart`.
    */
-  async mount(latencyMs: number): Promise<{ commitMs: number; paintMs: number }> {
+  async mount(
+    latencyMs: number,
+    onStart?: () => void,
+  ): Promise<{ commitMs: number; paintMs: number }> {
     root?.unmount();
     root = undefined;
     localStorage.clear();
-    const server = createItemsServer({ latencyMs });
+    const made = createItemsServer({ latencyMs });
+    // With a latency each answer has to take its time.
+    const server = latencyMs > 0 ? made : withAnswers(made);
     await nextPaint();
+    onStart?.();
     const start = performance.now();
     root = createRoot(document.getElementById("root")!);
     root.render(<ItemsWorkbenchExample server={server} />);

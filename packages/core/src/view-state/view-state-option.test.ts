@@ -3,7 +3,7 @@ import { createGrid } from "../grid/create-grid";
 import { GridConfigError } from "../grid/grid-config-error";
 import type { CreateGridOptions } from "../grid/grid-api";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
-import type { ViewState } from "./view-state";
+import { diffViewState, type ViewState } from "./view-state";
 import { viewState } from "./view-state-controller";
 
 interface Row {
@@ -91,4 +91,42 @@ it("T-VS-18 no saved view yet (`null` or `undefined`) is not an error", () => {
     expect(api.getViewState()).toEqual(api.getDefaultViewState());
   }
   expect(errors).not.toHaveBeenCalled();
+});
+
+describe("T-VS-37 a default view of the page's own", () => {
+  const sort = [{ columnId: "amount", direction: "desc" }] as const;
+
+  it("opens the grid, in the first request, and is what Reset goes back to", async () => {
+    const { api, getRows } = setup({ viewState: viewState({ defaults: { sort } }) });
+    await vi.waitFor(() => expect(getRows).toHaveBeenCalled());
+    expect(getRows.mock.calls[0]![0].sort).toEqual([{ field: "amount", direction: "desc" }]);
+    expect(api.getDefaultViewState().sort).toEqual(sort);
+    // As the page opens, nothing is changed.
+    expect(diffViewState(api.getViewState(), api.getDefaultViewState())).toEqual([]);
+
+    api.setSort([]);
+    api.setColumnVisibility("id", false);
+    expect(diffViewState(api.getViewState(), api.getDefaultViewState())).toEqual([
+      "hidden",
+      "sort",
+    ]);
+    expect(api.resetViewState().ok).toBe(true);
+    expect(diffViewState(api.getViewState(), api.getDefaultViewState())).toEqual([]);
+    expect(api.getViewState().sort).toEqual(sort);
+    api.destroy();
+  });
+
+  it("a saved view goes before it, also one without a sort", () => {
+    const initial = saved({ sort: [] });
+    const { api } = setup({ viewState: viewState({ initial, defaults: { sort } }) });
+    expect(api.getViewState().sort).toEqual([]);
+    expect(diffViewState(api.getViewState(), api.getDefaultViewState())).toEqual(["sort"]);
+    api.destroy();
+  });
+
+  it("without it the default is as before: the columns as they are defined, and no sort", () => {
+    const { api } = setup({ viewState: viewState() });
+    expect(api.getDefaultViewState()).toMatchObject({ sort: [], groupBy: [], filters: {} });
+    api.destroy();
+  });
 });

@@ -14,11 +14,11 @@ import {
   useGridAnnouncer,
   type ColumnHeaderSlotContext,
   type ColumnWidthOptions,
+  useGridSelector,
 } from "@bmesh/react";
 import type { ReactNode } from "react";
 import { catalogText } from "./catalog-text";
 import { HiddenColumnItems } from "./column-insert";
-import { defaultFilterMessages } from "./filter-messages";
 import { useHeaderMenu, type Direction } from "./use-header-menu";
 
 export interface BMeshColumnMenuProps<TRow> {
@@ -43,26 +43,17 @@ const COLUMN_MENU_KEYS = [
 
 type ColumnMenuKey = (typeof COLUMN_MENU_KEYS)[number];
 
-export const columnMenuMessageFallbacks = Object.fromEntries(
-  COLUMN_MENU_KEYS.map((key) => {
+/** For an app that reads the messages itself. */
+export const columnMenuMessageFallbacks = /* @__PURE__ */ Object.fromEntries(
+  /* @__PURE__ */ COLUMN_MENU_KEYS.map((key) => {
     const value = defaultMessages[`bmesh.columnMenu.${key}`];
     if (typeof value !== "string") throw new Error(`Expected string message for ${key}`);
     return [key, value] as const;
   }),
 ) as Record<ColumnMenuKey, string>;
 
-const readLabel = <TRow,>(
-  context: ColumnHeaderSlotContext<TRow>,
-  key: keyof typeof columnMenuMessageFallbacks,
-): string => context.messages(`bmesh.columnMenu.${key}`, columnMenuMessageFallbacks[key]);
-
-const interpolateLabel = (template: string, label: string): string =>
-  template.replaceAll("{label}", label);
-
-const readColumnActionLabel = <TRow,>(
-  context: ColumnHeaderSlotContext<TRow>,
-  key: "column.groupBy" | "column.ungroup",
-): string => interpolateLabel(context.messages(key, defaultFilterMessages[key]), context.label);
+const readLabel = <TRow,>(context: ColumnHeaderSlotContext<TRow>, key: ColumnMenuKey): string =>
+  catalogText(context.messages, `bmesh.columnMenu.${key}`);
 
 const MenuActionItem = ({
   children,
@@ -166,11 +157,11 @@ const ColumnMenuItems = <TRow,>({
           <Menu.Separator />
           {context.grouped ? (
             <MenuActionItem onAction={context.actions.ungroup}>
-              {readColumnActionLabel(context, "column.ungroup")}
+              {catalogText(context.messages, "column.ungroup", { label: context.label })}
             </MenuActionItem>
           ) : (
             <MenuActionItem onAction={context.actions.groupBy}>
-              {readColumnActionLabel(context, "column.groupBy")}
+              {catalogText(context.messages, "column.groupBy", { label: context.label })}
             </MenuActionItem>
           )}
         </>
@@ -248,7 +239,12 @@ export const BMeshColumnMenu = <TRow,>({
   width,
 }: BMeshColumnMenuProps<TRow>) => {
   const { triggerRef, direction, onOpenChange, leave, finalFocus } = useHeaderMenu();
-  if (isSystemColumn(context.column)) return null;
+  const { api, column } = context;
+  const isFiltered = useGridSelector(
+    api,
+    () => api.getSnapshot().columnFilters?.[column.id] !== undefined,
+  );
+  if (isSystemColumn(column)) return null;
 
   return (
     <DirectionProvider direction={direction}>
@@ -256,11 +252,13 @@ export const BMeshColumnMenu = <TRow,>({
         <Menu.Trigger
           ref={triggerRef}
           type="button"
-          aria-label={catalogText(context.messages, "bmesh.columnMenu.ariaLabel", {
-            menu: readLabel(context, "open"),
-            label: context.label,
-          })}
+          aria-label={catalogText(
+            context.messages,
+            isFiltered ? "bmesh.columnMenu.filtered" : "bmesh.columnMenu.ariaLabel",
+            { menu: readLabel(context, "open"), label: context.label },
+          )}
           data-bmesh-column-menu-trigger=""
+          data-bmesh-filtered={isFiltered ? "" : undefined}
         >
           {readLabel(context, "open")}
         </Menu.Trigger>

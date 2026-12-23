@@ -1,4 +1,4 @@
-import { formatMoney, type ColumnDef, type RowAction, type ViewState } from "@bmesh/core";
+import { formatMoney, type ColumnDef, type RowAction, type ViewDefaults } from "@bmesh/core";
 import { selectionColumn, type ReactColumnOverlay } from "@bmesh/react";
 import { StatusCell, type StatusValues } from "@bmesh/finance";
 import type { Item, ItemStatus, PaneKind } from "./data";
@@ -23,11 +23,11 @@ export const formatAmount = ({ amount, currency }: Item): string =>
 
 type Column = ColumnDef<Item>;
 
-/** Wider than in the prototype where the controls of a header leave no room for its words (DV-09-2). */
 const common: readonly Column[] = [
   {
     id: "status",
     field: "status",
+    creatable: false,
     header: "Status",
     type: "enum",
     values: STATUSES,
@@ -38,9 +38,11 @@ const common: readonly Column[] = [
   {
     id: "notes",
     field: "notes",
+    creatable: false,
     header: "Notes",
     type: "custom",
-    width: 120,
+    // 20 px more than in the prototype: the controls of its header take 46 while they show (DV-09-2).
+    width: 110,
     sortValue: (item) => item.notes,
     filterValue: (item) => item.noteText,
     searchText: (item) => item.noteText,
@@ -49,21 +51,23 @@ const common: readonly Column[] = [
   {
     id: "transactionDate",
     field: "transactionDate",
+    creatable: { required: true },
     header: "Transaction Date",
     type: "date",
-    width: 190,
+    width: 150,
   },
   {
     id: "valueDate",
     field: "valueDate",
     header: "Value Date",
     type: "date",
-    width: 150,
+    width: 130,
     hidden: true,
   },
   {
     id: "description",
     field: "description",
+    editable: true,
     header: "Description",
     type: "string",
     width: 260,
@@ -72,26 +76,51 @@ const common: readonly Column[] = [
   {
     id: "reference",
     field: "reference",
+    editable: true,
     header: "Reference",
     type: "string",
     width: 140,
     lockVisible: true,
   },
-  { id: "amount", field: "amount", header: "Amount", type: "currency", width: 140 },
-  { id: "currency", field: "currency", header: "Currency", type: "string", width: 130 },
-  { id: "account", field: "account", header: "Account", type: "string", width: 150 },
+  {
+    id: "amount",
+    field: "amount",
+    header: "Amount",
+    type: "currency",
+    width: 140,
+    creatable: { required: true },
+    editable: true,
+  },
+  {
+    id: "currency",
+    field: "currency",
+    header: "Currency",
+    type: "string",
+    width: 110,
+    creatable: { required: true },
+  },
+  {
+    id: "account",
+    field: "account",
+    header: "Account",
+    type: "string",
+    width: 150,
+    creatable: { required: true },
+  },
   { id: "itemType", field: "itemType", header: "Item Type", type: "string", width: 130 },
   {
     id: "createdOn",
     field: "createdOn",
+    creatable: false,
     header: "Created On",
     type: "date",
-    width: 160,
+    width: 130,
     hidden: true,
   },
   {
     id: "matchingRule",
     field: "matchingRule",
+    creatable: false,
     header: "Matching Rule",
     type: "string",
     width: 190,
@@ -100,12 +129,20 @@ const common: readonly Column[] = [
   {
     id: "matchedBy",
     field: "matchedBy",
+    creatable: false,
     header: "Matched By",
     type: "string",
     width: 170,
     hidden: true,
   },
-  { id: "caseId", field: "caseId", header: "Case ID", type: "string", width: 120 },
+  {
+    id: "caseId",
+    field: "caseId",
+    header: "Case ID",
+    type: "string",
+    width: 120,
+    creatable: false,
+  },
 ];
 const bankOnly: readonly Column[] = [
   {
@@ -134,7 +171,14 @@ const hide = (column: Column): Column => ({ ...column, hidden: true });
 const SCHEMA: Record<PaneKind, readonly Column[]> = {
   standard: [
     ...common.slice(0, 2),
-    { id: "side", field: "side", header: "Side", type: "string", width: 110 },
+    {
+      id: "side",
+      field: "side",
+      header: "Side",
+      type: "string",
+      width: 100,
+      creatable: { required: true },
+    },
     ...common.slice(2),
     ...bankOnly.map(hide),
     ...ledgerOnly.map(hide),
@@ -146,26 +190,10 @@ const SCHEMA: Record<PaneKind, readonly Column[]> = {
 export const schemaOf = (pane: PaneKind): readonly Column[] => SCHEMA[pane];
 /** Both sides have it, so linked tables share it. */
 export const isShared = (columnId: string): boolean => common.some(({ id }) => id === columnId);
-/** The columns that a new list hides: "Reset columns" goes back to them. */
-export const hiddenAtFirst = (pane: PaneKind): readonly string[] =>
-  SCHEMA[pane].filter(({ hidden }) => hidden).map(({ id }) => id);
-
-/**
- * The view that a new list has: the newest first. It is the page's, not the grid's: the default of the
- * grid (`getDefaultViewState`) shows every column and has no sort.
- */
-export const defaultViewOf = (pane: PaneKind): ViewState => ({
-  version: 1,
-  columns: {
-    order: SCHEMA[pane].map(({ id }) => id),
-    widths: {},
-    hidden: hiddenAtFirst(pane),
-    pinned: {},
-  },
+/** What a new list has besides its columns: the newest first. "Default view" and Reset go back to it. */
+export const DEFAULTS: ViewDefaults = {
   sort: [{ columnId: "transactionDate", direction: "desc" }],
-  groupBy: [],
-  filters: {},
-});
+};
 
 /** `formatValue` is not asked for a value that is missing; a cell renderer is. */
 const dash = ({ value }: { value: unknown }): string => (value == null ? "–" : String(value));

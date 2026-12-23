@@ -167,7 +167,15 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     }),
   );
 
-  let cancelOwedFrame: (() => void) | undefined;
+  /**
+   * For a state that comes with a query change. Its plan runs at the end of this task: when the adapter
+   * answers in the same task, renderers go straight to its rows (one commit); otherwise they get this
+   * state on the next frame, before that frame paints.
+   */
+  const updateOwed = (updater: (prev: GridSnapshot<TRow>) => GridSnapshot<TRow>): void => {
+    store.updateOwed(updater);
+    queryTasks.frame(store.flushOwed); // does nothing when it was told meanwhile
+  };
   const query = createQueryController<TRow>({
     ctx,
     columns,
@@ -190,12 +198,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         store.update(toLoading);
         return;
       }
-      // The plan runs at the end of this task. When the adapter answers in the same task, renderers
-      // go straight to its rows (one commit); otherwise they get the loading state on the next
-      // frame, before that frame paints.
-      store.updateOwed(toLoading);
-      cancelOwedFrame?.();
-      cancelOwedFrame = queryTasks.frame(store.flushOwed);
+      updateOwed(toLoading);
     },
     isDestroyed,
   });
@@ -212,6 +215,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
   const viewport: ViewportController<TRow> = createViewportController<TRow>({
     store: lateStore,
+    updateOwed,
     events,
     tasks: viewportTasks,
     projection: () => projection,
@@ -291,6 +295,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       maxRowsPerRequest,
       maxLoadedRows: options.maxLoadedRows,
       initialRange: options.initialRange,
+      scrollOnQueryChange: options.scrollOnQueryChange,
     },
   });
 
@@ -595,6 +600,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       if (!nextQuery.ok) return nextQuery;
 
       // Commit: stop everything bound to the old adapter, then swap.
+      viewport.toTop();
       haltActivity();
       diagnostics.bumpEpoch();
       diagnostics.noteAdapterSwap(); // emits the "adapter-swapped" lifecycle event
@@ -608,10 +614,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       store.update(({ columnFilters: _, ...s }) => ({
         ...s,
         ...noRows(started),
-        viewport: { ...s.viewport, scrollTop: 0 },
         columnLayout: columns.layout(),
       }));
-      store.notifyViewport();
       // Selection belongs to the old dataset (D-4): clear it (emits selectionChange when non-empty).
       if (options.selection) api.clearSelection();
       if (started) {
@@ -629,9 +633,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       if (opts?.selection === "clear") api.clearSelection();
       selection.countsStale();
       fetch.refresh(mode);
-      if (mode === "reset" && store.getSnapshot().viewport.scrollTop !== 0) {
-        api.setViewport({ scrollTop: 0 });
-      }
+      if (mode === "reset") viewport.toTop();
       return ok(undefined);
     },
     refetch() {

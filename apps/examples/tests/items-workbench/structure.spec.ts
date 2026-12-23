@@ -55,8 +55,8 @@ test("T-PX-19 R-PRO-19: the header and the stale banner stay in place, both ways
   expect(Math.abs(before.banner!.y - before.header!.y - before.header!.height)).toBeLessThanOrEqual(
     1,
   );
-  await viewport(page).evaluate((el) => el.scrollTo(300, 9_000));
-  await expect.poll(() => viewport(page).evaluate((el) => el.scrollLeft)).toBe(300);
+  await viewport(page).evaluate((el) => el.scrollTo(200, 9_000));
+  await expect.poll(() => viewport(page).evaluate((el) => el.scrollLeft)).toBe(200);
   expect(await places()).toEqual(before);
 });
 
@@ -72,8 +72,8 @@ test("T-PX-20 R-PRO-20: a pinned column stands after the checkboxes; the actions
     .toEqual([SELECTION, "reference"]);
   const x = async () => (await header(page, "reference").boundingBox())!.x;
   const before = await x();
-  await viewport(page).evaluate((el) => el.scrollTo(300, 0));
-  await expect.poll(() => viewport(page).evaluate((el) => el.scrollLeft)).toBe(300);
+  await viewport(page).evaluate((el) => el.scrollTo(200, 0));
+  await expect.poll(() => viewport(page).evaluate((el) => el.scrollLeft)).toBe(200);
   expect(await x()).toBe(before);
   const actions = (await header(page, "actions").boundingBox())!;
   const grid = (await paneOf(page).getByRole("treegrid").boundingBox())!;
@@ -82,6 +82,70 @@ test("T-PX-20 R-PRO-20: a pinned column stands after the checkboxes; the actions
   await expect.poll(async () => (await headers(page))[1]).not.toBe("reference");
   await settle(page);
   expect(await asked(page)).toEqual([]);
+});
+
+test("T-PX-20 R-PRO-20: the pinned columns have an edge, also in the look without lines between columns", async ({
+  page,
+}) => {
+  await open(page);
+  const edges = () =>
+    rows(page)
+      .nth(2)
+      .evaluate((element) => {
+        const end = getComputedStyle(element.querySelector(".bmesh-pane-end")!).boxShadow;
+        const last = element.querySelector(".bmesh-pane-start")!.lastElementChild!;
+        return [end, getComputedStyle(last).borderInlineEndColor];
+      });
+  const [end, start] = await edges();
+  expect(end).toMatch(/^rgb\(\d+, \d+, \d+\) -1px 0px 0px 0px$/);
+  expect(start).not.toBe("rgba(0, 0, 0, 0)");
+  await inDialog(page, "Customise", (d) => d.getByLabel("None").check());
+  expect(await edges()).toEqual([end, start]);
+});
+
+test("T-PX-25 R-PRO-25: a title has the width of its column until its controls show", async ({
+  page,
+}) => {
+  await open(page);
+  const cut = () =>
+    paneOf(page)
+      .locator('[role="columnheader"] .bmesh-header-cell-label')
+      .evaluateAll((labels) =>
+        labels.filter((l) => l.scrollWidth > l.clientWidth).map((l) => l.textContent),
+      );
+  await page.mouse.move(0, 0);
+  expect(await cut(), "every title is whole, at the widths of the prototype").toEqual([]);
+  const height = (await header(page, "notes").boundingBox())!.height;
+  await header(page, "notes").hover();
+  const label = (await header(page, "notes").locator(".bmesh-header-cell-label").boundingBox())!;
+  const menu = page.getByRole("button", { name: "Column menu: Notes", exact: true });
+  expect((await menu.boundingBox())!.x, "beside the title").toBeGreaterThanOrEqual(
+    label.x + label.width - 1,
+  );
+  expect((await header(page, "notes").boundingBox())!.height).toBe(height);
+});
+
+test("T-PX-21 R-PRO-21: at every row height the texts, the statuses and the checkboxes stand on one line", async ({
+  page,
+}) => {
+  await open(page);
+  /** How far the middles of a row's cells are from the middle of its checkbox, in px. */
+  const off = () =>
+    rows(page)
+      .nth(2)
+      .evaluate((element) => {
+        const middle = ({ top, bottom }: DOMRect): number => (top + bottom) / 2;
+        const box = middle(element.querySelector("input")!.getBoundingClientRect());
+        return ["status", "transactionDate", "description", "amount"].map((id) => {
+          const range = document.createRange();
+          range.selectNodeContents(element.querySelector(`[data-bmesh-column-id="${id}"]`)!);
+          return Math.abs(middle(range.getBoundingClientRect()) - box);
+        });
+      });
+  for (const name of ["Compact", "Spacious", "Standard"]) {
+    await inDialog(page, "Customise", (d) => d.getByLabel(name).check());
+    await expect.poll(async () => Math.max(...(await off())), name).toBeLessThanOrEqual(1);
+  }
 });
 
 test("T-PX-21 R-PRO-21: row heights, bands and lines hold for all lists, and ask for nothing", async ({

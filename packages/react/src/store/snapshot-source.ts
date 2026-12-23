@@ -7,6 +7,7 @@
  *   rows whose key changed;
  * - chrome: a `GridSelectorState` derived once per snapshot (selectors filter with `isEqual`);
  * - snapshot: every publication that does more than move the focused cell;
+ * - words: another locale or other messages;
  * - scroll: notified when `viewport.scrollTop/scrollLeft` change.
  *
  * Facets that land in later phases report documented defaults:
@@ -161,7 +162,8 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
   let facets: ReturnType<typeof facetsOf> | undefined;
   const getSelectorState = (): GridSelectorState<TRow> => {
     const snapshot = api.getSnapshot();
-    if (selectorState !== undefined && selectorSnapshot === snapshot) return selectorState;
+    const look = densityOf(api).getLook(); // not of the snapshot, as the open row is not
+    if (selectorState?.look === look && selectorSnapshot === snapshot) return selectorState;
     if (!facets || snapshot !== seen) facets = facetsOf();
     selectorSnapshot = snapshot;
     const selection = snapshot.selection;
@@ -170,7 +172,9 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       ...facets,
       status: snapshot.queryState.kind,
       totalCount: total,
-      totalCountPrecision: total === undefined ? "none" : "exact",
+      get totalCountPrecision() {
+        return total === undefined ? "none" : api.getCapabilities().totalCount;
+      },
       selection,
       focusedCell: stable("focusedCell", snapshot.focusedCell),
       openRowId: openRowOf(api as GridApi<unknown>),
@@ -182,9 +186,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       get filterSlots() {
         return api.getFilterSlots();
       },
-      get look() {
-        return densityOf(api).getLook();
-      },
+      look,
       totals: snapshot.totals,
       live: snapshot.live ?? NOT_DEFERRED,
       drafts: snapshot.drafts ?? NO_DRAFTS,
@@ -214,6 +216,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
   const chromeListeners = new Set<() => void>();
   const scrollListeners = new Set<() => void>();
   const snapshotListeners = new Set<() => void>();
+  const wordListeners = new Set<() => void>();
   let seen: Snap | undefined;
   /** `setLocale` and `setMessages` write into the snapshot: the next publication tells of it. */
   let messages: Snap["messages"];
@@ -228,6 +231,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
     if (seen === previous) selectorSnapshot = undefined; // the open row, which is not in it
     const sameWords = messages === seen.messages && locale === seen.locale;
     ({ messages, locale } = seen);
+    if (!sameWords) pending.push(...wordListeners);
     // A focus move changes the state of two rows at most, and no structure.
     const isFocusMove =
       previous !== undefined &&
@@ -280,7 +284,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
     if (rowState.isRangeLost()) api.setCellRanges([]);
   };
 
-  let unsubscribeOpenRow: (() => void) | undefined;
+  let unsubscribeOthers: (() => void)[] = [];
   /** Holds the api subscription until the listener leaves (`off`). */
   const hold = (off: () => void): (() => void) => {
     listenerCount += 1;
@@ -288,10 +292,14 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       seen = selectorSnapshot = undefined; // publications went by unheard
       unsubscribeApi = api.subscribe(onSnapshot, { render: true });
       // An open-row change re-publishes row state (only the old and new open rows re-render).
-      unsubscribeOpenRow = interactionOf(api).subscribeOpenRow(() => {
-        selectorState = undefined; // it has the open row, and there is no new snapshot
+      const onOther = (): void => {
+        selectorState = undefined; // it has the open row and the look, and there is no new snapshot
         onSnapshot();
-      });
+      };
+      unsubscribeOthers = [
+        interactionOf(api).subscribeOpenRow(onOther),
+        densityOf(api).subscribeLook(onOther),
+      ];
     }
     let active = true;
     return () => {
@@ -301,7 +309,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       listenerCount -= 1;
       if (listenerCount > 0) return;
       unsubscribeApi?.();
-      unsubscribeOpenRow?.();
+      for (const stop of unsubscribeOthers) stop();
       unsubscribeApi = undefined;
     };
   };
@@ -326,6 +334,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       return addTo(chromeListeners, cb);
     },
     subscribeSnapshot: (cb) => addTo(snapshotListeners, cb),
+    subscribeWords: (cb) => addTo(wordListeners, cb),
     getScroll,
     subscribeScroll(cb) {
       notifiedScroll = getScroll();

@@ -30,9 +30,9 @@ const useFormatter = <TRow, K extends string>(
 ) => {
   const contextApi = useContext(BMeshContext)?.api as GridApi<TRow> | undefined;
   const api = apiOverride ?? contextApi;
-  // Not a mere focus move: every header cell listens.
+  // Every header cell and every actions cell listens: not to what a scroll or a focus move publishes.
   const subscribe =
-    typeof api?.subscribe === "function" ? gridSourceOf(api).subscribeSnapshot : noopSubscribe;
+    typeof api?.subscribe === "function" ? gridSourceOf(api).subscribeWords : noopSubscribe;
   const messages = useSyncExternalStore<BMeshMessages | undefined>(
     subscribe,
     () => api?.getSnapshot?.().messages,

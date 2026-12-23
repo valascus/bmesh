@@ -32,3 +32,20 @@ test("T-TR-01 T-TR-04 child rows expand, collapse and retry", async ({ page }) =
   await page.keyboard.press("ArrowRight");
   await expect(row("child:2/2/1")).toBeVisible();
 });
+
+test("T-TR-31 the cells keep room for a chevron while a row of the window has one", async ({
+  page,
+}) => {
+  const spacers = (): Promise<string[]> =>
+    page
+      .locator(".bmesh-tree-spacer")
+      .evaluateAll((all) => [...new Set(all.map((spacer) => getComputedStyle(spacer).display))]);
+  await page.goto("/?example=child-rows");
+  await expect(page.locator("[data-bmesh-tree-toggle]").first()).toBeVisible();
+  expect(await spacers()).toEqual(["block"]);
+
+  await page.goto("/?example=items-workbench");
+  await expect(page.locator(".bmesh-tree-spacer").first()).toBeAttached();
+  await expect(page.locator("[data-bmesh-tree-toggle]")).toHaveCount(0);
+  expect(await spacers()).toEqual(["none"]);
+});

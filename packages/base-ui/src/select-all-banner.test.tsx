@@ -1,11 +1,38 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  createGrid,
+  InMemoryAdapter,
+  scopedSelection,
+  type ColumnDef,
+  type GridApi,
+} from "@bmesh/core";
+import { BMesh, useSelectionBanner } from "@bmesh/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { stubViewportSize } from "../../react/src/hooks/test-viewport";
 import { BMeshSelectAllBanner } from "./select-all-banner";
 
 afterEach(() => cleanup());
 
+interface Row {
+  id: string;
+  name: string;
+}
+const columns: ColumnDef<Row>[] = [{ id: "name", field: "name", type: "string", header: "Name" }];
+const getRowId = (row: Row): string => row.id;
+const makeApi = (): GridApi<Row> =>
+  createGrid<Row>({
+    adapter: new InMemoryAdapter<Row>({
+      rows: Array.from({ length: 6 }, (_, i) => ({ id: `r${i}`, name: `Name ${i}` })),
+      columns,
+      getRowId,
+    }),
+    getRowId,
+    selection: scopedSelection(),
+  });
+
 const ctx = {
+  api: makeApi() as GridApi<unknown>,
   visible: true,
   isAllMatching: false,
   canSelectAll: true,
@@ -51,5 +78,33 @@ describe("BMeshSelectAllBanner", () => {
     button.click();
     expect(clearCtx.clear).toHaveBeenCalledTimes(1);
     expect(screen.getByText("All matching rows selected")).toBeTruthy();
+  });
+
+  it("T-CP-45 gives the focus to the grid when Clear selection takes it away (INV-12)", async () => {
+    const viewport = stubViewportSize(320, 900);
+    const api = makeApi();
+    api.start();
+    const Banner = () => <BMeshSelectAllBanner context={useSelectionBanner(api)} />;
+    render(
+      <>
+        <Banner />
+        <BMesh api={api} aria-label="Items" />
+      </>,
+    );
+    const settle = () => act(() => new Promise((done) => setTimeout(done, 60)));
+    await settle();
+    act(() => void api.focusCell("r2", "name"));
+    act(() => void api.selectAllMatching());
+    await settle();
+    const clear = screen.getByRole("button", { name: "Clear selection" });
+    clear.focus();
+    fireEvent.click(clear);
+    await settle();
+    expect(screen.queryByRole("button", { name: "Clear selection" })).toBeNull();
+    const row = document.activeElement?.closest("[data-bmesh-row-id]");
+    expect(row?.getAttribute("data-bmesh-row-id")).toBe("r2");
+    cleanup();
+    api.destroy();
+    viewport.restore();
   });
 });

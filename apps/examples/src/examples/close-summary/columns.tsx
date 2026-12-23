@@ -49,12 +49,6 @@ const money = (value: unknown, row: Account): string =>
   formatMoney(typeof value === "string" ? value : null, row.currency, { locale: LOCALE });
 
 /**
- * Hidden at first. A `ColumnDef` has a `hidden` of its own, but the grid does not read it, so the
- * page says it in `initialState`.
- */
-export const HIDDEN_COLUMNS: readonly string[] = ["currency"];
-
-/**
  * What the adapter has. `clock` answers "today" for the words that depend on it. Only the status and
  * the currency group the rows.
  */
@@ -79,11 +73,9 @@ export const closeColumns = (clock: FinanceClock): readonly ColumnDef<Account>[]
     truncate: true,
     groupable: false,
   },
-  // `match` and `signOff` name their field although the value roles do the work: the header sorts
-  // only columns that have one.
+  // `match` and `signOff` are made of several fields: their value roles say what sorts and is searched.
   {
     id: "match",
-    field: "match",
     header: `Items in ${PERIOD}`,
     type: "custom",
     width: 340,
@@ -117,6 +109,7 @@ export const closeColumns = (clock: FinanceClock): readonly ColumnDef<Account>[]
     header: "Currency",
     type: "string",
     width: 100,
+    hidden: true,
     groupable: true,
   },
   {
@@ -132,9 +125,10 @@ export const closeColumns = (clock: FinanceClock): readonly ColumnDef<Account>[]
   },
   {
     id: "signOff",
-    field: "signOff",
     header: "Sign-off",
     type: "custom",
+    // "Not started" becomes "Overdue" with the day.
+    usesClock: true,
     width: 260,
     groupable: false,
     sortValue: (row) => signOff(row, clock).sortValue,
@@ -153,14 +147,8 @@ export const closeColumns = (clock: FinanceClock): readonly ColumnDef<Account>[]
   },
 ];
 
-/**
- * How the cells look. Made again when the day changes, so that the cells on screen say "Overdue"
- * from midnight on.
- */
-export const closeOverlays = (
-  today: string,
-  clock: FinanceClock,
-): readonly ReactColumnOverlay<Account>[] => [
+/** How the cells look. A cell that `usesClock` is drawn again when the day changes (E-136). */
+export const closeOverlays = (clock: FinanceClock): readonly ReactColumnOverlay<Account>[] => [
   {
     id: "match",
     formatValue: (_, row) => match(row).caption,
@@ -194,12 +182,12 @@ export const closeOverlays = (
     id: "signOff",
     formatValue: (_, row) => signOff(row, clock).caption,
     renderCell: ({ row }) => (
-      <SignOffCell signOff={row.signOff} due={row.due} today={today} locale={LOCALE} />
+      <SignOffCell signOff={row.signOff} due={row.due} clock={clock} locale={LOCALE} />
     ),
   },
   {
     id: "due",
-    formatValue: (_, row) => resolveDue({ due: row.due, today }).text,
-    renderCell: ({ row }) => <DueCell due={row.due} today={today} />,
+    formatValue: (_, row) => resolveDue({ due: row.due, clock }).text,
+    renderCell: ({ row }) => <DueCell due={row.due} clock={clock} />,
   },
 ];

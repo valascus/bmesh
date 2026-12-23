@@ -141,10 +141,19 @@ describe("child rows in a running grid", () => {
     expect(new Set(all).size).toBe(all.length);
   });
 
-  it.each([false, true])(
-    "T-TR-22 a sort leaves the scroll position alone (a parent was opened before: %s)",
-    async (opened) => {
-      const { grid, clock, toggle, scroll } = await start(parents(200), { blockSize: 50 });
+  it.each([
+    [false, "keep"],
+    [true, "keep"],
+    [false, "top"],
+    [true, "top"],
+  ] as const)(
+    "T-TR-22 a sort is no move of rows for the scroll position (a parent was opened before: %s, %s)",
+    async (opened, scrollOnQueryChange) => {
+      const { grid, clock, toggle, scroll } = await start(
+        parents(200),
+        { blockSize: 50 },
+        { scrollOnQueryChange },
+      );
       if (opened) {
         toggle("r0");
         await clock.run(300);
@@ -152,7 +161,8 @@ describe("child rows in a running grid", () => {
         await clock.run(300);
       }
       await scroll(10);
-      const before = grid.getSnapshot().viewport.scrollTop;
+      const { scrollTop } = grid.getSnapshot().viewport;
+      const before = scrollOnQueryChange === "keep" ? scrollTop : 0;
       grid.setSort([{ field: "n", direction: "desc" }]);
       await clock.run(1000);
       grid.setFilter({ kind: "predicate", predicate: { field: "n", op: "gte", value: 5 } });
@@ -246,9 +256,13 @@ describe("child rows in a running grid", () => {
     grid.destroy();
   });
 
-  it("T-TR-22 a sort with rows of one block keeps the scroll position, whether or not lines were ever open", async () => {
-    const at = async (opened: boolean) => {
-      const { grid, clock, toggle, scroll } = await start(parents(40), { blockSize: 50 });
+  it("T-TR-22 the same with rows of one block, whether or not lines were ever open", async () => {
+    const at = async (opened: boolean, scrollOnQueryChange: "top" | "keep") => {
+      const { grid, clock, toggle, scroll } = await start(
+        parents(40),
+        { blockSize: 50 },
+        { scrollOnQueryChange },
+      );
       if (opened) {
         toggle("r0");
         await clock.run(300);
@@ -262,7 +276,8 @@ describe("child rows in a running grid", () => {
       grid.destroy();
       return scrollTop;
     };
-    expect([await at(false), await at(true)]).toEqual([320, 320]);
+    expect([await at(false, "keep"), await at(true, "keep")]).toEqual([320, 320]);
+    expect([await at(false, "top"), await at(true, "top")]).toEqual([0, 0]);
   });
 
   it.each([
@@ -273,21 +288,31 @@ describe("child rows in a running grid", () => {
         grid.setFilter({ kind: "predicate", predicate: { field: "n", op: "gte", value: 7 } }),
     ],
     ["grouped by another field", (grid: GridApi<Item>) => grid.setGroupBy([{ field: "account" }])],
-  ])("T-VZ-15 a grouped view that is %s keeps the scroll position", async (_how, change) => {
-    const rows = Array.from({ length: 200 }, (_, i) => ({
-      region: `R${String(i % 40).padStart(2, "0")}`,
-      account: `A${String((i * 7) % 50).padStart(2, "0")}`,
-    }));
-    const { grid, clock, scroll } = await start(rows, { groupBy: ["region"], lines: false });
-    grid.expandAllGroups();
-    await clock.run(1000);
-    await scroll(20);
-    change(grid);
-    grid.expandAllGroups();
-    await clock.run(2000);
-    expect(grid.getSnapshot().viewport.scrollTop).toBe(20 * 32);
-    grid.destroy();
-  });
+  ])(
+    "T-VZ-15 a grouped view that is %s keeps the scroll position, or goes to the top",
+    async (_how, change) => {
+      const rows = Array.from({ length: 200 }, (_, i) => ({
+        region: `R${String(i % 40).padStart(2, "0")}`,
+        account: `A${String((i * 7) % 50).padStart(2, "0")}`,
+      }));
+      for (const scrollOnQueryChange of ["keep", "top"] as const) {
+        const { grid, clock, scroll } = await start(
+          rows,
+          { groupBy: ["region"], lines: false },
+          { scrollOnQueryChange },
+        );
+        grid.expandAllGroups();
+        await clock.run(1000);
+        await scroll(20);
+        change(grid);
+        grid.expandAllGroups();
+        await clock.run(2000);
+        const place = scrollOnQueryChange === "keep" ? 20 * 32 : 0;
+        expect(grid.getSnapshot().viewport.scrollTop).toBe(place);
+        grid.destroy();
+      }
+    },
+  );
 
   it("T-TR-25 lines of a parent in an answer that never comes, then stop, start and retry", async () => {
     const { grid, clock, net, toggle, asked } = await start(parents(12));
