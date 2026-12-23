@@ -49,11 +49,12 @@ Requests and patches share one numbering (phase plan D-P3-23). A request is numb
 
 8. The pages that confirm an apply land together too: a row that one page gives up is in another.
 9. A row that is not loaded, or that moves twice, is not placed in the list. The rows are read again first.
-10. A newer list is read only when a _place_ in the viewport has no row. What a refresh left behind there counts as no row, also when the page that would replace it is given up. An apply moves blocks, so a row can be in the block before the one of its number.
+10. A newer list is read only when a _place_ in the viewport has no row. What a refresh left behind there counts as no row, also when the page that would replace it is given up. The grid does it by itself once for each place that the user scrolls to: a page that is given up again is no new reason. An insert, a delete or a move that comes since, an apply, a refresh and `retry()` are. An apply moves blocks, so a row can be in the block before the one of its number.
 
 11. An answer is judged by the list that was on screen when the page was asked for. When an apply made another list since, or the user scrolled the page away, it tells nothing: not what is on screen, not that the list is stale.
 12. A read of an apply or a refresh is answered when a page of it has landed. If a scroll drops all of them it goes on for the rows that are on screen then.
 13. A patch that cannot be a step from the list on screen (another row is at that place, the row is there already, or the place is past the end) makes the next apply read the rows again.
+14. A value that gives a row another id is a change of the list, and the log cannot place it. The loaded rows stay, and the next apply reads them again. Without this option the list is read once, with the detail `row id`, as a grouped view does.
 
 ## The user's own saves
 
