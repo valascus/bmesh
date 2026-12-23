@@ -1,7 +1,7 @@
 import { createGrid, Operator, querySurface, type ColumnDef, type Query } from "@bmesh/core";
 import { describe, expect, it, vi } from "vitest";
 import { createRestAdapter, type RestAdapterConfig } from "./create-rest-adapter";
-import { flattenFilterParams } from "./request-plan";
+import { flattenFilterParams, planRequest } from "./request-plan";
 
 interface Row {
   id: string;
@@ -461,5 +461,53 @@ describe("createRestAdapter", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("a planRequest that wraps the default one", () => {
+  const sent = async (
+    query: Parameters<ReturnType<typeof createRestAdapter<Row>>["getRows"]>[0],
+  ) => {
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL) => jsonResponse({ rows: [] }));
+    const adapter = createRestAdapter<Row>({
+      url: "http://api/rows",
+      columns,
+      fetch: fetchImpl,
+      // The only way there was to send params: the default left them out.
+      planRequest: (asked, ctx) => {
+        const plan = planRequest(asked, ctx);
+        return { ...plan, url: `${plan.url}&tenant=${String(asked.params?.["tenant"])}` };
+      },
+    });
+    await adapter.getRows(query);
+    return fetchImpl.mock.calls[0]![0] as Request;
+  };
+
+  it("stays the GET that it was when it sends the params itself", async () => {
+    const request = await sent({
+      range: { kind: "offset", offset: 0, limit: 10 },
+      params: { tenant: "a" },
+    });
+    expect(`${request.method} ${request.url}`).toBe("GET http://api/rows?skip=0&take=10&tenant=a");
+  });
+});
+
+describe("what ended a request", () => {
+  it("keeps the status of an error whose body does not come in time", async () => {
+    const adapter = createRestAdapter<Row>({
+      url: "http://api/rows",
+      columns,
+      timeoutMs: 20,
+      fetch: (async (request: Request) =>
+        new Response(
+          new ReadableStream({
+            start: (body) =>
+              request.signal.addEventListener("abort", () => body.error(request.signal.reason)),
+          }),
+          { status: 401 },
+        )) as typeof fetch,
+    });
+    const result = await adapter.getRows({ range: { kind: "offset", offset: 0, limit: 10 } });
+    expect(result).toMatchObject({ ok: false, error: { kind: "validation" } });
   });
 });

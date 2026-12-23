@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createGrid, InMemoryAdapter, viewState, type GridApi } from "@bmesh/core";
 import { BMesh } from "../components/bmesh";
 import { settleReal } from "../hooks/test-adapters";
@@ -150,6 +150,22 @@ describe("money width floor (R-PRO-02, E-158)", () => {
     setMoneyFloorMeasure(api, measure);
     await settle();
     expect(getMoneyFloor(api, "name")).toBeUndefined();
+    api.destroy();
+  });
+
+  it("gives a layout again after a formatter of the app threw once", async () => {
+    const api = makeApi(makeRows(3));
+    setMoneyFloorMeasure(api, measure);
+    api.start();
+    await settle();
+    const format = vi.spyOn(api, "getFormattedCellValue").mockImplementationOnce(() => {
+      throw new Error("a formatter of the app");
+    });
+    const snapshot = api.getSnapshot();
+    expect(() => effectiveLayout(api, snapshot)).toThrow("a formatter of the app");
+    // An error boundary that tries again gets here with the same rows and columns.
+    expect(effectiveLayout(api, snapshot)?.visibleMain).toEqual(snapshot.columnLayout.visibleMain);
+    format.mockRestore();
     api.destroy();
   });
 });

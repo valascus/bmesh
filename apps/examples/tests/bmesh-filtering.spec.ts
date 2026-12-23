@@ -112,6 +112,37 @@ test("T-QS-12 T-QS-13 a range is refused in words when it is the wrong way round
   await expect(page.getByLabel("Operator")).toHaveValue("between");
 });
 
+test("T-QS-13 a bound that is typed wrong and then emptied opens the range", async ({ page }) => {
+  await waitForGrid(page);
+  const amountFilter = async () => (await gridState(page)).columnFilters;
+  await filterButton(page, "Amount").click();
+  await page.getByLabel("Operator").selectOption("between");
+  const [from, to] = [page.getByLabel("Amount start"), page.getByLabel("Amount end")];
+  await from.fill("20");
+  await to.fill("30");
+  await expect.poll(amountFilter).toEqual({ amount: { op: "between", value: [20, 30] } });
+  await to.press("End");
+  await to.press("e");
+  await to.press("ControlOrMeta+a");
+  await to.press("Backspace");
+  await expect(to).toHaveValue("");
+  await expect.poll(amountFilter).toEqual({ amount: { op: "gte", value: 20 } });
+});
+
+test("the clear button empties a field that holds half a number", async ({ page }) => {
+  await waitForGrid(page);
+  await filterButton(page, "Amount").click();
+  await page.getByLabel("Operator").selectOption("between");
+  const to = page.getByLabel("Amount end");
+  await to.fill("30");
+  await to.press("End");
+  await to.press("e");
+  const isHalf = () => to.evaluate((input: HTMLInputElement) => input.validity.badInput);
+  expect(await isHalf()).toBe(true);
+  await page.getByRole("button", { name: "Clear all filters" }).click();
+  await expect.poll(isHalf).toBe(false);
+});
+
 test("enum Status filter applies immediately", async ({ page }) => {
   await waitForGrid(page);
 

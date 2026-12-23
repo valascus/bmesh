@@ -241,6 +241,25 @@ describe("defaultFormatValue", () => {
       expect(show(moment)).toBe("3/5/2026");
       expect(show(moment.getTime())).toBe("3/5/2026");
     });
+
+    it("does not name a time zone that the text does not have", () => {
+      const long = { dateStyle: "short", timeStyle: "long", timeZone: "America/New_York" } as const;
+      expect(show("2026-03-05T14:30:00Z", long)).toBe("3/5/26, 9:30:00 AM EST");
+      // "9:30:00 AM UTC" is a moment, five hours before that of the row above, and nobody said so.
+      expect(show("2026-03-05T09:30:00", long)).not.toMatch(/UTC|GMT/);
+    });
+
+    it("shows what servers send at the edges: many decimals, first and last day, a skipped hour", () => {
+      process.env.TZ = "America/Los_Angeles";
+      clearIntlFormatterCaches();
+      const full = { dateStyle: "short", timeStyle: "short", hourCycle: "h23" } as const;
+      expect(show("2026-03-05T09:30:00.1234567", full)).toBe("3/5/26, 09:30");
+      expect(show("2026-03-08T02:30:00", full)).toBe("3/8/26, 02:30");
+      expect(show("0001-01-01T00:00:00")).toBe("1/1/1");
+      expect(show("1899-12-31")).toBe("12/31/1899");
+      expect(show("9999-12-31T23:59:59.9999999")).toBe("12/31/9999");
+      expect(show("2026-03-05 09:30:00")).toBe("2026-03-05 09:30:00");
+    });
   });
 
   it.each(["constructor", "toString", "__proto__"])(
