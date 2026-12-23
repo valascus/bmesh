@@ -248,4 +248,118 @@ describe("BMeshColumnFilterControl", () => {
 
     expect((screen.getByLabelText("Account") as HTMLInputElement).value).toBe("Cash");
   });
+
+  describe("a range", () => {
+    const dateColumn: NormalizedColumn<Row> = {
+      kind: "schema",
+      id: "date",
+      copyable: true,
+      column: { id: "date", field: "account", type: "date", header: "Amount" },
+    };
+    const moneyColumn: NormalizedColumn<Row> = {
+      kind: "schema",
+      id: "amount",
+      copyable: true,
+      column: { id: "amount", field: "amount", type: "currency", header: "Amount" },
+    };
+    const range = (
+      column: NormalizedColumn<Row> = amountColumn,
+      operators: ColumnFilterSlotContext<Row>["operators"] = ["between", "gte", "lte"],
+    ) => {
+      vi.useFakeTimers();
+      const setModel = vi.fn(() => ok);
+      render(
+        <BMeshColumnFilterControl
+          context={makeContext(setModel, { column, label: "Amount", operators })}
+          defaultOpen
+        />,
+      );
+      const field = (name: string) => screen.getByLabelText(name) as HTMLInputElement;
+      const fill = (from: string, to: string): void => {
+        fireEvent.change(field("Amount start"), { target: { value: from } });
+        fireEvent.change(field("Amount end"), { target: { value: to } });
+        act(() => vi.advanceTimersByTime(300));
+      };
+      return { setModel, field, fill };
+    };
+
+    it.each([
+      [amountColumn, "20", "10"],
+      [amountColumn, "9", "-10"],
+      [amountColumn, "100", "20"],
+      [moneyColumn, "9007199254740993.02", "9007199254740993.01"],
+      [moneyColumn, "0.300000000000000001", "0.3"],
+      [dateColumn, "2026-03-06", "2026-03-05"],
+    ])("T-QS-12 refuses a start after its end, in words beside the field", (column, from, to) => {
+      const { setModel, field, fill } = range(column);
+      fill(from, to);
+      expect(setModel).not.toHaveBeenCalled();
+      const words = screen.getByRole("alert");
+      expect(words.textContent).toBe("Not applied: the start is after the end.");
+      for (const name of ["Amount start", "Amount end"]) {
+        expect(field(name).getAttribute("aria-invalid")).toBe("true");
+        expect(field(name).getAttribute("aria-describedby")).toBe(words.id);
+      }
+      fill(to, from);
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(field("Amount start").getAttribute("aria-invalid")).toBeNull();
+      expect(setModel).toHaveBeenCalledTimes(1);
+    });
+
+    it("T-QS-12 takes the same value twice, and says nothing before the user stops typing", () => {
+      const { setModel, field, fill } = range();
+      fill("20", "20.0");
+      expect(setModel).toHaveBeenLastCalledWith({ op: "between", value: [20, 20] });
+      fireEvent.change(field("Amount end"), { target: { value: "1" } });
+      act(() => vi.advanceTimersByTime(200));
+      fireEvent.change(field("Amount end"), { target: { value: "100" } });
+      expect(screen.queryByRole("alert")).toBeNull();
+      act(() => vi.advanceTimersByTime(300));
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(setModel).toHaveBeenLastCalledWith({ op: "between", value: [20, 100] });
+    });
+
+    it.each([
+      [amountColumn, "20", 20],
+      [moneyColumn, "9007199254740993.01", "9007199254740993.01"],
+      [moneyColumn, "10.50", 10.5],
+      [dateColumn, "2026-03-05", "2026-03-05"],
+    ])("T-QS-13 takes one bound as an open range, exactly", (column, text, value) => {
+      const { setModel, fill } = range(column);
+      fill(text, "");
+      expect(setModel).toHaveBeenLastCalledWith({ op: "gte", value });
+      fill("", text);
+      expect(setModel).toHaveBeenLastCalledWith({ op: "lte", value });
+      fill("", "");
+      expect(setModel).toHaveBeenLastCalledWith(null);
+    });
+
+    it("INV-5 says that both are needed where the adapter has no open range", () => {
+      const { setModel, fill } = range(amountColumn, ["between"]);
+      fill("20", "");
+      expect(setModel).toHaveBeenLastCalledWith(null);
+      expect(screen.getByRole("alert").textContent).toBe("Enter both values.");
+    });
+
+    it("keeps the filter while a field holds what is no value yet", () => {
+      const { setModel, field, fill } = range();
+      fill("10", "20");
+      setModel.mockClear();
+      const end = field("Amount end");
+      Object.defineProperty(end, "validity", { value: { badInput: true } });
+      fireEvent.change(end, { target: { value: "" } });
+      act(() => vi.advanceTimersByTime(300));
+      expect(setModel).not.toHaveBeenCalled();
+    });
+
+    it("empties the fields and the words with the clear button", () => {
+      const { setModel, field, fill } = range();
+      fill("20", "10");
+      fireEvent.click(screen.getByRole("button", { name: "Clear all filters" }));
+      act(() => vi.advanceTimersByTime(300));
+      expect(setModel).toHaveBeenLastCalledWith(null);
+      expect(field("Amount start").value + field("Amount end").value).toBe("");
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+  });
 });

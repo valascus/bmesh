@@ -265,6 +265,8 @@ const uiMessages = {
   "filter.operator": "Operator",
   "filter.rangeStart": "{label} start",
   "filter.rangeEnd": "{label} end",
+  "filter.rangeReversed": "Not applied: the start is after the end.",
+  "filter.rangeNeedsBoth": "Enter both values.",
   "filter.trigger": "Filter: {label}",
   "filter.triggerText": "Filter",
   "filter.boolean.true": "True",

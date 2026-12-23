@@ -1,7 +1,7 @@
 import { Popover } from "@base-ui/react/popover";
 import type { ColumnFilterModel, ColumnFilterValue, ScalarColumnFilterOperator } from "@bmesh/core";
 import type { ColumnFilterSlotContext } from "@bmesh/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { catalogText } from "./catalog-text";
 import { LateTrigger } from "./late-trigger";
 
@@ -74,6 +74,39 @@ const defaultControlOperators = <TRow,>(
   return context.operators.filter((operator) => operator !== "in" && operator !== "notIn");
 };
 
+const isNumeric = (type: string): boolean => type === "number" || type === "currency";
+
+/** Sign, whole part and decimals, without the zeros that say nothing. */
+const readDecimal = (text: string): RegExpExecArray | null => /^(-?)0*(\d*)\.?(\d*?)0*$/.exec(text);
+
+/** What is sent for the text of a field. An amount that a JS number cannot hold stays text (INV-10). */
+const operandOf = (type: string, text: string): string | number => {
+  if (!isNumeric(type)) return text;
+  const number = Number(text);
+  const [, sign, whole, decimals] = readDecimal(text) ?? [];
+  if (whole === undefined || number === 0) return number;
+  const exact = `${sign}${whole || "0"}${decimals && `.${decimals}`}`;
+  return exact === String(number) ? number : exact;
+};
+
+/** Whether a range ends before it starts. Never through floating point, and dates without a time zone. */
+const isReversed = (type: string, start: string, end: string): boolean => {
+  if (type === "date") {
+    // As text: only a year can have more digits.
+    return (
+      Number.parseInt(start) - Number.parseInt(end) > 0 ||
+      (Number.parseInt(start) === Number.parseInt(end) && start > end)
+    );
+  }
+  if (!isNumeric(type)) return false;
+  const [from, to] = [readDecimal(start), readDecimal(end)];
+  if (!from || !to) return Number(start) > Number(end);
+  const scale = Math.max(from[3]!.length, to[3]!.length);
+  const units = ([, sign, whole, decimals]: RegExpExecArray): bigint =>
+    BigInt(`${sign}0${whole}${decimals!.padEnd(scale, "0")}`);
+  return units(from) > units(to);
+};
+
 const useDebouncedCommit = (commit: () => void, delay: number, deps: readonly unknown[]) => {
   const mountedRef = useRef(false);
   useEffect(() => {
@@ -102,6 +135,11 @@ export const BMeshColumnFilterControl = <TRow,>({
   const [endValue, setEndValue] = useState(
     context.model?.op === "between" ? String(context.model.value[1]) : "",
   );
+  /** Why the range is not applied. */
+  const [refusal, setRefusal] = useState<"filter.rangeReversed" | "filter.rangeNeedsBoth">();
+  /** A field holds something that is no value yet, such as "2e" or half a date. */
+  const unreadRef = useRef(new Set<string>());
+  const refusalId = useId();
   const type = columnType(context);
   const values = enumValues(context);
   const selected = selectedValues(context.model);
@@ -126,6 +164,8 @@ export const BMeshColumnFilterControl = <TRow,>({
         ? context.model.op
         : (operators[0] ?? "eq");
     setOp(nextOp);
+    setRefusal(undefined);
+    unreadRef.current.clear();
     setValue(modelValue(context.model));
     setEndValue(context.model?.op === "between" ? String(context.model.value[1]) : "");
   }, [context.model, operatorsKey]);
@@ -134,37 +174,35 @@ export const BMeshColumnFilterControl = <TRow,>({
     if (type === "boolean") return;
     if (!scalarOperators.has(op)) return;
     const scalarOp = op as ScalarColumnFilterOperator;
-    if (type === "number" || type === "currency") {
-      commitModel(value === "" ? null : { op: scalarOp, value: Number(value) });
-      return;
-    }
-    commitModel(value === "" ? null : { op: scalarOp, value });
+    commitModel(value === "" ? null : { op: scalarOp, value: operandOf(type, value) });
   };
 
-  useDebouncedCommit(commitScalar, type === "number" || type === "currency" ? 300 : 250, [
-    op,
-    value,
-  ]);
+  const commitRange = () => {
+    if (op !== "between" || unreadRef.current.size > 0) return;
+    if (value === "" || endValue === "") {
+      const text = value || endValue;
+      const openOp = value === "" ? "lte" : "gte";
+      // An open range is a filter of its own, which the adapter may not have (INV-5).
+      const canBeOpen = text === "" || context.operators.includes(openOp);
+      setRefusal(canBeOpen ? undefined : "filter.rangeNeedsBoth");
+      commitModel(text === "" || !canBeOpen ? null : { op: openOp, value: operandOf(type, text) });
+      return;
+    }
+    if (isReversed(type, value, endValue)) {
+      setRefusal("filter.rangeReversed");
+      return;
+    }
+    commitModel({ op, value: [operandOf(type, value), operandOf(type, endValue)] });
+  };
 
-  useDebouncedCommit(
-    () => {
-      if (op !== "between") return;
-      if (value === "" || endValue === "") {
-        commitModel(null);
-        return;
-      }
-      if (type === "number" || type === "currency") {
-        commitModel({ op, value: [Number(value), Number(endValue)] });
-        return;
-      }
-      commitModel({ op, value: [value, endValue] });
-    },
-    type === "number" || type === "currency" ? 300 : 250,
-    [op, value, endValue],
-  );
+  const delay = isNumeric(type) ? 300 : 250;
+  useDebouncedCommit(commitScalar, delay, [op, value]);
+  useDebouncedCommit(commitRange, delay, [op, value, endValue]);
 
   const handleOperatorChange = (nextOp: ColumnFilterModel["op"]) => {
     setOp(nextOp);
+    setRefusal(undefined);
+    unreadRef.current.clear();
     if (nextOp === "isNull" || nextOp === "isNotNull") {
       commitModel({ op: nextOp });
     }
@@ -224,30 +262,38 @@ export const BMeshColumnFilterControl = <TRow,>({
       );
     }
     if (op === "between") {
-      const inputType =
-        type === "date" ? "date" : type === "number" || type === "currency" ? "number" : "text";
+      const bound = (
+        label: "filter.rangeStart" | "filter.rangeEnd",
+        text: string,
+        set: (text: string) => void,
+      ) => (
+        <input
+          aria-label={catalogText(context.messages, label, { label: context.label })}
+          aria-invalid={refusal ? true : undefined}
+          aria-describedby={refusal ? refusalId : undefined}
+          type={type === "date" ? "date" : isNumeric(type) ? "number" : "text"}
+          // Any decimals: the step of the browser is 1.
+          step={isNumeric(type) ? "any" : undefined}
+          value={text}
+          placeholder={
+            type === "date" ? catalogText(context.messages, "filter.placeholder.date") : undefined
+          }
+          onChange={({ currentTarget }: ChangeEvent<HTMLInputElement>) => {
+            unreadRef.current[currentTarget.validity.badInput ? "add" : "delete"](label);
+            setRefusal(undefined);
+            set(currentTarget.value);
+          }}
+        />
+      );
       return (
         <>
-          <input
-            aria-label={catalogText(context.messages, "filter.rangeStart", {
-              label: context.label,
-            })}
-            type={inputType}
-            value={value}
-            placeholder={
-              type === "date" ? catalogText(context.messages, "filter.placeholder.date") : undefined
-            }
-            onChange={(event) => setValue(event.currentTarget.value)}
-          />
-          <input
-            aria-label={catalogText(context.messages, "filter.rangeEnd", { label: context.label })}
-            type={inputType}
-            value={endValue}
-            placeholder={
-              type === "date" ? catalogText(context.messages, "filter.placeholder.date") : undefined
-            }
-            onChange={(event) => setEndValue(event.currentTarget.value)}
-          />
+          {bound("filter.rangeStart", value, setValue)}
+          {bound("filter.rangeEnd", endValue, setEndValue)}
+          {refusal ? (
+            <p id={refusalId} role="alert">
+              {catalogText(context.messages, refusal)}
+            </p>
+          ) : null}
         </>
       );
     }
@@ -311,7 +357,16 @@ export const BMeshColumnFilterControl = <TRow,>({
                   </select>
                 </div>
                 {renderValueControl()}
-                <button type="button" onClick={() => commitModel(null)}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setValue("");
+                    setEndValue("");
+                    setRefusal(undefined);
+                    unreadRef.current.clear();
+                    commitModel(null);
+                  }}
+                >
                   {catalogText(context.messages, "filter.clearAll")}
                 </button>
               </Popover.Popup>
