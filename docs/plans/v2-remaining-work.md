@@ -225,6 +225,7 @@ Found on 2026-12-23, also open:
 - T-CR-01: on a busy computer the focused field of a new item can end up off screen. The scroll handler of `draft-host.ts` copies the old position of the list over the band that the focus had just scrolled.
 - When the app removes a new item from a listener of the store while `create()` is checking, it is still sent, as an empty item.
 - A session of new items whose view nobody has read tells its listeners about unrelated changes of the grid.
+- In a custom editor of a new item that is a plain `div`, the grid takes Enter, Space, Home and the down arrow (`use-grid-interactions.ts`, where it asks whether a control has the focus). No test yet.
 - The text of an edit that waits (`--bmesh-editing-pending-color`) is `GrayText`: too faint on a Mac, as the muted text was.
 
 Tests that failed once or twice on a very busy computer and pass alone: "a change of one column renders each row once" (`column-model.test.tsx`), T-EX-01 and T-EX-05 (`cell-copy.test.tsx`, order of announcements), T-CR-18 (timing). Make each wait for its result rather than for a time.
