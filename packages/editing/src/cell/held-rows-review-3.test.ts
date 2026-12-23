@@ -34,4 +34,19 @@ describe("held rows, third review", () => {
       expect(h.events.filter((event) => event.startsWith("focus-moved"))).toEqual([]);
     });
   }
+
+  it("T-ED-33 (S02) a save ends before the user scrolls back and rows load: the row goes to its real place then (without live patches)", async () => {
+    const h = await mountHeld({ rows: 70, block: 5, shown: 6 });
+    await h.save("k2", "rank", "60.5", true); // on its way
+    h.server.state.isSlow = true;
+    await h.scroll(30);
+    h.server.asks[0]!.answer();
+    await h.settle();
+    h.saves.get("k2")!.ok();
+    await h.settle();
+    await h.scroll(1); // rows 5 and 6 are needed, and nothing is edited or saved any more
+    expect(h.server.asks.length).toBeGreaterThan(0);
+    await answerAll(h);
+    expect(h.screen()).toEqual(h.wanted());
+  });
 });
