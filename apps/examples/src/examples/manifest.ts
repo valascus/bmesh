@@ -3,6 +3,7 @@ import { ActionsExample } from "./actions";
 import { BasicExample } from "./basic";
 import { BatteriesExample } from "./batteries";
 import { ChildRowsExample } from "./child-rows";
+import { CloseSummaryExample } from "./close-summary/close-summary";
 import { ColumnUiExample } from "./column-ui";
 import { ColumnsExample } from "./columns";
 import { ConditionalExample } from "./conditional";
@@ -275,6 +276,14 @@ export const examples: ExampleManifest = [
       "Two grids sharing one RequestScheduler; refresh (revalidate/reset) and inline block retry.",
     usesBatteries: true,
     component: SharedSchedulerExample,
+  },
+  {
+    id: "close-summary",
+    title: "Close summary",
+    summary:
+      "A month-end close: match bars, sign-off steps, due dates, a status filter and a bulk Close.",
+    usesBatteries: true,
+    component: CloseSummaryExample,
   },
   // A dedicated themes demo (the pixel-stable VR fixture stays `basic`). This entry surfaces the
   // active theme/density/direction so the @bmesh/themes switching is visibly demonstrated.

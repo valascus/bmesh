@@ -1,0 +1,69 @@
+/* The Close summary page. The colours are those of the theme, so that dark works too. */
+.close-page {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--bmesh-color-surface);
+  color: var(--bmesh-color-text);
+  font-family: var(--bmesh-font-family);
+  font-size: var(--bmesh-font-size);
+}
+
+.close-legends,
+.close-toolbar,
+.close-bulk,
+.close-active ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.close-toolbar {
+  flex: 1 1 100%;
+  padding-block: 4px;
+}
+
+.close-spacer {
+  flex: 1 1 auto;
+}
+
+.close-legend-separator {
+  inline-size: 1px;
+  block-size: 14px;
+  background: var(--bmesh-color-border);
+}
+
+.close-active ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.close-active li {
+  padding-inline: 8px;
+  border: 1px solid var(--bmesh-color-border);
+  border-radius: 999px;
+}
+
+.close-page [data-bmesh-toolbar-popover] {
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--bmesh-color-border);
+  border-radius: 6px;
+  background: var(--bmesh-color-surface-raised);
+  color: var(--bmesh-color-text);
+}
+
+.close-page .bmesh-cell-finance-status {
+  border-radius: 999px;
+}
+
+/* Amounts line up on their last digit. */
+.close-page [role="gridcell"][data-bmesh-column-type="currency"] {
+  justify-content: flex-end;
+}
