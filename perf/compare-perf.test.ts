@@ -90,6 +90,7 @@ describe("budgets data", () => {
         "PF-LEAK",
         "PF-FETCH-REFRESH",
         "PF-MEM",
+        "PF-EXPANDALL",
       ].sort(),
     );
     for (const budget of PERF_BUDGETS) {
@@ -98,6 +99,8 @@ describe("budgets data", () => {
       if (budget.id === "PF-BUNDLE-PAGE") continue;
       // The columns page since P8-d landed (council r8, Z3).
       if (["PF-BUNDLE-COLUMNS", "PF-BUNDLE-OPT-IN"].includes(budget.id)) continue;
+      // A count that does not depend on the computer: since the release audit (item 16).
+      if (budget.id === "PF-EXPANDALL") continue;
       if (!["P0", "P1", "P2", "P3", "P5"].includes(budget.gatePhase)) {
         expect(budget.gating).toBe(false);
       }
@@ -138,8 +141,15 @@ describe("budgets data", () => {
         "PF-GROUP",
         "PF-PATCH",
         "PF-MOUNT",
+        "PF-TYPE",
+        "PF-PASTE",
       ].sort(),
     );
+  });
+
+  it("holds a key to 2 ms of script, and a paste of 500 x 10 to 50 ms and one commit", () => {
+    expect(budgetById("PF-TYPE")!.limits).toEqual({ scriptingMs: 2 });
+    expect(budgetById("PF-PASTE")!.limits).toEqual({ commits: 1, scriptingMs: 50 });
   });
 
   it("holds a stream of cell patches to 4 ms of script per frame and no render", () => {

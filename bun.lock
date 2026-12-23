@@ -84,24 +84,24 @@
       "name": "@bmesh/adapter-server",
       "version": "0.0.0",
       "dependencies": {
-        "@bmesh/adapter-devextreme-datasource-loader": "workspace:*",
-        "@bmesh/adapter-kit": "workspace:*",
-        "@bmesh/core": "workspace:*",
+        "@bmesh/adapter-devextreme-datasource-loader": "workspace:^",
+        "@bmesh/adapter-kit": "workspace:^",
+        "@bmesh/core": "workspace:^",
       },
     },
     "packages/adapter-devextreme-datasource-loader": {
       "name": "@bmesh/adapter-devextreme-datasource-loader",
       "version": "0.0.0",
       "dependencies": {
-        "@bmesh/adapter-kit": "workspace:*",
-        "@bmesh/core": "workspace:*",
+        "@bmesh/adapter-kit": "workspace:^",
+        "@bmesh/core": "workspace:^",
       },
     },
     "packages/adapter-kit": {
       "name": "@bmesh/adapter-kit",
       "version": "0.0.0",
       "dependencies": {
-        "@bmesh/core": "workspace:*",
+        "@bmesh/core": "workspace:^",
       },
       "peerDependencies": {
         "hono": "^4.0.0",
@@ -114,16 +114,16 @@
       "name": "@bmesh/adapter-rest",
       "version": "0.0.0",
       "dependencies": {
-        "@bmesh/adapter-kit": "workspace:*",
-        "@bmesh/core": "workspace:*",
+        "@bmesh/adapter-kit": "workspace:^",
+        "@bmesh/core": "workspace:^",
       },
     },
     "packages/base-ui": {
       "name": "@bmesh/base-ui",
       "version": "0.0.0",
       "dependencies": {
-        "@bmesh/core": "workspace:*",
-        "@bmesh/react": "workspace:*",
+        "@bmesh/core": "workspace:^",
+        "@bmesh/react": "workspace:^",
       },
       "peerDependencies": {
         "@base-ui/react": "^1.4.1",
@@ -147,10 +147,10 @@
       "name": "@bmesh/editing",
       "version": "0.0.0",
       "dependencies": {
-        "@bmesh/core": "workspace:*",
+        "@bmesh/core": "workspace:^",
       },
       "devDependencies": {
-        "@bmesh/react": "workspace:*",
+        "@bmesh/react": "workspace:^",
       },
       "peerDependencies": {
         "@bmesh/react": "*",
@@ -167,7 +167,7 @@
       "name": "@bmesh/export-excel",
       "version": "0.0.0",
       "dependencies": {
-        "@bmesh/core": "workspace:*",
+        "@bmesh/core": "workspace:^",
       },
       "devDependencies": {
         "exceljs": "^4.4.0",
@@ -180,7 +180,7 @@
       "name": "@bmesh/i18n-i18next",
       "version": "0.0.0",
       "dependencies": {
-        "@bmesh/core": "workspace:*",
+        "@bmesh/core": "workspace:^",
       },
       "peerDependencies": {
         "i18next": "^26.3.0",
@@ -197,7 +197,7 @@
       "name": "@bmesh/react",
       "version": "0.0.0",
       "dependencies": {
-        "@bmesh/core": "workspace:*",
+        "@bmesh/core": "workspace:^",
       },
       "peerDependencies": {
         "react": "^19.0.0",

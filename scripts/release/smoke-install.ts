@@ -1,85 +1,213 @@
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { type PackageManifest, packPackages, readManifest } from "./pack-packages.ts";
+import ts from "typescript";
 import { listPublishablePackages } from "./list-publishable-packages.ts";
+import { runOrThrow } from "./run-command.ts";
 
-const sh = (command: string, args: readonly string[], cwd: string): void => {
-  const result = spawnSync(command, args, { cwd, stdio: "inherit" });
-  if (result.status !== 0) {
-    throw new Error(`${command} ${args.join(" ")} failed in ${cwd}`);
-  }
+/**
+ * Installs the tarballs of all public packages with npm in an empty project outside the repo, as an app
+ * does, and then uses every entry of every `exports`: JavaScript is imported in Node, types are checked
+ * by TypeScript in both ways to resolve them, and style sheets are read.
+ *
+ * There are no `overrides` here on purpose: a range that npm cannot follow has to fail.
+ *
+ *   --oldest           the lowest version of each peer that the ranges allow, instead of the newest
+ *   --tarballs <dir>   the tarballs of this folder, instead of packing the workspace
+ */
+
+/** Style sheets only: its module is empty on purpose. */
+const WITHOUT_EXPORTS = "@bmesh/themes";
+
+export interface Entries {
+  readonly modules: readonly string[];
+  readonly styles: readonly string[];
+}
+
+export const entriesOf = (manifests: readonly PackageManifest[]): Entries => {
+  const all = manifests.flatMap(({ name, exports = {} }) =>
+    Object.keys(exports).map((key) => name + key.slice(1)),
+  );
+  return {
+    modules: all.filter((entry) => !entry.endsWith(".css")),
+    styles: all.filter((entry) => entry.endsWith(".css")),
+  };
 };
 
-// Vendor peers some package entries import at module load (verified against the
-// built dist entries):
-//   - @bmesh/base-ui: top-level `import ... from "@base-ui/react/..."`.
-//   - @bmesh/export-excel: top-level `import ExcelJS from "exceljs"`.
-// The remaining entries import only react / react-dom / @bmesh/* (covered by
-// the tarballs + react peers). @bmesh/i18n-i18next imports i18next type-only,
-// so it needs no runtime i18next install.
-const VENDOR_PEERS = ["react", "react-dom", "@base-ui/react", "exceljs"] as const;
+/** The peers from outside the project, with the range that the packages ask for. */
+export const vendorPeers = (
+  manifests: readonly PackageManifest[],
+  oldest: boolean,
+): Readonly<Record<string, string>> => {
+  const peers: Record<string, string> = {};
+  for (const { name, peerDependencies = {} } of manifests) {
+    for (const [peer, range] of Object.entries(peerDependencies)) {
+      if (peer.startsWith("@bmesh/")) continue;
+      if (peers[peer] !== undefined && peers[peer] !== range) {
+        throw new Error(`${name} asks for ${peer} ${range}, another package for ${peers[peer]}`);
+      }
+      peers[peer] = range;
+    }
+  }
+  if (!oldest) return peers;
+  return Object.fromEntries(
+    Object.entries(peers).map(([peer, range]) => {
+      if (!/^\^\d+\.\d+\.\d+$/.test(range))
+        throw new Error(`no lowest version of ${peer} ${range}`);
+      return [peer, range.slice(1)];
+    }),
+  );
+};
 
-const main = (): void => {
-  const packages = listPublishablePackages();
+const runtimeCheck = ({ modules, styles }: Entries): string => `
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+for (const entry of ${JSON.stringify(modules)}) {
+  const names = Object.keys(await import(entry));
+  if (names.length === 0 && entry !== "${WITHOUT_EXPORTS}") throw new Error(entry + " exports nothing");
+  console.log(entry + ": " + names.length + " exports");
+}
+for (const entry of ${JSON.stringify(styles)}) {
+  const css = readFileSync(fileURLToPath(import.meta.resolve(entry)), "utf8");
+  if (!css.includes("{")) throw new Error(entry + " has no rules");
+  console.log(entry + ": " + css.length + " characters");
+}
+`;
+
+// `any` would pass each check, so an entry whose types are lost has to fail.
+const typeCheck = ({ modules }: Entries): string =>
+  [
+    "type IsAny<T> = 0 extends 1 & T ? true : false;",
+    ...modules.map((entry, i) => `import * as entry${i} from ${JSON.stringify(entry)};`),
+    ...modules.map((_, i) => `export const typed${i}: IsAny<typeof entry${i}> = false;`),
+  ].join("\n");
+
+const packageOf = (specifier: string): string =>
+  specifier.split("/", specifier.startsWith("@") ? 2 : 1).join("/");
+
+/**
+ * Packages that the built files import and the manifest does not name. In the test project another package
+ * brings them, so the import alone would not show it.
+ */
+export const undeclaredImports = (
+  manifest: PackageManifest,
+  files: readonly string[],
+): readonly string[] => {
+  const declared = new Set([
+    manifest.name,
+    ...Object.keys(manifest.dependencies ?? {}),
+    ...Object.keys(manifest.peerDependencies ?? {}),
+  ]);
+  const used = files
+    .flatMap((text) => ts.preProcessFile(text).importedFiles.map(({ fileName }) => fileName))
+    .filter((specifier) => !specifier.startsWith("."))
+    .map(packageOf);
+  return [...new Set(used)].filter((name) => !declared.has(name)).sort();
+};
+
+const builtFiles = (dir: string): readonly string[] =>
+  readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((file) => /\.(js|d\.ts)$/.test(file))
+    .map((file) => readFileSync(join(dir, file), "utf8"));
+
+const tarballsIn = (dir: string): readonly string[] =>
+  readdirSync(dir)
+    .filter((file) => file.endsWith(".tgz"))
+    .map((file) => join(dir, file));
+
+const main = async (): Promise<void> => {
+  const oldest = process.argv.includes("--oldest");
+  const given = process.argv.indexOf("--tarballs");
+  const manifests = listPublishablePackages().map((pkg) => readManifest(pkg.dir));
   const workdir = mkdtempSync(join(tmpdir(), "bmesh-smoke-"));
   process.stdout.write(`smoke dir: ${workdir}\n`);
 
-  // 1. Pack each package into the temp dir; collect tarball paths.
-  const tarballs: string[] = [];
-  for (const pkg of packages) {
-    sh("npm", ["pack", "--pack-destination", workdir], pkg.dir);
-  }
-  for (const file of readdirSync(workdir)) {
-    if (file.endsWith(".tgz")) tarballs.push(join(workdir, file));
+  const tarballDir = join(workdir, "tarballs");
+  if (given === -1) {
+    await packPackages(tarballDir);
+  } else {
+    const source = process.argv[given + 1];
+    if (source === undefined) throw new Error("--tarballs needs a folder");
+    mkdirSync(tarballDir);
+    for (const file of tarballsIn(resolve(source)))
+      copyFileSync(file, join(tarballDir, basename(file)));
   }
 
-  // 2. A minimal ESM consumer project so `node` resolves bare specifiers. The
-  //    @bmesh/* tarballs reference each other via `workspace:*`, which npm
-  //    cannot resolve from a registry. Declaring every @bmesh name as a direct
-  //    `file:` dependency (plus an `overrides` block) pins each cross-package
-  //    edge to its local tarball, so the whole graph installs offline without
-  //    reaching for the unpublished `workspace:*` specifiers.
-  const dependencies: Record<string, string> = {};
-  const overrides: Record<string, string> = {};
-  for (const tarball of tarballs) {
-    // npm pack names files like "bmesh-core-0.0.0.tgz" (scope flattened with a
-    // dash). Map back to the package name via the publishable roster.
-    for (const pkg of packages) {
-      const flat = `${pkg.name.replace("@", "").replace("/", "-")}-`;
-      if (tarball.split("/").at(-1)?.startsWith(flat)) {
-        dependencies[pkg.name] = `file:${tarball}`;
-        overrides[pkg.name] = `file:${tarball}`;
-      }
-    }
+  const dependencies: Record<string, string> = { ...vendorPeers(manifests, oldest) };
+  for (const { name, version } of manifests) {
+    dependencies[name] = `file:tarballs/${name.slice(1).replace("/", "-")}-${version}.tgz`;
   }
-  writeFileSync(
-    join(workdir, "package.json"),
-    `${JSON.stringify(
+  const writeProjectFile = (file: string, text: string): void =>
+    writeFileSync(join(workdir, file), text);
+  writeProjectFile(
+    "package.json",
+    JSON.stringify(
       {
-        name: "bmesh-smoke-consumer",
+        name: "smoke-consumer",
         private: true,
         type: "module",
         dependencies,
-        overrides,
+        devDependencies: {
+          "@types/node": "^25.0.0",
+          "@types/react": "^19.0.0",
+          "@types/react-dom": "^19.0.0",
+        },
       },
       null,
       2,
-    )}\n`,
+    ),
   );
+  // `--no-audit`: an audit sends the names of all packages to the registry.
+  await runOrThrow("npm", ["install", "--no-audit", "--no-fund", "--ignore-scripts"], workdir);
 
-  // 3. Install the declared @bmesh file: deps plus the vendor peers. The
-  //    @bmesh graph comes from package.json `dependencies`; pass only the
-  //    vendor peers on the command line.
-  sh("npm", ["install", "--no-package-lock", "--no-save", ...VENDOR_PEERS], workdir);
+  for (const { name } of manifests) {
+    const dir = join(workdir, "node_modules", name);
+    const missing = undeclaredImports(readManifest(dir), builtFiles(join(dir, "dist")));
+    if (missing.length > 0)
+      throw new Error(`${name} imports without naming: ${missing.join(", ")}`);
+  }
 
-  // 4. Import each package entry from the installed copy.
-  const importLines = packages.map((pkg) => `await import(${JSON.stringify(pkg.name)});`);
-  const smokeEntry = join(workdir, "smoke.mjs");
-  writeFileSync(smokeEntry, `${importLines.join("\n")}\nconsole.log("smoke import OK");\n`);
-  sh("node", [smokeEntry], workdir);
-
-  process.stdout.write("fresh-tarball install smoke OK\n");
+  const entries = entriesOf(manifests);
+  writeProjectFile("smoke.mjs", runtimeCheck(entries));
+  writeProjectFile("smoke.ts", typeCheck(entries));
+  const tsc = join(
+    dirname(createRequire(import.meta.url).resolve("typescript/package.json")),
+    "bin",
+    "tsc",
+  );
+  const options = "--noEmit --strict --target es2022 --jsx react-jsx --lib es2022,dom,dom.iterable";
+  const typesFor = (module: string, resolution: string): Promise<string> =>
+    runOrThrow(
+      "node",
+      [
+        tsc,
+        ...options.split(" "),
+        "--module",
+        module,
+        "--moduleResolution",
+        resolution,
+        "smoke.ts",
+      ],
+      workdir,
+    );
+  const [imported] = await Promise.all([
+    runOrThrow("node", ["smoke.mjs"], workdir),
+    typesFor("esnext", "bundler"),
+    typesFor("nodenext", "nodenext"),
+  ]);
+  process.stdout.write(imported);
+  process.stdout.write(
+    `install smoke OK: ${entries.modules.length} modules with types, ${entries.styles.length} style sheets, ${oldest ? "oldest" : "newest"} peers\n`,
+  );
 };
 
-main();
+if (import.meta.main) await main();

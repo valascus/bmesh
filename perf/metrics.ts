@@ -10,6 +10,7 @@
  *   browser-bmesh-commits.json  same command, profiling React pass (commit counts only)
  *   browser-finance-split.json    same command, §10.1 two-grid fixture (informational)
  *   browser-finance-split-grouped.json  same command, its grouped variant (PF-GROUP, PF-EXPANDALL)
+ *   browser-editing.json        same command, keys and a paste (PF-TYPE, PF-PASTE)
  *   scroll-trace.json    `node perf/browser/scroll-trace.mjs --floors floor --gate perf/results/scroll-trace.json` (PF-SCROLL)
  *   scroll-trace-pinned.json  the same with `--dirs new=apps/examples/dist-perf?boxes`: a pinned column
  *                        `perf/quiet/run.mjs` writes the medians of its rounds under these names
@@ -358,6 +359,40 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
     "PF-EXPANDALL",
     { maxInFlight: num(asRecord(grouped?.expandAll)?.maxInFlight) },
     "browser-finance-split-grouped.json expandAll (both grids, shared scheduler)",
+  );
+  const editing = readJson(dir, "browser-editing.json");
+  const typed = (where: string, key: string): number | undefined =>
+    num(asRecord(asRecord(editing?.type)?.[where])?.[key]);
+  const [cellKeyMs, draftKeyMs] = [typed("cell", "scriptMs"), typed("draft", "scriptMs")];
+  add(
+    "PF-TYPE",
+    {
+      scriptingMs:
+        cellKeyMs === undefined || draftKeyMs === undefined
+          ? undefined
+          : Math.max(cellKeyMs, draftKeyMs),
+      cellMs: cellKeyMs,
+      draftMs: draftKeyMs,
+      cellCommits: typed("cell", "commits"),
+      draftCommits: typed("draft", "commits"),
+    },
+    "browser-editing.json type (production React, 4x CPU throttle)",
+    { notes: "script time per key, the slower of a cell editor and a draft field (medians of 40)" },
+  );
+  const paste = asRecord(editing?.paste);
+  add(
+    "PF-PASTE",
+    {
+      commits: num(paste?.commits),
+      scriptingMs: num(paste?.scriptMs),
+      commitsToPaint: num(paste?.commitsToPaint),
+      paintMs: num(paste?.paintMs),
+      unthrottledMs: num(asRecord(paste?.unthrottled)?.scriptMs),
+    },
+    "browser-editing.json paste (500 rows x 10 columns into one new draft, production React, 4x CPU throttle)",
+    {
+      notes: "from the event until the page is at rest, so later commits count too (medians of 5)",
+    },
   );
   const patchStream = asRecord(browser?.patchStream);
   const patchScript = (view: string, key: string): number | undefined =>

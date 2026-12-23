@@ -41,8 +41,8 @@
     "build": "tsdown src/index.ts --format esm --platform neutral --dts --clean --out-dir dist --sourcemap"
   },
   "dependencies": {
-    "@bmesh/adapter-kit": "workspace:*",
-    "@bmesh/core": "workspace:*"
+    "@bmesh/adapter-kit": "workspace:^",
+    "@bmesh/core": "workspace:^"
   },
   "engines": {
     "node": ">=20.0.0"

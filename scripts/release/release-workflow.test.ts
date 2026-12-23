@@ -20,8 +20,8 @@ describe("release workflow", () => {
     expect(workflow).toContain("node-version: 24");
   });
 
-  it("runs the release gate and changeset publish", () => {
+  it("runs the release gate and publishes the packed tarballs", () => {
     expect(workflow).toContain("release:gate");
-    expect(workflow).toContain("changeset");
+    expect(workflow).toContain("publish: bun run release:publish");
   });
 });

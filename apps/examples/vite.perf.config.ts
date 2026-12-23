@@ -132,6 +132,7 @@ export default defineConfig(async () => ({
     rollupOptions: {
       input: {
         bmesh: here("./perf/bmesh.html"),
+        editing: here("./perf/editing.html"),
         "finance-split": here("./perf/finance-split.html"),
         "items-prototype": here("./perf/items-prototype.html"),
         ...(hasOtherGrid && !profiling ? { othergrid: here("./perf/othergrid.html") } : {}),

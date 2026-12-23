@@ -18,10 +18,11 @@ describe("release scripts", () => {
     expect(gate).toContain("smoke-install");
   });
 
-  it("defines release running the gate then changeset publish", () => {
+  it("defines release running the gate then the publish step, never changeset publish", () => {
     const release = scripts["release"] ?? "";
     expect(release).toContain("release:gate");
-    expect(release).toContain("changeset publish");
+    expect(release).toContain("release:publish");
+    expect(Object.values(scripts).join("\n")).not.toContain("changeset publish");
   });
 
   it("defines a changeset:status dry-run", () => {
