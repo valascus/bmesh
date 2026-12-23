@@ -33,8 +33,11 @@ export interface ColumnOverlay<TRow> {
   cellClassRules?: CellFormatConfig<TRow>["cellClassRules"];
   cellStyle?: CellFormatConfig<TRow>["cellStyle"];
 
-  // View-only case: id does not match a Schema Column.
-  type?: "actions" | "custom";
+  /**
+   * View-only case: id does not match a Schema Column. A `"selection"` column (`selectionColumn()` of
+   * `@bmesh/react`) is the first of its pane and is not part of a view, a copy or an export.
+   */
+  type?: "actions" | "custom" | "selection";
   subtype?: string;
   actions?: readonly RowAction<TRow>[];
   valueGetter?: ValueGetter<TRow>;

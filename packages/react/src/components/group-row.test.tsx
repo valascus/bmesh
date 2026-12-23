@@ -221,11 +221,12 @@ describe("group row", () => {
       aggregates: { amount: 30 },
       expanded: false,
       status: "unloaded",
-      selection: "none",
-      selectable: false,
     });
     expect(context.column.id).toBe("status");
-    expect(context.checkboxProps["aria-label"]).toBe("Select the 3 items in Status open");
+    expect(context.checkboxProps).toEqual({
+      "data-bmesh-group-checkbox": "Status open",
+      hidden: true,
+    });
 
     const row = groupEl(idOf("open"));
     expect(row.getAttribute("aria-level")).toBe("1");
@@ -241,7 +242,7 @@ describe("group row", () => {
     expect(document.querySelector("[data-bmesh-row-id='0-0']")).not.toBeNull();
   });
 
-  it("T-GT-11 has a checkbox slot that is not exposed until group selection lands", async () => {
+  it("T-GT-11 has a checkbox slot that shows nothing without the checkbox column", async () => {
     await setup();
     const slot = groupEl(idOf("open")).querySelector<HTMLElement>("[data-bmesh-group-checkbox]");
     expect(slot?.hidden).toBe(true);

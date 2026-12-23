@@ -3,7 +3,6 @@
  * build; by `bun`, because `consumer-bundle.ts` uses `Bun.build`.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { ModuleSize } from "./consumer-bundle.ts";
 
@@ -20,12 +19,13 @@ const modulesOf = (scenario: string): ReadonlyMap<string, number> => {
 };
 const CORE = "packages/core/src/";
 const REACT = "packages/react/src/";
+const CHECKBOXES = `${REACT}selection/selection-column.tsx`;
 /** Bundling takes 0.1 s, but reads every source file: 1 run in 98 waited 15 s for a busy disk. */
 const BUNDLING_MS = 120_000;
 
 describe("parts that a grid bundles only when it uses them", () => {
   it.each(["a-typical", "b-core-only"])(
-    "%s has no editing, child rows, views, totals, block export or cell copy",
+    "%s has no editing, child rows, views, totals, block export, cell copy or checkbox column",
     (scenario) => {
       const modules = modulesOf(scenario);
       expect(modules.get(`${CORE}grid/create-grid.ts`)).toBeGreaterThan(1_000);
@@ -39,6 +39,7 @@ describe("parts that a grid bundles only when it uses them", () => {
       expect(modules.get(`${CORE}export/block-export.ts`) ?? 0).toBe(0);
       expect(modules.get(`${CORE}export/read-cells.ts`) ?? 0).toBe(0);
       expect(modules.get(`${CORE}selection/row-reader.ts`) ?? 0).toBe(0);
+      expect(modules.get(CHECKBOXES) ?? 0).toBe(0);
     },
     BUNDLING_MS,
   );
@@ -50,6 +51,12 @@ describe("parts that a grid bundles only when it uses them", () => {
       expect(modules.get(`${CORE}rows/child-rows.ts`)).toBeGreaterThan(1_000);
       expect(modules.get(`${CORE}view-state/view-state-controller.ts`)).toBeGreaterThan(1_000);
     },
+    BUNDLING_MS,
+  );
+
+  it(
+    "a page with the checkbox column has it",
+    () => void expect(modulesOf("p-product-page").get(CHECKBOXES)).toBeGreaterThan(1_000),
     BUNDLING_MS,
   );
 });
@@ -66,32 +73,17 @@ const PAGE_PARTS: Readonly<Record<string, string>> = {
   "the checkbox column": `${REACT}selection/selection-column.tsx`,
   totals: `${CORE}totals/totals.ts`,
 };
-/** On their way. Take the name out here when it lands, and set the ceiling of r8 (Z3) in budgets.ts. */
-const NOT_LANDED = ["the checkbox column"];
-/**
- * Landed, and joins the page together with the checkbox column: r8 (Z3) raises the ceiling for the two at
- * once. Until then it has a page of its own, and its size as a part is reported.
- */
-const WAITS = ["totals"];
 
 describe("the product page (council r5, V1 and r8, Z3)", () => {
   it(
-    "has every part that the council named and that has landed",
+    "has every part that the council named",
     () => {
       const modules = modulesOf("p-product-page");
       const missing = Object.entries(PAGE_PARTS)
         .filter(([, file]) => (modules.get(file) ?? 0) < 500)
         .map(([part]) => part);
-      expect(missing).toEqual([...NOT_LANDED, ...WAITS]);
-      expect(modulesOf("r-product-totals").get(PAGE_PARTS["totals"]!) ?? 0).toBeGreaterThan(500);
+      expect(missing).toEqual([]);
     },
     BUNDLING_MS,
   );
-
-  it("knows a part by a file that exists as soon as it has landed", () => {
-    const absent = Object.entries(PAGE_PARTS)
-      .filter(([, file]) => !existsSync(file))
-      .map(([part]) => part);
-    expect(absent).toEqual(NOT_LANDED);
-  });
 });

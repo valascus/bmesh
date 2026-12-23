@@ -9,7 +9,7 @@ Status: Accepted (2026-12-21). Source: master plan `the v2 plan` D-22, D-35, §7
 - `rowClick: "replace"`;
 - `contextMenuSelection: "preserve"`: a right-click or the ContextMenu key never changes the selection;
 - `escape: "clear-range"`: Escape clears the cell range and never the row selection;
-- `selectionColumn: { header: "checkbox", pin: "start" }`;
+- `selectionColumn: { header: "checkbox", pin: "start" }` (since 2026-12-23 the options of `selectionColumn()` of `@bmesh/react`, a column that the app imports, with the same defaults; phase v2-05, DV-05-49);
 - `rangeLimit: 1000`.
 
 The reference pages use `rowClick: "open"`. The finance pane keeps opening details on `rowDoubleClick` (OD-12). With `"open"`, a click opens the row except with Shift, on `detail > 1`, on an interactive target (`interactiveSelector`) or with a multi-cell range (§8.17).

@@ -2,12 +2,14 @@ import {
   defaultMessages,
   gridMessages,
   totalsMessages,
+  selectionMessages,
   type BMeshMessageKey,
   type BMeshMessages,
   type BMeshMessageValue,
   type CldrVariantRecord,
   type GridMessageKey,
   type TotalsMessageKey,
+  type SelectionMessageKey,
 } from "./messages";
 
 const pluralRulesCache = /* @__PURE__ */ new Map<string, Intl.PluralRules>();
@@ -91,4 +93,8 @@ export const formatGridMessage = /* @__PURE__ */ formatterOf(resolveGridMessage)
 /** @internal {@link formatMessage} for the messages of the totals row: bundles only those. */
 export const formatTotalsMessage = /* @__PURE__ */ formatterOf(
   /* @__PURE__ */ resolverOf<TotalsMessageKey>(totalsMessages),
+);
+/** @internal {@link formatMessage} for the messages of the checkbox column: bundles only those. */
+export const formatSelectionMessage = /* @__PURE__ */ formatterOf(
+  /* @__PURE__ */ resolverOf<SelectionMessageKey>(selectionMessages),
 );

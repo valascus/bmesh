@@ -37,7 +37,10 @@ export const buildTsvForRange = <TRow>({
   const [rowStart = -1, rowEnd = -1] = ends(snapshot.rowIdByIndex, "rowId");
   if (columnStart < 0 || rowStart < 0) return { ok: false };
 
-  const columnsInRange = columns.slice(columnStart, columnEnd + 1);
+  // Checkboxes are no cells to copy.
+  const columnsInRange = columns
+    .slice(columnStart, columnEnd + 1)
+    .filter((column) => columnTypeOf(column) !== "selection");
   // Group, detail and loading rows have no cells to copy.
   const rowIds = snapshot.rowIdByIndex
     .slice(rowStart, rowEnd + 1)

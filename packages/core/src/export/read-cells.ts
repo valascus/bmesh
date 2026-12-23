@@ -4,6 +4,7 @@
  */
 import { gridError, type GridError } from "../adapter/errors";
 import { attachedEditSeamsOf } from "../editing/edit-seams";
+import type { NormalizedColumn } from "../grid/column-overlay";
 import type { GridApi } from "../grid/grid-api";
 import { rangeEndpoint, resolveRange, type RangeEndpoint } from "../selection/range-resolver";
 import type { RangeSelection } from "../selection/selection";
@@ -69,8 +70,15 @@ export const readCells = <TRow>(
   const [left = -1, right = -1] = [range.anchor, range.focus]
     .map(({ columnId }) => shown.findIndex((column) => column.id === columnId))
     .sort((a, b) => a - b);
-  // As many as on screen, always: the cells of a sheet have to be under each other.
-  const columns = left < 0 ? [] : shown.slice(left, right + 1).map(copiedColumn);
+  // As many as on screen, but for the checkboxes: the cells of a sheet have to be under each other.
+  const isCell = (of: NormalizedColumn<TRow>) => of.overlay?.type !== "selection";
+  const columns =
+    left < 0
+      ? []
+      : shown
+          .slice(left, right + 1)
+          .filter(isCell)
+          .map(copiedColumn);
   if (columns.every(({ isEmpty }) => isEmpty)) return { status: "empty" };
 
   // What is on display at the gesture, in one step.

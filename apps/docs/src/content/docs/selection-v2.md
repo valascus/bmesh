@@ -77,6 +77,48 @@ toggleGroupSelection(grid, groupId);
   updates by the changed row on a toggle. Anything else needs the adapter's `summariseSelection`;
   without it the result is an error, never a partial sum.
 
+### Checkbox column
+
+```tsx
+import { selectionColumn, useGridApi, type SelectionColumnOptions } from "@bmesh/react";
+
+const api = useGridApi({
+  adapter,
+  getRowId,
+  columns: [selectionColumn()],
+  interaction: { rowName: (row) => row.reference },
+});
+```
+
+`selectionColumn(options?)` is an import of its own: a grid without it does not bundle it. The column is
+pinned to the start, 40 px wide and always the first one there. It is in no view, copy or export, and it
+cannot be sorted, moved, resized or hidden from the menu. Its id is `SELECTION_COLUMN_ID`. It needs the
+header of the grid: `<BMesh>`, or `<BMesh.Header>` among the parts.
+
+| `SelectionColumnOptions` | Default      | What it does                                                         |
+| ------------------------ | ------------ | -------------------------------------------------------------------- |
+| `header`                 | `"checkbox"` | `"none"` leaves out the checkbox for all rows; the cell keeps a name |
+| `width`                  | `40`         | Width in px                                                          |
+| `pin`                    | `"start"`    | `"end"` pins it to the other side, before the other columns there    |
+
+- **Rows.** A click on the box or anywhere in its cell, or Space on any cell of the row, ticks the row.
+  Shift+click and Shift+Space take the range. Neither opens the row. Child rows and detail rows have no
+  checkbox. Screen readers hear "Select" and the name from `interaction.rowName`.
+- **Header.** It stands for every row that matches the query, loaded or not. Rows that were ticked one by one
+  show as partial, also when they are all the rows there are. A click on a partial box selects all. With no
+  matching rows it is disabled. When the grid cannot select all rows (no `selectAllAcrossPages`, or a
+  search that the adapter runs), the box is called "Select the loaded rows" and does that: all rows the
+  grid holds, also those that are not on screen. Ctrl+A takes the same ones.
+- **Groups.** Group rows get a checkbox for all their rows, loaded or not. A click on a partial one follows
+  `SelectionPolicy.groupToggleFromPartial`. It is `aria-disabled`, with the reason as its title, while the
+  groups of ticked rows are read and while `canSelectGroups(api)` is an error: a search that the adapter
+  runs cannot be part of a selection of whole groups.
+- **Rules of the app.** `interaction.isRowSelectable` is asked at each click and key, and the boxes follow
+  when you pass another function, `rowName` too.
+- **Test ids.** `getTestId` is asked for `select-all` and `row-<index>-checkbox`.
+- **Words.** `bmesh.selection.*`, `bmesh.group.select`, `grid.selectAllMatching` and
+  `grid.rowNameFallback` in the messages.
+
 ### What the adapter provides
 
 All members are optional. `InMemoryAdapter` implements them all.

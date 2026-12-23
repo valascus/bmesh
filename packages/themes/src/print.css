@@ -14,7 +14,7 @@
     page-break-inside: avoid;
   }
 
-  :where([data-bmesh-column-type="actions"]) {
+  :where([data-bmesh-column-type="actions"], [data-bmesh-column-type="selection"]) {
     display: none;
   }
 }

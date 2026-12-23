@@ -72,7 +72,9 @@ const COLUMN_FACETS: readonly ViewFacet[] = ["order", "widths", "hidden", "pinne
 
 /** Selection, actions and markers: the same rule as `linkColumns`. */
 const isSystemColumn = <TRow>(column: NormalizedColumn<TRow>): boolean =>
-  column.kind === "schema" ? column.column.system === true : column.overlay.type === "actions";
+  column.kind === "schema"
+    ? column.column.system === true
+    : column.overlay.type === "actions" || column.overlay.type === "selection";
 
 const fieldOf = <TRow>(column: NormalizedColumn<TRow> | undefined): string | undefined =>
   column?.kind === "schema" && isFieldBackedColumn(column.column) ? column.column.field : undefined;

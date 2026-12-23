@@ -33,7 +33,6 @@ export const computeColumnLayout = <TRow>(
 ): ColumnLayoutState<TRow> => {
   const widths: Record<string, number> = {};
   const hiddenIds = new Set(state?.hidden ?? []);
-  const stateOrder = state?.order ?? [];
   const stateWidths = state?.widths ?? {};
   const statePinned = state?.pinned ?? {};
 
@@ -46,23 +45,6 @@ export const computeColumnLayout = <TRow>(
       defaults.defaultWidth;
   }
 
-  // Order: respect state.order for ids present in it; append unknown normalized columns at the end.
-  const knownIds = new Set(normalized.map((c) => c.id));
-  const orderedIds: string[] = [];
-  const seen = new Set<string>();
-  for (const id of stateOrder) {
-    if (knownIds.has(id) && !seen.has(id)) {
-      orderedIds.push(id);
-      seen.add(id);
-    }
-  }
-  for (const col of normalized) {
-    if (!seen.has(col.id)) {
-      orderedIds.push(col.id);
-      seen.add(col.id);
-    }
-  }
-
   const byId = new Map(normalized.map((c) => [c.id, c] as const));
 
   const visibleStart: NormalizedColumn<TRow>[] = [];
@@ -70,7 +52,8 @@ export const computeColumnLayout = <TRow>(
   const visibleEnd: NormalizedColumn<TRow>[] = [];
   const hidden: NormalizedColumn<TRow>[] = [];
 
-  for (const id of orderedIds) {
+  // Order: respect state.order for ids present in it; append unknown normalized columns at the end.
+  for (const id of new Set([...(state?.order ?? []), ...byId.keys()])) {
     const col = byId.get(id);
     if (!col) continue;
     if (hiddenIds.has(id)) {
@@ -78,9 +61,10 @@ export const computeColumnLayout = <TRow>(
       continue;
     }
     const pin = statePinned[id] ?? overlayPin(col);
-    if (pin === "start") visibleStart.push(col);
-    else if (pin === "end") visibleEnd.push(col);
-    else visibleMain.push(col);
+    const pane = pin === "start" ? visibleStart : pin === "end" ? visibleEnd : visibleMain;
+    // The checkboxes come first, whatever the order says (R-PRO-20).
+    if (col.overlay?.type === "selection") pane.unshift(col);
+    else pane.push(col);
   }
 
   let totalWidth = 0;

@@ -24,6 +24,7 @@ import { FinanceExample } from "./finance";
 import { SavedViewsExample } from "./saved-views";
 import { SearchExample } from "./search";
 import { SelectAllExample } from "./select-all";
+import { SelectionColumnExample } from "./selection-column";
 import { SharedSchedulerExample } from "./shared-scheduler";
 import { StickyPinnedExample } from "./sticky-pinned";
 import { ThemesExample } from "./themes";
@@ -121,6 +122,13 @@ export const examples: ExampleManifest = [
     summary: "Header select-all across the filtered, virtualized result set.",
     usesBatteries: true,
     component: SelectAllExample,
+  },
+  {
+    id: "selection-column",
+    title: "Checkbox column",
+    summary: "Checkboxes for rows, groups and every matching row, with ranges and the keyboard.",
+    usesBatteries: true,
+    component: SelectionColumnExample,
   },
   {
     id: "editing",

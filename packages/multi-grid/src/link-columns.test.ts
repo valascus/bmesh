@@ -112,6 +112,19 @@ describe("linkColumns (§7.12, §8.8)", () => {
     expect(b.columns().widths).toEqual({});
   });
 
+  it("T-LK-02 the checkbox column stays first and is not linked", () => {
+    const boxes = [{ id: "boxes", type: "selection", pinned: "start" }] as const;
+    const a = makeGrid(["x", "y"]);
+    const b = makeGrid(["x", "y"]);
+    for (const { api } of [a, b]) api.setColumnOverlays(boxes);
+    linkColumns([a.api, b.api]);
+    a.api.setColumnWidth("boxes", 60);
+    a.api.setColumnOrder(["y", "x", "boxes"]);
+    expect(b.columns().widths).toEqual({});
+    expect(b.columns().order.filter((id) => id !== "boxes")).toEqual(["y", "x"]);
+    expect(b.api.getSnapshot().columnLayout.visibleStart[0]?.id).toBe("boxes");
+  });
+
   it("T-LK-03 committed changes go both ways, the last editor wins, and nothing fetches", async () => {
     const a = makeGrid(["x", "y", "z"]);
     const b = makeGrid(["x", "y", "z"]);
