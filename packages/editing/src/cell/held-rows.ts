@@ -697,6 +697,7 @@ const create = <TRow>(
       [...apart.keys()].some((own) => slotOf(own)?.rowId === rowId) ||
       under.retains?.(rowId) === true,
     published() {
+      goneFrom.clear(); // the rows are where they went now: the view goes by that from here on
       under.published();
       // Over, and out of view: they go without a request, for the blocks have them where they are.
       const isOver = [...apart.keys()].filter((rowId) => !owner.isBusy(rowId));
@@ -718,6 +719,7 @@ const create = <TRow>(
     },
     halt() {
       under.halt();
+      goneFrom.clear();
       reading = undefined;
       isLanding = false;
     },
@@ -727,6 +729,7 @@ const create = <TRow>(
       kept = [];
       if (going.size + apart.size === 0 || query.isGrouped()) return;
       hook();
+      if (!isLanding) goneFrom.clear(); // of a read that was given up
       const landed = Math.max(0, ...blocks().map((block) => block.landed));
       reading = { since: (clock += 1), landed, keepsBusy: false, asked: 0 };
     },
@@ -741,6 +744,7 @@ const create = <TRow>(
       apart.clear();
       kept = [];
       offsets.clear();
+      goneFrom.clear();
       reading = undefined;
       isLanding = hasGone = false;
       if (kind !== "query") moved.clear();
