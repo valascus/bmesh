@@ -21,30 +21,26 @@ const patch = (rowId: string, field: keyof Item, value: string): LivePatch<Item>
   previousValue: null,
 });
 describe("R4: a value without a mark that the server does not have", () => {
-  it("R4-01 the exception to A: a read hides the older patch that core still has in its queue", async () => {
-    // Seed 611331 (live) in short. The patch is from before the save, and has the whole row.
+  it("R4-01 the exception to A: a patch that core still has in its queue goes over the answer", async () => {
+    // Seed 611331 (live) in short. No frame runs from the patch to the answer.
     const h = await mountCells({ rows: 3, live: true });
-    h.server.stream = false; // no echo to the writer
     h.holdReads = true;
     h.api.refresh();
     await h.settle(); // a slow refresh is out
-    save(h, "r1", "amount", "50");
-    // From here on no frame runs: a busy page, or a tab in the background.
+    h.edit("r1", "amount", "50");
     const before = h.server.rows[1]!;
-    const row = write(h, "r1", { due: "2027-01-01" }); // a colleague, before the save
+    const row = write(h, "r1", { due: "2027-01-01" }); // a colleague; the patch has the whole row
     h.emit([{ kind: "row-update", rowId: "r1", row, previousRow: before }]);
-    const stored = h.saves[0]!.handle();
-    h.holdReads = false;
-    h.api.refresh(); // waits for the first one, and goes as soon as that has answered
-    h.reads[0]!.answer();
-    await flush(); // promises, no frame
-    expect(h.requests).toHaveLength(2);
-    expect(h.api.getRow("r1")!.amount).toBe("50"); // read after the save
+    void h.session.commit("enter");
+    h.saves[0]!.handle(); // with its echo
+    const stored = write(h, "r1", { name: "Set by the server" }); // a rule, in the same write
+    h.reads[0]!.answer(); // reads all of it
+    await flush();
     h.saves[0]!.answer(stored);
     await flush();
-    await h.settle(); // the frame: core applies the patch that waited
-    expect(h.server.rows[1]!.amount).toBe("50");
-    expect(phaseOf(h, "r1", "amount") ?? h.api.getRow("r1")!.amount).toBe("50");
+    await h.settle(); // the frame
+    expect(h.server.rows[1]!.name).toBe("Set by the server");
+    expect(phaseOf(h, "r1", "name") ?? h.shown("r1", "name")).toBe("Set by the server");
   });
 
   it("R4-02 a field that goes there and back: a refresh in between makes the late patch news", async () => {
