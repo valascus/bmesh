@@ -165,7 +165,7 @@ export const examples: ExampleManifest = [
   },
   {
     id: "columns",
-    title: "Managing columns",
+    title: "Columns",
     summary: "The column chooser, the column menu and the + that inserts a hidden column.",
     usesBatteries: true,
     component: ColumnsExample,
