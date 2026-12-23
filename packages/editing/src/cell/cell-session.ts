@@ -639,7 +639,7 @@ export const createEditSession = <TRow>(
     if (cell.saved === undefined) return;
     const row = api.getRow(cell.rowId) ?? cell.row ?? ({} as TRow);
     const fields = [...fieldsIn(cell.column, row)];
-    if (fields.some((field) => ledger.isQueued(cell.rowId, String(field)))) return;
+    if (fields.some((field) => ledger.isQueued(cell.rowId, field))) return;
     cell.saved = undefined;
     changed(cell.rowId, cell.columnId);
   };
@@ -663,7 +663,7 @@ export const createEditSession = <TRow>(
   const push = (
     rowId: string,
     row: Partial<TRow>,
-    own: ReadonlySet<PropertyKey>,
+    own: ReadonlySet<string>,
     since = ledger.tick(),
   ): void => {
     // What the grid has: it reads from the difference which fields changed (counts, matches).
@@ -694,12 +694,12 @@ export const createEditSession = <TRow>(
     readAgain(cell.rowId);
   };
   /** The fields that a column shows: a `valueGetter` is watched while it reads the row. */
-  const fieldsIn = (column: Column<TRow>, row: TRow): ReadonlySet<PropertyKey> => {
+  const fieldsIn = (column: Column<TRow>, row: TRow): ReadonlySet<string> => {
     const field = fieldOf(column);
     if (field !== undefined) return new Set([field]);
-    const used = new Set<PropertyKey>();
+    const used = new Set<string>();
     const get = (target: object, key: PropertyKey): unknown => {
-      used.add(key);
+      used.add(String(key));
       return Reflect.get(target, key);
     };
     try {
@@ -709,18 +709,21 @@ export const createEditSession = <TRow>(
       return new Set(Object.keys(row as object)); // it does not say: any of them
     }
   };
+  /** The row as it was known, with these values for the fields in doubt. */
+  const rowWith = (rowId: string, fields: Disputed): TRow =>
+    ({ ...ledger.latest(rowId), ...Object.fromEntries(fields) }) as TRow;
   /** The columns that show one of these fields. */
   const showing = (rowId: string, fields: Disputed): Column<TRow>[] => {
     if (fields.size === 0) return [];
-    const row = { ...ledger.latest(rowId), ...Object.fromEntries(fields) } as TRow;
+    const row = rowWith(rowId, fields);
     return api
       .getNormalizedColumns()
-      .filter((column) => [...fieldsIn(column, row)].some((field) => fields.has(String(field))));
+      .filter((column) => [...fieldsIn(column, row)].some((field) => fields.has(field)));
   };
   /** D: marks the cells of these fields, below a draft or a save that they have. */
   const dispute = (rowId: string, fields: Disputed, columns = showing(rowId, fields)): void => {
     if (fields.size === 0) return;
-    const row = { ...ledger.latest(rowId), ...Object.fromEntries(fields) } as TRow;
+    const row = rowWith(rowId, fields);
     let isMarked = false;
     for (const column of columns) {
       const rules = rulesOf(column);
@@ -745,9 +748,7 @@ export const createEditSession = <TRow>(
       ({ doubt: each, out, quietSince }) => each && out.size === 0 && quietSince < startedAt, // B, C
     );
     const isNeeded = waiting.length > 0 || doubted.has(rowId);
-    const doubts = new Set(
-      waiting.flatMap(({ column }) => [...fieldsIn(column, read)].map((field) => String(field))),
-    );
+    const doubts = new Set(waiting.flatMap(({ column }) => [...fieldsIn(column, read)]));
     const { row, disputed, isOpen } = ledger.read(
       rowId,
       read,
@@ -774,7 +775,7 @@ export const createEditSession = <TRow>(
       [...fieldsIn(cell.column, row)].some(
         (field) =>
           !own.has(field) &&
-          ledger.isWaiting(rowId, String(field), (row as Record<PropertyKey, unknown>)[field]),
+          ledger.isWaiting(rowId, field, (row as Record<string, unknown>)[field]),
       );
     // Known before the grid has it.
     const later = new Set(ending.filter(isLater));
@@ -1103,7 +1104,7 @@ export const createEditSession = <TRow>(
       // A. Without a row in the answer only the field is known.
       if (isGone) settleCell(cell);
       else {
-        push(rowId, answer !== undefined ? row : said, new Set(fieldsIn(column, row)));
+        push(rowId, answer !== undefined ? row : said, fieldsIn(column, row));
       }
       dispute(
         rowId,
