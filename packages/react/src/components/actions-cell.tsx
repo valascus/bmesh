@@ -40,17 +40,17 @@ export const actionKeys =
     if (event.key === "Escape") closeMenu();
     // With another key they belong to the browser: Alt+Left and Cmd+Left go back.
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (!event.key.startsWith("Arrow")) return;
+    event.preventDefault();
     const button = event.currentTarget;
     const forward = getComputedStyle(button).direction === "rtl" ? "ArrowLeft" : "ArrowRight";
-    const isNext = event.key === "ArrowDown" || event.key === forward;
-    if (!isNext && !/^Arrow(Up|Left|Right)$/.test(event.key)) return;
-    event.preventDefault();
-    const all = Array.from(
-      button
+    const step = event.key === "ArrowDown" || event.key === forward ? 1 : -1;
+    const all = [
+      ...button
         .closest(".bmesh-actions-cell")!
         .querySelectorAll<HTMLElement>("button:not([disabled])"),
-    );
-    all.at((all.indexOf(button) + (isNext ? 1 : -1)) % all.length)!.focus();
+    ];
+    all.at((all.indexOf(button) + step) % all.length)!.focus();
   };
 
 /** The cell of a grid: its row knows the words already, and one listener per row is one per scroll frame. */
@@ -64,7 +64,9 @@ export const RowActions = <TRow,>({
   requestConfirm,
   rowName,
   format,
+  menuRef,
 }: ActionsCellProps<TRow> & {
+  menuRef?: (menu: HTMLElement | null) => void;
   format: (key: GridMessageKey, params?: MessageParams) => string;
 }) => {
   const [, bump] = useReducer((n: number) => n + 1, 0);
@@ -125,7 +127,7 @@ export const RowActions = <TRow,>({
   if (renderKebab) {
     return (
       <div className="bmesh-actions-cell">
-        {renderKebab({ actions: visible, run, isPending: (id) => runner.isPending(id) })}
+        {renderKebab({ actions: visible, run, isPending: runner.isPending })}
       </div>
     );
   }
@@ -148,6 +150,7 @@ export const RowActions = <TRow,>({
       </button>
       {open && (
         <div
+          ref={menuRef}
           role="menu"
           aria-label={label}
           className="bmesh-actions-kebab-menu"
@@ -161,6 +164,9 @@ export const RowActions = <TRow,>({
   );
 };
 
+/** Outside of a grid too, where nothing else shows the menu. */
+const showMenu = (menu: HTMLElement | null): void => menu?.showPopover?.();
+
 export const ActionsCell = <TRow,>(props: ActionsCellProps<TRow>) => (
-  <RowActions {...props} format={useOwnMessages<TRow>(props.api)} />
+  <RowActions {...props} format={useOwnMessages<TRow>(props.api)} menuRef={showMenu} />
 );
