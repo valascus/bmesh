@@ -23,7 +23,6 @@ export const formatAmount = ({ amount, currency }: Item): string =>
 
 type Column = ColumnDef<Item>;
 
-/** Wider than in the prototype where the controls of a header leave no room for its words (DV-09-2). */
 const common: readonly Column[] = [
   {
     id: "status",
@@ -42,7 +41,7 @@ const common: readonly Column[] = [
     creatable: false,
     header: "Notes",
     type: "custom",
-    width: 120,
+    width: 90,
     sortValue: (item) => item.notes,
     filterValue: (item) => item.noteText,
     searchText: (item) => item.noteText,
@@ -54,14 +53,14 @@ const common: readonly Column[] = [
     creatable: { required: true },
     header: "Transaction Date",
     type: "date",
-    width: 190,
+    width: 150,
   },
   {
     id: "valueDate",
     field: "valueDate",
     header: "Value Date",
     type: "date",
-    width: 150,
+    width: 130,
     hidden: true,
   },
   {
@@ -96,7 +95,7 @@ const common: readonly Column[] = [
     field: "currency",
     header: "Currency",
     type: "string",
-    width: 130,
+    width: 110,
     creatable: { required: true },
   },
   {
@@ -114,7 +113,7 @@ const common: readonly Column[] = [
     creatable: false,
     header: "Created On",
     type: "date",
-    width: 160,
+    width: 130,
     hidden: true,
   },
   {
@@ -176,7 +175,7 @@ const SCHEMA: Record<PaneKind, readonly Column[]> = {
       field: "side",
       header: "Side",
       type: "string",
-      width: 110,
+      width: 100,
       creatable: { required: true },
     },
     ...common.slice(2),

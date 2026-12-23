@@ -386,7 +386,8 @@ export const ItemsWorkbenchExample = ({
 
   const baseline = book.baseline ?? DEFAULT_PAGE;
   const isDirty =
-    baseline.shell.layout !== shell.layout ||
+    // The default view has no layout of its own: another one shows other lists, and changes none.
+    (book.name !== DEFAULT_VIEW && baseline.shell.layout !== shell.layout) ||
     baseline.shell.linked !== shell.linked ||
     baseline.look.density !== look.density ||
     baseline.look.banded !== look.banded ||
