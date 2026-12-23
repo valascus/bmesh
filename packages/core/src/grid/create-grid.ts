@@ -287,6 +287,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       resetData(kind);
       store.update((s) => ({ ...s, queryState: invalidateQueryState(s), ...pinnedBands() }));
     },
+    applyHeard: () => live.flushNow(),
     isDestroyed,
     retained,
     options: {

@@ -208,6 +208,8 @@ export interface FetchSchedulerDeps<TRow> {
    * invalidated query state). The scheduler bumps the epoch and notes the reason first.
    */
   resetForRefetch(kind: "invalidate" | "refresh"): void;
+  /** Changes that were heard, and wait for this frame: a request reads the rows with them. */
+  applyHeard?(): void;
   isDestroyed(): boolean;
   /** INV-8: focused, open, editing, draft and keep-on-top rows; never evicted with their block. */
   readonly retained?: ((rowId: string) => boolean) | undefined;
@@ -1352,6 +1354,7 @@ export const createFetchScheduler = <TRow>(
   };
 
   const runPlan = (): void => {
+    deps.applyHeard?.();
     planAndFetch();
     checkSettled();
   };

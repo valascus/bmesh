@@ -275,8 +275,6 @@ export interface Shift {
   readonly at: number;
   readonly counts: boolean;
 }
-/** A change waits in the queue for the next frame, so the grid sees what crossed no closer than this. */
-const FRAME = 16;
 /** Its first answer brings the count of a view. A refresh that keeps the rows keeps the count as well. */
 const begins = ({ reason }: Req): boolean =>
   reason?.kind === "refresh"
@@ -300,7 +298,7 @@ export const isCountRead = (last: Req, log: readonly Req[], shifts: readonly Shi
   const changed = shifts.filter(({ counts }) => counts).at(-1)?.at ?? Infinity;
   return (
     first !== undefined &&
-    shifts.some(({ at }) => at >= first.at - FRAME && at <= first.answeredAt!) &&
+    shifts.some(({ at }) => at >= first.at && at <= first.answeredAt!) &&
     last.at >= changed + 1_000 &&
     !own.some(({ at, answeredAt }) => at > shifts.at(-1)!.at && answeredAt !== undefined)
   );
