@@ -34,11 +34,11 @@ The example `?example=columns` of the examples app shows them together.
 
 ## What a column says
 
-| Column definition                    | Effect                                                                                                              |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `lockVisible: true`                  | Cannot be hidden: `setColumnVisibility` returns a `validation` error, and menu and chooser say "(always shown)".    |
-| `system: true`, or `type: "actions"` | Not in the chooser, no menu and no "+".                                                                             |
-| `pinned: "start"` in the definition  | Can be pinned to the other side, but not unpinned. Leave `pinned` out and set it in the initial state if users may. |
+| Column definition                    | Effect                                                                                                                                                |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lockVisible: true`                  | Cannot be hidden: `setColumnVisibility` returns a `validation` error, and menu and chooser say "(always shown)". One that starts hidden can be shown. |
+| `system: true`, or `type: "actions"` | Not in the chooser, no menu and no "+".                                                                                                               |
+| `pinned: "start"` in the definition  | Can be pinned to the other side, but not unpinned: the menu says "(always pinned)". Leave `pinned` out and set it in the initial state if users may.  |
 
 The last visible column cannot be hidden either. System columns do not count.
 
@@ -52,6 +52,9 @@ The last visible column cannot be hidden either. System columns do not count.
   `width={{ min: 60, max: 600, step: 10 }}`. An amount column never gets narrower than its widest loaded
   amount.
 - **Pin, Unpin, Hide**, sort and group, and **Add a column after**, the "+" for the keyboard.
+
+"Moved to position 2 of 7 visible columns": the menu counts what is on the screen. The chooser lists
+hidden columns too, and counts all of its list.
 
 After an act the focus is on the header cell of the column, wherever it is now; after Hide it is on the
 neighbour. The grid's live region says what happened.
@@ -113,6 +116,8 @@ const Chooser = ({ api }) => {
 - `move` goes one place within the zone, `moveTo(id, targetId, "before" | "after")` is a drop.
 - `reset()` puts order, visibility, pins and widths back, as one change: to the grid's defaults, with
   `defaults` (`ColumnDefaults`) on top. If the grid starts with hidden columns, name them there.
+- `alwaysShown` is true for a visible column that cannot be hidden: disable its checkbox.
+- A refusal (`{ ok: false }`) has the words of the grid's messages, and `announcement` says it.
 - `isLinked` marks the columns that a linked table shares.
 - The types are `ColumnChooserModel` and `ColumnChooserOptions`; the props of the default one are
   `BMeshColumnChooserProps`.
@@ -139,7 +144,7 @@ inside `<BMesh.Root>`, for example in a header control.
 ## A toolbar
 
 `useToolbarModel(api)` gives a toolbar what it shows, as data, and the acts. It renders again when a
-filter, the search, the groups, the columns or the look change, never with the rows. Opening a popover
+filter, the search, the sort, the groups, the columns or the look change, never with the rows. Opening a popover
 renders nothing of the grid.
 
 ```tsx
@@ -148,6 +153,7 @@ import {
   BMeshToolbarFilters,
   BMeshToolbarGroups,
   BMeshToolbarSearch,
+  BMeshToolbarSort,
 } from "@bmesh/base-ui";
 import { useToolbarModel } from "@bmesh/react";
 
@@ -158,6 +164,7 @@ const Toolbar = ({ api }) => {
       <BMeshToolbarSearch api={api} model={model} />
       <BMeshToolbarFilters api={api} model={model} />
       <BMeshToolbarGroups api={api} model={model} />
+      <BMeshToolbarSort api={api} model={model} />
       <BMeshToolbarCustomise api={api} model={model} />
       <button
         disabled={model.exporting.isPending}
@@ -170,17 +177,24 @@ const Toolbar = ({ api }) => {
 };
 ```
 
-| Part of `ToolbarModel` | Data                                                                                          | Acts                     |
-| ---------------------- | --------------------------------------------------------------------------------------------- | ------------------------ |
-| `filters`              | `columns` (`ToolbarFilter`: label and `clear`), `slots`, `hasUserFilter`, `count`, `isActive` | `clearAll`               |
-| `grouping`             | `levels` and `available` (`ToolbarGroupColumn`)                                               | `add`, `remove`, `clear` |
-| `search`               | `text`, as typed                                                                              | `set`, `commit`          |
-| `look`                 | `rowHeight`, `banded`, `lines`, and whether an option of the grid controls them               | `setRowHeight`, `set`    |
-| `exporting`            | `formats`, `isPending`                                                                        | `run`                    |
+| Part of `ToolbarModel` | Data                                                                                                   | Acts                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------- |
+| `filters`              | `items`, `columns` (`ToolbarFilter`: label and `clear`), `slots`, `hasUserFilter`, `count`, `isActive` | `clearAll`                        |
+| `sorting`              | `levels` (`ToolbarSortColumn`: label, `direction`, `position`)                                         | `setDirection`, `remove`, `clear` |
+| `grouping`             | `levels` and `available` (`ToolbarGroupColumn`)                                                        | `add`, `remove`, `clear`          |
+| `search`               | `text`, as typed                                                                                       | `set`, `commit`                   |
+| `look`                 | `rowHeight`, `banded`, `lines`, and whether an option of the grid controls them                        | `setRowHeight`, `set`             |
+| `exporting`            | `formats`, `isPending`                                                                                 | `run`                             |
 
 - `clearAll` clears the filters and the search with one request. The `scope` slot stays.
-- `slots` are the names of the filter slots that your app filled: you have the words for them.
+- `items` (`ToolbarFilterItem`) lists everything that `count` counts, each with a `label` and `clear`.
+- `slots` are the names of the filter slots that your app filled. Give them words with the options
+  (`ToolbarModelOptions`): `useToolbarModel(api, { slotLabel: (slot) => words[slot] })`. Without them
+  the list shows the name, so `quick:open` is "open".
+- Sorts, filters and groups of hidden columns are listed too.
 - Search needs the `querySurface` option; without it `set` returns an error.
-- `run` returns the file. Save it with `downloadBlob`.
+- `run` writes one file at a time for each grid, and refuses a second one meanwhile. It returns the file. Save it with `downloadBlob`.
+- When a button goes away with its own act, such as "Remove filter", the parts move the focus to the
+  next control. Do the same in your own.
 - Props of the parts: `BMeshToolbarPartProps` and `BMeshToolbarCustomiseProps`. `BMeshColumnInsertProps`
   has the header context.

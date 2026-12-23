@@ -177,8 +177,8 @@ globalThis.__grid = createGrid({ adapter, getRowId, ...options });
     `...[BMeshBulkToolbar, BMeshColumnHeaderControls, BMeshSelectAllBanner, DefaultFilterChipBar].map((part) => createElement(part, { key: part.name, api })), `,
   ),
   "s-product-columns": productPage(
-    `import { BMeshColumnChooser, BMeshColumnHeaderControls, BMeshToolbarCustomise, BMeshToolbarFilters, BMeshToolbarGroups, BMeshToolbarSearch } from "@bmesh/base-ui"; import { useToolbarModel } from "@bmesh/react";
-const parts = [BMeshColumnChooser, BMeshToolbarCustomise, BMeshToolbarFilters, BMeshToolbarGroups, BMeshToolbarSearch];
+    `import { BMeshColumnChooser, BMeshColumnHeaderControls, BMeshToolbarCustomise, BMeshToolbarFilters, BMeshToolbarGroups, BMeshToolbarSearch, BMeshToolbarSort } from "@bmesh/base-ui"; import { useToolbarModel } from "@bmesh/react";
+const parts = [BMeshColumnChooser, BMeshToolbarCustomise, BMeshToolbarFilters, BMeshToolbarGroups, BMeshToolbarSearch, BMeshToolbarSort];
 const Toolbar = ({ api }) => { const model = useToolbarModel(api); return parts.map((part) => createElement(part, { key: part.name, api, model })); };`,
     `createElement(Toolbar, { api }), `,
     undefined,

@@ -74,8 +74,8 @@ export const BUNDLE_CAPS = {
    * the checkbox column and totals are in it, then 136, provisional.
    */
   productPageGzipBytes: 129 * 1024,
-  /** The product page plus every part of P8-d (`s-product-columns`; council r8, Z3): 131,397 plus 1%. */
-  productColumnsGzipBytes: 132_711,
+  /** The product page plus every part of P8-d (`s-product-columns`; council r8, Z3): 144,026 plus 1%. */
+  productColumnsGzipBytes: 145_466,
   /** Canary: a `useGridApi`-only import with `@bmesh/core` external. */
   canaryReactGzipBytes: 3.5 * 1024,
   /** Canary: a `GridConfigError`-only import from `@bmesh/core`. */
@@ -455,7 +455,8 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
   {
     id: "PF-BUNDLE-COLUMNS",
     metric: "Gzip size of the product page plus column menu, chooser and toolbar with their models",
-    budget: "<= 129.6 KB (measured 128.3 when P8-d landed, plus 1%), provisional",
+    budget:
+      "<= 142.1 KB (measured 140.7 when P8-d landed, on the page of council r8, plus 1%), provisional",
     unit: "bytes",
     limits: { productColumnsGzipBytes: BUNDLE_CAPS.productColumnsGzipBytes },
     regressionKey: null,

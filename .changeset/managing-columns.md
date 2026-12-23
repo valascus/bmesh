@@ -5,7 +5,7 @@
 "@bmesh/themes": minor
 ---
 
-Managing columns. `@bmesh/base-ui` gets `BMeshColumnChooser`, `BMeshColumnInsert` (the "+" at the edge of a header; `insert` of `BMeshColumnHeaderControls`) and the toolbar parts `BMeshToolbarSearch`, `BMeshToolbarFilters`, `BMeshToolbarGroups` and `BMeshToolbarCustomise`. `@bmesh/react` has their models, `useColumnChooser` and `useToolbarModel`, and the acts behind them, for your own design system.
+Managing columns. `@bmesh/base-ui` gets `BMeshColumnChooser`, `BMeshColumnInsert` (the "+" at the edge of a header; `insert` of `BMeshColumnHeaderControls`) and the toolbar parts `BMeshToolbarSearch`, `BMeshToolbarFilters`, `BMeshToolbarGroups`, `BMeshToolbarSort` and `BMeshToolbarCustomise`. `@bmesh/react` has their models, `useColumnChooser` and `useToolbarModel`, and the acts behind them, for your own design system.
 
 The column menu can also move a column left and right, make it narrower and wider, and add a hidden column after it. Afterwards the focus is on the header cell, also when the column moved, and the live region says what happened. A system column has no menu.
 
