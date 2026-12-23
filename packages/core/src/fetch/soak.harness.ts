@@ -1313,19 +1313,32 @@ export const soak = async (
       if (!heard() && !config.extended) silent = true;
       tell([{ kind: "row-delete", rowId: row.id, row, index }]);
     },
-    /** The last row goes while a refresh reads the end of the list. */
+    /** The end of the list goes while a refresh reads it: the last page is as long as the cap then. */
     async lastGoes() {
       scrollTo(size());
       await clock.run(600, always);
+      const isKnown = onTheWay === 0 && !silent && !failed && !isGrouped() && !config.lines;
       news += 1;
       grid.refresh();
       await clock.run(int(600), always);
       const view = viewNow();
-      const row = view.at(-1);
-      if (!row || view.length < 30) return;
-      server.rows = server.rows.filter((r) => r !== row);
+      if (view.length < 30) return;
+      const patches: LivePatch<Item>[] = [];
+      do {
+        const row = view.pop()!;
+        server.rows = server.rows.filter((r) => r !== row);
+        patches.push({ kind: "row-delete", rowId: row.id, row, index: view.length });
+      } while ((view.length - config.cap!) % config.blockSize !== 0);
+      await quiet();
+      // Before the patches: they have what they are about read again.
+      if (isKnown && !failed) {
+        const places = new Map(viewNow().map(({ id }, i) => [id, i]));
+        const shown = grid.getSnapshot().rows.flatMap(({ rowId }) => places.get(rowId) ?? []);
+        if (shown.some((place, i) => i > 0 && place <= shown[i - 1]!))
+          fail(`not in the order of the list: ${shown.join()}`);
+      }
       loose = true;
-      tell([{ kind: "row-delete", rowId: row.id, row, index: view.length - 1 }]);
+      tell(patches);
     },
     pushMove() {
       loose = true;
