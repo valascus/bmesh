@@ -6,9 +6,9 @@
  *     [--mounts 40] [--page items|bare] [--parts <label>] [--out file.json]
  *
  * All builds stand in frames of one page, on one thread, and take turns mount by mount, each round in another
- * order. So a pair of mounts is less than two seconds apart, and what slows the computer slows both: 40 pairs take
+ * order. So a pair of mounts is less than two seconds apart, and what slows the computer slows both: 90 pairs take
  * a minute. items-trace.mjs measures a build ten mounts at a time.
- * Counted is the CPU time of the main thread from the first render to the paint of the first rows, by kind of
+ * Unthrottled by default: `--throttle 4` is what the limits are written for, and ten times as noisy. Counted is the CPU time of the main thread from the first render to the paint of the first rows, by kind of
  * work, and by the clock the time to the commit of the first rows and to their paint, which is what PF-MOUNT limits.
  * `label=<build>?<query>` opens the page with a query. `--parts` takes a CPU profile of one build
  * instead (build with `--sourcemap`), and adds its samples up by the part of the page that they belong to.
