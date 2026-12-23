@@ -35,6 +35,7 @@ Both extend `ActionBase` (`id`, `label`, optional `icon`, `tone`, `requiresConfi
 | `scope` | `"row"` | `"bulk"` |
 | `visible?` | `(row, ctx) => boolean` | `(selection, ctx) => boolean` |
 | `disabled?` | `(row, ctx) => boolean` | `(selection, ctx) => boolean` |
+| `disabledReason?` | `(row, ctx) => string \| undefined` | none: see `DisabledState` |
 | `onClick` | `(row, ctx) => void \| Promise<void>` | `(selection, ctx) => void \| Promise<void>` |
 
 `tone` is the reserved five-tone set (`danger`, `success`, `warning`, `info`, `neutral`) and

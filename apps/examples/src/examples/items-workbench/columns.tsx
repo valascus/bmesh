@@ -1,5 +1,5 @@
 import { formatMoney, type ColumnDef, type RowAction, type ViewDefaults } from "@bmesh/core";
-import { selectionColumn, type ReactColumnOverlay } from "@bmesh/react";
+import { renderRowActions, selectionColumn, type ReactColumnOverlay } from "@bmesh/react";
 import { StatusCell, type StatusValues } from "@bmesh/finance";
 import type { Item, ItemStatus, PaneKind } from "./data";
 
@@ -219,5 +219,13 @@ export const overlaysOf = (
   { id: "caseId", renderCell: dash },
   { id: "matchingRule", renderCell: dash },
   { id: "matchedBy", renderCell: dash },
-  { id: "actions", type: "actions", header: "Actions", width: 90, pinned: "end", actions },
+  {
+    id: "actions",
+    type: "actions",
+    header: "Actions",
+    width: 90,
+    pinned: "end",
+    actions,
+    renderCell: renderRowActions,
+  },
 ];

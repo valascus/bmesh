@@ -53,10 +53,7 @@ const validate = (item: Item): Readonly<Record<string, string>> => {
 export const createDrafts = (pane: PaneKind): DraftStore<Item> =>
   createDraftStore<Item>({ empty: () => emptyItem(SIDE_OF[pane]), validate });
 
-const interaction = {
-  rowName: (item: Item) => item.reference || "item without a reference",
-  isRowLocked: (item: Item) => item.locked,
-};
+const rowName = (item: Item): string => item.reference || "item without a reference";
 
 export interface Editing {
   readonly cells: EditSession<Item>;
@@ -74,7 +71,7 @@ export const useEditing = (
     channel,
     onCellEdit: server.edit,
     editors: EDITORS,
-    ...interaction,
+    rowName,
   }),
   drafts: useDraftSession<Item>({ api, source, onCreate: server.create, editors: EDITORS }),
 });
