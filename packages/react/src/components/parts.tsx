@@ -47,7 +47,7 @@ import {
 } from "../hooks/use-grid-selector";
 import { NOT_DEFERRED } from "../store/snapshot-source";
 import { readMessage } from "../i18n/read-message";
-import { createLiveRegion } from "../interactions/announcer";
+import { createLiveRegion, frameAnnouncerClock } from "../interactions/announcer";
 import {
   createDebouncedAnnouncer,
   formatLiveAnnouncement,
@@ -407,7 +407,11 @@ const useAnnouncements = <TRow,>(
   ]);
 
   useEffect(() => {
-    const debounced = createDebouncedAnnouncer(250, (message) => announce(message, "selection"));
+    const debounced = createDebouncedAnnouncer(
+      250,
+      (message) => announce(message, "selection"),
+      frameAnnouncerClock,
+    );
     const { events } = api;
     const format = (announcement: LiveAnnouncement<TRow>): string =>
       formatLiveAnnouncement(announcement, api.getSnapshot());

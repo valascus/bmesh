@@ -3,7 +3,7 @@
  *
  *   cd apps/examples && OTHER_GRID_ROOT=none bun x vite build --config vite.perf.config.ts --minify false
  *   node perf/browser/scroll-trace.mjs --dirs new=apps/examples/dist-perf[,base=<other build>] \
- *     [--rounds 5] [--turn 1] [--profile] [--counts] [--out file.json] [--gate file.json --judge new]
+ *     [--rounds 5] [--turn 1] [--profile] [--counts] [--forced] [--out file.json] [--gate file.json --judge new]
  *
  * `--gate` writes what PF-SCROLL is judged by (council v2-budgets r7, X4): all CPU time of a frame over
  * the run's own median of style, layout, pre-paint, paint and layerize, as a multiple of the same of the
@@ -13,6 +13,8 @@
  * `with=apps/examples/dist-perf?boxes` opens the page of that build with a query (bmesh-host.tsx). Every
  * query has a floor of its own, made from the judged build if that has the query, else from the first.
  * `--turn` is the number of the first round: even rounds go backwards.
+ * `--forced` prints the code that read the layout, for each forced one. It selects a row as the run begins, so
+ * that the grid writes and clears an announcement during it. Both cost time: not with `--gate`.
  *
  * Rounds alternate between the builds and the floor in one browser. The floor is a copy of the grid's
  * own document (same elements, attributes and styles) whose rows were made before the run: each frame
@@ -34,6 +36,10 @@ const builds = opt("dirs", "new=apps/examples/dist-perf")
   .map((pair) => pair.split(/=(.*)/s).slice(0, 2))
   .map(([label, dir]) => [label, ...dir.split("?")]);
 const gateFile = opt("gate", "");
+if (gateFile && argv.includes("--forced")) {
+  console.error("--forced changes the times: not with --gate");
+  process.exit(2);
+}
 const JUDGED = opt("judge", builds.length === 1 ? builds[0][0] : "");
 if (gateFile && !builds.some(([label]) => label === JUDGED)) {
   const names = builds.map(([label]) => label).join(", ");
@@ -44,6 +50,7 @@ const TURN = Number(opt("turn", 1));
 const ROUNDS = Number(opt("rounds", 5));
 const STEPS = Number(opt("steps", 120));
 const THROTTLE = Number(opt("throttle", 4));
+const STACKS = argv.includes("--forced");
 const FLOORS = opt("floors", "floor,clone").split(",").filter(Boolean);
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
@@ -133,6 +140,7 @@ const framesOf = (events) => {
     layouts: [],
     kinds: {},
     forced: 0,
+    readers: [],
     step: undefined,
   }));
   for (const mark of marks) {
@@ -171,6 +179,9 @@ const framesOf = (events) => {
     const nested = (kind === "style" || kind === "layout") && parent?.kind === "script";
     if (nested && frame && !byHarness(e.ts)) {
       frame.forced += 1;
+      const calls = e.args?.beginData?.stackTrace ?? [];
+      const names = calls.slice(0, 4).map((call) => `${call.functionName}:${call.lineNumber}`);
+      if (STACKS) frame.readers.push(`${e.name} in ${names.join(" < ")}`);
     }
     stack.push({ end: e.ts + e.dur, dur: cpuOf(e), child: 0, kind, frame });
   }
@@ -184,7 +195,8 @@ const trace = async (cdp, run) => {
   cdp.on("Tracing.dataCollected", onData);
   await cdp.send("Tracing.start", {
     categories:
-      "devtools.timeline,disabled-by-default-devtools.timeline.frame,toplevel,v8,blink.user_timing,disabled-by-default-v8.gc",
+      "devtools.timeline,disabled-by-default-devtools.timeline.frame,toplevel,v8,blink.user_timing,disabled-by-default-v8.gc" +
+      (STACKS ? ",disabled-by-default-devtools.timeline.stack" : ""),
     transferMode: "ReportEvents",
   });
   await run();
@@ -211,6 +223,30 @@ const install = () => {
     return count;
   };
   let made;
+  /**
+   * At least `ms`, and until the fill of the jump is over; otherwise the first step has to lay out its rows.
+   * The grid fills after a timer (at most 240 ms), a frame and an idle callback, and a page at rest may get
+   * no idle time until its next frame. A round goes the same way, behind the grid, and the last round saw
+   * no element come in. Text that changes (the live region) is not waited for: `--forced`
+   * has an announcement in the run.
+   */
+  const atRest = async (ms) => {
+    let came = false;
+    const isElement = (node) => node.nodeType === Node.ELEMENT_NODE;
+    const observer = new MutationObserver((records) => {
+      came ||= records.some((r) => [...r.addedNodes].some(isElement));
+    });
+    observer.observe(document.body, { subtree: true, childList: true });
+    await settle(ms);
+    do {
+      came = false;
+      await settle(250);
+      await frame();
+      await new Promise((r) => requestIdleCallback(r));
+      await settle(50);
+    } while (came);
+    observer.disconnect();
+  };
   window.__v = {
     async prepare(settled) {
       await window.__perf.mount({ rows: 100000 });
@@ -220,7 +256,7 @@ const install = () => {
         (pane) => pane.firstElementChild !== null,
       );
       if (location.search && !isPinned) throw new Error(`no pinned column: ${location.search}`);
-      if (settled) await settle(settled);
+      if (settled) await atRest(settled);
     },
     async scroll(steps, onStep) {
       const el = scroller();
@@ -465,7 +501,13 @@ try {
       const { page, cdp, close } = await open(label, index);
       const go = () =>
         run === "grid"
-          ? page.evaluate((n) => window.__v.scroll(n), STEPS)
+          ? page.evaluate(
+              async ([n, select]) => {
+                if (select) await window.__perf.interact("toggleRowSelection", 1);
+                await window.__v.scroll(n);
+              },
+              [STEPS, STACKS],
+            )
           : page.evaluate(([n, c]) => window.__v.floor(n, c), [STEPS, run]);
       const prepare = () => page.evaluate((s) => window.__v.prepare(s), settled);
       if (run !== "grid") await page.evaluate((copy) => window.__v.loadFloor(copy), html);
@@ -568,7 +610,8 @@ for (const [label, runs] of Object.entries(out.runs)) {
     frames: all.length,
     cpu: { p50: line(per(50, "cpu")), p95: line(per(95, "cpu")), p99: line(per(99, "cpu")) },
     wall: { p50: line(per(50, "busy")), p95: line(per(95, "busy")), p99: line(per(99, "busy")) },
-    forced: round(all.reduce((t, f) => t + f.forced, 0) / all.length),
+    // Not rounded: the limit is 0, and one in a thousand frames is not 0.
+    forced: all.reduce((t, f) => t + f.forced, 0) / all.length,
     kinds,
     slowSteps: runs.map((frames) =>
       [...frames]
@@ -638,7 +681,12 @@ if (gateFile && FLOORS.includes("floor") && ROUNDS > 0) {
 const file = opt("out", "");
 if (file) await writeFile(file, JSON.stringify(out));
 for (const [label, s] of Object.entries(summary)) {
-  console.log(`${label}: ${s.frames} frames, forced ${s.forced}`);
+  console.log(`${label}: ${s.frames} frames, forced ${Math.round(s.forced * s.frames)}`);
+  for (const [i, frames] of STACKS ? out.runs[label].entries() : []) {
+    for (const { step, readers } of frames) {
+      for (const reader of readers) console.log(`  forced, run ${i + 1} step ${step}: ${reader}`);
+    }
+  }
   for (const key of ["cpu", "wall"]) {
     console.log(
       `  ${key.padEnd(5)}`,
