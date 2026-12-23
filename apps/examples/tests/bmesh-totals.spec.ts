@@ -109,6 +109,11 @@ test("T-AG-04 T-AG-09 T-AG-10 one request for another question, none for another
   await page.waitForTimeout(300);
   await expect(status(page)).toHaveText("ready, 1 requests for totals");
   await page.getByRole("checkbox", { name: "Group by account" }).click();
+  // The flat list is there, at its top, before anybody watches the row of the totals.
+  await expect(page.locator(".bmesh-group-row")).toHaveCount(0);
+  await expect(page.locator(".bmesh")).toHaveAttribute("aria-rowcount", "302");
+  await expect(page.locator(".bmesh-row").first()).toBeVisible();
+  await page.waitForTimeout(300);
 
   // Another filter: the old sums are dimmed until the new ones are here.
   await page.evaluate(() => {
