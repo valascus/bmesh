@@ -23,6 +23,7 @@ import {
   type SortChangeEvent,
 } from "../events";
 import type { GridApi } from "../grid-api";
+import type { AppliedView } from "../../view-state/view-state";
 
 /** The grid's event channels, keyed by their `GridApi["events"]` name. */
 export interface GridEventChannels<TRow> {
@@ -47,6 +48,8 @@ export interface GridEventChannels<TRow> {
   readonly rowContextMenu: Channel<RowContextMenuEvent>;
   readonly groupContextMenu: Channel<RowContextMenuEvent>;
   readonly headerContextMenu: Channel<HeaderContextMenuEvent>;
+  /** Added by the `viewState` option. */
+  viewApplied?: Channel<AppliedView>;
 }
 
 /** Creates the grid's event channels (zero-cost when no subscribers). */

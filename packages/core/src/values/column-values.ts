@@ -151,7 +151,7 @@ export const createColumnValues = <TRow>(
     state: ColumnsState<TRow> = columnsState,
     columns: readonly NormalizedColumn<TRow>[] = normalized,
   ): ColumnLayoutState<TRow> =>
-    computeColumnLayout(columns, state, { defaultWidth: DEFAULT_COLUMN_WIDTH });
+    computeColumnLayout(columns, state, { defaultWidth: DEFAULT_COLUMN_WIDTH, auto: ctx.autoWidth });
 
   const validateVisible = (
     state: ColumnsState<TRow>,

@@ -39,6 +39,7 @@ import type { ScopedSelectionStore } from "../selection/selection-store";
 import { startQueryState } from "../store/grid-store";
 import type { ColumnValuesModule } from "../values/column-values";
 import type { GridQueryController } from "./query-controller";
+import type { SurfaceState } from "./query-surface-model";
 import { extractStateRefs, programmaticFilterFieldIds } from "./state-refs";
 
 export interface ApplyStateDeps<TRow> {
@@ -211,11 +212,14 @@ export const createApplyState = <TRow>(
     }
     const v = validateApplyState(effectiveState);
     if (!v.ok) return v;
-    // The slots, search and params are not part of a state: they stay as they are.
+    // The slots, search and params are not part of a state: they stay as they are, but for a view.
     const prepared = query.prepare(
       { programmaticFilter: effectiveState.filter, columnFilters: effectiveState.columnFilters },
       viewFacets(effectiveState),
-      { hidden: effectiveState.columns.hidden },
+      {
+        hidden: effectiveState.columns.hidden,
+        state: opts?.surface as SurfaceState<TRow> | undefined,
+      },
     );
     if (!prepared.ok) return prepared;
     // A patch without `selection` is a query change like any other: the policy decides.

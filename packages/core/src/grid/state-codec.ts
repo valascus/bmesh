@@ -74,7 +74,7 @@ const replacer = (_key: string, value: unknown): unknown => {
 
 // JSON.stringify calls toJSON on Date before the replacer sees it, so tag Dates
 // by walking the value first.
-const tagSpecialValues = (value: unknown): unknown => {
+export const tagSpecialValues = (value: unknown): unknown => {
   if (value instanceof Date) {
     return { [DATE_TAG]: value.toISOString() };
   }
@@ -98,7 +98,7 @@ const tagSpecialValues = (value: unknown): unknown => {
 // EXACTLY ONE own key equal to the tag — otherwise a user value such as
 // `{ $bmeshDate: "x", label: 1 }` would be silently corrupted. May throw (e.g.
 // `BigInt("not-a-number")`); callers run it inside a try/catch.
-const reviveSpecialValues = (value: unknown): unknown => {
+export const reviveSpecialValues = (value: unknown): unknown => {
   if (Array.isArray(value)) {
     return value.map(reviveSpecialValues);
   }

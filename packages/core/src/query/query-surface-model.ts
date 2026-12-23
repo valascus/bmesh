@@ -29,6 +29,11 @@ export interface ComputedColumnDef extends ComputedColumnRequest {
 export type QueryParams = Readonly<Record<string, JsonValue>>;
 export type FilterSlots<TRow> = Readonly<Record<string, FilterExpr<TRow>>>;
 
+export interface FilterSlotOptions extends FilterChangeOptions {
+  /** `false`: views leave this `quick:*` slot out, and alone. Default true. */
+  readonly persist?: boolean;
+}
+
 /**
  * Search, filter slots, params and computed columns. Every setter returns a `validation` error
  * without the `querySurface` option. Changes of one turn are one request, and a change that leaves
@@ -54,7 +59,7 @@ export interface QuerySurfaceApi<TRow> {
   setFilterSlot(
     name: FilterSlotName,
     filter: FilterExpr<TRow> | undefined,
-    options?: FilterChangeOptions,
+    options?: FilterSlotOptions,
   ): AdapterResult<void>;
   /** The slots that `setFilterSlot` filled. The same object until one changes. */
   getFilterSlots(): FilterSlots<TRow>;
@@ -91,7 +96,26 @@ export interface ResolveTarget<TRow> {
   readonly adapter?: Adapter<TRow>;
 }
 
+/** What a view reads and writes (master plan §8.3.1). */
+export interface QuerySurfaceView<TRow> {
+  /** The slots that a view keeps: `user`, and `quick:*` unless it was set with `persist: false`. */
+  slots(state: SurfaceState<TRow>): FilterSlots<TRow>;
+  /** `state` with `slots` in place of those that a view keeps. */
+  withSlots(state: SurfaceState<TRow>, slots: FilterSlots<TRow>): SurfaceState<TRow>;
+  /** The computed columns given at run time; undefined for those of the adapter. */
+  computed(): readonly ComputedColumnDef[] | undefined;
+  /**
+   * Puts these computed columns in the schema and asks for nothing: the query of the view follows, or
+   * `undo`. `dropped`: ids that this adapter cannot have.
+   */
+  stage(defs: readonly ComputedColumnDef[] | undefined): {
+    readonly dropped: readonly string[];
+    undo(): void;
+  };
+}
+
 export interface QuerySurface<TRow> {
+  readonly view: QuerySurfaceView<TRow>;
   readonly api: QuerySurfaceApi<TRow>;
   readonly initial: SurfaceState<TRow>;
   /**

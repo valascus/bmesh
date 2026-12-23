@@ -1,8 +1,8 @@
 import { useCallback, useSyncExternalStore } from "react";
 import {
   type AdapterResult,
+  type AppliedView,
   type ApplyViewStateOptions,
-  type DroppedRef,
   type GridApi,
   type ViewState,
   diffViewState,
@@ -18,8 +18,8 @@ export interface UseViewStateResult {
   apply(
     state: ViewState | unknown,
     options?: ApplyViewStateOptions,
-  ): AdapterResult<{ dropped: readonly DroppedRef[] }>;
-  reset(): AdapterResult<{ dropped: readonly DroppedRef[] }>;
+  ): AdapterResult<AppliedView>;
+  reset(): AdapterResult<AppliedView>;
 }
 
 /**

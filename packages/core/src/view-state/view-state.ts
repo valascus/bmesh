@@ -1,18 +1,18 @@
-import { deepValueEquals } from "../grid/state-codec";
+import { deepValueEquals, reviveSpecialValues, tagSpecialValues } from "../grid/state-codec";
 import { type AdapterResult, err, gridError, ok } from "../adapter/errors";
-import type { ComputedColumnRequest, FilterExpr, GroupClause, SortClause } from "../adapter/query";
+import type { FilterExpr, GroupClause, SortClause } from "../adapter/query";
 import type { Field } from "../columns/column-def";
 import {
   type ColumnFilterModel,
   type ColumnFiltersState,
   isColumnFilterOperator,
 } from "../filtering/column-filter-model";
-import type { Operator } from "../filtering/operators";
-import type { ClearableGridStatePatch, GridState } from "../grid/grid-state";
+import { allOperators, type Operator } from "../filtering/operators";
+import type { ClearableGridStatePatch, ColumnWidth, GridState } from "../grid/grid-state";
 import type { ExpansionDefault } from "../group-tree/group-tree";
+import type { ComputedColumnDef } from "../query/query-surface-model";
 
-/** A column width in px, or `"auto"` (content-sized). `"auto"` equals only `"auto"` (master plan §7.13). */
-export type ColumnWidth = number | "auto";
+export type { ColumnWidth } from "../grid/grid-state";
 
 /** Row density a view keeps (master plan §7.13 `Density`). */
 export interface ViewDensity {
@@ -28,9 +28,10 @@ export type SerializedFilterExpr = FilterExpr<unknown>;
  * The part of a grid's state a saved view keeps (ADR-0023, master plan §7.13): column layout,
  * sort, grouping, expansion defaults, column filters and density. Session/app state (the
  * programmatic `filter`, aggregations, selection, expansion exceptions, scroll, focus) is
- * deliberately not here. The facets added after the first perf-thread version are optional, so
- * existing callers keep compiling; a missing facet is equal to its empty value everywhere
- * (`diffViewState`, the codecs).
+ * deliberately not here, nor are system columns, the search and the `scope` slot.
+ *
+ * An optional facet is left out where it is as the grid was created: `applyViewState` then takes the
+ * grid's default. `diffViewState` and the codecs read a missing facet as empty.
  */
 export interface ViewState {
   readonly version: 1;
@@ -40,11 +41,14 @@ export interface ViewState {
     readonly widths: Readonly<Record<string, ColumnWidth>>;
     readonly hidden: readonly string[];
     readonly pinned: Readonly<Record<string, "start" | "end">>;
-    /** Header label overrides by column id. Not carried by the view token. */
+    /**
+     * Header labels by column id, for the app: the grid takes its labels from the `columns` option, so
+     * `applyViewState` lists this facet in `ignored`. Not carried by the view token.
+     */
     readonly labels?: Readonly<Record<string, string>>;
   };
   /** Computed (virtual) columns the view defines. Not carried by the view token. */
-  readonly computedColumns?: readonly ComputedColumnRequest[];
+  readonly computedColumns?: readonly ComputedColumnDef[];
   readonly sort: readonly { readonly columnId: string; readonly direction: "asc" | "desc" }[];
   /** Group levels in order; a missing `direction` means `"asc"`. */
   readonly groupBy: readonly {
@@ -74,11 +78,12 @@ export type ViewFacet =
   | "filterSlots"
   | "density";
 
-/** An unknown column reference that `applyViewState` dropped. */
+/** A part of a view that `applyViewState` left out: this grid cannot have it. */
 export interface DroppedRef {
   readonly facet: ViewFacet;
+  /** The column id, or the name of the filter slot. */
   readonly ref: string;
-  /** True when dropping the ref widens the result set (a dropped filter). */
+  /** A filter was dropped: the user sees more rows than the view promised. Say so. */
   readonly widensResult: boolean;
 }
 
@@ -90,10 +95,25 @@ export interface ApplyViewStateOptions {
   onUnknownRef?: "error" | "report";
 }
 
+/** What `applyViewState` did; also the `viewApplied` event. */
+export interface AppliedView {
+  /**
+   * The view as the grid has it now: new columns appended, what was dropped left out. The baseline of
+   * a dirty marker: `diffViewState(applied, api.getViewState())`.
+   */
+  readonly applied: ViewState;
+  readonly dropped: readonly DroppedRef[];
+  /** Facets that an option of the grid decides (`density`, the `labels` of `columns`). */
+  readonly ignored: readonly ViewFacet[];
+}
+
 export interface ViewStateChange {
   readonly facets: readonly ViewFacet[];
-  /** `'api'` for `applyViewState`/`resetViewState`; `'user'` for every other writer. */
-  readonly origin: "user" | "api";
+  /**
+   * `'api'` for `applyViewState`/`resetViewState`, `'link'` for the copy of a linked grid's change
+   * (`linkColumns`); `'user'` for every other writer.
+   */
+  readonly origin: "user" | "api" | "link";
 }
 
 export type ViewStateListener = (state: ViewState, change: ViewStateChange) => void;
@@ -113,7 +133,37 @@ export const VIEW_FACETS: readonly ViewFacet[] = [
   "density",
 ];
 
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === "object" && !Array.isArray(v);
+
 // ─── Equality ──────────────────────────────────────────────────────────────────
+
+const byText = (values: readonly unknown[]): readonly string[] =>
+  values.map((value) => JSON.stringify(value)).sort();
+
+/**
+ * A filter as text: JSON gives dates back as text, and a view token numbers too. Ticked values and the
+ * parts of an `and` or `or` have no order.
+ */
+const plainFilter = (value: unknown): unknown => {
+  if (value instanceof Date) return Number.isNaN(+value) ? "" : value.toISOString();
+  if (Array.isArray(value)) return value.map(plainFilter);
+  if (!isRecord(value)) return value == null ? value : String(value);
+  const plain = Object.entries(value).map(([key, member]) => {
+    const text = plainFilter(member);
+    return [key, Array.isArray(text) && value.op !== "between" ? byText(text) : text] as const;
+  });
+  return Object.fromEntries(plain);
+};
+
+/** Without the levels that only repeat the one before; every level collapsed is no default at all. */
+export const shortestDefaults = (
+  defaults: readonly ExpansionDefault[] = [],
+): readonly ExpansionDefault[] => {
+  let end = defaults.length;
+  while (end > 0 && defaults[end - 1] === (defaults[end - 2] ?? "collapsed")) end -= 1;
+  return defaults.slice(0, end);
+};
 
 /**
  * What each facet compares: an absent optional facet reads as its empty value, `hidden` as a set,
@@ -125,12 +175,13 @@ const FACET_VALUES: Readonly<Record<ViewFacet, (s: ViewState) => unknown>> = {
   hidden: (s) => [...new Set(s.columns.hidden)].sort(),
   pinned: (s) => s.columns.pinned,
   labels: (s) => s.columns.labels ?? {},
-  computedColumns: (s) => s.computedColumns ?? [],
+  computedColumns: (s) =>
+    byText((s.computedColumns ?? []).map((c) => [c.id, c.expression, c.dataType, c.header])),
   sort: (s) => s.sort,
   groupBy: (s) => s.groupBy.map((g) => ({ columnId: g.columnId, direction: g.direction ?? "asc" })),
-  expansionDefaults: (s) => s.expansionDefaults ?? [],
-  filters: (s) => s.filters,
-  filterSlots: (s) => s.filterSlots ?? {},
+  expansionDefaults: (s) => shortestDefaults(s.expansionDefaults),
+  filters: (s) => plainFilter(s.filters),
+  filterSlots: (s) => plainFilter(s.filterSlots ?? {}),
   density: (s) => s.density,
 };
 
@@ -141,7 +192,8 @@ const facetEquals = (facet: ViewFacet, a: ViewState, b: ViewState): boolean =>
  * Pure. The facets that differ between `a` and `b`, in {@link VIEW_FACETS} order. Object key
  * order is irrelevant; `hidden` compares as a set; `order`, `sort` and `groupBy` are ordered.
  * `"auto"` widths equal only `"auto"`; an absent optional facet equals its empty value, and a
- * missing groupBy `direction` equals `"asc"`.
+ * missing groupBy `direction` equals `"asc"`. Filter values compare as text, so a view equals its
+ * JSON. For a dirty marker, `a` is what `applyViewState` returned as `applied`.
  */
 export const diffViewState = (
   a: ViewState,
@@ -173,8 +225,8 @@ export const encodeViewState = (state: ViewState): string =>
         : { columnId: g.columnId },
     ),
     ...(state.expansionDefaults ? { expansionDefaults: state.expansionDefaults } : {}),
-    filters: state.filters,
-    ...(state.filterSlots ? { filterSlots: state.filterSlots } : {}),
+    filters: tagSpecialValues(state.filters),
+    ...(state.filterSlots ? { filterSlots: tagSpecialValues(state.filterSlots) } : {}),
     ...(state.density ? { density: state.density } : {}),
   });
 
@@ -190,14 +242,15 @@ const KNOWN_TOP_LEVEL_KEYS = /* @__PURE__ */ new Set([
   "density",
 ]);
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
-
 const isStringArray = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((x) => typeof x === "string");
 
 const isFilterValue = (v: unknown): v is string | number | boolean =>
-  typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v));
+  typeof v === "string" ||
+  typeof v === "boolean" ||
+  typeof v === "bigint" ||
+  (typeof v === "number" && Number.isFinite(v)) ||
+  (v instanceof Date && !Number.isNaN(+v));
 
 const isPositiveFinite = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v) && v > 0;
@@ -245,6 +298,27 @@ const decodeFilterModel = (raw: unknown): ColumnFilterModel | undefined => {
   }
 };
 
+/** Deeper filters are not a view that somebody made, and would end the recursion with a throw. */
+const MAX_FILTER_DEPTH = 64;
+
+const isFilterExpr = (expr: unknown, depth = 0): expr is SerializedFilterExpr => {
+  if (!isRecord(expr) || depth > MAX_FILTER_DEPTH) return false;
+  const { kind, children, child, ids, predicate } = expr;
+  if (kind === "false") return true;
+  if (kind === "id-in") return isStringArray(ids);
+  if (kind === "not") return isFilterExpr(child, depth + 1);
+  if (kind === "and" || kind === "or") {
+    return Array.isArray(children) && children.every((part) => isFilterExpr(part, depth + 1));
+  }
+  if (kind !== "predicate" || !isRecord(predicate)) return false;
+  const { field, op, value } = predicate;
+  return (
+    typeof field === "string" &&
+    allOperators.includes(op as Operator) &&
+    [value].flat().every((v) => v == null || isFilterValue(v))
+  );
+};
+
 const invalid = (message: string): AdapterResult<never> =>
   err(gridError("validation", `Invalid view state: ${message}`));
 
@@ -256,23 +330,64 @@ const decodeRecord = <T>(
   decode: (entry: unknown) => T | undefined,
 ): AdapterResult<Record<string, T>> => {
   if (!isRecord(raw)) return invalid(`${path} must be an object.`);
-  const out: Record<string, T> = {};
+  const out: [string, T][] = [];
   for (const [id, entry] of Object.entries(raw)) {
     const decoded = decode(entry);
     if (decoded === undefined) return invalid(`${path}["${id}"] ${expected}`);
-    out[id] = decoded;
+    out.push([id, decoded]);
   }
-  return ok(out);
+  return ok(Object.fromEntries(out));
+};
+
+const VERSION = 1;
+
+/** From one version to the next, by the version it starts from. */
+const MIGRATIONS: readonly ((view: Record<string, unknown>) => Record<string, unknown>)[] = [
+  // 0: the view part of a saved `GridState`, which names fields and `columnFilters`.
+  ({ columnFilters, ...view }) => {
+    const named = (clauses: unknown): unknown =>
+      Array.isArray(clauses)
+        ? clauses.map((clause: unknown) =>
+            isRecord(clause) ? { columnId: clause.field, ...clause } : clause,
+          )
+        : clauses;
+    return {
+      ...view,
+      sort: named(view.sort),
+      groupBy: named(view.groupBy),
+      filters: view.filters ?? columnFilters,
+    };
+  },
+];
+
+/** The view in today's version, or why it cannot be read. */
+const migrated = (view: Record<string, unknown>): AdapterResult<Record<string, unknown>> => {
+  const { version } = view;
+  if (typeof version !== "number" || !Number.isInteger(version) || version < 0) {
+    return invalid("it has no version.");
+  }
+  if (version > VERSION) return invalid(`version ${version} is newer than this grid reads.`);
+  let next = view;
+  for (const migrate of MIGRATIONS.slice(version)) next = migrate(next);
+  return ok(next);
 };
 
 /**
- * Decode a persisted view state (JSON string or already-parsed object). Never throws.
- * Missing facets decode to their empty value; unknown top-level keys (e.g. other-grid's `density`,
+ * Decode a persisted view state (JSON string or already-parsed object). Never throws. An older version
+ * is migrated; a newer one is an error. Missing facets decode to their empty value; unknown top-level keys (e.g. other-grid's `density`,
  * `quickFilterValues`) are dropped and reported in `droppedKeys`, not treated as errors.
  */
 export const decodeViewState = (
   raw: string | unknown,
 ): AdapterResult<{ state: ViewState; droppedKeys: readonly string[] }> => {
+  try {
+    return decode(raw);
+  } catch (cause) {
+    return err(gridError("validation", "Invalid view state: it cannot be read.", cause));
+  }
+};
+
+const decode = (raw: unknown): ReturnType<typeof decodeViewState> => {
   let value: unknown = raw;
   if (typeof raw === "string") {
     try {
@@ -282,7 +397,10 @@ export const decodeViewState = (
     }
   }
   if (!isRecord(value)) return invalid("expected an object.");
-  if (value.version !== 1) return invalid(`unsupported version ${String(value.version)}.`);
+  const current = migrated(value);
+  if (!current.ok) return current;
+  value = current.value;
+  if (!isRecord(value)) return invalid("expected an object.");
 
   // A `density` that is not a { rowHeight } object (e.g. other-grid's "Comfortable") is dropped, not an error.
   const density = decodeDensity(value.density);
@@ -318,7 +436,7 @@ export const decodeViewState = (
   );
   if (!labels.ok) return labels;
 
-  let computedColumns: ComputedColumnRequest[] | undefined;
+  let computedColumns: ComputedColumnDef[] | undefined;
   if (value.computedColumns !== undefined) {
     if (!Array.isArray(value.computedColumns)) return invalid("computedColumns must be an array.");
     computedColumns = [];
@@ -334,7 +452,8 @@ export const decodeViewState = (
       computedColumns.push({
         id: c.id,
         expression: c.expression,
-        dataType: c.dataType as ComputedColumnRequest["dataType"],
+        dataType: c.dataType as ComputedColumnDef["dataType"],
+        ...(typeof c.header === "string" ? { header: c.header } : {}),
       });
     }
   }
@@ -381,20 +500,17 @@ export const decodeViewState = (
   }
 
   const filters = decodeRecord(
-    value.filters ?? {},
+    reviveSpecialValues(value.filters ?? {}),
     "filters",
     "is not a valid column filter model.",
     decodeFilterModel,
   );
   if (!filters.ok) return filters;
   const filterSlots = decodeRecord(
-    value.filterSlots === undefined ? {} : value.filterSlots,
+    value.filterSlots === undefined ? {} : reviveSpecialValues(value.filterSlots),
     "filterSlots",
     "is not a filter expression.",
-    (expr) =>
-      isRecord(expr) && typeof expr.kind === "string"
-        ? (expr as unknown as SerializedFilterExpr)
-        : undefined,
+    (expr) => (isFilterExpr(expr) ? expr : undefined),
   );
   if (!filterSlots.ok) return filterSlots;
 
@@ -420,137 +536,131 @@ export const decodeViewState = (
   });
 };
 
-// ─── GridState bridge (used by createGrid) ─────────────────────────────────────
+// ─── GridState bridge (used by the `viewState` option) ─────────────────────────
 
 /** Known ids in `order` (deduped) followed by every column id `order` omits, in column order. */
-const completeOrder = (order: readonly string[], columnIds: readonly string[]): string[] => {
-  const known = new Set(columnIds);
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const id of order) {
-    if (!known.has(id) || seen.has(id)) continue;
-    seen.add(id);
-    out.push(id);
-  }
-  for (const id of columnIds) if (!seen.has(id)) out.push(id);
-  return out;
-};
-
-const pickKnown = <V>(
-  record: Readonly<Record<string, V>>,
-  known: ReadonlySet<string>,
-): Record<string, V> => {
-  const out: Record<string, V> = {};
-  for (const [k, v] of Object.entries(record)) if (known.has(k)) out[k] = v;
-  return out;
-};
-
-/** @internal Project the view facets of a `GridState` onto a `ViewState`. */
-export const viewStateFromGridState = <TRow>(
-  state: Pick<GridState<TRow>, "columns" | "sort" | "groupBy" | "columnFilters">,
+export const completeOrder = (
+  order: readonly string[],
   columnIds: readonly string[],
-): ViewState => {
+): readonly string[] => {
   const known = new Set(columnIds);
-  return {
-    version: 1,
-    columns: {
-      order: completeOrder(state.columns.order, columnIds),
-      widths: pickKnown(state.columns.widths, known),
-      hidden: state.columns.hidden.filter((id) => known.has(id)),
-      pinned: pickKnown(state.columns.pinned, known),
-    },
-    sort: (state.sort ?? []).map((c) => ({
-      columnId: c.field as unknown as string,
-      direction: c.direction,
-    })),
-    groupBy: (state.groupBy ?? []).map((c) =>
-      c.direction === undefined
-        ? { columnId: c.field as unknown as string }
-        : { columnId: c.field as unknown as string, direction: c.direction },
-    ),
-    filters: { ...state.columnFilters },
-  };
+  return [...new Set([...order.filter((id) => known.has(id)), ...columnIds])];
 };
+
+/** The entries whose key passes. */
+export const pick = <V>(
+  record: Readonly<Record<string, V>>,
+  keep: (id: string) => boolean,
+): Record<string, V> => Object.fromEntries(Object.entries(record).filter(([id]) => keep(id)));
+
+/** What the grid can do with a reference to one of its columns. Without a check: everything. */
+export interface ViewRefChecks {
+  /** A column that no view has (selection, actions, markers). Where it is only laid out: not reported. */
+  isSystem?(id: string): boolean;
+  isLocked?(id: string): boolean;
+  canSort?(id: string): boolean;
+  canGroup?(id: string, level: number): boolean;
+  /** The filter as this column takes it; undefined when it cannot. */
+  filter?(id: string, model: ColumnFilterModel): ColumnFilterModel | undefined;
+}
 
 /**
- * @internal Resolve a view against the grid's column ids: collect every unknown column ref
- * across all facets and return the view with them removed (missing columns appended to order).
+ * @internal Resolve a view against the column ids of a grid: what the grid cannot have, across all
+ * facets, and the view without it (missing columns appended to the order).
  */
 export const resolveViewStateRefs = (
   view: ViewState,
   columnIds: readonly string[],
+  checks: ViewRefChecks = {},
 ): { state: ViewState; dropped: readonly DroppedRef[] } => {
   const known = new Set(columnIds);
   const dropped: DroppedRef[] = [];
+  /** Keeps what passes and reports the rest; a system column is no part of a layout, and no loss. */
+  const keep =
+    (facet: ViewFacet, passes: (id: string, index: number) => boolean = () => true) =>
+    (ref: string, index = 0): boolean => {
+      if (known.has(ref) && passes(ref, index)) return true;
+      const query = facet === "sort" || facet === "groupBy";
+      if (query || !checks.isSystem?.(ref)) dropped.push({ facet, ref, widensResult: false });
+      return false;
+    };
   const { columns } = view;
-  const refs: readonly (readonly [ViewFacet, readonly string[]])[] = [
-    ["order", columns.order],
-    ["widths", Object.keys(columns.widths)],
-    ["hidden", columns.hidden],
-    ["pinned", Object.keys(columns.pinned)],
-    ["labels", Object.keys(columns.labels ?? {})],
-    ["sort", view.sort.map((s) => s.columnId)],
-    ["groupBy", view.groupBy.map((g) => g.columnId)],
-    ["filters", Object.keys(view.filters)],
-  ];
-  for (const [facet, ids] of refs) {
-    for (const ref of ids) {
-      if (!known.has(ref)) dropped.push({ facet, ref, widensResult: facet === "filters" });
-    }
+  const order = completeOrder(columns.order.filter(keep("order")), columnIds);
+  const widths = pick(columns.widths, keep("widths"));
+  const hidden = [...new Set(columns.hidden)].filter(
+    keep("hidden", (id) => !checks.isLocked?.(id)),
+  );
+  const pinned = pick(columns.pinned, keep("pinned"));
+  const clauses = <T extends { readonly columnId: string }>(
+    list: readonly T[],
+    passes: (id: string, index: number) => boolean,
+  ): readonly T[] => {
+    const ids = list.map(({ columnId }) => columnId);
+    return list.filter(({ columnId }, i) => ids.indexOf(columnId) === i && passes(columnId, i));
+  };
+  const sort = clauses(view.sort, keep("sort", checks.canSort));
+  const groupBy = clauses(view.groupBy, keep("groupBy", checks.canGroup));
+  const filters: [string, ColumnFilterModel][] = [];
+  for (const [ref, model] of Object.entries(view.filters)) {
+    const fit = known.has(ref) ? (checks.filter ? checks.filter(ref, model) : model) : undefined;
+    if (fit) filters.push([ref, fit]);
+    else dropped.push({ facet: "filters", ref, widensResult: true });
   }
   return {
     state: {
       ...view,
-      columns: {
-        ...columns,
-        order: completeOrder(columns.order, columnIds),
-        widths: pickKnown(columns.widths, known),
-        hidden: [...new Set(columns.hidden.filter((id) => known.has(id)))],
-        pinned: pickKnown(columns.pinned, known),
-        ...(columns.labels ? { labels: pickKnown(columns.labels, known) } : {}),
-      },
-      sort: view.sort.filter((s) => known.has(s.columnId)),
-      groupBy: view.groupBy.filter((g) => known.has(g.columnId)),
-      filters: pickKnown(view.filters, known),
+      columns: { order, widths, hidden, pinned },
+      sort,
+      groupBy,
+      filters: Object.fromEntries(filters),
     },
     dropped,
   };
 };
 
-/** @internal A minimal partial `applyState` patch carrying only the changed facets. */
+/**
+ * @internal A partial `applyState` patch with only the changed facets. `current` is what the system
+ * columns keep: their place, width, pin and visibility. `fieldOf`: what a query calls a column.
+ */
 export const viewStateToPatch = <TRow>(
   view: ViewState,
   facets: readonly ViewFacet[],
+  current: GridState<TRow>["columns"],
+  allIds: readonly string[],
+  fieldOf: (columnId: string) => Field<TRow>,
 ): ClearableGridStatePatch<TRow> => {
   const changed = new Set(facets);
   const patch: ClearableGridStatePatch<TRow> = {};
   const columns: NonNullable<ClearableGridStatePatch<TRow>["columns"]> = {};
-  if (changed.has("order")) columns.order = [...view.columns.order];
-  if (changed.has("widths")) {
-    // `GridState` widths are px only: an "auto" width has no GridState representation yet.
-    const widths: Record<string, number> = {};
-    for (const [id, w] of Object.entries(view.columns.widths)) if (w !== "auto") widths[id] = w;
-    columns.widths = widths;
+  const { order, widths, hidden, pinned } = view.columns;
+  const inView = new Set(order);
+  const isOther = (id: string): boolean => !inView.has(id);
+  if (changed.has("order")) {
+    let next = 0;
+    columns.order = completeOrder(current.order, allIds).map((id) =>
+      isOther(id) ? id : order[next++]!,
+    );
   }
-  if (changed.has("hidden")) columns.hidden = [...view.columns.hidden];
-  if (changed.has("pinned")) columns.pinned = { ...view.columns.pinned };
+  if (changed.has("widths")) columns.widths = { ...pick(current.widths, isOther), ...widths };
+  if (changed.has("hidden")) columns.hidden = [...current.hidden.filter(isOther), ...hidden];
+  if (changed.has("pinned")) columns.pinned = { ...pick(current.pinned, isOther), ...pinned };
   if (Object.keys(columns).length > 0) patch.columns = columns;
   if (changed.has("sort")) {
     patch.sort = view.sort.map(
-      (s): SortClause<TRow> => ({
-        field: s.columnId as unknown as Field<TRow>,
-        direction: s.direction,
-      }),
+      ({ columnId, direction }): SortClause<TRow> => ({ field: fieldOf(columnId), direction }),
     );
   }
   if (changed.has("groupBy")) {
     patch.groupBy = view.groupBy.map(
-      (g): GroupClause<TRow> =>
-        g.direction === undefined
-          ? { field: g.columnId as unknown as Field<TRow> }
-          : { field: g.columnId as unknown as Field<TRow>, direction: g.direction },
+      ({ columnId, ...direction }): GroupClause<TRow> => ({ field: fieldOf(columnId), ...direction }),
     );
   }
-  if (changed.has("filters")) patch.columnFilters = { ...view.filters } as ColumnFiltersState;
+  if (changed.has("groupBy") || changed.has("expansionDefaults")) {
+    // The groups that the user opened or closed belong to the levels and defaults of before.
+    patch.expansionDefaults = view.expansionDefaults;
+    patch.expandedGroups = [];
+    patch.collapsedGroups = undefined;
+  }
+  if (changed.has("filters")) patch.columnFilters = view.filters as ColumnFiltersState;
   return patch;
 };

@@ -80,11 +80,16 @@ export const createGridStore = <TRow>(options: CreateGridStoreOptions<TRow>): Gr
   const renderListeners = new Set<() => void>();
   let holdRender = false;
   let renderOwed = false;
+  let batched: boolean | undefined;
   const notifyRender = (): void => {
     renderOwed = false;
     for (const l of Array.from(renderListeners)) l();
   };
   const fanOut = (): void => {
+    if (batched !== undefined) {
+      batched = true;
+      return;
+    }
     if (holdRender) renderOwed = true;
     else notifyRender();
     for (const l of Array.from(gridListeners)) l();
@@ -120,6 +125,17 @@ export const createGridStore = <TRow>(options: CreateGridStoreOptions<TRow>): Gr
     },
     flushOwed() {
       if (renderOwed && !destroyed) notifyRender();
+    },
+    batch(run) {
+      if (batched !== undefined) return run();
+      batched = false;
+      try {
+        return run();
+      } finally {
+        const changed = batched;
+        batched = undefined;
+        if (changed) fanOut();
+      }
     },
     queryState: {
       dispatch(event) {

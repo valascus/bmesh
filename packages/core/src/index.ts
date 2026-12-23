@@ -354,6 +354,7 @@ export {
   encodeViewState,
 } from "./view-state/view-state";
 export type {
+  AppliedView,
   ApplyViewStateOptions,
   ColumnWidth,
   DroppedRef,
@@ -570,6 +571,7 @@ export type {
 } from "./editing/edit-seams";
 export { viewState } from "./view-state/view-state-controller";
 export type { ViewStateOptions } from "./view-state/view-state-controller";
+export type { AutoWidthOptions } from "./view-state/auto-width";
 export type { ViewStateModel } from "./view-state/view-state-model";
 export { computeColumns } from "./in-memory-adapter/compute-columns";
 export type { ColumnComputer, RowSource } from "./in-memory-adapter/compute-columns";
@@ -577,6 +579,7 @@ export { querySurface } from "./query/query-surface";
 export type { QuerySurfaceOptions } from "./query/query-surface";
 export type {
   ComputedColumnDef,
+  FilterSlotOptions,
   FilterSlots,
   QueryParams,
   QuerySurfaceApi,

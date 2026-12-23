@@ -12,6 +12,8 @@ export interface ColumnLayoutState<TRow> {
 
 export interface ColumnLayoutDefaults {
   defaultWidth: number;
+  /** The measured width of a column that is `"auto"`; undefined while there is nothing to measure. */
+  auto?: ((columnId: string) => number | undefined) | undefined;
 }
 
 const overlayWidth = <TRow>(col: NormalizedColumn<TRow>): number | undefined => {
@@ -38,11 +40,10 @@ export const computeColumnLayout = <TRow>(
   // Derive widths: state.widths takes priority, then overlay/schema default, then defaults.defaultWidth.
   for (const col of normalized) {
     const fromState = stateWidths[col.id];
-    if (typeof fromState === "number") {
-      widths[col.id] = fromState;
-    } else {
-      widths[col.id] = overlayWidth(col) ?? defaults.defaultWidth;
-    }
+    widths[col.id] =
+      (fromState === "auto" ? defaults.auto?.(col.id) : fromState) ??
+      overlayWidth(col) ??
+      defaults.defaultWidth;
   }
 
   // Order: respect state.order for ids present in it; append unknown normalized columns at the end.
