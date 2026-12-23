@@ -28,6 +28,9 @@ import {
   type NormalizedColumn,
 } from "@bmesh/core";
 import {
+  columnIn,
+  contextOf,
+  headerOf,
   cellEditorOf,
   fieldOf,
   LocalText,
@@ -39,7 +42,7 @@ import {
 } from "../cell/cell-values";
 import { MAX_TIMEOUT, messageOf, REFUSALS, SAVE_TIMEOUT } from "../cell/cell-session";
 import type { DraftStore } from "../draft-store";
-import { editingMessage } from "../messages";
+import { draftMessage } from "../messages";
 import { DEFAULT_MAX_CELL_CHARS } from "../normalise";
 import { parsePasteGrid } from "../paste";
 import type { PasteColumn, PasteError } from "../types";
@@ -285,11 +288,6 @@ const newKey = (): string =>
 const sameShape = <T extends object>(a: T | undefined, b: T): boolean =>
   a !== undefined && (Object.keys(b) as (keyof T)[]).every((key) => Object.is(a[key], b[key]));
 
-const headerOf = <TRow>(column: NormalizedColumn<TRow>): string =>
-  column.overlay?.header ??
-  (column.kind === "schema" ? column.column.header : undefined) ??
-  column.id;
-
 export const createDraftSession = <TRow>(
   options: CreateDraftSessionOptions<TRow>,
 ): DraftSession<TRow> => {
@@ -315,16 +313,12 @@ export const createDraftSession = <TRow>(
   /** Rows with the highlight. */
   let marked: readonly string[] = [];
 
-  const context = (): TextContext => {
-    const { locale = "en-US", messages = {} } = api.getSnapshot();
-    return { locale, messages, now: api._now };
-  };
+  const context = (): TextContext => contextOf(api);
   const text = (
-    key: Parameters<typeof editingMessage>[0],
-    vars: Parameters<typeof editingMessage>[1] = {},
+    key: Parameters<typeof draftMessage>[0],
+    vars: Parameters<typeof draftMessage>[1] = {},
     count?: number,
-  ): string =>
-    editingMessage(key, count === undefined ? vars : { count, ...vars }, context(), count);
+  ): string => draftMessage(key, count === undefined ? vars : { count, ...vars }, context(), count);
   const emit = (event: DraftSessionEvent<TRow>): void => {
     for (const listener of Array.from(eventListeners)) {
       try {
@@ -367,8 +361,7 @@ export const createDraftSession = <TRow>(
     editables.set(column.id, editable);
     return editable;
   };
-  const columnOf = (columnId: string): NormalizedColumn<TRow> | undefined =>
-    api.getNormalizedColumns().find(({ id }) => id === columnId);
+  const columnOf = (columnId: string) => columnIn(api, columnId);
   const editableAt = (columnId: string): Editable | undefined => {
     const column = columnOf(columnId);
     return column && editableOf(column);

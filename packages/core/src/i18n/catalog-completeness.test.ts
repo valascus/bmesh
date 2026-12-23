@@ -66,7 +66,9 @@ const KEY_CONSUMERS = new Set([
   "messages",
   "format",
   "catalogText",
-  "editingMessage",
+  "cellMessage",
+  "draftMessage",
+  "fieldMessage",
 ]);
 const CATALOG_KEY_SHAPE = /^[a-z][A-Za-z]*(\.[A-Za-z][A-Za-z0-9]*)+$/;
 

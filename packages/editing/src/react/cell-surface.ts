@@ -9,6 +9,7 @@
  */
 import { editSeamsOf, type GridApi } from "@bmesh/core";
 import type { CellMark, EditSession, OpenCellEditor } from "../cell/cell-session";
+import { placeTip } from "./message-tip";
 
 const EDIT = "data-bmesh-edit";
 const PARKED = "data-bmesh-edit-parked";
@@ -108,27 +109,10 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
   // ── Messages: outside the cell, which clips what is in it ──
 
   const placeMessage = (element: HTMLElement, cell: HTMLElement | undefined, text = ""): void => {
-    const content = element.firstElementChild as HTMLElement;
-    if (content.textContent !== text) content.textContent = text;
     const box = cell?.isConnected === true ? cell.getBoundingClientRect() : undefined;
     const area = grid.getBoundingClientRect();
-    const isVisible =
-      box !== undefined && text !== "" && box.bottom >= area.top && box.top <= area.bottom;
-    element.toggleAttribute("data-visible", isVisible);
-    if (!isVisible) {
-      if (element.hasAttribute("popover") && element.matches(":popover-open"))
-        element.hidePopover();
-      return;
-    }
-    // The top layer, where nothing clips it; browsers without it get a fixed element.
-    if (typeof element.showPopover === "function" && !element.matches(":popover-open")) {
-      element.showPopover();
-    }
-    const { innerWidth, innerHeight } = doc.defaultView!;
-    const { width, height } = element.getBoundingClientRect();
-    const below = box.bottom + 2 + height <= innerHeight;
-    element.style.top = `${below ? box.bottom + 2 : Math.max(0, box.top - 2 - height)}px`;
-    element.style.left = `${Math.max(0, Math.min(box.left, innerWidth - width))}px`;
+    const isInView = box !== undefined && box.bottom >= area.top && box.top <= area.bottom;
+    placeTip(element, isInView ? box : undefined, text);
   };
   /** In the corner of the part of the grid that is on screen: a grid can be taller than the page. */
   const placeNotice = (): void => {

@@ -39,7 +39,8 @@ const selectVariant = (
   return record[category] ?? record.other;
 };
 
-const resolverOf =
+/** @internal Resolves the messages of one part: a page bundles only the texts of the parts it uses. */
+export const resolverOf =
   <K extends string>(defaults: Readonly<Record<K, BMeshMessageValue>>) =>
   (messages: BMeshMessages, key: K, locale: string, count?: number): string => {
     const value = messages[key] ?? defaults[key];

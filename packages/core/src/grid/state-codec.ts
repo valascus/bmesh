@@ -192,7 +192,7 @@ export const getDefaultState = <TRow>(
   selection: EMPTY_SELECTION_STATE,
 });
 
-/** Structural equality of plain values, where the only non-plain ones are Date and bigint. */
+/** @internal Structural equality of plain values, where the only non-plain ones are Date and bigint. */
 export const deepValueEquals = (a: unknown, b: unknown): boolean => {
   if (a === b || Object.is(a, b)) return true;
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;

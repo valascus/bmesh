@@ -62,6 +62,28 @@ describe("parts that a grid bundles only when it uses them", () => {
   );
 });
 
+describe("@bmesh/editing: a page bundles only the mode that it uses (council r9, Y3)", () => {
+  const EDITING = "packages/editing/src/";
+  const CELLS = ["cell/cell-session.ts", "cell/row-ledger.ts", "cell/held-rows.ts"];
+  const ITEMS = ["draft/draft-session.ts", "draft-store.ts", "paste.ts", "react/draft-host.ts"];
+  it.each([
+    ["u-editing-cells", CELLS, ITEMS],
+    ["u-editing-items", ITEMS, CELLS],
+  ] as const)(
+    "%s",
+    (scenario, own, others) => {
+      const modules = modulesOf(scenario);
+      for (const file of own) expect(modules.get(EDITING + file), file).toBeGreaterThan(1_000);
+      // Both share how a failure is read, and the time limit.
+      for (const file of others) expect(modules.get(EDITING + file) ?? 0, file).toBeLessThan(200);
+      // The texts of its own mode, not the whole catalog (10 KB).
+      const typical = modulesOf("a-typical").get(`${CORE}i18n/messages.ts`)!;
+      expect(modules.get(`${CORE}i18n/messages.ts`)! - typical).toBeLessThan(3_200);
+    },
+    BUNDLING_MS,
+  );
+});
+
 /** What council v2-budgets r5 (V1) puts into the product page, each as soon as it has landed. */
 const PAGE_PARTS: Readonly<Record<string, string>> = {
   grid: `${REACT}components/bmesh.tsx`,

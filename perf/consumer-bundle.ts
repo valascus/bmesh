@@ -12,6 +12,7 @@
  *   bun perf/consumer-bundle.ts --json <file>      # also write the result as JSON
  *   bun perf/consumer-bundle.ts --breakdown        # per-source-subdir minified sizes (from src, not dist)
  *   bun perf/consumer-bundle.ts --breakdown --by-file   # same, one row per source file
+ *   bun perf/consumer-bundle.ts --editing          # what each source file of editing adds to a-typical
  *   bun perf/consumer-bundle.ts --record           # rewrite perf/bundle-baseline.json (v2) from this checkout
  *
  * The PF-BUNDLE gate itself is perf/compare-perf.ts over the `--json` output (caps, and the +2%
@@ -31,6 +32,8 @@
  *                  with their models; `@base-ui/react` is left out (a gate of its own, council r8, Z3)
  *   t-columns-model p with `useColumnChooser` and `useToolbarModel` alone, for an app with its own
  *                  design system (report only)
+ *   u-editing-*    a-typical with cell editing, with creating items, and with both (council r9, Y3; report
+ *                  only: ADR-0028 caps `@bmesh/editing` by the bytes that it adds)
  *   d-canary       `import { useGridApi } from "@bmesh/react"` alone, core bundled in (report only: it can
  *                  never be smaller than createGrid)
  *   e-canary-react the same import with `@bmesh/core` external (PF-BUNDLE-CANARY: React tree-shaking)
@@ -133,20 +136,55 @@ createRoot(document.getElementById("app")).render(createElement(App));
 `;
 };
 
-const ENTRIES: Readonly<Record<string, string>> = {
-  "a-typical": `
+/** One grid with nothing optional. */
+const typicalGrid = (
+  app = "const App = () => createElement(BMesh, { api: useGridApi({ adapter, getRowId }) });",
+  imports = "",
+): string => `
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { createGrid, InMemoryAdapter } from "@bmesh/core";
 import { BMesh, useGridApi } from "@bmesh/react";
-
+${imports}
 const columns = [{ id: "id", field: "id", header: "Id" }, { id: "name", field: "name", header: "Name" }];
 const getRowId = (row) => String(row.id);
 const adapter = new InMemoryAdapter({ rows: [{ id: 1, name: "a" }], columns, getRowId });
 globalThis.__headless = createGrid({ adapter, getRowId });
-const App = () => createElement(BMesh, { api: useGridApi({ adapter, getRowId }) });
+${app}
 createRoot(document.getElementById("app")).render(createElement(App));
-`,
+`;
+
+/** The same grid with `@bmesh/editing` (council r9, Y3): cells, new items, or both. */
+const editingGrid = (parts: { readonly cells?: boolean; readonly items?: boolean }): string => {
+  const core = [parts.cells && "createEditChannel", parts.items && "createDraftStore"];
+  const react = [
+    ...(parts.cells ? ["CellEditing", "useCellEditing"] : []),
+    ...(parts.items ? ["DraftBand", "useDraftSession"] : []),
+  ];
+  return typicalGrid(
+    `${parts.cells ? "const channel = createEditChannel();" : ""}
+${parts.items ? 'const source = createDraftStore({ empty: () => ({ id: "", name: "" }) });' : ""}
+const source_ = ${parts.cells ? "channel.connect(adapter)" : "adapter"};
+const App = () => {
+  const api = useGridApi({ adapter: source_, getRowId });
+  const parts = [];
+  ${parts.cells ? 'const cells = useCellEditing({ api, channel, onCellEdit: async () => {} }); parts.push(createElement(CellEditing, { key: "cells", session: cells }));' : ""}
+  ${parts.items ? 'const items = useDraftSession({ api, source, onCreate: async () => ({ created: [] }) }); parts.push(createElement(DraftBand, { key: "items", session: items }));' : ""}
+  return createElement(BMesh, { api, overlay: parts });
+};`,
+    `import { ${core.filter(Boolean).join(", ")} } from "@bmesh/editing";
+import { ${react.join(", ")} } from "@bmesh/editing/react";`,
+  );
+};
+
+/** The scenarios of `@bmesh/editing`; what they cost is their size less `a-typical`. */
+export const EDITING_SCENARIOS = ["u-editing-cells", "u-editing-items", "u-editing-both"] as const;
+
+const ENTRIES: Readonly<Record<string, string>> = {
+  "a-typical": typicalGrid(),
+  "u-editing-cells": editingGrid({ cells: true }),
+  "u-editing-items": editingGrid({ items: true }),
+  "u-editing-both": editingGrid({ cells: true, items: true }),
   "b-core-only": `
 import { createGrid, InMemoryAdapter } from "@bmesh/core";
 
@@ -225,21 +263,24 @@ const compress = (text: string, scenario: string, minBytes: number): ScenarioSiz
 const srcPlugin = (root: string): Bun.BunPlugin => ({
   name: "bmesh-src-resolve",
   setup(build) {
-    build.onResolve({ filter: /^@bmesh\/(core|react|base-ui)$/ }, (args) => ({
+    build.onResolve({ filter: /^@bmesh\/(core|react|base-ui|editing)$/ }, (args) => ({
       path: join(root, "packages", args.path.slice("@bmesh/".length), "src", "index.ts"),
+    }));
+    build.onResolve({ filter: /^@bmesh\/editing\/react$/ }, () => ({
+      path: join(root, "packages", "editing", "src", "react", "index.ts"),
     }));
   },
 });
 
 /**
- * A scratch consumer project whose `node_modules/@bmesh/{core,react,base-ui}` are junctions to the
+ * A scratch consumer project whose `node_modules/@bmesh/{core,react,base-ui,editing}` are junctions to the
  * workspace packages, so `@bmesh/*` resolves as it does for an installed consumer: through each
  * package's `exports` map to `dist`, with its `sideEffects` field honoured.
  */
 const makeConsumerProject = (root: string): string => {
   const dir = mkdtempSync(join(tmpdir(), "bmesh-consumer-"));
   mkdirSync(join(dir, "node_modules", "@bmesh"), { recursive: true });
-  for (const pkg of ["core", "react", "base-ui"]) {
+  for (const pkg of ["core", "react", "base-ui", "editing"]) {
     symlinkSync(join(root, "packages", pkg), join(dir, "node_modules", "@bmesh", pkg), "junction");
   }
   return dir;
@@ -368,6 +409,35 @@ export const partSizes = (
   );
 };
 
+/** Gzip bytes that editing adds to the typical grid, by scenario. */
+export const editingSizes = (
+  sizes: readonly Pick<ScenarioSize, "scenario" | "gzipBytes">[],
+): Readonly<Record<string, number>> => {
+  const gzip = (scenario: string) => sizes.find((size) => size.scenario === scenario)?.gzipBytes;
+  const typical = gzip("a-typical");
+  return Object.fromEntries(
+    EDITING_SCENARIOS.flatMap((scenario) => {
+      const size = gzip(scenario);
+      return typical === undefined || size === undefined ? [] : [[scenario, size - typical]];
+    }),
+  );
+};
+
+/** Minified bytes that each source file adds to the typical grid in one of these scenarios. */
+export const measureEditingModules = async (
+  root: string,
+  scenario: (typeof EDITING_SCENARIOS)[number],
+): Promise<readonly ModuleSize[]> => {
+  const [typical, modules] = await Promise.all([
+    measureBreakdown(root, "a-typical", true),
+    measureBreakdown(root, scenario, true),
+  ]);
+  const before = new Map(typical.map(({ module, minBytes }) => [module, minBytes]));
+  return modules
+    .map(({ module, minBytes }) => ({ module, minBytes: minBytes - (before.get(module) ?? 0) }))
+    .filter(({ module, minBytes }) => minBytes > 20 && module.startsWith("packages/"));
+};
+
 const kb = (bytes: number): string => (bytes / 1024).toFixed(1);
 
 const main = async (): Promise<number> => {
@@ -390,6 +460,13 @@ const main = async (): Promise<number> => {
   process.stdout.write("parts of p-product-page (gzip bytes, the page less the page without it)\n");
   for (const [part, bytes] of Object.entries(partSizes(sizes))) {
     process.stdout.write(`  ${part.padEnd(14)} ${String(bytes).padStart(6)}  ${kb(bytes)} KB\n`);
+  }
+
+  process.stdout.write("@bmesh/editing on a-typical (gzip bytes, the difference)\n");
+  for (const [scenario, bytes] of Object.entries(editingSizes(sizes))) {
+    process.stdout.write(
+      `  ${scenario.padEnd(16)} ${String(bytes).padStart(6)}  ${kb(bytes)} KB\n`,
+    );
   }
 
   const jsonFile = valueOf("--json");
@@ -429,6 +506,19 @@ const main = async (): Promise<number> => {
     };
     writeFileSync(file, `${JSON.stringify(out, null, 2)}\n`);
     process.stdout.write(`recorded ${relative(process.cwd(), file)} at ${out.commit}\n`);
+  }
+
+  if (args.includes("--editing")) {
+    for (const scenario of EDITING_SCENARIOS) {
+      const modules = await measureEditingModules(root, scenario);
+      const total = modules.reduce((sum, m) => sum + m.minBytes, 0);
+      process.stdout.write(
+        `\nminified bytes on a-typical, ${scenario} (from src, ${kb(total)} KB)\n`,
+      );
+      for (const m of modules) {
+        process.stdout.write(`${String(m.minBytes).padStart(8)}  ${m.module}\n`);
+      }
+    }
   }
 
   if (args.includes("--breakdown")) {

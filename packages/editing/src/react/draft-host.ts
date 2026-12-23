@@ -7,6 +7,7 @@
  */
 import type { GridApi } from "@bmesh/core";
 import { DRAFT, FIELD } from "./draft-field";
+import { placeTip } from "./message-tip";
 
 export interface FieldTarget {
   readonly draftId: string;
@@ -106,21 +107,7 @@ export const createBandHost = <TRow>(
     const field = active !== null && element.contains(active) ? active : undefined;
     const id = field?.getAttribute("aria-describedby");
     const text = (id && doc.getElementById(id)?.textContent) || "";
-    const content = tip.firstElementChild!;
-    if (content.textContent !== text) content.textContent = text;
-    tip.toggleAttribute("data-visible", text !== "");
-    const isOpen = tip.matches("[popover]") && typeof tip.showPopover === "function";
-    if (text === "") {
-      if (isOpen && tip.matches(":popover-open")) tip.hidePopover();
-      return;
-    }
-    if (isOpen && !tip.matches(":popover-open")) tip.showPopover();
-    const { innerWidth, innerHeight } = doc.defaultView!;
-    const box = field!.getBoundingClientRect();
-    const { width, height } = tip.getBoundingClientRect();
-    const isBelow = box.bottom + 2 + height <= innerHeight;
-    tip.style.top = `${isBelow ? box.bottom + 2 : Math.max(0, box.top - 2 - height)}px`;
-    tip.style.left = `${Math.max(0, Math.min(box.left, innerWidth - width))}px`;
+    placeTip(tip, field?.getBoundingClientRect(), text);
   };
 
   // Both ways: a field that gets the focus is scrolled into view here, a gesture scrolls the list.

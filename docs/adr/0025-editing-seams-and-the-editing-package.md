@@ -1,6 +1,6 @@
 # Editing: seams in the core, everything else in `@bmesh/editing`
 
-Status: Accepted (2026-12-23). Amends ADR-0007 (editing was deferred there). Source: master plan `the v2 plan` D-18, OD-6, §7.16, §8.11, §8.12; deviations DV-12-1 to DV-12-62 in the phase plan of P12.
+Status: Accepted (2026-12-23). Amends ADR-0007 (editing was deferred there). Source: master plan `the v2 plan` D-18, OD-6, §7.16, §8.11, §8.12; deviations DV-12-1 to DV-12-63 in the phase plan of P12.
 
 The users change amounts, dates and names in the list itself, and create items in rows above it, by typing or by pasting from a sheet. The main pain with other grids is a list that refreshes without a cause, and a value that is gone or wrong after a slow or lost answer. So the rule for all of editing is: **what is on screen is what the server has, or it is marked; and nothing that was typed goes without an act of the user or a word.**
 
@@ -30,6 +30,7 @@ The users change amounts, dates and names in the list itself, and create items i
 While a row is held there are two lists: the one on screen and the one of the server. Without the held rows they are the same. `held-rows.ts` keeps the difference, and the wrapped adapter (`EditChannel`) uses it for each request for rows of the list. The core has no part in it, but for one thing: a `row-move` with `origin: "save"` is applied at once.
 
 - **It goes right before the request** that a scroll makes. The grid then drops that request before it leaves, and asks for the new rows together with those that have shifted.
+  Where nobody says where it went, it waits for the answer right beside what is on screen. So nothing on screen shifts early, and a place that is not known yet loads; no row is too few.
 - **Which loaded blocks are read again.** With live patches the server said where the row went: the blocks from its old place to its new one, for each of them begins or ends one row further on. Without them nobody says it: all loaded blocks. Only those on screen are read at once, the others when they come on screen. Nothing is read for a row that cannot have moved, because the query names none of the fields that changed.
 - **A row that is being edited or saved does not go.** Until that is over, a page is made of the server's list as the list on screen has it: the held row is left out of the answer and put where the user has it. With live patches the place of each page is known. Without them the page is asked for with one row more on each side, and a row that is loaded already tells where it is.
 - **The focus** goes with the row, or else to the row that is in its place now (INV-12). The grid does not scroll to it.
@@ -71,6 +72,7 @@ While a row is held there are two lists: the one on screen and the one of the se
 
 ## Consequences
 
+- It costs 22.1 KB gzip on a typical grid for cells, 17.2 for new items and 34.9 for both. The cap of ADR-0028 (14 KB) is not met; the parts and a proposal are in `docs/benchmarks/2026-12-23-editing-size.md`.
 - An app that edits cells has to wrap its adapter, and a server should remember the `key` of a draft and refuse a save with an old `token`.
 - Without live patches, a change of a colleague shows with the next read, and the count and the totals have a created row only then.
 - The server's own patch about a created row counts as a waiting change with `deferredLive()` (ADR-0024).
