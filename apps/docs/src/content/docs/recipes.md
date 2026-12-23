@@ -22,7 +22,7 @@ URL hash, so sort, filter, and pagination survive a reload or a shared link.
 ## Export the current result set
 
 Copy CSV/TSV from the selection or export the filtered result set to Excel with
-`@bmesh/export-excel`. See [Export and print](./export-print).
+`@bmesh/export-excel`. See [Export and print](../export-print/).
 
 ## Keep a full page fast
 

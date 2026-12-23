@@ -1,5 +1,10 @@
 # Live updates via mixed patches, server-authoritative ordering
 
+> **Note, 2026-12-23.** The decision holds. Added since: live changes can wait until the app shows them
+> (the `deferredLive()` option, [ADR-0024](./0024-live-refresh-modes.md)), and a `group-update` patch changes a group
+> row. What holds now is on the [Live updates](../../apps/docs/src/content/docs/live-updates.md) page and in the
+> section on grouped views below.
+
 `adapter.subscribe?(observer)` is optional. When implemented, it emits batched arrays of typed patches: `cell-update | row-update | row-insert | row-delete | row-move`, plus an `onInvalidate` channel. All patches address rows by `Row ID`, derived via a required `getRowId(row)` config. The grid never silently reorders rows or applies filter side-effects when a patched value changes a sort/filter key — the adapter must emit a `row-move` or `row-delete` patch itself. `InMemoryAdapter` follows the same contract internally. The grid buffers patches and applies them per animation frame; under load, only `cell-update` patches coalesce per `(rowId, field)`, structural patches preserve order.
 
 Cell-level granularity is the finance hot path: ticker feeds emit thousands of cell updates per second, and re-rendering whole rows would defeat the perf win. Server-authoritative ordering is the corollary of the pull model — if the grid silently re-sorted on every patch, the UI would diverge from the adapter's view of "row 4 of result set." Patch-driven side effects belong to whoever owns the data, which is the adapter.

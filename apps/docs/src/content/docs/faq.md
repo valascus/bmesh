@@ -8,7 +8,7 @@ order: 2
 ## Is bmesh usable without any styling?
 
 Yes. `@bmesh/core` + `@bmesh/react` render a fully functional grid with structural CSS only.
-See the [headless example](./headless-vs-batteries).
+See the [headless example](../headless-vs-batteries/).
 
 ## Do I have to use BaseUI?
 

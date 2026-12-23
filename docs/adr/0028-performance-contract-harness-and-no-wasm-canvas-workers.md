@@ -1,5 +1,8 @@
 # Performance contract, harness and the no-WASM/canvas/worker stance
 
+> **Note, 2026-12-23.** The limits are no longer the numbers in this text and its amendments.
+> [`perf/budgets.ts`](../../perf/budgets.ts) is the one source for them, times, counts and bundle sizes.
+
 Status: Accepted (2026-12-21). Source: the v2 plan D-1, D-2, D-31, §10 (§10.2 budgets, §10.3 harness layout, §10.5 baseline policy), R-NFR-01, R-NFR-07.
 
 bmesh's reason to exist is fast, predictable grids over large server-side data. Without numbers that CI enforces, "fast" decays into opinion, and without a stated rendering stance every slow profile invites a rewrite in a different technology. Three decisions fix both.
