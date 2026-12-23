@@ -115,7 +115,7 @@ describe("row actions reveal (R-PRO-14, T-CP-10)", () => {
 
   it("T-CP-10 the theme hides actions unless the row is hovered, focus-within or has an open menu", () => {
     const rule =
-      /:where\(\s*\.bmesh-row:not\(:hover\):not\(:focus-within\)[\s\S]*?\.bmesh-actions-cell\s*\)\s*\{([^}]*)\}/.exec(
+      /:where\(\s*\.bmesh-row:not\(:hover\):not\(:focus-within\)\s*\.bmesh-actions-cell:not\([^{]*\)\s*\{([^}]*)\}/.exec(
         themeCss,
       );
     expect(rule).not.toBeNull();

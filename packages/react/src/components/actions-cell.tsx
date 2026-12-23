@@ -54,10 +54,8 @@ export const RowActions = <TRow,>({
     () => createActionRunner<TRow>({ api, onPendingChange: () => bump() }),
     [api],
   );
-  const ctx: ActionContext<TRow> = useMemo(
-    () => ({ gridApi: api, refresh: () => api.refresh(), closeMenu: () => setOpen(false) }),
-    [api],
-  );
+  const closeMenu = () => setOpen(false);
+  const ctx: ActionContext<TRow> = { gridApi: api, refresh: () => api.refresh(), closeMenu };
   const visible = actions.filter((action) => resolveRowActionState(action, row, ctx).visible);
   const run = (action: RowAction<TRow>) => {
     runRowActionWithConfirm({
@@ -65,24 +63,30 @@ export const RowActions = <TRow,>({
       action,
       row,
       rowId,
-      closeMenu: () => setOpen(false),
+      closeMenu,
       requestConfirm,
       confirming: confirmingRef.current,
     });
   };
 
-  const renderButton = (action: RowAction<TRow>) => {
+  /** A button of the row, or with `isItem` one of the kebab menu. */
+  const renderButton = (action: RowAction<TRow>, isItem: boolean) => {
     const { disabled } = resolveRowActionState(action, row, ctx);
     const pending = runner.isPending(action.id);
     return (
       <button
         key={action.id}
         type="button"
-        className={`bmesh-action-button${action.tone ? ` bmesh-cell-tone-${action.tone}` : ""}`}
+        role={isItem ? "menuitem" : undefined}
+        className={
+          isItem
+            ? undefined
+            : `bmesh-action-button${action.tone ? ` bmesh-cell-tone-${action.tone}` : ""}`
+        }
         data-bmesh-action-id={action.id}
         disabled={disabled || pending}
         aria-busy={pending ? "true" : undefined}
-        aria-label={rowName === undefined ? undefined : `${action.label}: ${rowName}`}
+        aria-label={isItem || rowName === undefined ? undefined : `${action.label}: ${rowName}`}
         onClick={() => run(action)}
       >
         {action.label}
@@ -91,7 +95,11 @@ export const RowActions = <TRow,>({
   };
 
   if (visible.length <= displayMax) {
-    return <div className="bmesh-actions-cell">{visible.map(renderButton)}</div>;
+    return (
+      <div className="bmesh-actions-cell">
+        {visible.map((action) => renderButton(action, false))}
+      </div>
+    );
   }
 
   if (renderKebab) {
@@ -120,22 +128,7 @@ export const RowActions = <TRow,>({
       </button>
       {open ? (
         <div role="menu" className="bmesh-actions-kebab-menu">
-          {visible.map((action) => {
-            const { disabled } = resolveRowActionState(action, row, ctx);
-            return (
-              <button
-                key={action.id}
-                type="button"
-                role="menuitem"
-                data-bmesh-action-id={action.id}
-                disabled={disabled || runner.isPending(action.id)}
-                aria-busy={runner.isPending(action.id) ? "true" : undefined}
-                onClick={() => run(action)}
-              >
-                {action.label}
-              </button>
-            );
-          })}
+          {visible.map((action) => renderButton(action, true))}
         </div>
       ) : null}
     </div>
