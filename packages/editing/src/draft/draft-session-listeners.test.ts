@@ -176,3 +176,23 @@ it("T-CR-01 a session that is not attached tells of what it writes, and of what 
   t.session.setText(a, "name", "Rent");
   expect([first, second].map(({ mock }) => mock.calls.length)).toEqual([1, 1]);
 });
+
+it.each(["added", "pasted", "removed"])(
+  "INV-24 an item is %s while the rows of a far scroll load: the list does not become an empty one",
+  async (act) => {
+    const t = await mountDrafts({ rows: 5_000 });
+    t.api.setViewport({ containerHeight: 800, containerWidth: 900 });
+    const [first] = [t.add({ name: "Rent" }), t.add({ name: "Gas" })];
+    await t.settle();
+    t.api.setViewport({ scrollTop: 100_000 });
+    if (act === "added") t.add();
+    else if (act === "removed") t.session.removeDraft(first!);
+    else t.session.paste({ rowId: first!, columnId: "name" }, "A\t1\nB\t2\nC\t3");
+    // The state is `success`: without a row the renderer says that there are none.
+    const { queryState, rows, totalCount } = t.api.getSnapshot();
+    expect([queryState.kind, totalCount]).toEqual(["success", 5_000]);
+    expect(rows.length).toBeGreaterThan(0);
+    await t.settle();
+    expect(t.api.getSnapshot().rows.length).toBeGreaterThan(0);
+  },
+);

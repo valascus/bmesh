@@ -342,3 +342,81 @@ test("PF-PASTE 500 rows are one commit of React, the shorter list and the rows b
   expect(band).toEqual({ height: "", isDrawn: true });
   expect(commits).toBe(1);
 });
+
+/** What the example gives to its tests. */
+interface Shown {
+  readonly gridApi: {
+    getSnapshot(): { readonly viewport: { readonly containerHeight: number } };
+    subscribe(listener: () => void): () => void;
+  };
+  readonly draftSession: {
+    addDraft(): unknown;
+    readonly source: {
+      add(): { readonly value: string };
+      removeAll(ids: readonly string[]): void;
+    };
+  };
+}
+
+test("INV-24 a new item while the rows of a far scroll load does not say that there are no rows", async ({
+  page,
+}) => {
+  const said = await page.evaluate(async () => {
+    const { draftSession } = window as unknown as Shown;
+    const list = document.querySelector(".bmesh-viewport")!;
+    list.scrollTop = 30_000;
+    await new Promise((resolve) => list.addEventListener("scroll", resolve, { once: true }));
+    draftSession.addDraft();
+    await Promise.resolve(); // React has drawn it
+    await Promise.resolve();
+    return document.querySelector(".bmesh-empty-state")?.textContent ?? "";
+  });
+  expect(said).toBe("");
+});
+
+test("INV-24 items that come and go in one task leave no blank room below the rows", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 1600 });
+  await button(page, "New item").click();
+  await expect(field(page, 0, "payee")).toBeFocused();
+  await page.waitForTimeout(500);
+  await page.evaluate(() => {
+    const { source } = (window as unknown as Shown).draftSession;
+    source.removeAll(Array.from({ length: 30 }, () => source.add().value));
+  });
+  await page.waitForTimeout(500);
+  await expect(drafts(page)).toHaveCount(1);
+  const list = await page.locator(".bmesh-viewport").evaluate((element) => {
+    const { gridApi } = window as unknown as Shown;
+    const { bottom } = element.getBoundingClientRect();
+    const ends = [...element.querySelectorAll("[data-bmesh-row-id]")].map(
+      (row) => row.getBoundingClientRect().bottom,
+    );
+    return {
+      isTold: gridApi.getSnapshot().viewport.containerHeight === element.clientHeight,
+      blank: Math.max(0, Math.round(bottom - Math.max(...ends))),
+    };
+  });
+  expect(list).toEqual({ isTold: true, blank: 0 });
+});
+
+test("PF-PASTE items that an app adds one by one take their room once", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 1400 });
+  await button(page, "New item").click();
+  await expect(field(page, 0, "payee")).toBeFocused();
+  await page.waitForTimeout(500);
+  const lowest = await page.evaluate(async () => {
+    const { draftSession, gridApi } = window as unknown as Shown;
+    const told: number[] = [];
+    const off = gridApi.subscribe(() => {
+      told.push(gridApi.getSnapshot().viewport.containerHeight);
+    });
+    for (let i = 0; i < 8; i += 1) draftSession.source.add();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    off();
+    return Math.min(...told) - document.querySelector(".bmesh-viewport")!.clientHeight;
+  });
+  // The grid is never told of a list that is shorter than the one that it gets.
+  expect(lowest).toBeGreaterThanOrEqual(0);
+});
