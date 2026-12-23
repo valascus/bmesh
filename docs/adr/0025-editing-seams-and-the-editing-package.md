@@ -1,6 +1,6 @@
 # Editing: seams in the core, everything else in `@bmesh/editing`
 
-Status: Accepted (2026-12-23). Amends ADR-0007 (editing was deferred there). Source: master plan `the v2 plan` D-18, OD-6, §7.16, §8.11, §8.12; deviations DV-12-1 to DV-12-57 in the phase plan of P12.
+Status: Accepted (2026-12-23). Amends ADR-0007 (editing was deferred there). Source: master plan `the v2 plan` D-18, OD-6, §7.16, §8.11, §8.12; deviations DV-12-1 to DV-12-58 in the phase plan of P12.
 
 The users change amounts, dates and names in the list itself, and create items in rows above it, by typing or by pasting from a sheet. The main pain with other grids is a list that refreshes without a cause, and a value that is gone or wrong after a slow or lost answer. So the rule for all of editing is: **what is on screen is what the server has, or it is marked; and nothing that was typed goes without an act of the user or a word.**
 

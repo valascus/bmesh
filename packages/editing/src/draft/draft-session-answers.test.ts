@@ -84,6 +84,26 @@ describe("a grid that comes back", () => {
     expect(a.said).not.toContain("1 item created");
   });
 
+  it("T-CR-21 a new session of the same grid shows them once, and never again", async () => {
+    const t = await mountDrafts();
+    t.add({ name: "One" });
+    void t.session.create();
+    t.session.attach()();
+    const next = t.makeSession();
+    const off = next.attach();
+    await t.creates[0]!.answer(t.creates[0]!.store());
+    await t.settle();
+    expect(newOnes(t)).toEqual(["new1"]);
+    t.api.setSort([{ field: "title", direction: "asc" }]); // the user lets them go
+    await t.settle();
+    t.requests.length = 0;
+    off();
+    t.makeSession().attach();
+    await t.settle();
+    expect(newOnes(t)).toEqual([]);
+    expect(t.requests).toEqual([]);
+  });
+
   it("T-CR-21 nothing is said by a session that is not on screen", async () => {
     const t = await mountDrafts();
     t.add({ name: "One" });

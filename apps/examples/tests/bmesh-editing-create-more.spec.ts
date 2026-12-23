@@ -94,6 +94,23 @@ test("T-CR-24 a field that gets the focus is not under a pinned column", async (
   }
 });
 
+test("T-CR-24 nor from right to left", async ({ page }) => {
+  await page.evaluate(() => (document.documentElement.dir = "rtl"));
+  await page.setViewportSize({ width: 520, height: 600 });
+  await button(page, "New item").click();
+  await field(page, 0, "region").focus();
+  for (const column of ["note", "status", "due", "amount", "payee"]) {
+    await page.keyboard.press("Shift+Tab");
+    await expect(field(page, 0, column)).toBeFocused();
+    await page.waitForTimeout(100);
+    const [box, pane] = await Promise.all([
+      field(page, 0, column).boundingBox(),
+      drafts(page).first().locator(".bmesh-pane-start").boundingBox(),
+    ]);
+    expect(box!.x + box!.width, column).toBeLessThanOrEqual(pane!.x + 1);
+  }
+});
+
 test("T-CR-24 forced colours show the focus and the error of a field", async ({ page }) => {
   await page.emulateMedia({ forcedColors: "active" });
   await button(page, "New item").click();

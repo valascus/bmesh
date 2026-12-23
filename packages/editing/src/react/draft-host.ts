@@ -144,10 +144,6 @@ export const createBandHost = <TRow>(
     if (list === null) return;
     const bar = list.offsetWidth - list.clientWidth;
     const own = element.offsetWidth - element.clientWidth;
-    // The pinned panes lie over the fields: one that gets the focus is scrolled out from under them.
-    const paneOf = (side: string): number =>
-      element.querySelector<HTMLElement>(`.bmesh-pane-${side}`)?.offsetWidth ?? 0;
-    element.style.scrollPaddingInline = `${paneOf("start")}px ${paneOf("end") + Math.max(0, bar - own)}px`;
     element.style.setProperty("--bmesh-draft-gutter", `${Math.max(0, bar - own)}px`);
     follow();
   };
@@ -160,7 +156,36 @@ export const createBandHost = <TRow>(
   // A `<select>` has no text to copy: the grid would copy its own cell.
   const onCopy = (event: Event): void => event.stopPropagation();
   element.addEventListener("copy", onCopy);
+  /**
+   * The pinned panes lie over the fields, and a browser takes a field below one for visible: it is scrolled
+   * out from under it. Not by `scroll-padding`: Firefox leaves that out of account here.
+   */
+  const reveal = (): void => {
+    const field = doc.activeElement;
+    if (field === null || !element.contains(field) || field.closest(".bmesh-pane")) return;
+    const box = field.getBoundingClientRect();
+    const view = element.getBoundingClientRect();
+    let { left, right } = view;
+    for (const pane of field.closest(`[${DRAFT}]`)?.querySelectorAll(".bmesh-pane") ?? []) {
+      const at = pane.getBoundingClientRect();
+      if (at.width === 0) continue;
+      if (at.left - view.left < view.right - at.right) left = Math.max(left, at.right);
+      else right = Math.min(right, at.left);
+    }
+    // A field that is wider than the room shows its beginning.
+    const isRtl = doc.defaultView!.getComputedStyle(element).direction === "rtl";
+    const [before, after] = [box.left - left, box.right - right];
+    const first = isRtl ? after > 0 : before < 0;
+    const by = first ? (isRtl ? after : before) : isRtl ? Math.min(before, 0) : Math.max(after, 0);
+    if (Math.abs(by) >= 1) element.scrollLeft += by;
+  };
   const onFocus = (): void => queueMicrotask(explain);
+  /** At once, and after the browser has scrolled the field into view in its own way. */
+  const onArrive = (): void => {
+    reveal();
+    doc.defaultView!.requestAnimationFrame(reveal);
+  };
+  element.addEventListener("focusin", onArrive);
   element.addEventListener("focusin", onFocus);
   element.addEventListener("focusout", onFocus);
   /** The user went elsewhere, perhaps to nothing: only a field that was taken away is replaced. */
@@ -249,6 +274,7 @@ export const createBandHost = <TRow>(
       for (const type of ["pointerdown", "keydown"]) doc.removeEventListener(type, onAct, true);
       doc.defaultView?.removeEventListener("scroll", onFocus, true);
       element.removeEventListener("focusin", onFocus);
+      element.removeEventListener("focusin", onArrive);
       element.removeEventListener("focusout", onFocus);
       element.removeEventListener("focusout", onLeave);
       grid.removeEventListener("scroll", onScroll, true);

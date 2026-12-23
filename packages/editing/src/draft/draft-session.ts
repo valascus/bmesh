@@ -784,7 +784,8 @@ export const createDraftSession = <TRow>(
     desk.changed(flight.rows.keys());
 
     const host = hostOf(flight);
-    if (host !== flight.owner && created.length > 0) {
+    // A new session of the same grid shows them now, and that is all.
+    if (host?.adapter() !== flight.from && created.length > 0) {
       desk.unshown.push({ rows: created, flight, isTold: host !== undefined });
     }
     if (created.length > 0) host?.created(created, gone, !isCurrent);
