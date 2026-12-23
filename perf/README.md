@@ -39,7 +39,7 @@ of the same cells: down, sideways, a tick, select all and the mount, and `--prof
 one thread, so it can be used on a computer that is in use. Results: [items-page.md](../docs/benchmarks/items-page.md).
 
 `node perf/browser/mount-trace.mjs --dirs base=<build>,new=<build>,copy=<the first again>` compares only the mount, mount by mount and
-unthrottled: in a minute it resolves 0.4 ms where the act `mount` above resolves about 10. `--page bare` takes the bare grid, `new=<build>?grids=one`
+unthrottled: a minute gives a standard error of 0.4 ms at 1x. `--page bare` takes the bare grid, `new=<build>?grids=one`
 the reference page with one grid, `--throttle 4` the limits' terms, and `--parts <label>` a CPU profile by part (build with `--sourcemap`).
 
 ## The quiet run
