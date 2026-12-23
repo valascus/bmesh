@@ -210,10 +210,11 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     budget: "<= 16 ms, O(1) memory",
     unit: "ms",
     limits: { ms: 16 },
-    regressionKey: "ms",
+    // The bench measures under 0.01 ms: +15% of that is noise, as in PF-BURST.
+    regressionKey: null,
     measuredBy: ["T-BN-02"],
     gatePhase: "P5",
-    gating: false,
+    gating: true,
   },
   {
     id: "PF-DRAG",

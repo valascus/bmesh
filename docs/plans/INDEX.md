@@ -68,7 +68,7 @@
 | P3      | Fetch policy, scheduler                | [phase-v2-03](./2026-12-21-phase-v2-03-fetch-policy-scheduler.md)         | ☑ landed                                                                          |
 | P2      | Render layer, composition, interaction | [phase-v2-02](./2026-12-21-phase-v2-02-render-layer.md)                   | ☑ landed                                                                          |
 | P4      | Group tree                             | [phase-v2-04](./2026-12-21-phase-v2-04-group-tree.md)                     | ☑ landed                                                                          |
-| P5      | Selection                              | [phase-v2-05](./2026-12-21-phase-v2-05-selection.md)                      | ⌛ (a), (b), (c) landed; (d) checkbox column open                                 |
+| P5      | Selection                              | [phase-v2-05](./2026-12-21-phase-v2-05-selection.md)                      | ☑ landed, gate passed                                                             |
 | P7      | Query surface                          | [phase-v2-07](./2026-12-21-phase-v2-07-query-surface.md)                  | ⌛ all streams landed; its gate closes with the Items page (P9)                   |
 | P8      | Views, linking, live, output           | [phase-v2-08](./2026-12-21-phase-v2-08-views-linking-live-output.md)      | ⌛ all streams landed; its gate is open: PF-PATCH, open row, range drag, ADR-0023 |
 | P9      | Reference pages                        | [phase-v2-09](./2026-12-21-phase-v2-09-reference-pages.md)                | ⌛ (b0) landed                                                                    |
