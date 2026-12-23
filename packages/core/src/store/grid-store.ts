@@ -34,13 +34,9 @@ export const buildLastGood = <TRow>(
 ): LastGoodSnapshot<TRow> | undefined => {
   const qs = snap.queryState;
   if (qs.kind === "success") {
-    const lg: LastGoodSnapshot<TRow> = {
-      viewQueryKey: qs.viewQueryKey,
-      rows: snap.rows,
-      fetchedAt: qs.fetchedAt,
-    };
-    if (snap.totalCount !== undefined) lg.totalCount = snap.totalCount;
-    return lg;
+    const { viewQueryKey, fetchedAt } = qs;
+    const { rows, totalCount } = snap;
+    return { viewQueryKey, rows, fetchedAt, ...definedProps({ totalCount }) };
   }
   if (qs.kind === "refreshing" || qs.kind === "error") return qs.lastGood;
   return undefined;
@@ -178,15 +174,15 @@ export const createGridStoreApi = <TRow>(
 ): ApiFragment<TRow, GridStoreApiKeys> => {
   const { store, events, isDestroyed } = deps;
   const highlights = createHighlightStore();
-  /** Takes the request out of the snapshot, unless a newer one is there. */
-  const acknowledges =
-    (key: "pendingScrollRequest" | "pendingFocusRequest") =>
+  const paint = (): void => store.update((s) => ({ ...s, highlights: highlights.snapshot() }));
+  /** The renderer has done what was asked for, unless something else was asked for since. */
+  const ack =
+    (request: "pendingScrollRequest" | "pendingFocusRequest") =>
     (id: number): void =>
       store.update((s) => {
-        if (s[key]?.id !== id) return s;
-        const rest = { ...s };
-        delete rest[key];
-        return rest;
+        if (s[request]?.id !== id) return s;
+        const { [request]: _done, ...rest } = s;
+        return rest as GridSnapshot<TRow>;
       });
   const api: Pick<GridApi<TRow>, GridStoreApiKeys> = {
     subscribe: (listener, o) =>
@@ -227,12 +223,12 @@ export const createGridStoreApi = <TRow>(
     highlight(rowIds, className) {
       if (isDestroyed()) return;
       highlights.add(rowIds, className);
-      store.update((s) => ({ ...s, highlights: highlights.snapshot() }));
+      paint();
     },
     clearHighlight(className) {
       if (isDestroyed()) return;
       highlights.clear(className);
-      store.update((s) => ({ ...s, highlights: highlights.snapshot() }));
+      paint();
     },
     _notifyRowClick(rowId, modifiers) {
       if (isDestroyed()) return;
@@ -254,8 +250,8 @@ export const createGridStoreApi = <TRow>(
       if (isDestroyed()) return;
       events.warning.emit(event);
     },
-    _ackScrollRequest: acknowledges("pendingScrollRequest"),
-    _ackFocusRequest: acknowledges("pendingFocusRequest"),
+    _ackScrollRequest: ack("pendingScrollRequest"),
+    _ackFocusRequest: ack("pendingFocusRequest"),
   };
   return { api };
 };

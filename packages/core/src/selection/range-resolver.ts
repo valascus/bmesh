@@ -105,17 +105,35 @@ const failed = (error: GridError) => ({ status: "error", error }) as const;
 /** Stands for the rest of a range that cannot be read. */
 const CUT: SelectionIdRef = { id: "", parent: null };
 
+/**
+ * An end of a range that is one of the rows on top (`keepOnTop()`): they stand before the first row of the
+ * list, the last one at -1. Not at their own place in it, which is left out on screen.
+ */
+const topEndpoint = <TRow>(
+  api: GridApi<TRow>,
+  host: SelectionHost<TRow>,
+  rowId = "",
+): RangeEndpoint | undefined => {
+  const tops = api.getKeepOnTopIds?.() ?? [];
+  const at = tops.indexOf(rowId);
+  return at < 0
+    ? undefined
+    : { rowId, scope: ROOT_PATH_KEY, offset: at - tops.length, queryKey: host.query.rowKey() };
+};
+
 /** Reads the display between the two ends; undefined when one of them is not on it. */
 const walk = <TRow>(
   { fetch, groupTree, query, slotOf }: SelectionHost<TRow>,
   anchor: RangeEndpoint,
   focus: RangeEndpoint,
   limit: number,
+  tops: readonly string[],
 ): Walk<TRow> | undefined => {
   const tree = groupTree.tree();
   const grouped = query.isGrouped();
   const slotAt = (i: number): Slot | undefined => {
     if (!grouped) {
+      if (i < 0) return { scope: ROOT_PATH_KEY, offset: i, id: tops[i + tops.length] };
       const block = fetch.cache.blocks().find((b) => b.start <= i && i < b.start + b.ids.length);
       const id = block?.ids[i - block.start];
       // A row shows once: an older copy of it is a slot to be read again.
@@ -138,6 +156,7 @@ const walk = <TRow>(
   const start = indexOf(anchor);
   const end = indexOf(focus);
   if (start === undefined || end === undefined || slotAt(end)?.id !== focus.rowId) return undefined;
+  if (start < -tops.length) return undefined; // it is not on top any more
   const first = slotAt(start)!;
   if (first.id !== undefined && first.id !== anchor.rowId) return undefined;
 
@@ -163,7 +182,9 @@ const walk = <TRow>(
   for (let i = start; ; i += up ? -1 : 1) {
     const slot = i === start ? { ...first, id: anchor.rowId } : slotAt(i);
     const same = gap !== undefined && gap.scope === slot?.scope;
-    if (slot && !(slot.groups && slot.id !== undefined)) {
+    // The place of a row on top marks the end of a gap, and adds nothing.
+    const isLeftOut = i >= 0 && slot?.id !== undefined && tops.includes(slot.id);
+    if (slot && !isLeftOut && !(slot.groups && slot.id !== undefined)) {
       if (room === 0) {
         if (same) {
           gap!.cut = true;
@@ -177,7 +198,7 @@ const walk = <TRow>(
       if (same) gap![up ? "before" : "after"] = slot.id;
       gap = undefined;
       last.set(slot.scope, slot);
-      if (!slot.groups) parts.push({ id: slot.id, parent: slot.scope });
+      if (!slot.groups && !isLeftOut) parts.push({ id: slot.id, parent: slot.scope });
       // An anchor that is not loaded any more is read together with what comes next to it.
       if (i === start && first.id === undefined) {
         open({ ...slot, offset: slot.offset + (up ? 0 : 1) }, 0);
@@ -229,6 +250,7 @@ const readGaps = async <TRow>(
   found: Walk<TRow>,
   anchorId: string,
   limit: number,
+  tops: readonly string[],
 ): Promise<RangeResult> => {
   const { ctx, fetch, groupTree, query, slotOf } = host;
   const { up } = found;
@@ -374,7 +396,9 @@ const readGaps = async <TRow>(
     // Its end is out of reach, and the range comes from there.
     if (size === undefined && up && items.length > limit) return [CUT];
     if (up) items.reverse();
-    if (!gap.groups) return items.map(({ pathKey: id }) => ({ id, parent: scope }));
+    if (!gap.groups) {
+      return items.flatMap(({ pathKey: id }) => (tops.includes(id) ? [] : [{ id, parent: scope }]));
+    }
     const inside: Part<TRow>[] = [];
     let room = limit;
     for (const item of items) {
@@ -424,12 +448,13 @@ const resolve = <TRow>(
   anchor: RangeEndpoint,
   focus: RangeEndpoint,
   limit: number,
+  tops: readonly string[] = [],
 ): RangeResult | Promise<RangeResult> => {
   if (run.error) return failed(run.error);
   const key = host.query.rowKey();
   const found =
     anchor.queryKey === key && focus.queryKey === key
-      ? walk(host, anchor, focus, limit)
+      ? walk(host, anchor, focus, limit, tops)
       : undefined;
   if (!found) return STALE;
   if (found.parts.every((part) => "id" in part)) return finish(found.parts, found, run, limit);
@@ -437,7 +462,7 @@ const resolve = <TRow>(
   if (guard && !guard.ok) return failed(guard.error);
   run.wait();
   return Promise.race([
-    readGaps(host, run, found, anchor.rowId, limit).catch((reason: unknown) =>
+    readGaps(host, run, found, anchor.rowId, limit, tops).catch((reason: unknown) =>
       run.end(gridError("adapter", String(reason), reason)),
     ),
     // An adapter may never answer, not even to an abort.
@@ -446,8 +471,13 @@ const resolve = <TRow>(
 };
 
 /** Where a data row of the grid is, for {@link resolveRange}; undefined when it is not loaded. */
-export const rangeEndpoint = <TRow>(api: GridApi<TRow>, rowId: string): RangeEndpoint | undefined =>
-  peekSelectionHost(api)?.endpoint(rowId);
+export const rangeEndpoint = <TRow>(
+  api: GridApi<TRow>,
+  rowId: string,
+): RangeEndpoint | undefined => {
+  const host = peekSelectionHost(api);
+  return host && (topEndpoint(api, host, rowId) ?? host.endpoint(rowId));
+};
 
 /**
  * The data rows from `anchor` to `focus`, both included, in display order (master plan §7.5). Rows
@@ -464,7 +494,8 @@ export const resolveRange = async <TRow>(
   const host = selectionHostOf(api, "resolveRange");
   if (!host.ok) return failed(host.error);
   const run = host.value.startRange(false, signal);
-  const result = await resolve(host.value, run, anchor, focus, limit);
+  const tops = api.getKeepOnTopIds?.();
+  const result = await resolve(host.value, run, anchor, focus, limit, tops);
   run.end();
   return result;
 };
@@ -492,9 +523,10 @@ export const selectRange = async <TRow>(
     return failed(gridError("lifecycle", "Grid has been destroyed."));
   }
   const run = host.startRange(true, signal);
-  const anchor = host.anchor();
-  const focus = host.endpoint(rowId);
-  const found = anchor && focus ? resolve(host, run, anchor, focus, limit) : STALE;
+  const anchor = topEndpoint(api, host, api.getSnapshot().selectionAnchorId) ?? host.anchor();
+  const focus = rangeEndpoint(api, rowId);
+  const tops = api.getKeepOnTopIds?.();
+  const found = anchor && focus ? resolve(host, run, anchor, focus, limit, tops) : STALE;
   let result = found instanceof Promise ? await found : found;
   // Given up in the moment between the last answer and now.
   if (run.error) result = failed(run.error);

@@ -276,7 +276,7 @@ Core service that resolves the ids between a Shift-range anchor and focus over t
 A not-yet-created row in the **Draft Band**, owned by a `DraftSource`; never part of the Query, selection, totals or counts (INV-18).
 
 **Draft Band**:
-A non-virtualised band of draft rows rendered above the body's data rows, inside the grid's column layout, outside sort/filter/virtualisation; rendered in every body state; capped at `maxDrafts` (default 500) per grid.
+A band of draft rows between the header and the body's scroller, inside the grid's column layout, outside sort/filter/virtualisation; rendered in every body state; capped at `maxDrafts` (default 500) per grid. It scrolls sideways with the body and has a vertical scroller of its own.
 
 **Keep-on-top Rows**:
 Real data rows (newly created, or changed rows reported by `applyPending`) shown at the top of the flat list, outside the sort, until a release trigger (sort/filter/search/groupBy change or refresh). Not used while grouped (a create then triggers one `refresh`, §8.12.7). Cap 500, oldest released first. An id in the band is omitted from the data list (never shown twice). Never used for inline edits.

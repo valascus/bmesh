@@ -123,6 +123,21 @@ describe("T-QS-11 the columns as the chooser and the menu know them", () => {
     expect(listColumns(two).find(({ id }) => id === "extra")?.alwaysShown).toBe(true);
   });
 
+  it("T-CR-03, E-160 a column that new items need shows, and says why it cannot be hidden", async () => {
+    const { api } = await makeGrid();
+    api.setColumnVisibility("note", false);
+    api._setDrafts({ count: 1, forcedVisibleColumns: ["note"] });
+    const note = () => listColumns(api).find(({ id }) => id === "note");
+    expect(note()).toMatchObject({ visible: true, alwaysShown: true, shownForItems: true });
+    expect(showColumn(api, "note", false)).toMatchObject({
+      ok: false,
+      error: { message: "Note (shown while you create items)" },
+    });
+    expect(api.getState().columns.hidden).toEqual(["note"]);
+    api._setDrafts(undefined);
+    expect(note()).toMatchObject({ visible: false, alwaysShown: false, shownForItems: false });
+  });
+
   it("the focused cell moves to the neighbour of a column that is hidden", async () => {
     const { api } = await makeGrid();
     api.focusCell("3", "status", true);

@@ -44,3 +44,18 @@ export type {
   OpenCellEditor,
 } from "./cell/cell-session";
 export type { CellEditorKind, CellEditorOption, CellEditorSpec } from "./cell/cell-values";
+export { createDraftSession, CREATED_CLASS } from "./draft/draft-session";
+export type {
+  CreateDraftSessionOptions,
+  CreateOutcome,
+  CreateRequest,
+  CreateResult,
+  DraftCell,
+  DraftColumn,
+  DraftRow,
+  DraftSession,
+  DraftSessionEvent,
+  DraftView,
+  OnCreate,
+  PasteOutcome,
+} from "./draft/draft-session";

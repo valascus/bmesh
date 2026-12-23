@@ -14,6 +14,8 @@ export interface ColumnLayoutDefaults {
   defaultWidth: number;
   /** The measured width of a column that is `"auto"`; undefined while there is nothing to measure. */
   auto?: ((columnId: string) => number | undefined) | undefined;
+  /** Columns that show although the view hides them. */
+  forced?: readonly string[] | undefined;
 }
 
 const overlayWidth = <TRow>(col: NormalizedColumn<TRow>): number | undefined => {
@@ -32,7 +34,8 @@ export const computeColumnLayout = <TRow>(
   defaults: ColumnLayoutDefaults,
 ): ColumnLayoutState<TRow> => {
   const widths: Record<string, number> = {};
-  const hiddenIds = new Set(state?.hidden ?? []);
+  const hiddenIds = new Set(state?.hidden);
+  for (const id of defaults.forced ?? []) hiddenIds.delete(id);
   const stateWidths = state?.widths ?? {};
   const statePinned = state?.pinned ?? {};
 

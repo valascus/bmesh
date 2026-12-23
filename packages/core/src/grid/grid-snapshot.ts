@@ -26,6 +26,13 @@ export interface PendingFocusRequest {
   columnId?: string;
 }
 
+/** Items that are being created above the rows. */
+export interface DraftsState {
+  readonly count: number;
+  /** Columns that show because an item needs a value there, whatever the view says. */
+  readonly forcedVisibleColumns: readonly string[];
+}
+
 export interface GridSnapshot<TRow> {
   queryState: GridQueryState<TRow>;
   locale?: string;
@@ -45,6 +52,8 @@ export interface GridSnapshot<TRow> {
   totalCount?: number;
   viewport: ViewportState;
   columnLayout: ColumnLayoutState<TRow>;
+  /** Items that are being created above the rows (`@bmesh/editing`). */
+  drafts?: DraftsState | undefined;
   highlights: ReadonlyMap<string, ReadonlySet<string>>;
   messages?: BMeshMessages;
   rowFormat?: RowFormatConfig<TRow>;

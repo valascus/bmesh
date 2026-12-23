@@ -73,7 +73,7 @@
 | P8      | Views, linking, live, output           | [phase-v2-08](./2026-12-21-phase-v2-08-views-linking-live-output.md)      | ⌛ all streams landed; its gate is open: PF-PATCH is measured and gates, the quiet run is to come; open row, range drag, ADR-0023 |
 | P9      | Reference pages                        | [phase-v2-09](./2026-12-21-phase-v2-09-reference-pages.md)                | ⌛ (b0) landed                                                                    |
 | P10–P11 | an app migration                    | see master plan §11                                                       | out of scope (owner, 2026-12-22)                                                  |
-| P12     | Editing                                | [phase-v2-12](./2026-12-21-phase-v2-12-editing.md)                        | ⌛ (p0), (a) landed                                                               |
+| P12     | Editing                                | [phase-v2-12](./2026-12-21-phase-v2-12-editing.md)                        | ⌛ (p0), (a), (b) landed; (c) row mode and DV-12-23 open                          |
 
 ---
 

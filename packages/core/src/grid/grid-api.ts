@@ -1,5 +1,6 @@
 import type { Adapter } from "../adapter/adapter";
 import type { ChildRowsApi, ChildRowsModel } from "../rows/child-rows-model";
+import type { KeepOnTopApi, KeepOnTopModel } from "../rows/keep-on-top-model";
 import type { ViewStateModel } from "../view-state/view-state-model";
 import type {
   QuerySurfaceApi,
@@ -68,7 +69,7 @@ import type {
 } from "./grid-state";
 import type { HighlightOptions, LiveApi, LiveModel } from "../live/live-model";
 import type { LastChange } from "../live/patch";
-import type { GridSnapshot, ScrollToRowOptions } from "./grid-snapshot";
+import type { DraftsState, GridSnapshot, ScrollToRowOptions } from "./grid-snapshot";
 import type { RenderRow } from "./render-row";
 import type { Scheduler } from "./scheduler";
 import type { BlockCachePolicy } from "../fetch/block-cache";
@@ -150,6 +151,11 @@ export interface CreateGridOptions<TRow> {
    * none (`toggleChildren` returns an error) and their code is not bundled.
    */
   childRows?: ChildRowsModel;
+  /**
+   * Rows that stay on top until the next query or refresh, for items that were just created:
+   * `keepOnTop()`. Without it the api has no `keepOnTop`, and the code is not bundled.
+   */
+  keepOnTop?: KeepOnTopModel;
   /**
    * Live changes that wait until the app shows them: `deferredLive()`. Without it a grid applies
    * live patches at once and the code is not bundled.
@@ -264,7 +270,13 @@ export interface ApplyStateOptions {
 }
 
 export interface GridApi<TRow>
-  extends LifecycleApi<TRow>, ChildRowsApi, QuerySurfaceApi<TRow>, LiveApi, TotalsApi {
+  extends
+    LifecycleApi<TRow>,
+    ChildRowsApi,
+    QuerySurfaceApi<TRow>,
+    LiveApi,
+    TotalsApi,
+    Partial<KeepOnTopApi<TRow>> {
   /**
    * Notified synchronously on every snapshot change. `render` is for code that renders the
    * snapshot: a new query's loading state is then announced only when the adapter does not answer
@@ -516,6 +528,11 @@ export interface GridApi<TRow>
       | { target: "group"; rowId: string; anchor: ContextMenuAnchor }
       | { target: "header"; columnId: string; anchor: ContextMenuAnchor },
   ): boolean;
+  /**
+   * @internal Items are being created above the rows: they count in `aria-rowindex`, and these columns show
+   * although the view hides them (no `columnsChange`, not in the view state).
+   */
+  _setDrafts(drafts: DraftsState | undefined): void;
   /** @internal Display rows of the grouped index space; -1 while any size is unknown (INV-18). */
   _groupedRowCount(): number;
   /** @internal The display index space of the current view: groups, rows, detail rows, unloaded slots. */

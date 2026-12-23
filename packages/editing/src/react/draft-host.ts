@@ -1,0 +1,287 @@
+/**
+ * The element of the draft rows, between the header of the grid and its list. It is outside of the list's
+ * scroller, so the virtual rows need no correction and the drafts stay in sight; it has a scroller of its own
+ * for many drafts, and goes left and right with the list.
+ *
+ * It also decides where the focus goes when a draft that had it leaves: never to the page (INV-12).
+ */
+import type { GridApi } from "@bmesh/core";
+import { DRAFT, FIELD } from "./draft-field";
+
+export interface FieldTarget {
+  readonly draftId: string;
+  readonly columnId?: string;
+}
+
+export interface BandHost {
+  readonly element: HTMLElement;
+  show(isShown: boolean): void;
+  /** Now, or once the field is drawn. */
+  focus(target: FieldTarget): void;
+  focused(target: FieldTarget): void;
+  /** These drafts became these rows: the focus of one of them goes to the first row. */
+  created(rowIds: readonly string[], draftIds: readonly string[]): void;
+  /** Called after each commit of the rows. */
+  settle(): void;
+  /** Calls back once, when the row comes near to what is on screen; at once where nobody can tell. */
+  whenNear(row: HTMLElement, callback: () => void): () => void;
+  /** Shows the error of the field with the focus below it, or nothing. */
+  explain(): void;
+  /** Moves the focus to the active cell of the grid. */
+  leave(): void;
+  dispose(): void;
+}
+
+export const createBandHost = <TRow>(
+  grid: HTMLElement,
+  api: GridApi<TRow>,
+  label: string,
+  /** The element of the message: in the top layer, where nothing clips it. */
+  tip: HTMLElement,
+): BandHost => {
+  const { ownerDocument: doc } = grid;
+  const element = doc.createElement("div");
+  // `bmesh-top-band` is what the geometry of the grid measures.
+  element.className = "bmesh-drafts bmesh-top-band";
+  element.setAttribute("role", "rowgroup");
+  element.setAttribute("aria-label", label);
+  element.tabIndex = -1; // Firefox makes a tab stop of what can scroll
+  let wanted: FieldTarget | undefined;
+  /** The field with the focus, and the place of its draft then. */
+  let last: { readonly target: FieldTarget; readonly index: number } | undefined;
+  let born:
+    | { readonly rowIds: readonly string[]; readonly draftIds: readonly string[] }
+    | undefined;
+
+  const rows = (): HTMLElement[] => [...element.querySelectorAll<HTMLElement>(`[${DRAFT}]`)];
+  const fieldIn = (row: HTMLElement, columnId: string | undefined): HTMLElement | undefined => {
+    const fields = [...row.querySelectorAll<HTMLElement>(`[${FIELD}]`)];
+    return fields.find((field) => field.getAttribute(FIELD) === columnId) ?? fields[0];
+  };
+  const viewport = (): HTMLElement | null => grid.querySelector<HTMLElement>(".bmesh-viewport");
+
+  const leave = (): void => {
+    const stops = [...grid.querySelectorAll<HTMLElement>('[tabindex="0"]')];
+    const cell = stops.find((stop) => !element.contains(stop));
+    (cell ?? viewport() ?? grid).focus({ preventScroll: true });
+  };
+  const tryFocus = (): boolean => {
+    if (wanted === undefined || !element.isConnected) return false;
+    const { draftId, columnId } = wanted;
+    const row = rows().find((each) => each.getAttribute(DRAFT) === draftId);
+    const field = row && fieldIn(row, columnId);
+    if (field === undefined) {
+      row?.scrollIntoView?.({ block: "nearest" }); // its fields are drawn when it is near
+      return false;
+    }
+    wanted = undefined;
+    field.focus();
+    if (field instanceof doc.defaultView!.HTMLInputElement) field.select();
+    return true;
+  };
+
+  /** The focus was in a draft that is gone: the page has it now. */
+  const rescue = (): void => {
+    const { activeElement } = doc;
+    if (last === undefined || (activeElement !== null && activeElement !== doc.body)) return;
+    const { target, index } = last;
+    last = undefined;
+    const left = rows();
+    const near = left[Math.min(index, left.length - 1)];
+    const field = near && fieldIn(near, target.columnId);
+    if (field !== undefined) {
+      field.focus();
+      return;
+    }
+    leave(); // at once, so that no key is lost; then to the item itself, when it is there
+    if (!born?.draftIds.includes(target.draftId)) return; // it was removed
+    const [first] = born.rowIds;
+    const { visibleStart, visibleMain } = api.getSnapshot().columnLayout;
+    const columnId = target.columnId ?? [...visibleStart, ...visibleMain][0]?.id;
+    if (first !== undefined && api.getRow(first) !== undefined) api.focusCell(first, columnId);
+  };
+
+  const explain = (): void => {
+    const active = doc.activeElement;
+    const field = active !== null && element.contains(active) ? active : undefined;
+    const id = field?.getAttribute("aria-describedby");
+    const text = (id && doc.getElementById(id)?.textContent) || "";
+    const content = tip.firstElementChild!;
+    if (content.textContent !== text) content.textContent = text;
+    tip.toggleAttribute("data-visible", text !== "");
+    const isOpen = tip.matches("[popover]") && typeof tip.showPopover === "function";
+    if (text === "") {
+      if (isOpen && tip.matches(":popover-open")) tip.hidePopover();
+      return;
+    }
+    if (isOpen && !tip.matches(":popover-open")) tip.showPopover();
+    const { innerWidth, innerHeight } = doc.defaultView!;
+    const box = field!.getBoundingClientRect();
+    const { width, height } = tip.getBoundingClientRect();
+    const isBelow = box.bottom + 2 + height <= innerHeight;
+    tip.style.top = `${isBelow ? box.bottom + 2 : Math.max(0, box.top - 2 - height)}px`;
+    tip.style.left = `${Math.max(0, Math.min(box.left, innerWidth - width))}px`;
+  };
+
+  // Both ways: a field that gets the focus is scrolled into view here, a gesture scrolls the list.
+  const follow = (): void => {
+    const list = viewport();
+    if (list !== null && element.scrollLeft !== list.scrollLeft) {
+      element.scrollLeft = list.scrollLeft;
+    }
+  };
+  const lead = (): void => {
+    const list = viewport();
+    if (list !== null && element.scrollLeft !== list.scrollLeft) {
+      list.scrollLeft = element.scrollLeft;
+    }
+  };
+  /** Half of the grid at most; the list needs the rest. The end panes line up with those of the list. */
+  const fit = (): void => {
+    const list = viewport();
+    const { rowHeight } = api.getSnapshot().viewport;
+    element.style.maxHeight = `${Math.max(2 * rowHeight, Math.floor(grid.clientHeight / 2))}px`;
+    if (list === null) return;
+    const bar = list.offsetWidth - list.clientWidth;
+    const own = element.offsetWidth - element.clientWidth;
+    element.style.setProperty("--bmesh-draft-gutter", `${Math.max(0, bar - own)}px`);
+    follow();
+  };
+  const onScroll = (event: Event): void => {
+    if (event.target === element) lead();
+    else if (event.target === viewport()) follow();
+    if (tip.hasAttribute("data-visible")) explain();
+  };
+  grid.addEventListener("scroll", onScroll, true);
+  // A `<select>` has no text to copy: the grid would copy its own cell.
+  const onCopy = (event: Event): void => event.stopPropagation();
+  element.addEventListener("copy", onCopy);
+  /**
+   * The pinned panes lie over the fields, and a browser takes a field below one for visible: it is scrolled
+   * out from under it. Not by `scroll-padding`: Firefox leaves that out of account here.
+   */
+  const reveal = (): void => {
+    const field = doc.activeElement;
+    if (field === null || !element.contains(field) || field.closest(".bmesh-pane")) return;
+    const box = field.getBoundingClientRect();
+    const view = element.getBoundingClientRect();
+    let { left, right } = view;
+    for (const pane of field.closest(`[${DRAFT}]`)?.querySelectorAll(".bmesh-pane") ?? []) {
+      const at = pane.getBoundingClientRect();
+      if (at.width === 0) continue;
+      if (at.left - view.left < view.right - at.right) left = Math.max(left, at.right);
+      else right = Math.min(right, at.left);
+    }
+    // A field that is wider than the room shows its beginning.
+    const isRtl = doc.defaultView!.getComputedStyle(element).direction === "rtl";
+    const [before, after] = [box.left - left, box.right - right];
+    const first = isRtl ? after > 0 : before < 0;
+    const by = first ? (isRtl ? after : before) : isRtl ? Math.min(before, 0) : Math.max(after, 0);
+    if (Math.abs(by) >= 1) element.scrollLeft += by;
+  };
+  const onFocus = (): void => queueMicrotask(explain);
+  /** At once, and after the browser has scrolled the field into view in its own way. */
+  const onArrive = (): void => {
+    reveal();
+    doc.defaultView!.requestAnimationFrame(reveal);
+  };
+  element.addEventListener("focusin", onArrive);
+  element.addEventListener("focusin", onFocus);
+  element.addEventListener("focusout", onFocus);
+  /** The user went elsewhere, perhaps to nothing: only a field that was taken away is replaced. */
+  const onLeave = (event: Event): void => {
+    const field = event.target as Element;
+    queueMicrotask(() => {
+      if (field.isConnected && !element.contains(doc.activeElement)) last = undefined;
+    });
+  };
+  element.addEventListener("focusout", onLeave);
+  doc.defaultView!.addEventListener("scroll", onFocus, true);
+  /** The user did something else: a field that is still to be drawn does not take the focus back. */
+  const onAct = (event: Event): void => {
+    // Other keys are for that field: they came before it was drawn.
+    if (event.type === "pointerdown" || (event as KeyboardEvent).key === "Tab") wanted = undefined;
+  };
+  for (const type of ["pointerdown", "keydown"]) doc.addEventListener(type, onAct, true);
+  const waiting = new Map<Element, () => void>();
+  const near =
+    typeof IntersectionObserver === "undefined"
+      ? undefined
+      : new IntersectionObserver(
+          (entries) => {
+            for (const { target, isIntersecting } of entries) {
+              const callback = isIntersecting ? waiting.get(target) : undefined;
+              if (callback === undefined) continue;
+              near!.unobserve(target);
+              waiting.delete(target);
+              callback();
+            }
+          },
+          { root: element, rootMargin: "600px 0px" },
+        );
+  const resize =
+    typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(() => fit());
+
+  return {
+    element,
+    show(isShown) {
+      if (isShown === element.isConnected) return;
+      if (isShown) {
+        const header = grid.querySelector(":scope > .bmesh-header");
+        if (header) header.after(element);
+        else grid.prepend(element);
+        resize?.observe(grid);
+        resize?.observe(element);
+        fit();
+        tryFocus();
+        return;
+      }
+      resize?.disconnect();
+      element.remove();
+      rescue();
+    },
+    focus(target) {
+      wanted = target;
+      tryFocus();
+    },
+    focused(target) {
+      const index = rows().findIndex((row) => row.getAttribute(DRAFT) === target.draftId);
+      last = { target, index };
+      wanted = undefined;
+    },
+    created(rowIds, draftIds) {
+      born = { rowIds, draftIds };
+    },
+    settle() {
+      fit();
+      if (!tryFocus()) rescue();
+    },
+    leave,
+    whenNear(row, callback) {
+      if (near === undefined) {
+        callback();
+        return () => {};
+      }
+      waiting.set(row, callback);
+      near.observe(row);
+      return () => {
+        near.unobserve(row);
+        waiting.delete(row);
+      };
+    },
+    explain,
+    dispose() {
+      for (const type of ["pointerdown", "keydown"]) doc.removeEventListener(type, onAct, true);
+      doc.defaultView?.removeEventListener("scroll", onFocus, true);
+      element.removeEventListener("focusin", onFocus);
+      element.removeEventListener("focusin", onArrive);
+      element.removeEventListener("focusout", onFocus);
+      element.removeEventListener("focusout", onLeave);
+      grid.removeEventListener("scroll", onScroll, true);
+      element.removeEventListener("copy", onCopy);
+      resize?.disconnect();
+      near?.disconnect();
+      element.remove();
+    },
+  };
+};

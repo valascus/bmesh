@@ -1,0 +1,239 @@
+// @vitest-environment happy-dom
+/** The draft rows on screen: Escape, where the focus goes, and what is pasted into a longer text. */
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { StrictMode, type ReactElement } from "react";
+import { BMesh } from "@bmesh/react";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { mountDrafts, type ThingHarness, type ThingOptions } from "../draft/draft.harness";
+import { DraftBand } from "./draft-band";
+
+afterEach(cleanup);
+beforeAll(() => {
+  // happy-dom does not parse escaped attribute selectors.
+  vi.stubGlobal("CSS", { escape: (value: string) => value });
+});
+afterAll(() => vi.unstubAllGlobals());
+
+const frame = (): Promise<void> =>
+  act(async () => {
+    await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+  });
+const rows = (): HTMLElement[] => [
+  ...document.querySelectorAll<HTMLElement>("[data-bmesh-draft-id]"),
+];
+const field = (row: number, column: string): HTMLInputElement =>
+  rows()[row]!.querySelector<HTMLInputElement>(`[data-bmesh-draft-field="${column}"]`)!;
+const type = (row: number, column: string, value: string): void => {
+  fireEvent.change(field(row, column), { target: { value } });
+};
+const said = (): string => document.querySelector(".bmesh-edit-status")!.textContent ?? "";
+const focusedAt = (): string => {
+  const { activeElement } = document;
+  const row = activeElement?.closest<HTMLElement>("[data-bmesh-draft-id]");
+  if (row) return `${rows().indexOf(row)}.${activeElement!.getAttribute("data-bmesh-draft-field")}`;
+  const cell = activeElement?.closest("[data-bmesh-row-id]")?.getAttribute("data-bmesh-row-id");
+  return cell ? `grid ${cell}` : (activeElement?.tagName ?? "none");
+};
+
+const mount = async (
+  options: ThingOptions = {},
+  wrap: (grid: ReactElement) => ReactElement = (grid) => grid,
+): Promise<ThingHarness & { settled(): Promise<void>; unmount(): void; again(): void }> => {
+  const t = await mountDrafts({ ...options, attach: false });
+  const ui = (): ReactElement =>
+    wrap(<BMesh api={t.api} aria-label="Things" overlay={<DraftBand session={t.session} />} />);
+  const { unmount, rerender } = render(ui());
+  const settled = async (): Promise<void> => {
+    await act(() => t.settle());
+    await frame();
+  };
+  await settled();
+  return { ...t, settled, unmount, again: () => rerender(ui()) };
+};
+const add = (t: ThingHarness, count = 1): void => {
+  for (let i = 0; i < count; i += 1) act(() => void t.session.addDraft());
+};
+const paste = (row: number, column: string, text: string, type = ""): boolean =>
+  fireEvent.paste(field(row, column), {
+    clipboardData: { getData: (kind: string) => (kind === "text/plain" ? text : type && "1") },
+  });
+
+describe("the keyboard in the draft rows", () => {
+  it("T-CR-24 Escape goes back to what the field had when it got the focus, also after a click on nothing", async () => {
+    const t = await mount();
+    add(t);
+    await t.settled();
+    act(() => field(0, "note").focus());
+    type(0, "note", "first");
+    act(() => field(0, "note").blur()); // a click beside the fields: nothing gets the focus
+    act(() => field(0, "note").focus());
+    type(0, "note", "first and second");
+    fireEvent.keyDown(field(0, "note"), { key: "Escape" });
+    expect(field(0, "note").value).toBe("first");
+  });
+
+  it("T-CR-24 a removed item gives the focus back to the active cell, not to an item of an earlier create", async () => {
+    const t = await mount();
+    add(t);
+    type(0, "name", "One");
+    act(() => void t.session.create());
+    await act(() => t.creates[0]!.answer(t.creates[0]!.store()));
+    await t.settled();
+    act(() => void t.api.focusCell("t4", "name"));
+    await t.settled();
+    expect(focusedAt()).toBe("grid t4");
+    add(t);
+    await t.settled();
+    expect(focusedAt()).toBe("0.name");
+    act(() => void t.session.removeDraft(t.source.getRowIds()[0]!));
+    await t.settled();
+    expect(focusedAt()).toBe("grid t4");
+  });
+
+  it("T-CR-24 Enter and Escape of an input method do nothing", async () => {
+    const t = await mount();
+    add(t, 2);
+    await t.settled();
+    act(() => field(0, "note").focus());
+    type(0, "note", "\u306b");
+    for (const key of ["Enter", "Escape"]) {
+      fireEvent.keyDown(field(0, "note"), { key, isComposing: true });
+    }
+    expect([focusedAt(), field(0, "note").value]).toEqual(["0.note", "\u306b"]);
+  });
+
+  it("T-CR-24 StrictMode and a remount in the middle of a create: sent once, shown once", async () => {
+    const t = await mount({}, (grid) => <StrictMode>{grid}</StrictMode>);
+    add(t);
+    type(0, "name", "One");
+    act(() => void t.session.create());
+    t.unmount();
+    render(<BMesh api={t.api} aria-label="Things" overlay={<DraftBand session={t.session} />} />);
+    await t.settled();
+    expect(field(0, "name").readOnly).toBe(true);
+    await act(() => t.creates[0]!.answer(t.creates[0]!.store()));
+    await t.settled();
+    expect([t.creates.length, rows().length]).toEqual([1, 0]);
+    expect(t.shown().filter((id) => id === "new1")).toEqual(["new1"]);
+    expect(said()).toBe("1 item created");
+  });
+});
+
+describe("a field that waits for the focus", () => {
+  /** Rows come near when the test says so. */
+  const watched = new Set<() => void>();
+  const near = async (): Promise<void> => {
+    act(() => {
+      for (const come of Array.from(watched)) come();
+    });
+    await frame();
+  };
+  beforeEach(() => {
+    watched.clear();
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(
+          readonly callback: (entries: { target: Element; isIntersecting: boolean }[]) => void,
+        ) {}
+        readonly rows = new Map<Element, () => void>();
+        observe(target: Element): void {
+          const come = (): void => this.callback([{ target, isIntersecting: true }]);
+          this.rows.set(target, come);
+          watched.add(come);
+        }
+        unobserve(target: Element): void {
+          watched.delete(this.rows.get(target)!);
+        }
+        disconnect(): void {}
+      },
+    );
+  });
+  afterEach(() => vi.stubGlobal("IntersectionObserver", undefined));
+
+  const far = async () => {
+    const t = await mount();
+    const lines = Array.from({ length: 40 }, (_, i) => `Item ${i}\t${i}`);
+    add(t);
+    paste(0, "name", lines.join("\n"));
+    await t.settled();
+    expect(field(35, "amount")).toBeNull();
+    t.session.setText(t.source.getRowIds()[35]!, "amount", "many");
+    act(() => field(0, "name").focus());
+    act(() => void t.session.create()); // the first error is in a row that is not drawn
+    expect(focusedAt()).toBe("0.name");
+    return t;
+  };
+
+  it("T-CR-24 gets it once its row is drawn", async () => {
+    await far();
+    await near();
+    expect(focusedAt()).toBe("35.amount");
+  });
+
+  it("T-CR-24 not after the user has clicked elsewhere, or has gone on", async () => {
+    const t = await far();
+    act(() => {
+      fireEvent.pointerDown(field(2, "note"));
+      field(2, "note").focus();
+    });
+    await near();
+    expect(focusedAt()).toBe("2.note");
+    act(() => void t.session.create()); // drawn now, so at once
+    expect(focusedAt()).toBe("35.amount");
+  });
+
+  it("T-CR-24 not after a click on nothing", async () => {
+    await far();
+    act(() => {
+      fireEvent.pointerDown(document.body);
+      (document.activeElement as HTMLElement).blur();
+    });
+    await frame();
+    await near();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("T-CR-24 nor after the focus went to another field by itself", async () => {
+    await far();
+    act(() => field(3, "note").focus());
+    await near();
+    expect(focusedAt()).toBe("3.note");
+  });
+});
+
+describe("paste into a field of several lines", () => {
+  const editors = { note: { multiline: true } };
+
+  it("T-CR-25 text with tabs, and the copy of a grid, still go over fields and items", async () => {
+    const t = await mount({ editors });
+    add(t);
+    expect(paste(0, "note", "a letter\nof two lines\n")).toBe(true); // the browser puts it in
+    expect(rows()).toHaveLength(1);
+    expect(paste(0, "note", "one\ntwo", "application/x-bmesh-cells")).toBe(false);
+    expect([field(0, "note").value, field(1, "note").value]).toEqual(["one", "two"]);
+    t.api.setColumnOrder(["note", "name", "id", "side", "amount", "due", "status", "urgent"]);
+    await t.settled();
+    expect(paste(0, "note", "a\tRent\nb\tGas")).toBe(false);
+    expect([field(0, "name").value, field(1, "name").value]).toEqual(["Rent", "Gas"]);
+  });
+
+  it("T-CR-24 Escape after a paste takes back what was typed after it, not the paste", async () => {
+    const t = await mount();
+    add(t);
+    act(() => field(0, "name").focus());
+    paste(0, "name", "Rent\t5");
+    type(0, "name", "Rent, May");
+    fireEvent.keyDown(field(0, "name"), { key: "Escape" });
+    expect([field(0, "name").value, focusedAt()]).toEqual(["Rent", "0.name"]);
+  });
+
+  it("T-CR-25 does not write over the items below", async () => {
+    const t = await mount({ editors: { note: { multiline: true } } });
+    add(t, 2);
+    type(1, "note", "typed by hand");
+    paste(0, "note", "a letter\nof two lines");
+    await t.settled();
+    expect(field(1, "note").value).toBe("typed by hand");
+  });
+});

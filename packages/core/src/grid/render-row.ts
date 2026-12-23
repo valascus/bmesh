@@ -94,26 +94,22 @@ export const getChildRowId = (parentRowId: string, lineId: string): string =>
 export const insertDetailRows = <TRow>(
   rows: RenderRow<TRow>[],
   expandedDetail: ReadonlySet<string>,
-): RenderRow<TRow>[] => {
-  const result: RenderRow<TRow>[] = [];
-
-  for (const row of rows) {
-    result.push(row);
-    // Only insert detail rows after data rows that are in expandedDetail set
-    if (row.kind === "data" && expandedDetail.has(row.rowId)) {
-      const detailRow: DetailRenderRow<TRow> = {
-        kind: "detail",
-        rowId: getDetailRowId(row.rowId),
-        parentRowId: row.rowId,
-        row: row.row,
-        level: (row.level ?? 0) + 1,
-      };
-      result.push(detailRow);
-    }
-  }
-
-  return result;
-};
+): RenderRow<TRow>[] =>
+  rows.flatMap((row): readonly RenderRow<TRow>[] =>
+    // Only after data rows that are expanded.
+    row.kind === "data" && expandedDetail.has(row.rowId)
+      ? [
+          row,
+          {
+            kind: "detail",
+            rowId: getDetailRowId(row.rowId),
+            parentRowId: row.rowId,
+            row: row.row,
+            level: (row.level ?? 0) + 1,
+          },
+        ]
+      : [row],
+  );
 
 export interface RenderRowMetrics {
   totalHeight: number;
