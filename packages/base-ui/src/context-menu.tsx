@@ -1,8 +1,8 @@
 import { Menu } from "@base-ui/react/menu";
 import {
-  formatMessage,
+  formatShellMessage,
   resolveRowActionState,
-  type BMeshMessageKey,
+  type ShellMessageKey,
   type GridApi,
   type RowAction,
 } from "@bmesh/core";
@@ -51,9 +51,14 @@ export const BMeshContextMenu = <TRow,>({
           .map((action) => ({ action, ...resolveRowActionState(action, row, ctx) }))
           .filter(({ visible }) => visible);
   if (group === undefined && actions.length === 0) return null;
-  const text = (key: BMeshMessageKey, label?: string): string => {
+  const text = (key: ShellMessageKey, label?: string): string => {
     const { messages, locale } = api.getSnapshot();
-    return formatMessage(messages, key, locale ?? "en-US", label === undefined ? {} : { label });
+    return formatShellMessage(
+      messages,
+      key,
+      locale ?? "en-US",
+      label === undefined ? {} : { label },
+    );
   };
 
   return (

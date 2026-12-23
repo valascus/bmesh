@@ -1,11 +1,12 @@
 import { useCallback, useContext, useSyncExternalStore } from "react";
-import { formatGridMessage, formatMessage } from "@bmesh/core";
+import { formatGridMessage, formatMessage, formatShellMessage } from "@bmesh/core";
 import type {
   BMeshMessageKey,
   BMeshMessages,
   GridApi,
   GridMessageKey,
   MessageParams,
+  ShellMessageKey,
 } from "@bmesh/core";
 import { BMeshContext } from "../hooks/use-grid-api-context";
 import { gridSourceOf } from "../store/grid-source";
@@ -55,6 +56,12 @@ export const useOwnMessages = <TRow = unknown>(
   apiOverride?: GridApi<TRow>,
 ): ((key: GridMessageKey, params?: MessageParams, count?: number) => string) =>
   useFormatter(formatGridMessage, apiOverride);
+
+/** @internal The same for its menus, filters and toolbars: without the messages of the editors. */
+export const useShellMessages = <TRow = unknown>(
+  apiOverride?: GridApi<TRow>,
+): ((key: ShellMessageKey, params?: MessageParams, count?: number) => string) =>
+  useFormatter(formatShellMessage, apiOverride);
 
 /**
  * Catalog formatter bound to the grid's current `messages` and `locale` (R-NFR-04). Re-renders when

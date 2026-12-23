@@ -1,5 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
-import { defaultMessages, type AdapterResult } from "@bmesh/core";
+import { shellMessages, type AdapterResult } from "@bmesh/core";
 import {
   canMoveColumn,
   columnWidthFacts,
@@ -46,7 +46,7 @@ type ColumnMenuKey = (typeof COLUMN_MENU_KEYS)[number];
 /** For an app that reads the messages itself. */
 export const columnMenuMessageFallbacks = /* @__PURE__ */ Object.fromEntries(
   /* @__PURE__ */ COLUMN_MENU_KEYS.map((key) => {
-    const value = defaultMessages[`bmesh.columnMenu.${key}`];
+    const value = shellMessages[`bmesh.columnMenu.${key}`];
     if (typeof value !== "string") throw new Error(`Expected string message for ${key}`);
     return [key, value] as const;
   }),

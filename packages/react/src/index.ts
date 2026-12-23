@@ -11,7 +11,11 @@ export type {
   BMeshRootProps,
 } from "./components/parts";
 export { BMeshProvider, useGridApiContext } from "./hooks/use-grid-api-context";
-export { useGridMessages, type FormatGridMessage } from "./i18n/use-grid-messages";
+export {
+  useGridMessages,
+  useShellMessages,
+  type FormatGridMessage,
+} from "./i18n/use-grid-messages";
 export { useGridSelector } from "./hooks/use-grid-selector";
 export { useColumnLayout } from "./hooks/use-column-layout";
 export { useGridLayout } from "./hooks/use-grid-layout";
