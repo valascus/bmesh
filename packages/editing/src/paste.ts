@@ -33,6 +33,7 @@ export const isGridPaste = (text: string): boolean => /[\t\n]/.test(text.trim())
 
 const exceedsBytes = (text: string, maxBytes: number): boolean => {
   if (text.length > maxBytes) return true; // every UTF-16 unit takes at least one UTF-8 byte
+  if (text.length * 3 <= maxBytes) return false; // and at most three: no need of a `TextEncoder`
   return new TextEncoder().encode(text).length > maxBytes;
 };
 
