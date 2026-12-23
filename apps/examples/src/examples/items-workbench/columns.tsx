@@ -144,6 +144,8 @@ const SCHEMA: Record<PaneKind, readonly Column[]> = {
 };
 /** What the server says about the columns of a list. */
 export const schemaOf = (pane: PaneKind): readonly Column[] => SCHEMA[pane];
+/** Both sides have it, so linked tables share it. */
+export const isShared = (columnId: string): boolean => common.some(({ id }) => id === columnId);
 /** The columns that a new list hides: "Reset columns" goes back to them. */
 export const hiddenAtFirst = (pane: PaneKind): readonly string[] =>
   SCHEMA[pane].filter(({ hidden }) => hidden).map(({ id }) => id);

@@ -18,7 +18,7 @@ import {
   type GridEmptyRenderContext,
   type GridErrorRenderContext,
 } from "@bmesh/react";
-import { hiddenAtFirst } from "./columns";
+import { hiddenAtFirst, isShared } from "./columns";
 import type { Item, PaneKind } from "./data";
 import { ColumnFilters, FilterChips, StatusFilter } from "./filters";
 import { DENSITIES, setLook, useLook, type Look } from "./look";
@@ -112,11 +112,13 @@ const PaneToolbar = ({
   api,
   pane,
   name,
+  isLinked,
   notify,
 }: {
   api: GridApi<Item>;
   pane: PaneKind;
   name: string;
+  isLinked: boolean;
   notify: (message: string) => void;
 }) => {
   const model = useToolbarModel(api);
@@ -149,7 +151,11 @@ const PaneToolbar = ({
       <span className="iw-spacer" />
       <BMeshToolbarSearch api={api} model={model} />
       <Customise />
-      <BMeshColumnChooser api={api} defaults={{ hidden: hiddenAtFirst(pane) }} />
+      <BMeshColumnChooser
+        api={api}
+        defaults={{ hidden: hiddenAtFirst(pane) }}
+        {...(isLinked ? { isLinked: isShared } : {})}
+      />
       <button
         type="button"
         disabled={model.exporting.isPending}
@@ -168,6 +174,7 @@ export const Pane = ({
   api,
   pane,
   name,
+  isLinked,
   actions,
   applyUpdates,
   notify,
@@ -175,6 +182,7 @@ export const Pane = ({
   api: GridApi<Item>;
   pane: PaneKind;
   name: string;
+  isLinked: boolean;
   actions: readonly RowAction<Item>[];
   applyUpdates: (pane: PaneKind) => void;
   notify: (message: string) => void;
@@ -195,7 +203,7 @@ export const Pane = ({
   return (
     <section aria-label={name} className="iw-pane" data-pane={pane} data-loading={isFirstLoad}>
       <BMesh.Root api={api}>
-        <PaneToolbar api={api} pane={pane} name={name} notify={notify} />
+        <PaneToolbar api={api} pane={pane} name={name} isLinked={isLinked} notify={notify} />
         <FilterChips api={api} pane={pane} />
         <BMesh.Grid aria-label={name}>
           <BMesh.Header renderColumnHeaderControls={headerControls} />

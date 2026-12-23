@@ -37,7 +37,9 @@
   color: inherit;
   font: inherit;
 }
-.iw-page :is(.iw-header, .iw-toolbar, .iw-demo, .iw-bulk, .iw-panel, .iw-chips) :is(button, select),
+.iw-page
+  :is(.iw-header, .iw-toolbar, .iw-demo, .iw-bulk, .iw-panel, .iw-chips, .iw-banner, .iw-state)
+  :is(button, select),
 .iw-popup :is(button, select, input:not([type="checkbox"], [type="radio"])) {
   min-block-size: 28px;
   padding-inline: 8px;
@@ -194,8 +196,6 @@
   gap: 4px;
 }
 .iw-popup code {
-  max-block-size: 120px;
-  overflow: auto;
   overflow-wrap: anywhere;
 }
 .iw-popup small[role="alert"] {

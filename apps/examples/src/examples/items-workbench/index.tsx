@@ -474,6 +474,7 @@ export const ItemsWorkbenchExample = () => {
               pane={pane}
               api={apis[pane]}
               name={NAMES[pane]}
+              isLinked={isLinked}
               actions={actions}
               applyUpdates={applyUpdates}
               notify={notify}
