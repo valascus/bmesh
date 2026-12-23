@@ -1,5 +1,5 @@
 import type { ColumnFilterValue, GridApi, LookValue } from "@bmesh/core";
-import { listColumns, useGridMessages, useGridSelector, type ToolbarModel } from "@bmesh/react";
+import { listColumns, useShellMessages, useGridSelector, type ToolbarModel } from "@bmesh/react";
 import { useId } from "react";
 import { useFocusToGrid } from "./focus-grid";
 import { keepFocus } from "./keep-focus";
@@ -13,7 +13,7 @@ export interface BMeshToolbarPartProps<TRow> {
 
 /** The quick search. Enter searches at once. */
 export const BMeshToolbarSearch = <TRow,>({ api, model }: BMeshToolbarPartProps<TRow>) => {
-  const format = useGridMessages(api);
+  const format = useShellMessages(api);
   return (
     <input
       type="search"
@@ -38,7 +38,7 @@ const RemoveButton = ({ name, onRemove }: { name: string; onRemove: () => void }
 
 /** "Clear filters" on its own: there while any filter or a search is active. The grid gets the focus. */
 export const BMeshToolbarClearFilters = <TRow,>({ api, model }: BMeshToolbarPartProps<TRow>) => {
-  const format = useGridMessages(api);
+  const format = useShellMessages(api);
   const ref = useFocusToGrid(api);
   return model.filters.isActive ? (
     <button ref={ref} type="button" data-bmesh-toolbar-clear="" onClick={model.filters.clearAll}>
@@ -49,7 +49,7 @@ export const BMeshToolbarClearFilters = <TRow,>({ api, model }: BMeshToolbarPart
 
 /** How many filters there are; its dialog takes them away one by one. */
 export const BMeshToolbarFilters = <TRow,>({ api, model }: BMeshToolbarPartProps<TRow>) => {
-  const format = useGridMessages(api);
+  const format = useShellMessages(api);
   const { filters } = model;
   const label =
     filters.count === 0
@@ -81,7 +81,7 @@ export const BMeshToolbarFilters = <TRow,>({ api, model }: BMeshToolbarPartProps
 
 /** What sorts the rows, also by hidden columns: turn a sort round, or take it away. */
 export const BMeshToolbarSort = <TRow,>({ api, model }: BMeshToolbarPartProps<TRow>) => {
-  const format = useGridMessages(api);
+  const format = useShellMessages(api);
   const { levels, setDirection, remove } = model.sorting;
   const title = format("toolbar.sort");
   return (
@@ -122,7 +122,7 @@ export const BMeshToolbarSort = <TRow,>({ api, model }: BMeshToolbarPartProps<TR
 
 /** The columns that group the rows, and those that can. */
 export const BMeshToolbarGroups = <TRow,>({ api, model }: BMeshToolbarPartProps<TRow>) => {
-  const format = useGridMessages(api);
+  const format = useShellMessages(api);
   const { levels, available, add, remove } = model.grouping;
   const title = format("toolbar.addGroup");
   return (
@@ -166,7 +166,7 @@ export const BMeshToolbarCustomise = <TRow,>({
   model,
   rowHeights = DEFAULT_ROW_HEIGHTS,
 }: BMeshToolbarCustomiseProps<TRow>) => {
-  const format = useGridMessages(api);
+  const format = useShellMessages(api);
   const id = useId();
   const { look } = model;
   const title = format("toolbar.customise");
@@ -231,7 +231,7 @@ export const BMeshToolbarColumnFilter = <TRow,>({
   values,
   label = listColumns(api).find(({ id }) => id === columnId)?.label ?? columnId,
 }: BMeshToolbarColumnFilterProps<TRow>) => {
-  const format = useGridMessages(api);
+  const format = useShellMessages(api);
   const filter = useGridSelector(api, () => api.getState().columnFilters?.[columnId]);
   const chosen: readonly ColumnFilterValue[] =
     filter?.op === "in" ? filter.values : filter?.op === "eq" ? [filter.value] : [];

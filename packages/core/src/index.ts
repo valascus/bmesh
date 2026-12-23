@@ -190,8 +190,9 @@ export {
   draftMessages,
   fieldMessages,
   gridMessages,
+  shellMessages,
 } from "./i18n/messages";
-export type { GridMessageKey, TotalsMessageKey } from "./i18n/messages";
+export type { GridMessageKey, ShellMessageKey, TotalsMessageKey } from "./i18n/messages";
 export type {
   BMeshMessageKey,
   BMeshMessages,
@@ -202,6 +203,7 @@ export {
   formatGridMessage,
   formatSelectionMessage,
   formatMessage,
+  formatShellMessage,
   formatTotalsMessage,
   resolveGridMessage,
   resolverOf,

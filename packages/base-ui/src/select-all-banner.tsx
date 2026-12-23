@@ -1,4 +1,4 @@
-import { useGridMessages, type SelectionBannerContext } from "@bmesh/react";
+import { useShellMessages, type SelectionBannerContext } from "@bmesh/react";
 import { countMessage } from "./count-message";
 import { useFocusToGrid } from "./focus-grid";
 
@@ -8,7 +8,7 @@ export interface BMeshSelectAllBannerProps {
 
 /** The offer to select every matching row. When it goes away with the focus in it, the grid gets the focus. */
 export const BMeshSelectAllBanner = ({ context }: BMeshSelectAllBannerProps) => {
-  const format = useGridMessages();
+  const format = useShellMessages();
   const ref = useFocusToGrid(context.api);
   if (!context.visible) return null;
   return (
