@@ -138,3 +138,40 @@ export const sum = (values: readonly string[]): string => {
   const whole = digits.slice(0, digits.length - scale).replace(/\B(?=(\d{3})+$)/g, ",");
   return `${total < 0n ? "−" : ""}${whole}${scale ? `.${digits.slice(-scale)}` : ""}`;
 };
+
+/** Opens the menu of a column and chooses an item of it. */
+export const choose = async (
+  page: Page,
+  column: string,
+  item: string,
+  pane: PaneKind = "standard",
+): Promise<void> => {
+  await paneOf(page, pane)
+    .getByRole("button", { name: `Column menu: ${column}`, exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
+};
+/** Sets something in the dialog of a toolbar button, and closes it. */
+export const inDialog = async (
+  page: Page,
+  button: string | RegExp,
+  act: (dialog: Locator) => Promise<void>,
+  pane: PaneKind = "standard",
+): Promise<void> => {
+  await toolbar(page, pane).getByRole("button", { name: button }).click();
+  await act(dialog(page));
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+};
+/** The first row that is fully or partly in view. */
+export const firstVisible = (
+  page: Page,
+  pane: PaneKind = "standard",
+): Promise<string | undefined> =>
+  viewport(page, pane).evaluate((el) => {
+    const { top } = el.getBoundingClientRect();
+    return [...el.querySelectorAll<HTMLElement>("[data-bmesh-row-id]")]
+      .map((r) => ({ id: r.dataset.bmeshRowId, box: r.getBoundingClientRect() }))
+      .filter((r) => r.box.bottom > top + 1)
+      .sort((a, b) => a.box.top - b.box.top)[0]?.id;
+  });
