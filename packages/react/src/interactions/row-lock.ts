@@ -14,8 +14,7 @@ export const unlessRowLocked = <TRow>(
   reason: string,
 ): RowAction<TRow> => ({
   ...action,
-  disabled: (row, ctx) =>
-    isRowLocked(ctx.gridApi, row) || (action.disabled?.(row, ctx) ?? false),
+  disabled: (row, ctx) => isRowLocked(ctx.gridApi, row) || (action.disabled?.(row, ctx) ?? false),
   disabledReason: (row, ctx) =>
     isRowLocked(ctx.gridApi, row) ? reason : action.disabledReason?.(row, ctx),
   onClick(row, ctx) {
