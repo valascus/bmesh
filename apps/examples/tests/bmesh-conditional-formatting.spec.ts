@@ -14,11 +14,17 @@ test("positioner host carries geometry; public row box does not", async ({ page 
   await page.goto("/?example=conditional");
   const host = page.locator(".bmesh-row-positioner").first();
   await expect(host).toBeVisible();
-  const hostTransform = await host.evaluate((el) => getComputedStyle(el).transform);
-  expect(hostTransform).not.toBe("none");
+  const geometry = (el: Element) => {
+    const { top, height, transform } = (el as HTMLElement).style;
+    return { top, height, transform };
+  };
+  expect(await host.evaluate(geometry)).toEqual({
+    top: "0px",
+    height: expect.stringMatching(/^\d+px$/),
+    transform: "",
+  });
   const box = page.locator(".bmesh-row").first();
-  const boxTransform = await box.evaluate((el) => (el as HTMLElement).style.transform);
-  expect(boxTransform).toBe("");
+  expect(await box.evaluate(geometry)).toEqual({ top: "", height: "", transform: "" });
 });
 
 test("has no axe violations with conditional formatting active", async ({ page }) => {

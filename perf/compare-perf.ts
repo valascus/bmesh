@@ -1,14 +1,18 @@
 /**
  * Perf contract gate (master plan §10.3 / §10.5).
  *
- *   bun perf/compare-perf.ts --baseline perf/baseline.json --current perf/results --max-regression 0.15
+ *   bun perf/compare-perf.ts --baseline perf/baseline.json --current perf/results --max-regression 0.15 [--quiet]
  *
  * For every §10.2 budget it checks the current results (extracted from the harness outputs in the
  * `--current` directory) against (1) the absolute limits and the exact counts, (2) the relative limits
  * vs the baseline and (3) the regression of the metric's p95 (or other `regressionKey`) vs the baseline. A failure
  * of a `gating` budget exits 1; non-gating budgets only warn. Prints a table.
+ *
+ * `--quiet` is for the results of a quiet computer (`perf/quiet/run.mjs`): the limits of the budgets with
+ * `quietGate` bind, and one without a number fails. Without it those limits only warn.
  */
 import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { PERF_BUDGETS, type PerfBudget } from "./budgets.ts";
 import { extractMetrics, type MetricEntry, type PerfSnapshot } from "./metrics.ts";
 
@@ -55,7 +59,9 @@ export type RowStatus = "ok" | "BREACH" | "REGRESSION" | "warn" | "no-data" | "n
 
 export interface ComparisonRow {
   readonly id: string;
+  /** Something of this budget can fail the run: its limits, or its regression check alone. */
   readonly gating: boolean;
+  readonly gate: "gating" | "regression" | "quiet only" | "info";
   readonly status: RowStatus;
   /** Human-readable problems (breaches and regressions). */
   readonly problems: readonly string[];
@@ -77,6 +83,8 @@ export interface Comparison {
 export interface CompareOptions {
   readonly maxRegression: number;
   readonly budgets?: readonly PerfBudget[];
+  /** The results are of a quiet computer: the limits of `quietGate` budgets bind. */
+  readonly quiet?: boolean;
 }
 
 const fmt = (value: number): string =>
@@ -90,6 +98,7 @@ const summarise = (budget: PerfBudget, entry: MetricEntry | undefined): string =
       ...Object.keys(budget.limits),
       ...Object.keys(budget.exact ?? {}),
       ...Object.keys(budget.relativeLimits ?? {}),
+      ...(budget.reported ?? []),
     ]),
   ];
   const shown = keys.filter((key) => entry.values[key] !== undefined);
@@ -123,15 +132,25 @@ export const comparePerf = (
     const cur = current[budget.id];
     const base = baseline.metrics[budget.id];
     const baseMeasured = base?.status === "measured" ? base : undefined;
+    const quiet = options.quiet === true && budget.quietGate === true;
+    const limitsBind = quiet || (budget.gating && !budget.quietGate);
+    const gating = quiet || budget.gating;
     const common = {
       id: budget.id,
-      gating: budget.gating,
+      gating,
+      gate: limitsBind
+        ? ("gating" as const)
+        : gating
+          ? ("regression" as const)
+          : budget.quietGate
+            ? ("quiet only" as const)
+            : ("info" as const),
       budget: budgetText(budget),
       baseline: summarise(budget, baseMeasured),
     };
 
     if (!cur || cur.status !== "measured") {
-      if (budget.gating) {
+      if (gating) {
         const message = `${budget.id}: gating metric has no current data`;
         failures.push(message);
         rows.push({
@@ -159,6 +178,10 @@ export const comparePerf = (
     for (const [key, limit] of Object.entries(budget.limits)) {
       if (budget.exact?.[key] !== undefined) continue; // reported by the exact check below
       const value = cur.values[key];
+      if (value === undefined && quiet) {
+        problems.push(`${budget.id}: ${key} was not measured (limit ${fmt(limit)})`);
+        kind = "BREACH";
+      }
       if (value !== undefined && value > limit) {
         problems.push(`${budget.id}: ${key} ${fmt(value)} exceeds budget ${fmt(limit)}`);
         kind = "BREACH";
@@ -185,6 +208,8 @@ export const comparePerf = (
       }
     }
 
+    // What binds of the problems so far, then the regression, which has its own switch.
+    const binding = limitsBind ? [...problems] : [];
     let delta: number | undefined;
     if (budget.regressionKey) {
       const value = cur.values[budget.regressionKey];
@@ -199,21 +224,21 @@ export const comparePerf = (
         }
         if (delta > options.maxRegression) {
           const shown = Number.isFinite(delta) ? `+${fmt(delta * 100)}%` : "from 0";
-          problems.push(
-            `${budget.id}: ${budget.regressionKey} regressed ${shown} vs baseline (${fmt(reference)} -> ${fmt(value)}), limit +${fmt(options.maxRegression * 100)}%`,
-          );
-          kind ??= "REGRESSION";
+          const problem = `${budget.id}: ${budget.regressionKey} regressed ${shown} vs baseline (${fmt(reference)} -> ${fmt(value)}), limit +${fmt(options.maxRegression * 100)}%`;
+          problems.push(problem);
+          if (gating) binding.push(problem);
+          if (kind === undefined || !limitsBind) kind = "REGRESSION";
         }
       }
     }
 
     for (const flag of cur.flags ?? []) warnings.push(`${budget.id}: flagged ${flag}`);
-    if (budget.gating) failures.push(...problems);
-    else warnings.push(...problems);
+    failures.push(...binding);
+    warnings.push(...problems.filter((problem) => !binding.includes(problem)));
 
     rows.push({
       ...common,
-      status: kind === undefined ? "ok" : budget.gating ? kind : "warn",
+      status: kind === undefined ? "ok" : binding.length > 0 ? kind : "warn",
       problems,
       current: summarise(budget, cur),
       delta,
@@ -228,7 +253,7 @@ export const formatTable = (comparison: Comparison): string => {
   const header = ["Metric", "Gate", "Status", "Current", "Budget", "Baseline", "Delta"];
   const body = comparison.rows.map((row) => [
     row.id,
-    row.gating ? "gating" : "info",
+    row.gate,
     row.status,
     row.current,
     row.budget,
@@ -252,6 +277,7 @@ interface CliArgs {
   bundleBaseline: string;
   current: string;
   maxRegression: number;
+  quiet: boolean;
 }
 
 export const parseArgs = (argv: readonly string[]): CliArgs => {
@@ -260,6 +286,7 @@ export const parseArgs = (argv: readonly string[]): CliArgs => {
     bundleBaseline: "perf/bundle-baseline.json",
     current: "perf/results",
     maxRegression: 0.15,
+    quiet: argv.includes("--quiet"),
   };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
@@ -300,6 +327,28 @@ export const budgetsInForce = (allowances: BundleAllowances): readonly PerfBudge
     return { ...budget, limits };
   });
 
+/** The files of a quiet run. `perf/quiet/run.mjs` writes into each which build it is of. */
+const QUIET_FILES = [
+  "browser-bmesh.json",
+  "browser-finance-split-grouped.json",
+  "scroll-trace.json",
+  "scroll-trace-pinned.json",
+] as const;
+
+/** The builds that the timing results in `dir` name: one, unless files of two runs were mixed. */
+export const buildsIn = (dir: string): readonly string[] => {
+  const builds = QUIET_FILES.flatMap((name) => {
+    const file = join(dir, name);
+    if (!existsSync(file)) return [];
+    const { build } = JSON.parse(readFileSync(file, "utf8")) as {
+      build?: string | { readonly name: string; readonly commit: string };
+    };
+    if (build === undefined) return ["a build without a name"];
+    return [typeof build === "string" ? build : `${build.name}, commit ${build.commit}`];
+  });
+  return [...new Set(builds)];
+};
+
 export const runCli = (argv: readonly string[]): number => {
   const args = parseArgs(argv);
   const recorded = JSON.parse(readFileSync(args.baseline, "utf8")) as PerfSnapshot;
@@ -314,15 +363,22 @@ export const runCli = (argv: readonly string[]): number => {
   const comparison = comparePerf(baseline, current, {
     maxRegression: args.maxRegression,
     budgets: budgetsInForce(allowances),
+    quiet: args.quiet,
   });
+  const builds = buildsIn(args.current);
+  const failures = [...comparison.failures];
+  if (args.quiet) {
+    process.stdout.write(`timing results of: ${builds.join("; ") || "no build"}\n\n`);
+    if (builds.length > 1) failures.push(`the timing results are of ${builds.length} builds`);
+  }
   process.stdout.write(`${formatTable(comparison)}\n\n`);
   for (const warning of comparison.warnings) process.stdout.write(`WARN  ${warning}\n`);
-  for (const failure of comparison.failures) process.stderr.write(`FAIL  ${failure}\n`);
+  for (const failure of failures) process.stderr.write(`FAIL  ${failure}\n`);
   const gating = comparison.rows.filter((row) => row.gating).length;
   process.stdout.write(
-    `\n${comparison.failures.length === 0 ? "PASS" : "FAIL"}: ${gating} gating metric(s), ${comparison.warnings.length} warning(s), max regression ${args.maxRegression * 100}%\n`,
+    `\n${failures.length === 0 ? "PASS" : "FAIL"}: ${gating} gating metric(s), ${comparison.warnings.length} warning(s), max regression ${args.maxRegression * 100}%\n`,
   );
-  return comparison.failures.length === 0 ? 0 : 1;
+  return failures.length === 0 ? 0 : 1;
 };
 
 if (import.meta.main) {

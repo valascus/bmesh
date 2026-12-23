@@ -11,6 +11,9 @@
  *   1 request" cannot be met by 0. A pinned key with no measured value is also a breach.
  * - `gating` is false until the phase named by `gatePhase` flips it, by editing this file in that
  *   phase's PR (§10.5(2)): PF-FETCH-0/DUP/QUERY and PF-BURST from P1.
+ * - `quietGate` marks the timing budgets, whose limits mean something only on a quiet computer (council
+ *   v2-budgets r6 W5, r8). `compare-perf.ts --quiet` makes them binding, and then a limit without a
+ *   number fails. Without the flag they are reported. `perf/quiet/run.mjs` makes the numbers.
  * - PF-BUNDLE is the consumer bundle of `perf/consumer-bundle.ts` (R-NFR-07 as amended 2026-12-21,
  *   council v2-budgets r2): hard caps and a +2% ratchet against `perf/bundle-baseline.json`. It gates
  *   (a) and (b) from the PR that switched the measurement and must never be turned off; the two
@@ -31,6 +34,8 @@ export interface PerfBudget {
   readonly unit: "ms" | "count" | "MB" | "bytes" | "mixed";
   /** Upper bounds on named result values. */
   readonly limits: Readonly<Record<string, number>>;
+  /** Values shown next to the limits and never judged. */
+  readonly reported?: readonly string[];
   /** Allowed growth ratio vs. the baseline, per named value (0.15 = +15%). */
   readonly relativeLimits?: Readonly<Record<string, number>>;
   /** Deterministic counts that must equal the pinned value exactly (no tolerance, no direction). */
@@ -41,12 +46,22 @@ export interface PerfBudget {
   readonly measuredBy: readonly string[];
   /** Phase in which the metric becomes a gate (§10.5(2)). */
   readonly gatePhase: PerfPhase;
-  /** Whether a breach or regression fails CI today. */
+  /** Whether a breach or regression fails CI today. With `quietGate` that is the regression alone. */
   readonly gating: boolean;
+  /** The limits bind with `compare-perf.ts --quiet` only, and then each of them needs a number. */
+  readonly quietGate?: true;
 }
 
-/** PF-MOUNT's reported, non-gating target (D-31, §10.2) until the lock rule fixes the final number. */
+/** Reported targets without a gate: PF-MOUNT (D-31, r8 Z2) and PF-GROUP (r8 Z1). */
 export const MOUNT_TARGET_MS = 60;
+export const MOUNT_COMMIT_TARGET_MS = 45;
+export const GROUP_OVER_FLOOR_TARGET = 2;
+
+/**
+ * The build that the opening of a group with rows is compared with, in turns in the same session
+ * (council v2-budgets r8, Z1). It moves only to a build that is faster.
+ */
+export const GROUP_REFERENCE_BUILD = "d8fbb8d";
 
 /** R-NFR-07 caps in bytes (KiB x 1024), as measured by `perf/consumer-bundle.ts`. */
 export const BUNDLE_CAPS = {
@@ -54,8 +69,11 @@ export const BUNDLE_CAPS = {
   bCoreOnlyGzipBytes: 60 * 1024,
   /** (a) typical: core + `<BMesh>` / `useGridApi`. */
   aTypicalGzipBytes: 110 * 1024,
-  /** A product page with every part that the council named (`p-product-page`; council r5 V1, r7 X3). */
-  productPageGzipBytes: 117 * 1024,
+  /**
+   * A product page with every part that the council named (`p-product-page`; r5 V1, r8 Z3). 129 KB until
+   * the checkbox column and totals are in it, then 136, provisional.
+   */
+  productPageGzipBytes: 129 * 1024,
   /** The product page plus every part of P8-d (`s-product-columns`; council r8, Z3): 131,397 plus 1%. */
   productColumnsGzipBytes: 132_711,
   /** Canary: a `useGridApi`-only import with `@bmesh/core` external. */
@@ -63,6 +81,13 @@ export const BUNDLE_CAPS = {
   /** Canary: a `GridConfigError`-only import from `@bmesh/core`. */
   canaryCoreGzipBytes: 0.5 * 1024,
 } as const;
+
+/**
+ * What council v2-budgets r8 (Z3) allows a part of the product page: its size then, in KB, plus 3%.
+ * Checkboxes (2.4) join when they land. Saved views are reported alone: the 2.3 of the
+ * council is what P8-a added, not what a page without them saves.
+ */
+const partLimit = (kb: number): number => Math.floor(kb * 1.03 * 1024);
 
 /** Any PR may add at most this over `perf/bundle-baseline.json` unless it is a phase-landing PR. */
 export const BUNDLE_RATCHET = 0.02;
@@ -83,10 +108,14 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
       longTasks: 0,
       nodesPerRow: 38,
     },
+    // The page with a pinned column, over a floor with the same (council r8, Z4). From the release on
+    // both are limits of 1.75.
+    reported: ["pinnedP50OverFloor", "pinnedP95OverFloor"],
     regressionKey: "p99OverFloor",
     measuredBy: ["T-PF-01"],
     gatePhase: "P2",
-    gating: false, // gates with the numbers of a quiet computer (council r6, W5)
+    gating: false,
+    quietGate: true, // council r6, W5
   },
   {
     id: "PF-COMMITS",
@@ -119,7 +148,8 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     regressionKey: "p95",
     measuredBy: ["T-PF-03", "T-RN-04"],
     gatePhase: "P2",
-    gating: false, // red at P2 exit (55 ms p95); see docs/benchmarks/p2-perf.md
+    gating: false,
+    quietGate: true,
   },
   {
     id: "PF-OVERSCAN",
@@ -153,19 +183,23 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     regressionKey: null,
     measuredBy: ["T-PF-04", "T-RN-05"],
     gatePhase: "P2",
-    gating: false, // renders green; scripting ms measured since P2 close-out, judged at P4 exit
+    gating: false,
+    quietGate: true,
   },
   {
     id: "PF-SELECT",
     metric: "Selection toggle (row, group, select-all)",
+    // Council v2-budgets r8: the times to paint are information. A frame at 60 Hz alone takes 16.7 ms.
     budget:
-      "<= 4 ms scripting, <= 8 ms to paint; re-renders <= affected visible rows + subscribed chrome; select-all O(1)",
+      "<= 4 ms scripting; re-renders <= affected visible rows + subscribed chrome; select-all O(1); times to paint reported",
     unit: "ms",
-    limits: { scriptingMs: 4, paintMs: 8, selectAllPaintMs: 8 },
-    regressionKey: "paintMs",
+    limits: { scriptingMs: 4, selectAllScriptingMs: 4 },
+    reported: ["paintMs", "selectAllPaintMs"],
+    regressionKey: null,
     measuredBy: ["T-PF-05"],
     gatePhase: "P2",
-    gating: false, // red at P2 exit (17.7 ms to paint)
+    gating: false,
+    quietGate: true,
   },
   {
     id: "PF-SELECTALL-1M",
@@ -193,19 +227,22 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     id: "PF-GROUP",
     metric: "Group expand and collapse with cached children: script + style + layout",
     budget:
-      "children are groups: <= 16 ms; children are data rows: <= 2x the browser's floor for the same cells, same run; no cell of the visible window left out (council r4; median of 3 runs on an idle machine)",
+      "children are groups: <= 16 ms; children are data rows: open <= 60 ms at 4x throttle and <= 1.15x the reference build of the same session, close <= 2x the browser's floor for the same cells, same run; no cell of the visible window left out (council r4 and r8; median of 5 runs in turns)",
     unit: "mixed",
     limits: {
       groupsExpandWorkMs: 16,
       groupsCollapseWorkMs: 16,
-      rowsExpandOverFloor: 2,
+      rowsExpandWorkMs: 60,
+      rowsExpandOverReference: 1.15,
       rowsCollapseOverFloor: 2,
       cellsLeftOut: 0,
     },
+    reported: ["rowsExpandOverFloor", "floorWorkMs", "cells"],
     regressionKey: null,
     measuredBy: ["T-PF-09"],
     gatePhase: "P4",
     gating: false,
+    quietGate: true,
   },
   {
     id: "PF-EXPANDALL",
@@ -260,18 +297,18 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     id: "PF-MOUNT",
     metric: "Mount to first rows, excluding network",
     budget:
-      "provisional: <= HEAD median x 1.15 (regression gate); final value by the lock rule (target 60 ms, reported)",
+      "<= 100 ms to the paint (target 60), <= 60 ms to the first-rows commit (target 45); provisional, down only; without --quiet the regression gate alone",
     unit: "ms",
-    // The absolute limit does not gate until the section 4.2 fixes land and the lock rule runs
-    // (council v2-budgets r2, R2-2). `MOUNT_TARGET_MS` is reported only. `limits` is filled in by the
-    // lock PR: M <= 52 -> 60; 52 < M <= 87 -> min(100, ceil5(M x 1.15)); M > 87 -> council reopens.
-    limits: {},
+    // Set by council v2-budgets r8 (Z2): the median was 89, and the lock rule gives no number above 87.
+    // When the median of a reference runner is above 87 the council meets again. The targets are reported.
+    limits: { ms: 100, toFirstRowsCommitMs: 60 },
     // The regression gate is against `perf/baseline.json` PF-MOUNT, re-measured at HEAD at 1440x900
     // on production React (176.1 ms, laptop, provisional; re-applied to the first CI median).
     regressionKey: "ms",
     measuredBy: ["T-PF-01"],
     gatePhase: "P2",
     gating: true,
+    quietGate: true,
   },
   {
     id: "PF-MEM",
@@ -399,9 +436,17 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
   {
     id: "PF-BUNDLE-PAGE",
     metric: "Gzip size of a product page: core and react with all parts a product uses",
-    budget: "<= 117 KB (measured 114.7 when P8-c landed, plus 2%)",
+    budget:
+      "<= 129 KB until the checkbox column and totals are in it, then 136 (council r8, Z3: provisional, stops growth and approves nothing); the size of each part is reported, and search and live updates grow by at most 3%, totals too as soon as they are back under it",
     unit: "bytes",
-    limits: { productPageGzipBytes: BUNDLE_CAPS.productPageGzipBytes },
+    limits: {
+      productPageGzipBytes: BUNDLE_CAPS.productPageGzipBytes,
+      search: partLimit(3.6),
+      "live-updates": partLimit(7.0),
+    },
+    // Totals are over what r8 allows (4,698 B on 2026-12-23, limit partLimit(4.4) = 4,640): their limit
+    // binds from the landing that saves the difference.
+    reported: ["saved-views", "child-rows", "totals"],
     regressionKey: null,
     measuredBy: ["T-BN-07"],
     gatePhase: "P8",

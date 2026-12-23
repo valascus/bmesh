@@ -3,11 +3,16 @@
  *
  *   cd apps/examples && OTHER_GRID_ROOT=none bun x vite build --config vite.perf.config.ts --minify false
  *   node perf/browser/scroll-trace.mjs --dirs new=apps/examples/dist-perf[,base=<other build>] \
- *     [--rounds 5] [--profile] [--counts] [--out file.json] [--gate file.json]
+ *     [--rounds 5] [--turn 1] [--profile] [--counts] [--out file.json] [--gate file.json --judge new]
  *
  * `--gate` writes what PF-SCROLL is judged by (council v2-budgets r7, X4): all CPU time of a frame over
  * the run's own median of style, layout, pre-paint, paint and layerize, as a multiple of the same of the
- * floor. A normal production build will do for it; `--minify false` is for `--profile`.
+ * floor. A normal production build will do for it; `--minify false` is for `--profile`. With more than one
+ * build `--judge` has to name the one that the file is about; `builds` in it has them all.
+ *
+ * `with=apps/examples/dist-perf?boxes` opens the page of that build with a query (bmesh-host.tsx). Every
+ * query has a floor of its own, made from the judged build if that has the query, else from the first.
+ * `--turn` is the number of the first round: even rounds go backwards.
  *
  * Rounds alternate between the builds and the floor in one browser. The floor is a copy of the grid's
  * own document (same elements, attributes and styles) whose rows were made before the run: each frame
@@ -26,7 +31,16 @@ const opt = (name, fallback) => {
 };
 const builds = opt("dirs", "new=apps/examples/dist-perf")
   .split(",")
-  .map((pair) => pair.split(/=(.*)/s).slice(0, 2));
+  .map((pair) => pair.split(/=(.*)/s).slice(0, 2))
+  .map(([label, dir]) => [label, ...dir.split("?")]);
+const gateFile = opt("gate", "");
+const JUDGED = opt("judge", builds.length === 1 ? builds[0][0] : "");
+if (gateFile && !builds.some(([label]) => label === JUDGED)) {
+  const names = builds.map(([label]) => label).join(", ");
+  console.error(`--gate judges one build: name it with --judge (${names})`);
+  process.exit(2);
+}
+const TURN = Number(opt("turn", 1));
 const ROUNDS = Number(opt("rounds", 5));
 const STEPS = Number(opt("steps", 120));
 const THROTTLE = Number(opt("throttle", 4));
@@ -103,6 +117,11 @@ const framesOf = (events) => {
     .map((e) => e.ts)
     .sort((a, b) => a - b);
   const marks = main.filter(isStep).sort((a, b) => a.ts - b.ts);
+  // The write of the harness itself needs a layout when something changed before it in the frame (with
+  // the floor always). A user who scrolls writes nothing, so such a layout is not one the grid forces.
+  const wrote = main.filter((e) => e.name === "wrote").map((e) => e.ts);
+  const byHarness = (ts) =>
+    marks.some((mark) => mark.ts <= ts && ts <= (wrote.find((end) => end >= mark.ts) ?? 0));
   const spans = main
     .filter((e) => e.ph === "X" && e.dur !== undefined)
     .sort((a, b) => a.ts - b.ts || b.dur - a.dur);
@@ -149,7 +168,8 @@ const framesOf = (events) => {
     const parent = stack.at(-1);
     if (parent) parent.child += cpuOf(e);
     const kind = bucketOf(e) ?? parent?.kind ?? "other";
-    if ((kind === "style" || kind === "layout") && parent?.kind === "script" && frame) {
+    const nested = (kind === "style" || kind === "layout") && parent?.kind === "script";
+    if (nested && frame && !byHarness(e.ts)) {
       frame.forced += 1;
     }
     stack.push({ end: e.ts + e.dur, dur: cpuOf(e), child: 0, kind, frame });
@@ -181,11 +201,25 @@ const install = () => {
   const settle = (ms) => new Promise((r) => setTimeout(r, ms));
   const scroller = () => document.querySelector(".bmesh-viewport");
   const positioners = () => [...scroller().querySelectorAll(".bmesh-row-positioner")];
+  // Data rows have their place in `top`; builds before 2026-12-23 in `transform`.
+  const topOf = (row) =>
+    parseFloat(row.style.top || /translateY\((.*?)px\)/.exec(row.style.transform)[1]);
+  const nodesOf = (row) => {
+    const walker = document.createTreeWalker(row, NodeFilter.SHOW_ALL);
+    let count = 1;
+    while (walker.nextNode()) count += 1;
+    return count;
+  };
   let made;
   window.__v = {
     async prepare(settled) {
       await window.__perf.mount({ rows: 100000 });
       await window.__perf.scrollTo("y", 200 * 28);
+      // A page that does not know its query would be measured as if it did.
+      const isPinned = [...document.querySelectorAll(".bmesh-row .bmesh-pane")].some(
+        (pane) => pane.firstElementChild !== null,
+      );
+      if (location.search && !isPinned) throw new Error(`no pinned column: ${location.search}`);
       if (settled) await settle(settled);
     },
     async scroll(steps, onStep) {
@@ -196,6 +230,7 @@ const install = () => {
         performance.mark(`step:${i}`);
         offset += 28;
         el.scrollTop = offset;
+        performance.mark("wrote");
         await frame();
         onStep?.(i);
       }
@@ -206,7 +241,6 @@ const install = () => {
     async makeFloor(steps, settled) {
       await window.__v.prepare(settled);
       const root = document.querySelector(".bmesh-root");
-      const topOf = (row) => Number(/translateY\((.*?)px\)/.exec(row.style.transform)[1]);
       const byTop = () => positioners().sort((a, b) => topOf(a) - topOf(b));
       const start = scroller().scrollTop;
       const shell = root.cloneNode(true);
@@ -219,29 +253,24 @@ const install = () => {
           rows.push(row.cloneNode(true));
         }
       });
-      made = { shell, rows, start, topOf };
+      made = { shell, rows, start };
       return {
         html: { shell: shell.outerHTML, rows: rows.map((row) => row.outerHTML), start },
         rows: rows.length,
         cells: rows.map((row) => row.querySelectorAll("[role=gridcell]").length),
-        // Elements and texts.
-        nodes: rows.map((row) => {
-          const walker = document.createTreeWalker(row, NodeFilter.SHOW_ALL);
-          let count = 1;
-          while (walker.nextNode()) count += 1;
-          return count;
-        }),
+        nodes: rows.map(nodesOf),
       };
     },
+    /** The most elements and texts that a mounted row has. */
+    nodesPerRow: () => Math.max(...positioners().map(nodesOf)),
     async loadFloor({ shell, rows, start }) {
-      const topOf = (row) => Number(/translateY\((.*?)px\)/.exec(row.style.transform)[1]);
       const parse = (html) => {
         const template = document.createElement("template");
         template.innerHTML = html;
         return document.importNode(template.content.firstElementChild, true);
       };
       // The styles come with the grid's module, which the page has loaded.
-      made = { shell: parse(shell), rows: rows.map(parse), start, topOf };
+      made = { shell: parse(shell), rows: rows.map(parse), start };
     },
     async floor(steps, variant) {
       await window.__perf.unmount();
@@ -257,7 +286,7 @@ const install = () => {
           nopane: ".bmesh-row-positioner .bmesh-pane{display:none}",
         }[variant] ?? "";
       document.head.append(css);
-      const { shell, rows, start, topOf } = made;
+      const { shell, rows, start } = made;
       const host = document.getElementById("root");
       const root = shell.cloneNode(true);
       host.replaceChildren(root);
@@ -266,7 +295,7 @@ const install = () => {
       const live = positioners().sort((a, b) => topOf(a) - topOf(b));
       const next = clone ? rows : rows.map((row) => row.cloneNode(true));
       if (variant === "top" || variant === "both") {
-        for (const row of [...live, ...next]) row.style.insetBlockStart = `${topOf(row)}px`;
+        for (const row of [...live, ...next]) row.style.top = `${topOf(row)}px`;
       }
       let at = 0;
       el.addEventListener(
@@ -382,14 +411,24 @@ const install = () => {
 
 const servers = await Promise.all(builds.map(([, dir]) => serve(dir)));
 const browser = await chromium.launch();
-const out = { date: new Date().toISOString(), throttle: THROTTLE, steps: STEPS, runs: {} };
+const out = {
+  date: new Date().toISOString(),
+  throttle: THROTTLE,
+  steps: STEPS,
+  runs: {},
+  nodesPerRow: {},
+};
+/** The floor that a page with this query is compared with. */
+const floorOf = (query, run = "floor") => (query ? `${run}?${query}` : run);
 try {
   // A page of its own for every run: which core its process gets differs, and stays as it was.
   const open = async (label, index) => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     page.on("pageerror", (error) => console.error(label, error.message));
-    await page.goto(`http://127.0.0.1:${servers[index].address().port}/bmesh.html`);
+    await page.goto(
+      `http://127.0.0.1:${servers[index].address().port}/bmesh.html?${builds[index][2] ?? ""}`,
+    );
     await page.waitForFunction(() => "__perf" in window);
     await page.evaluate(install);
     const cdp = await context.newCDPSession(page);
@@ -406,30 +445,30 @@ try {
       await close();
     }
   }
-  let floorHtml;
-  if (FLOORS.length > 0 && ROUNDS > 0) {
-    const { page, close } = await open("floor", 0);
+  const cases = builds.map(([label], index) => ({ label, index, run: "grid" }));
+  out.floorRows = {};
+  for (const query of new Set(builds.map((build) => build[2] ?? ""))) {
+    if (FLOORS.length === 0 || ROUNDS === 0) break;
+    const having = builds.filter((build) => (build[2] ?? "") === query);
+    const index = builds.indexOf(having.find(([label]) => label === JUDGED) ?? having[0]);
+    const { page, close } = await open("floor", index);
     const { html, ...floorRows } = await page.evaluate(
       ([n, s]) => window.__v.makeFloor(n, s),
       [STEPS, settled],
     );
-    floorHtml = html;
-    out.floorRows = floorRows;
     await close();
+    out.floorRows[floorOf(query)] = { from: builds[index][0], ...floorRows };
+    cases.push(...FLOORS.map((run) => ({ label: floorOf(query, run), index, run, html })));
   }
-  const cases = [
-    ...builds.map(([label], index) => ({ label, index, run: "grid" })),
-    ...FLOORS.map((run) => ({ label: run, index: 0, run })),
-  ];
-  for (let r = 0; r < ROUNDS; r += 1) {
-    for (const { label, index, run } of r % 2 === 0 ? cases : [...cases].reverse()) {
+  for (let r = TURN; r < TURN + ROUNDS; r += 1) {
+    for (const { label, index, run, html } of r % 2 === 1 ? cases : [...cases].reverse()) {
       const { page, cdp, close } = await open(label, index);
       const go = () =>
         run === "grid"
           ? page.evaluate((n) => window.__v.scroll(n), STEPS)
           : page.evaluate(([n, c]) => window.__v.floor(n, c), [STEPS, run]);
       const prepare = () => page.evaluate((s) => window.__v.prepare(s), settled);
-      if (run !== "grid") await page.evaluate((html) => window.__v.loadFloor(html), floorHtml);
+      if (run !== "grid") await page.evaluate((copy) => window.__v.loadFloor(copy), html);
       // Once untraced and unthrottled: the code is compiled.
       if (run === "grid") await prepare();
       await go();
@@ -437,6 +476,12 @@ try {
       if (run === "grid") await prepare();
       const events = await trace(cdp, go);
       (out.runs[label] ??= []).push(framesOf(events));
+      if (run === "grid") {
+        out.nodesPerRow[label] = Math.max(
+          out.nodesPerRow[label] ?? 0,
+          await page.evaluate(() => window.__v.nodesPerRow()),
+        );
+      }
       await close();
     }
   }
@@ -549,42 +594,46 @@ const overRender = (label, p) => {
   });
   return pct(runs, 50);
 };
-const gateFile = opt("gate", "");
-if (gateFile && FLOORS.includes("floor")) {
-  const [label] = builds[0];
+if (gateFile && FLOORS.includes("floor") && ROUNDS > 0) {
   const of = (name) => ({
     p50: round(overRender(name, 50)),
     p95: round(overRender(name, 95)),
     p99: round(overRender(name, 99)),
   });
-  const [grid, floor] = [of(label), of("floor")];
-  // The gate file is about the first build of --dirs. The others are compared here, each by its name.
-  for (const [name] of builds) {
-    const own = of(name);
-    const ratio = Object.keys(own).map((key) => `${key} ${round(own[key] / floor[key])}`);
-    console.log(`over the floor, ${name}${name === label ? " (gate)" : ""}: ${ratio.join("  ")}`);
-  }
-  const gate = {
-    build: label,
-    date: out.date,
-    cpuThrottle: THROTTLE,
-    rounds: ROUNDS,
-    grid,
-    floor,
-    overFloor: Object.fromEntries(
-      Object.keys(grid).map((key) => [key, round(grid[key] / floor[key])]),
-    ),
-    floorCpuMs: round(
+  const cpuMs = (name) =>
+    round(
       pct(
-        out.runs.floor.flat().map((f) => f.cpu),
+        out.runs[name].flat().map((f) => f.cpu),
         50,
       ),
-    ),
-    forcedLayouts: summary[label].forced,
-    nodesPerRow: Math.max(...out.floorRows.nodes),
-  };
+    );
+  const measured = {};
+  for (const [label, , query] of builds) {
+    const floorName = floorOf(query);
+    const [grid, floor] = [of(label), of(floorName)];
+    measured[label] = {
+      build: label,
+      date: out.date,
+      cpuThrottle: THROTTLE,
+      rounds: ROUNDS,
+      grid,
+      floor,
+      overFloor: Object.fromEntries(
+        Object.keys(grid).map((key) => [key, round(grid[key] / floor[key])]),
+      ),
+      cpuMs: cpuMs(label),
+      floorCpuMs: cpuMs(floorName),
+      forcedLayouts: summary[label].forced,
+      nodesPerRow: out.nodesPerRow[label],
+    };
+    const ratio = Object.entries(measured[label].overFloor).map(
+      ([key, value]) => `${key} ${value}`,
+    );
+    const judged = label === JUDGED ? " (judged)" : "";
+    console.log(`over its floor, ${label}${judged}: ${ratio.join("  ")}`);
+  }
+  const gate = { ...measured[JUDGED], builds: measured };
   await writeFile(gateFile, `${JSON.stringify(gate, null, 2)}\n`);
-  console.log("gate", JSON.stringify(gate));
 }
 const file = opt("out", "");
 if (file) await writeFile(file, JSON.stringify(out));

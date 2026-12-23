@@ -11,6 +11,8 @@
  *   browser-finance-split.json    same command, §10.1 two-grid fixture (informational)
  *   browser-finance-split-grouped.json  same command, its grouped variant (PF-GROUP, PF-EXPANDALL)
  *   scroll-trace.json    `node perf/browser/scroll-trace.mjs --floors floor --gate perf/results/scroll-trace.json` (PF-SCROLL)
+ *   scroll-trace-pinned.json  the same with `--dirs new=apps/examples/dist-perf?boxes`: a pinned column
+ *                        `perf/quiet/run.mjs` writes the medians of its rounds under these names
  *   consumer-bundle.json `bun perf/consumer-bundle.ts --json perf/results/consumer-bundle.json` (PF-BUNDLE gate)
  *   bundle-gzip.json     `bun perf/check-bundle.ts` ({ coreGzipBytes, reactGzipBytes }), report only
  *   fetch-session.json   T-PF-10 churn session (`bunx playwright test --grep "@perf fetch"`)
@@ -21,8 +23,16 @@
  *   pf-leak.json         T-LC-06 / T-PF-12 200 StrictMode cycles (`bunx playwright test --grep "@perf memory"`)
  */
 import { existsSync, readFileSync } from "node:fs";
+import { partSizes } from "./consumer-bundle.ts";
 import { join } from "node:path";
-import { PERF_BUDGETS, type PerfPhase } from "./budgets.ts";
+import {
+  GROUP_OVER_FLOOR_TARGET,
+  GROUP_REFERENCE_BUILD,
+  MOUNT_COMMIT_TARGET_MS,
+  MOUNT_TARGET_MS,
+  PERF_BUDGETS,
+  type PerfPhase,
+} from "./budgets.ts";
 
 export interface MeasuredMetric {
   readonly status: "measured";
@@ -146,11 +156,20 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
   const groupWork = (level: "groupsOfGroups" | "groupsOfRows", kind: string) =>
     num(groupSample(level, kind)?.workMs);
   const overFloor = (kind: "expand" | "collapse"): number | undefined => {
+    // A quiet run has the median of the ratios of its rounds: each round over its own floor.
+    const ofRounds = num(asRecord(asRecord(grouped?.group)?.overFloor)?.[kind]);
+    if (ofRounds !== undefined) return ofRounds;
     const work = groupWork("groupsOfRows", kind);
     const floor = groupWork("groupsOfRows", "floor");
     return work === undefined || !floor ? undefined : Math.round((work / floor) * 100) / 100;
   };
   const expandedCells = num(groupSample("groupsOfRows", "expand")?.cells);
+  const rowsExpand = groupWork("groupsOfRows", "expand");
+  // Only the build that the council named is a reference; another one leaves the ratio unmeasured.
+  const reference = asRecord(grouped?.reference);
+  const referenceMs = String(reference?.commit).startsWith(GROUP_REFERENCE_BUILD)
+    ? num(reference?.rowsExpandWorkMs)
+    : undefined;
   const fetchQuery = readJson(dir, "fetch-query.json");
   const pfJump = readJson(dir, "pf-jump.json");
   const pfMem = readJson(dir, "pf-mem.json");
@@ -175,6 +194,7 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
 
   const scrollTrace = readJson(dir, "scroll-trace.json");
   const scrollFloor = asRecord(scrollTrace?.overFloor);
+  const pinnedFloor = asRecord(readJson(dir, "scroll-trace-pinned.json")?.overFloor);
 
   const measured: Record<string, MeasuredMetric> = {};
   const add = (
@@ -197,6 +217,8 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
       p50OverFloor: num(scrollFloor?.p50),
       p95OverFloor: num(scrollFloor?.p95),
       p99OverFloor: num(scrollFloor?.p99),
+      pinnedP50OverFloor: num(pinnedFloor?.p50),
+      pinnedP95OverFloor: num(pinnedFloor?.p95),
       forcedLayouts: num(scrollTrace?.forcedLayouts),
       nodesPerRow: num(scrollTrace?.nodesPerRow),
       floorCpuMs: num(scrollTrace?.floorCpuMs),
@@ -302,12 +324,18 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
         "scriptingMs is the page's script time per toggle, the slower of select and clear (medians of 10)",
     },
   );
+  const expandOverFloor = overFloor("expand");
   add(
     "PF-GROUP",
     {
+      rowsExpandWorkMs: rowsExpand,
+      rowsExpandOverReference:
+        rowsExpand === undefined || !referenceMs ? undefined : rowsExpand / referenceMs,
+      floorWorkMs: groupWork("groupsOfRows", "floor"),
+      cells: expandedCells,
       groupsExpandWorkMs: groupWork("groupsOfGroups", "expand"),
       groupsCollapseWorkMs: groupWork("groupsOfGroups", "collapse"),
-      rowsExpandOverFloor: overFloor("expand"),
+      rowsExpandOverFloor: expandOverFloor,
       rowsCollapseOverFloor: overFloor("collapse"),
       cellsLeftOut:
         expandedCells === undefined
@@ -315,7 +343,12 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
           : Math.max(0, EXPANDED_WINDOW_CELLS - expandedCells),
     },
     "browser-finance-split-grouped.json (T-PF-09: perf-finance-split-grouped, 3 levels)",
-    { notes: "paint times are in the same file; the judged value is the median of 3 idle runs" },
+    {
+      notes: "paint times are in the same file; the judged value is the median of 5 runs in turns",
+      ...(expandOverFloor !== undefined && expandOverFloor > GROUP_OVER_FLOOR_TARGET
+        ? { flags: [`rows-open-above-${GROUP_OVER_FLOOR_TARGET}x-floor-target`] }
+        : {}),
+    },
   );
   add(
     "PF-EXPANDALL",
@@ -343,17 +376,25 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
     asRecord(asRecord(browser?.mountDetail)?.["flat 100k"])?.toFirstRowsCommitMs,
   );
   const production = browser?.reactBuild === "production";
+  const mountFlags = [
+    ...(mountMs !== undefined && mountMs > MOUNT_TARGET_MS
+      ? [`above-${MOUNT_TARGET_MS}ms-target`]
+      : []),
+    ...(mountCommit !== undefined && mountCommit > MOUNT_COMMIT_TARGET_MS
+      ? [`first-rows-commit-above-${MOUNT_COMMIT_TARGET_MS}ms-target`]
+      : []),
+  ];
   add(
     "PF-MOUNT",
     { ms: mountMs, toFirstRowsCommitMs: mountCommit },
     production
       ? "browser-bmesh.json mountMs[flat 100k]: performance.measure from useGridApi construction to the paint after the first data-row commit (per grid, visible rows, production React, median of 5, 4x throttle, 1440x900)"
       : "browser-bmesh.json mountMs[flat 100k] (root.render to first data rows, profiling React, median of 5, 4x throttle)",
-    mountMs !== undefined && mountMs > 60
+    mountFlags.length > 0
       ? {
-          flags: ["above-60ms-target"],
+          flags: mountFlags,
           notes:
-            "60 ms is a reported target until the lock rule runs (master plan 10.2 PF-MOUNT); the gate is the 15% regression against the HEAD median.",
+            "The targets are reported. The limits of 100 and 60 ms bind with --quiet (council v2-budgets r8, Z2); the 15% regression against the baseline always does.",
         }
       : {},
   );
@@ -444,8 +485,8 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
   );
   add(
     "PF-BUNDLE-PAGE",
-    { productPageGzipBytes: consumerGzip("p-product-page") },
-    "consumer-bundle.json (scenario p-product-page)",
+    { productPageGzipBytes: consumerGzip("p-product-page"), ...partSizes(consumer ?? []) },
+    "consumer-bundle.json (scenario p-product-page, and what it loses without each part)",
   );
   add(
     "PF-BUNDLE-COLUMNS",

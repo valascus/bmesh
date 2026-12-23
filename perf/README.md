@@ -32,12 +32,34 @@ final budgets' workload. Some budgets measure more than the harness does (for ex
 focus and selection); the baseline records the closest available value and `budgets.ts` keeps the
 full budget.
 
+## The quiet run
+
+The limits of PF-SCROLL, PF-HSCROLL, PF-FOCUS, PF-SELECT, PF-GROUP and PF-MOUNT mean something only on a quiet computer
+(`quietGate` in `budgets.ts`; council v2-budgets r6 to r8). Without `--quiet` they are reported. With it they bind, and a
+limit without a number fails. The 15% regression check of PF-MOUNT binds always.
+
+```sh
+node perf/quiet/run.mjs before=<commit> now=HEAD   # again, until it prints the table (exit code 3: not done yet)
+bun perf/compare-perf.ts --quiet
+```
+
+- **Judged is the last build that is named**, or the one of `--judge`. The table, the messages and each result file name the
+  build and its commit, and `compare-perf.ts --quiet` fails when the files in `perf/results` are of two builds.
+- The reference build of PF-GROUP (`GROUP_REFERENCE_BUILD`) always takes part.
+- It builds in a worktree of its own in the temporary directory, and removes it again. Pages that are built stay in
+  `perf/results/quiet/pages`.
+- It works for 9 minutes at most and goes on with the same command. `--minutes 0` runs until all is done.
+- 5 rounds; `--rounds`, `--group-rounds` and `--scroll-rounds` change that. `--table` shows the rounds so far.
+- It notes the load before each run, and names the runs that began above 15%. Cores that need more than 1.5 times as long as
+  the median core are left out (`--all-cores` keeps them).
+- Another set of builds needs `--fresh`, or `--out` with another directory.
+
 ## Changing a gate or the baseline
 
 - A metric becomes a gate in its phase by setting `gating: true` in `budgets.ts` in that phase's PR.
 - Baseline updates are explicit PRs touching only `perf/baseline.json`, with the run artifact
   attached (§10.5(4)): run the three harness commands, then `bun perf/record-baseline.ts`.
-- `PF-MOUNT` was above 60 ms at 4x throttle in the P0 baseline, so its budget is reopened with the
-  council (D-31) rather than relaxed here.
+- `PF-MOUNT` was above 60 ms at 4x throttle in the P0 baseline. The council set 100 ms, and 60 ms for the first-rows
+  commit, on 2026-12-23 (r8, Z2): provisional, and down only.
 
 CI: `.github/workflows/perf.yml` (non-gating except the bundle check).

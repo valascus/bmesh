@@ -24,7 +24,7 @@ import { frameStats, median, percentile, startTrace } from "./cdp";
 
 const THROTTLE = Number(process.env.PERF_CPU_THROTTLE ?? 4);
 const HOSTS = (process.env.PERF_HOSTS ?? "bmesh,othergrid").split(",");
-const RESULTS_DIR = resolve(process.cwd(), "perf/results");
+const RESULTS_DIR = resolve(process.cwd(), process.env.PERF_RESULTS_DIR ?? "perf/results");
 const ROW_PX = 28;
 /** `PERF_ONLY=mount` stops after the mount section and writes browser-<host>-mount.json instead. */
 const ONLY_MOUNT = process.env.PERF_ONLY === "mount";

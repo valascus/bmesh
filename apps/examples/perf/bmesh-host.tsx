@@ -24,6 +24,27 @@ import "./perf.css";
 
 const ROW_HEIGHT = 28;
 
+/**
+ * The page with a pinned column, for `scroll-trace.mjs --dirs new=<build>?boxes` (council v2-budgets r8, Z4):
+ * `boxes` is a column of 40 px like the checkbox column, `pinned` the first column pinned, and `end` pins
+ * another one at the end, next to either. When `selectionColumn()` of @bmesh/react lands, `BOXES` becomes
+ * `selectionColumn<PerfRow>()`; nothing else changes.
+ */
+const BOXES = {
+  id: "boxes",
+  type: "custom",
+  header: "Boxes",
+  valueGetter: () => "",
+  width: 40,
+  pinned: "start",
+} as const;
+const query = new URLSearchParams(location.search);
+const pinnedColumns = [
+  ...(query.has("boxes") ? [BOXES] : []),
+  ...(query.has("pinned") ? [{ id: "id", pinned: "start" as const }] : []),
+  ...(query.has("end") ? [{ id: "status", pinned: "end" as const }] : []),
+];
+
 let rowsFetched = 0;
 
 const withLatency = (adapter: SyntheticAdapter, latencyMs: number): Adapter<PerfRow> => {
@@ -61,6 +82,7 @@ const Grid = ({ options }: { options: MountOptions }) => {
     adapter: gridAdapter,
     getRowId: perfGetRowId,
     rowHeight: ROW_HEIGHT,
+    ...(pinnedColumns.length > 0 ? { columns: pinnedColumns } : {}),
     ...(options.grouped
       ? {
           initialState: {
@@ -108,7 +130,8 @@ const host: PerfHost = {
   },
   scroller: viewport,
   hasRows() {
-    const first = document.querySelector('.bmesh-viewport [role="gridcell"]');
+    // The row and not its first cell: that one may hold no text.
+    const first = document.querySelector('.bmesh-viewport [role="row"]');
     return (first?.textContent ?? "") !== "";
   },
   firstRowKey() {
