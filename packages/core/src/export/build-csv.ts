@@ -22,14 +22,8 @@ export interface BuildCsvInput {
   options?: CsvBuilderOptions;
 }
 
-export const quoteField = (field: string, delimiter: string): string => {
-  const needsQuote =
-    field.includes(delimiter) ||
-    field.includes('"') ||
-    field.includes("\r") ||
-    field.includes("\n");
-  return needsQuote ? `"${field.replaceAll('"', '""')}"` : field;
-};
+export const quoteField = (field: string, delimiter: string): string =>
+  /["\r\n]/.test(field) || field.includes(delimiter) ? `"${field.replaceAll('"', '""')}"` : field;
 
 export const buildCsv = ({ header, rows, columnTypes, options }: BuildCsvInput): string => {
   const delimiter = options?.delimiter ?? ",";

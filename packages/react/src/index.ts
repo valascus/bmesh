@@ -49,6 +49,8 @@ export { useConfirmDialogState } from "./hooks/use-confirm-dialog-state";
 export type { ContextMenuState, OpenContextMenu } from "./hooks/use-context-menu-state";
 export type { ConfirmDialogState, ConfirmRequest } from "./hooks/use-confirm-dialog-state";
 export { downloadBlob } from "./exports/download-blob";
+export { cellCopy } from "./interactions/cell-copy";
+export type { CellCopyOptions } from "./interactions/cell-copy";
 export { printGrid } from "./exports/print-grid";
 export type { PrintGridOptions } from "./exports/print-grid";
 export { formatChipLabel } from "./filtering/format-chip-label";

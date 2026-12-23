@@ -37,11 +37,7 @@ import {
   type FocusTarget,
   type GridCommand,
 } from "./keyboard-map";
-import {
-  formatBlockedCopyAnnouncement,
-  formatCopiedCellsAnnouncement,
-  formatLiveAnnouncement,
-} from "./live-announcements";
+import { formatLiveAnnouncement, type LiveAnnouncement } from "./live-announcements";
 import {
   extendCellRange,
   extendRowSelection,
@@ -193,6 +189,9 @@ const hasMultiCellRange = (ranges: readonly RangeSelection[] | undefined): boole
       range.anchor.rowId !== range.focus.rowId || range.anchor.columnId !== range.focus.columnId,
   );
 
+/** Cells cannot be selected as text, so this is text around them. */
+const isTextSelected = (): boolean => `${getSelection() ?? ""}` !== "";
+
 const asElement = (target: EventTarget | null): Element | null =>
   target !== null && typeof (target as Element).closest === "function" ? (target as Element) : null;
 
@@ -277,34 +276,20 @@ export const createGridInteractions = <TRow>(
   };
 
   const copySelection = (): void => {
+    const told = (message: string) => void (disposedRef.current || announce(message));
+    if (api.copyCells) return void api.copyCells({ announce: told });
     const range = selectedRangeForCopy(api);
     const snapshot = api.getSnapshot();
-    if (!range) {
-      announce(formatLiveAnnouncement({ kind: "copyEmpty" }, snapshot));
-      return;
-    }
+    const say = (what: LiveAnnouncement<TRow>) => told(formatLiveAnnouncement(what, snapshot));
+    if (!range) return say({ kind: "copyEmpty" });
     const result = buildTsvForRange({ api, snapshot, range });
-    if (!result.ok) {
-      announce(formatBlockedCopyAnnouncement(snapshot));
-      return;
-    }
-    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(result.tsv).then(
-        () => {
-          if (disposedRef.current) return;
-          announce(
-            formatCopiedCellsAnnouncement(result.cellCount, {
-              messages: snapshot.messages,
-              locale: snapshot.locale,
-              skippedRowCount: result.skippedRowCount,
-            }),
-          );
-        },
-        () => {
-          // Clipboard permission denied or document not focused: nothing was copied.
-        },
-      );
-    }
+    if (!result.ok) return say({ kind: "copyBlocked" });
+    navigator.clipboard?.writeText(result.tsv).then(
+      () => say({ ...result, kind: "copiedCells" }),
+      () => {
+        // Clipboard permission denied or document not focused: nothing was copied.
+      },
+    );
   };
 
   /** §8.4.11: every matching row in one step; the loaded rows when that cannot be done (a search). */
@@ -752,6 +737,8 @@ export const createGridInteractions = <TRow>(
       },
       chordOf(event),
     );
+    // Text that is selected on the page is what the user means: the browser copies it.
+    if (command.type === "copy" && isTextSelected()) return;
     if (command.type === "none") {
       // Tab leaves the grid: make sure no nested control is a stop before the browser moves on.
       if (event.key === "Tab") {
@@ -827,6 +814,7 @@ export const createGridInteractions = <TRow>(
   ): void => {
     if (event.pointerType === "touch" || isInteractive(event.target)) return;
     if (api.getRenderRow(cell.rowId)?.kind === "group") return; // a group row starts no range
+    getSelection()?.removeAllRanges(); // a press on a cell does not end it by itself
     pending = { anchor: cell, startX: event.clientX, startY: event.clientY, dragging: false };
   };
   const pointerMove = (cell: CellRef, event: { clientX: number; clientY: number }): void => {
@@ -985,6 +973,7 @@ export const createGridInteractions = <TRow>(
       copy(event) {
         const element = asElement(event.target);
         if (element?.closest(`${EDITOR},input,textarea,[contenteditable="true"]`)) return;
+        if (isTextSelected()) return;
         event.preventDefault();
         copySelection();
       },

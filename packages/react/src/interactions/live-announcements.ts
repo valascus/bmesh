@@ -147,10 +147,6 @@ export const formatLiveAnnouncement = <TRow>(
   input: AnnouncementFormatInput = {},
 ): string => {
   switch (announcement.kind) {
-    case "loading":
-      return formatLoadingAnnouncement(input);
-    case "loadedRows":
-      return formatLoadedRowsAnnouncement(announcement.rowCount, input);
     case "sortChanged":
       return formatSortChangedAnnouncement(announcement.sort, input);
     case "selectedRows":
@@ -166,36 +162,28 @@ export const formatLiveAnnouncement = <TRow>(
         { rowCount: announcement.rowCount },
         announcement.rowCount,
       );
-    case "hiddenRowsDeselected":
-      return message(
-        input,
-        "grid.hiddenRowsDeselected",
-        { rowCount: announcement.rowCount },
-        announcement.rowCount,
-      );
     case "rangeSelected":
       return formatRangeSelectedAnnouncement(announcement.cellCount, input);
+    case "loadedRows":
+    case "hiddenRowsDeselected":
     case "rangeCapped":
       return message(
         input,
-        "grid.rangeCapped",
+        `grid.${announcement.kind}`,
         { rowCount: announcement.rowCount },
         announcement.rowCount,
       );
+    case "loading":
+    case "copyEmpty":
+    case "copyBlocked":
     case "rangeResolving":
     case "rangeFailed":
       return message(input, `grid.${announcement.kind}`);
     case "copiedCells":
       return formatCopiedCellsAnnouncement(announcement.cellCount, {
         ...input,
-        ...(announcement.skippedRowCount !== undefined
-          ? { skippedRowCount: announcement.skippedRowCount }
-          : {}),
+        skippedRowCount: announcement.skippedRowCount,
       });
-    case "copyEmpty":
-      return message(input, "grid.copyEmpty");
-    case "copyBlocked":
-      return formatBlockedCopyAnnouncement(input);
     case "bulkActionRun":
       // For "none" precision (count unknown) we cannot honestly say "0 rows", so announce a
       // count-less variant instead.

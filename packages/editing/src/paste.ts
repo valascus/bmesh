@@ -1,4 +1,4 @@
-import type { BMeshMessages } from "@bmesh/core";
+import { pastedCell, splitCopied, wasCopied, type BMeshMessages } from "@bmesh/core";
 import { editingMessage } from "./messages";
 import { DEFAULT_MAX_CELL_CHARS, normaliseCell } from "./normalise";
 import type { PasteColumn, PasteError, PasteErrorCode, PasteGridResult } from "./types";
@@ -95,8 +95,10 @@ const parse = (
     return wholePaste("no-creatable-columns", "editing.paste.noCreatableColumns");
   }
 
-  const lines = text.replace(/\r/g, "").split("\n");
-  while (lines.length > 0 && (lines[lines.length - 1] ?? "").trim() === "") lines.pop();
+  // What the grid copied has a point as decimal separator, whatever the locale of the page.
+  const from = wasCopied(text) ? "en-GB" : locale;
+  const lines = splitCopied(text);
+  while (lines.length > 0 && lines.at(-1)!.every((cell) => cell.trim() === "")) lines.pop();
   const truncated = lines.length > maxRows;
   if (truncated) lines.length = maxRows;
 
@@ -105,8 +107,7 @@ const parse = (
   const errors: PasteError[] = [];
   let widest = 0;
   let droppedCells = 0;
-  for (const [rowIndex, line] of lines.entries()) {
-    const cells = line.split("\t");
+  for (const [rowIndex, cells] of lines.entries()) {
     const width = Math.min(cells.length, creatable.length);
     droppedCells += cells.length - width;
     widest = Math.max(widest, width);
@@ -114,8 +115,8 @@ const parse = (
     for (let col = 0; col < width; col += 1) {
       const column = creatable[col];
       if (!column) break;
-      const raw = cells[col] ?? "";
-      const result = normaliseCell(column, raw, { locale, maxCellChars });
+      const raw = pastedCell(cells[col] ?? "");
+      const result = normaliseCell(column, raw, { locale: from, maxCellChars });
       if (result.ok) {
         out.push(result.value);
         continue;

@@ -181,7 +181,7 @@ export { createGrid, GridConfigError } from "./grid/create-grid";
 export type { GridLifecycleStatus, LifecycleApi, LifecycleMachine } from "./lifecycle/lifecycle";
 export { createLifecycleMachine, lifecycleError } from "./lifecycle/lifecycle";
 export { defaultFormatValue } from "./grid/default-format-value";
-export { BMESH_MESSAGE_KEYS, defaultMessages, gridMessages } from "./i18n/messages";
+export { BMESH_MESSAGE_KEYS, copyMessages, defaultMessages, gridMessages } from "./i18n/messages";
 export type { GridMessageKey } from "./i18n/messages";
 export type {
   BMeshMessageKey,
@@ -204,8 +204,12 @@ export {
 } from "./export/extract-row-values";
 export { buildCsv } from "./export/build-csv";
 export type { BuildCsvInput, CsvBuilderOptions } from "./export/build-csv";
+export { cellText } from "./export/cell-text";
 export { sanitizeFormula } from "./export/sanitize-formula";
 export { blockExport } from "./export/block-export";
+export { readCells, rememberCorners } from "./export/read-cells";
+export type { ReadCellsOptions, ReadCellsResult } from "./export/read-cells";
+export { noteCopied, pastedCell, splitCopied, wasCopied } from "./export/copied-text";
 export type { BlockExportOptions } from "./export/block-export";
 export type { CopyCellsOptions, CopyCellsResult, CopyOutcome } from "./export/copy-model";
 export type { GridDiagnosticEvent } from "./grid/diagnostic";

@@ -39,7 +39,7 @@ export interface RowReaderOptions<TRow> {
   readonly pageSize?: number;
   /** Default: the sort of the view. */
   readonly sort?: readonly SortClause<TRow>[] | undefined;
-  /** After each page of `walk`; `total` when the server counts exactly. */
+  /** After each page; `total` when the server counts exactly. */
   readonly onPage?: (read: number, total: number | undefined) => void;
 }
 
@@ -114,6 +114,7 @@ export const rowReader = <TRow>(
         const id = ctx.getRowId(row);
         if (left.delete(id)) rows.set(id, row);
       }
+      onPage?.(rows.size, undefined);
       if (rows.size > limit) return ok(undefined);
       if (left.size < before) continue;
       for (const id of asked) left.delete(id);
