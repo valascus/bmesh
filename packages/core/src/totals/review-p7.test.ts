@@ -1,0 +1,240 @@
+/** Independent review of P7-c/d: each test states what should happen; a red one is a finding. */
+import { describe, expect, it } from "vitest";
+import type { FilterExpr } from "../adapter/query";
+import type { ColumnDef } from "../columns/column-def";
+import { createGrid } from "../grid/create-grid";
+import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
+import { deferredLive } from "../live/deferred-live";
+import { formatTotal } from "./format-total";
+import { totals } from "./totals";
+import { openPayments, payment, paymentColumns, type Payment } from "./totals.harness";
+
+const inAccount = (value: string): FilterExpr<Payment> => ({
+  kind: "predicate",
+  predicate: { field: "account", op: "eq", value },
+});
+const rows: readonly Payment[] = [
+  payment("a", { amount: "10.00", account: "A" }),
+  payment("b", { amount: "1.00", account: "A" }),
+  payment("c", { amount: "5.00", account: "B" }),
+];
+const sumShown = (own: readonly Payment[]): string => {
+  const sums = new Map<string, bigint>();
+  for (const { currency, amount } of own) {
+    if (amount === null) continue;
+    sums.set(
+      String(currency),
+      (sums.get(String(currency)) ?? 0n) + BigInt(amount.replace(".", "")),
+    );
+  }
+  return [...sums]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([c, v]) => `${c} ${v}`)
+    .join(",");
+};
+const centsOf = (text: string): string => text.replaceAll(".", "");
+
+describe("ready totals are those of the rows on screen", () => {
+  for (const mode of ["apply", "defer"] as const) {
+    for (const at of [20, 60, 120, 150, 190]) {
+      it(`${mode}: a row changes a field only the OLD filter names, then the query is undone (${at} ms)`, async () => {
+        const h = await openPayments(
+          rows,
+          mode === "defer" ? { grid: { live: deferredLive() } } : {},
+        );
+        h.grid.setFilter(inAccount("A"));
+        await h.settle();
+        expect(h.sums()).toBe("GBP 11.00");
+        h.grid.setFilter(undefined);
+        await h.settle(at);
+        h.server.set("c", { account: "A" });
+        await h.settle(5);
+        h.grid.setFilter(inAccount("A"));
+        await h.settle(10_000);
+        const { status } = h.state();
+        const shown = sumShown(h.grid.getLoadedRows());
+        if (status === "ready") expect(centsOf(h.sums())).toBe(shown);
+        h.grid.destroy();
+      });
+    }
+  }
+
+  it("refresh: the totals answer before the rows", async () => {
+    const h = await openPayments(rows, { isLive: false });
+    Object.assign(h.server, { rowsMs: 400, totalsMs: 50 });
+    h.server.set("a", { amount: "20.00" }); // nobody told
+    h.grid.refresh();
+    await h.settle(200);
+    if (h.state().status === "ready")
+      expect(centsOf(h.sums())).toBe(sumShown(h.grid.getLoadedRows()));
+    h.grid.destroy();
+  });
+
+  it("refresh: the rows fail, the totals do not", async () => {
+    const h = await openPayments(rows, { isLive: false });
+    h.server.set("a", { amount: "20.00" });
+    h.server.failRows = true;
+    h.grid.refresh();
+    await h.settle(20_000);
+    const { queryState } = h.grid.getSnapshot();
+    if (h.state().status === "ready")
+      expect(`${queryState.kind} ${centsOf(h.sums())}`).toBe(
+        `${queryState.kind} ${sumShown(h.grid.getLoadedRows())}`,
+      );
+    h.grid.destroy();
+  });
+
+  it("stop, a change nobody tells, start: an adapter without live changes", async () => {
+    const h = await openPayments(rows, { isLive: false });
+    h.grid.stop();
+    h.server.set("a", { amount: "20.00" });
+    h.grid.start();
+    await h.settle(20_000);
+    expect(h.state().status).toBe("ready");
+    expect(centsOf(h.sums())).toBe(sumShown(h.grid.getLoadedRows()));
+    h.grid.destroy();
+  });
+
+  it("a query undone after its rows landed and before its totals: a server without live changes", async () => {
+    const h = await openPayments(rows, { isLive: false });
+    h.grid.setFilter(inAccount("A"));
+    await h.settle(150); // rows (100) are here, totals (200) are not
+    h.server.set("a", { amount: "20.00" });
+    h.grid.setFilter(undefined);
+    await h.settle(20_000);
+    expect(h.state().status).toBe("ready");
+    expect(centsOf(h.sums())).toBe(sumShown(h.grid.getLoadedRows()));
+    h.grid.destroy();
+  });
+
+  it("a sort reads other rows from a server without live changes", async () => {
+    const h = await openPayments(rows, { isLive: false });
+    h.server.set("a", { amount: "20.00" });
+    h.grid.setSort([{ field: "amount", direction: "desc" }]);
+    await h.settle(20_000);
+    if (h.state().status === "ready")
+      expect(centsOf(h.sums())).toBe(sumShown(h.grid.getLoadedRows()));
+    h.grid.destroy();
+  });
+});
+
+describe("two currencies in one sum", () => {
+  const mixed = [
+    payment("a", { amount: "10.00", currency: "GBP" }),
+    payment("b", { amount: "1000", currency: "JPY" }),
+  ];
+  it("`by` names no field (a typing error): refused, not one sum of everything", async () => {
+    let shown = "refused";
+    try {
+      const h = await openPayments(mixed, {
+        grid: { totals: totals({ columns: ["amount"], by: "curency" }) },
+      });
+      shown = `${h.state().status} ${formatTotal(h.state().values.amount ?? null).join()}`;
+      h.grid.destroy();
+    } catch {
+      /* refused */
+    }
+    expect(shown).not.toBe("ready 1,010.00");
+    expect(shown).not.toMatch(/^ready/);
+  });
+
+  it("`by` is the id of a column with another field: a live change of currency is heard", async () => {
+    const columns = paymentColumns.map((column) =>
+      column.id === "currency" ? { ...column, id: "ccy" } : column,
+    ) as readonly ColumnDef<Payment>[];
+    const adapter = new InMemoryAdapter<Payment>({ rows: mixed, columns, getRowId: (r) => r.id });
+    const grid = createGrid<Payment>({
+      adapter,
+      getRowId: (r) => r.id,
+      totals: totals({ columns: ["amount"], by: "ccy" }),
+    });
+    await new Promise((r) => setTimeout(r, 100));
+    const before = formatTotal(grid.getSnapshot().totals!.values.amount!).join();
+    adapter.setData([mixed[0]!, { ...mixed[1]!, currency: "GBP" }]);
+    await new Promise((r) => setTimeout(r, 1_200));
+    const { status, values } = grid.getSnapshot().totals!;
+    const after = formatTotal(values.amount!).join();
+    grid.destroy();
+    expect(before).toBe("GBP 10.00,JPY 1,000");
+    if (status === "ready") expect(after).toBe("1,010.00");
+  });
+});
+
+describe("money", () => {
+  const sumOf = async (
+    amounts: readonly unknown[],
+    by: string | undefined = "currency",
+  ): Promise<string> => {
+    const h = await openPayments(
+      amounts.map((amount, i) => payment(`p${i}`, { amount: amount as string })),
+      { grid: { totals: totals({ columns: ["amount"], ...(by ? { by } : {}) }) } },
+    );
+    const text = `${h.state().status} ${formatTotal(h.state().values.amount ?? null).join()}`;
+    h.grid.destroy();
+    return text;
+  };
+  it("decimal strings without `by` are summed, or there are no totals; not – ", async () => {
+    const h = await openPayments(rows, { grid: { totals: totals({ columns: ["amount"] }) } });
+    const { status, values } = h.state();
+    h.grid.destroy();
+    expect(`${status} ${formatTotal(values.amount ?? null).join()}`).not.toBe("ready –");
+  });
+  it("strings and numbers without `by`: not a sum of the numbers only", async () => {
+    const h = await openPayments(
+      [payment("a", { amount: "10.00" }), payment("b", { amount: 5 as never })],
+      { grid: { totals: totals({ columns: ["amount"] }) } },
+    );
+    const { status, values } = h.state();
+    h.grid.destroy();
+    expect(`${status} ${String(values.amount)}`).not.toBe("ready 5");
+  });
+  it("30 digits are exact", async () => {
+    expect(await sumOf(["123456789012345678901234567890.12", "0.01"])).toBe(
+      "ready 123,456,789,012,345,678,901,234,567,890.13",
+    );
+  });
+  it.each(["1e3", "+5.00", "\u22125.00", "(5.00)", "abc", " ", "1,000.00", "0.12345678901"])(
+    "one value that is no exact decimal (%s): not shown as – (which means: no amounts)",
+    async (value) => {
+      expect(await sumOf(["10.00", value])).not.toBe("ready –");
+    },
+  );
+  it("numbers that are not finite are not left out in silence", async () => {
+    expect(await sumOf([10, Number.NaN, 5])).not.toBe("ready 15.00");
+  });
+  it("numbers: a sum of floats is exact to the cent", async () => {
+    // 2^53 is 90,071,992,547,409.92 in cents.
+    expect(await sumOf([90071992547409.93, 0.01, 0.01, 0.01, 0.01, 0.01])).toBe(
+      "ready 90,071,992,547,409.98",
+    );
+  });
+  it.each([
+    ["TND", "1.234", "1.234"],
+    ["JOD", "1.234", "1.234"],
+    ["KWD", "1.234", "1.234"],
+    ["JPY", "1200", "1,200"],
+    ["CLP", "1200", "1,200"],
+    ["JPY", "1200.50", "1,200.50"],
+    ["GBP", "0.125", "0.125"],
+  ])("%s %s: no digit of the sum is rounded away", (dimension, value, text) => {
+    expect(formatTotal([{ dimension, value: value as never }])).toEqual([text]);
+  });
+  it("a Date from min/max of a grouped view does not break the formatter", () => {
+    expect(() => formatTotal(new Date(0) as never)).not.toThrow();
+  });
+  it("text that looks like a number (min of a reference) stays what it is", () => {
+    expect(formatTotal("000123" as never)).toEqual(["000123"]);
+  });
+});
+
+describe("count", () => {
+  it("another moment: totals of 3 rows next to a list of 4 are not `ready`", async () => {
+    const h = await openPayments(rows, { isLive: false });
+    h.server.insert(payment("n", { amount: "100.00" }));
+    h.grid.setSort([{ field: "amount", direction: "desc" }]);
+    await h.settle(20_000);
+    const { totalCount } = h.grid.getSnapshot();
+    if (h.state().status === "ready") expect(h.state().count).toBe(totalCount);
+    h.grid.destroy();
+  });
+});
