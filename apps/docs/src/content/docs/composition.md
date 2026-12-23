@@ -105,6 +105,9 @@ never cache them), `scrollToRow` (a non-resident id is `not-found` and never fet
 `sameLayout` are the framework-neutral pieces for other shells.
 
 ```tsx
+import { geometryOf } from "@bmesh/core";
+import { useGridLayout } from "@bmesh/react";
+
 const plusLeft = useGridLayout((layout) => layout.body.x + layout.pinnedStartWidth);
 // outside Root: useGridLayout(api, selector)
 const rect = geometryOf(api).getColumnRect("amount"); // position a floating "+" button
@@ -154,6 +157,8 @@ Test ids come from `getTestId(part: GridPart)`. Use `useTestId(api, part)` to re
 `rowCheckboxPart(absoluteRowIndex)` for row checkboxes:
 
 ```ts
+import { useGridApi } from "@bmesh/react";
+
 useGridApi({ adapter, getRowId, getTestId: (part) => `orders-${part}` });
 // "orders-select-all", "orders-row-12-checkbox" (rowCheckboxPart(12))
 ```

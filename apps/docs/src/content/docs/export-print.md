@@ -23,6 +23,8 @@ Both are read once, when the grid is created (`ApiExtension`).
 ## Export a file
 
 ```ts
+import { downloadBlob } from "@bmesh/react";
+
 const abort = new AbortController();
 const result = await api.exportData({
   format: "csv",
@@ -126,7 +128,9 @@ const result = await api.exportData({
   buildContent: ({ header, rawValues, columnTypes, timeZones }) =>
     buildExcelWorkbook({ header, rows: rawValues, columnTypes, timeZones }),
 });
-if (result.ok && result.value.textAmounts) warn(result.value.textAmounts);
+if (result.ok && result.value.kind !== "job" && result.value.textAmounts) {
+  warn(result.value.textAmounts);
+}
 ```
 
 An amount that is a decimal string becomes a number cell with the same decimals, so that a sum in the sheet

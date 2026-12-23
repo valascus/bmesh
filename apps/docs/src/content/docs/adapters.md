@@ -162,7 +162,7 @@ declare const all: Row[];
 
 const matching = all.filter((row) => evaluateFilter(filter, row, context));
 const groups = groupRows(matching, [{ field: "status" }], [], columns);
-const totals = aggregateRows(matching, [{ field: "amount", fn: "sum", as: "total" }], columns);
+const totals = aggregateRows(matching, [{ field: "amount", function: "sum", as: "total" }], columns);
 ```
 
 A `group` of `getGroupChildren` names its place with `path`, a list of `GroupScopePart` (`field`, `key`).

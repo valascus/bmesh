@@ -25,7 +25,9 @@ starting and starts the grid in a layout effect, so StrictMode double mounts are
 `LifecycleApi` is the part of `GridApi` that drives the status.
 
 ```ts
-const api = createGrid({ adapter, columns, getRowId, enabled: false });
+import { createGrid } from "@bmesh/core";
+
+const api = createGrid({ adapter, getRowId, enabled: false });
 api.start(); // created | stopped -> running, idempotent
 api.stop(); // running -> stopped, aborts in-flight requests, keeps state and cache
 api.setAdapter(nextAdapter); // in-place swap, see below
@@ -89,5 +91,7 @@ carried by the `created` `LifecycleDiagnostic`. Without it there is one grid per
 maps to `start()`/`stop()` and an `adapter` identity change maps to `setAdapter`.
 
 ```tsx
-const api = useGridApi({ gridKey: `orders:${tenantId}`, adapter, columns, getRowId });
+import { useGridApi } from "@bmesh/react";
+
+const api = useGridApi({ gridKey: `orders:${tenantId}`, adapter, getRowId });
 ```

@@ -182,9 +182,10 @@ None of this asks the adapter for anything, with one exception: showing a
 columns change.
 
 ```tsx
+import type { GridApi } from "@bmesh/core";
 import { useColumnChooser } from "@bmesh/react";
 
-const Chooser = ({ api }) => {
+const Chooser = ({ api }: { api: GridApi<Row> }) => {
   const chooser = useColumnChooser(api, { defaults: { widths: { amount: 160 } } });
   return (
     <>
@@ -267,6 +268,7 @@ import {
   BMeshToolbarSearch,
   BMeshToolbarSort,
 } from "@bmesh/base-ui";
+import type { GridApi } from "@bmesh/core";
 import { useToolbarModel } from "@bmesh/react";
 
 const statuses = [
@@ -274,7 +276,7 @@ const statuses = [
   { value: "closed", label: "Closed" },
 ];
 
-const Toolbar = ({ api }) => {
+const Toolbar = ({ api }: { api: GridApi<Row> }) => {
   const model = useToolbarModel(api);
   return (
     <div role="toolbar" aria-label="Accounts">
