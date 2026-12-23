@@ -143,6 +143,22 @@ group tree (`4d7cad7`). The lookup went from 3.7 % to 1.3 % of the commit in the
 The rest is mostly React making the component cells (7 of 15 columns: app renderers, checkbox and actions). Setting the properties
 of new elements is 23 % of the commit, those of the app's own elements included.
 
+## Forced layouts (2026-12-23)
+
+The limit is 0. The trace showed one or two per run of 120 frames, with two causes:
+
+- **The grid.** The live region changed its text in a timer: "3 rows loaded" goes away after 1 s, a selection is said after
+  250 ms. The next scroll event reads `scrollTop`, and had to lay out the page for it. The region now writes in an animation
+  frame, where the layout follows anyway (T-PF-14).
+- **The tool.** It began 600 ms after the jump. On a computer in use the fill of the jump was not over, or had not begun, and
+  its rows were laid out by the first step. It now waits until the fill is over.
+
+`scroll-trace.mjs --forced` names the code that read the layout. It selects a row as the run begins, so that an announcement is
+written and cleared during every run; without that the longer wait would hide the first cause. 3 runs each: 9 forced layouts
+before, 0 after. With wheel input and no script that scrolls, 5 runs each: 5 before, 0 after.
+
+A scroll that begins while the fill of a mount or a jump still runs can force one layout, for the rows of that slice.
+
 ## What is left
 
 | Step                                              | Could bring             | Cost                                                              |

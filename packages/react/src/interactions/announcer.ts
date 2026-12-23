@@ -1,4 +1,22 @@
+import { frameClock } from "./delegated-events";
 import { systemAnnouncerClock, type AnnouncerClock } from "./live-announcements";
+
+/**
+ * Timers that end in the next frame. What an announcer does then is write text, and in a frame the
+ * layout comes right after it. Written between two frames, the text would leave its layout to the next
+ * scroll event, which reads the offset (PF-SCROLL: no forced layout). A hidden page has no frames, and
+ * does not scroll either: there the timer is enough.
+ */
+export const frameAnnouncerClock: AnnouncerClock = {
+  scheduleAfter(delayMs, task) {
+    let cancel = systemAnnouncerClock.scheduleAfter(delayMs, () => {
+      if (document.hidden) return task();
+      const frame = frameClock.request(task);
+      cancel = () => frameClock.cancel(frame);
+    });
+    return () => cancel();
+  },
+};
 
 /** How long an announcement stays in the live region before it is cleared. */
 export const LIVE_REGION_CLEAR_MS = 1_000;
@@ -57,7 +75,7 @@ export interface LiveRegion {
   readonly dispose: () => void;
 }
 
-export const createLiveRegion = (clock: AnnouncerClock = systemAnnouncerClock): LiveRegion => {
+export const createLiveRegion = (clock: AnnouncerClock = frameAnnouncerClock): LiveRegion => {
   let element: HTMLElement | null = null;
   let hub: Hub | undefined;
   let text = "";
