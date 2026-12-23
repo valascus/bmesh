@@ -136,18 +136,22 @@
   white-space: nowrap;
 }
 
-/* While they are hidden the title has their place, and the header its height with them. */
 :where(.bmesh-header-cell-controls) {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: calc(
-    var(--bmesh-cell-padding-inline) + var(--bmesh-column-resize-handle-width, 8px)
-  );
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   opacity: 0;
   transition: opacity 120ms ease;
+}
+
+/* While they are hidden the title has their place, and the header its height with them. Not beside a filter
+   control, which always shows and has that place. */
+:where(.bmesh-header-cell-controls:not(:has(+ .bmesh-header-cell-filter-control))) {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: calc(
+    var(--bmesh-cell-padding-inline) + var(--bmesh-column-resize-handle-width, 8px)
+  );
 }
 
 :where(.bmesh-header-cell:hover) :where(.bmesh-header-cell-controls),
