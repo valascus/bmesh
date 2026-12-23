@@ -8,7 +8,6 @@
     "resolveJsonModule": true,
     "types": ["./apps/examples/node_modules/vite/client", "node"],
     "paths": {
-      "@bmesh/adapter-server": ["./packages/adapter-server/src/index.ts"],
       "@bmesh/adapter-devextreme-datasource-loader": [
         "./packages/adapter-devextreme-datasource-loader/src/index.ts"
       ],

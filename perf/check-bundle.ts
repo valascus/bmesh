@@ -9,7 +9,7 @@
  *
  * Writes perf/results/bundle-gzip.json (shown by `compare-perf.ts` as a note on PF-BUNDLE).
  * Build first: `bun run build:packages`. The page-level bundle numbers of perf/bundle-size.ts
- * (dist-perf, bmesh vs other-grid) are a different measurement and are left alone.
+ * (dist-perf) are a different measurement and are left alone.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";

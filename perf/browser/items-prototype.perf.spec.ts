@@ -16,7 +16,7 @@ import { frameStats, median, startTrace } from "./cdp";
 
 const THROTTLE = Number(process.env.PERF_CPU_THROTTLE ?? 4);
 const RESULTS_DIR = resolve(process.cwd(), process.env.PERF_RESULTS_DIR ?? "perf/results");
-const HOSTS = (process.env.PERF_HOSTS ?? "bmesh,othergrid").split(",");
+const HOSTS = (process.env.PERF_HOSTS ?? "bmesh").split(",");
 type Host = Window & { __perfItems: ItemsPerfApi };
 
 const scriptMs = async (cdp: CDPSession): Promise<number> => {

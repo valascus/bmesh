@@ -1,6 +1,6 @@
 # Interaction policy and accessibility contract
 
-Status: Accepted (2026-12-21). Source: master plan `the v2 plan` D-22, D-35, §7.7, §8.17, §8.20, INV-12, INV-18, R-NFR-02; phase plan `docs/plans/2026-12-21-phase-v2-02-render-layer.md` stream (c).
+Status: Accepted (2026-12-21). Source: the v2 plan D-22, D-35, §7.7, §8.17, §8.20, INV-12, INV-18, R-NFR-02 stream (c).
 
 ## Decision 1 (D-22): interaction defaults are per-grid options
 

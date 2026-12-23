@@ -1,0 +1,330 @@
+# bmesh: what is left to do
+
+State of 2026-12-23. This page replaces the earlier plans: it holds the open work, the rules, the limits, the gates and the test IDs that are still open. What is built is described by the code, `docs/adr`, the docs site and the changesets.
+
+## 1. Where it stands
+
+Nothing was published yet and nobody uses bmesh: what is built here is the first version. Older pages and comments call it "v2" and an earlier state of the code "v1"; both names go (5.4, item 6).
+
+**The goal now is that the grid works.** No release work before the features work: publishing, the version number and the npm name wait.
+
+| Part                                                         | State                                                         |
+| ------------------------------------------------------------ | ------------------------------------------------------------- |
+| Lifecycle, fetching without surprises, request scheduler     | done                                                          |
+| Core split into modules                                      | done; two structural points in section 9                      |
+| Rendering, keyboard, composition                             | done                                                          |
+| Groups and child rows                                        | done                                                          |
+| Selection, checkbox column, ranges                           | done                                                          |
+| Search, filters, column values, totals                       | done                                                          |
+| Saved views, linked tables, live data, copy, export, columns | done; one time limit waits for the quiet run (PF-PATCH)       |
+| Reference pages: Items page and Close summary                | done; the time to open the Items page waits for the quiet run |
+| Editing (a): cells                                           | done                                                          |
+| Editing (b): new items and paste                             | done                                                          |
+| Editing: a saved row goes to its place later                 | built on its own branch, **not ready** (section 5.1)          |
+| Editing (c): row mode for form tables                        | **not started** (section 5.3)                                 |
+| Release preparation                                          | packaging and CI done; the rest in section 5.4                |
+
+## 2. How the work is done
+
+**The first rule of this grid:** it never refreshes, reads or moves anything without a reason that can be named. A design is judged by that first, then by speed.
+
+1. Commit on the work branch. Push, open a pull request or publish only when the owner asks.
+2. Any single command that may run longer than 10 minutes needs the owner's yes first.
+3. When a finding would change a decision (section 8), stop and ask the owner.
+4. A deviation from this plan gets a number and a line in this file, with its reason. Never a silent one.
+5. Each landing: Conventional Commits, tests and types green, a Changeset for a public change, an ADR or an amendment for a decision.
+6. Report to the owner after each part, in plain words: what a user notices, what is open, and whether a decision is needed.
+7. Never write a personal detail, a computer path or a company name into the repo.
+
+**A part goes this way:** an author builds it on a branch; another worker, who did not build it, reviews it and writes failing tests for what it finds; the author fixes; the coordinator reads the diff, runs all checks and new random seeds, and lands it. Every part so far had real faults that only the review found.
+
+**A worker's brief** has: the goal, a time budget (30 minutes unless said otherwise), a stop point, focused tests only, commit early, no uncommitted work at the end, no workers of its own.
+
+**Which model does what.** Model and effort are always named, never inherited.
+
+| Work                                                                        | Model, effort                                           |
+| --------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Find or count something that a search can check                             | Haiku, low                                              |
+| Mechanical work with a result that can be checked                           | Haiku, medium                                           |
+| Explain code, summarise research, build a well-specified slice, write tests | Sonnet, medium (high when long or tricky)               |
+| Work over many files, hard bugs, plans                                      | Opus, medium (high when hard)                           |
+| Review of a diff                                                            | Opus, medium (high for ordering, concurrency, security) |
+| Judge a design or a plan on a short brief                                   | Fable, high; never as a worker                          |
+
+Haiku never builds or reviews what matters.
+
+**The council** is three strong models from two vendors at high effort, each asked on its own with the same paper. It decides limits and their prices. The paper gives measured numbers, the options and a proposal; the outcome is written down with what the paper had wrong.
+
+## 3. Checks for a landing
+
+Make the landing branch before merging into it, and land with `git merge --ff-only`. Chain commands with `&&`, so that nothing lands after a failed check.
+
+```sh
+bun run build:packages
+bunx tsgo -p tsconfig.typecheck.json
+bunx tsgo -p apps/docs/tsconfig.typecheck.json
+bun run lint
+bun perf/consumer-bundle.ts --json perf/results/consumer-bundle.json && bun perf/compare-perf.ts
+bunx vitest run --shard=n/3 --maxWorkers=2            # n = 1..3, side by side
+BMESH_BROWSER_PORT=4732n bunx playwright test --shard=n/4 --workers=2 --output=test-results/sn   # n = 1..4
+```
+
+Adapt the number of parts to the computer. The full suites run once per landing, not per worker. Format only the files you changed (`bunx oxfmt <files>`).
+
+**Random tests.** Run new seeds for what the landing touches; a seed that fails becomes a fixed test.
+
+| Area                      | Command or variable                                                                                                 |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Fetching and live data    | `SOAK_SEEDS=a-b bunx vitest run packages/core/src/fetch/soak.test.ts packages/core/src/live/in-memory-soak.test.ts` |
+| Totals                    | `TOTALS_FROM`, `TOTALS_SEEDS`                                                                                       |
+| Export                    | `BMESH_EXPORT_SEEDS`                                                                                                |
+| New items                 | `BMESH_DRAFT_FROM`, `BMESH_DRAFT_RUNS`, `BMESH_DRAFT_TRACE=1`                                                       |
+| Rows kept on top          | `BMESH_KEEP_FROM`, `BMESH_KEEP_RUNS`                                                                                |
+| Cell editing              | `BMESH_EDIT_SEED`, `BMESH_EDIT_FROM`, `BMESH_EDIT_RUNS`, `BMESH_EDIT_TRACE=r1.amount`                               |
+| Held rows (on its branch) | `BMESH_HELD_FROM`, `BMESH_HELD_RUNS`, `BMESH_HELD_KIND`                                                             |
+
+**A test that fails under load** is repeated alone and under load before it is called flaky, and its page state is read: it may be a fault of the grid.
+
+## 4. Limits and gates
+
+`perf/budgets.ts` is the source; `perf/bundle-allowances.json` and `perf/bundle-baseline.json` hold the ceilings. **Nobody raises a limit to pass a build.** An overrun goes to the council.
+
+### Sizes (gzip unless said otherwise)
+
+| What                                                                       | Limit                                   |
+| -------------------------------------------------------------------------- | --------------------------------------- |
+| Typical grid                                                               | 112,556 B (now 112,525)                 |
+| Core only                                                                  | 56,818 B (now 56,606)                   |
+| Product page                                                               | 139,264 B (136 KB), final (now 138,454) |
+| Column parts, over the product page                                        | 14,626 B                                |
+| Checkbox column                                                            | 2,953 B                                 |
+| Search / live updates / totals                                             | 3,796 / 7,383 / 4,640 B                 |
+| Opt-in parts, **minified**: block export, cell copy, open row, keep on top | 10,753 / 13,074 / 3,889 / 4,033 B       |
+| Editing cells / new items (provisional)                                    | 23,330 / 18,140 B                       |
+
+- The room under the first two ceilings is for faults that users can see. No feature gets bytes there.
+- A fix for such a fault is never made weaker to save bytes. If it does not fit, the council decides the same day. A debt it allows is written into the allowances, is at most 150 B in all, and no feature lands while one is open.
+- An opt-in part may not grow by more than 3%.
+- What only some grids use is an opt-in import; a flat grid does not grow by it.
+
+### Times
+
+These bind in a **quiet run** only: nothing else runs on the computer. `node perf/quiet/run.mjs before=<commit> now=HEAD`, then `bun perf/compare-perf.ts --quiet`. The times are at 4x processor throttle.
+
+| Gate                                       | Limit                                                               | State                                                             |
+| ------------------------------------------ | ------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Vertical scroll                            | p50 and p95 at most 1.75x the browser's own floor, no forced layout | with a pinned column: a limit from the release on                 |
+| Horizontal scroll                          | p95 10 ms                                                           | passed                                                            |
+| Focus move                                 | 3 ms                                                                | passed                                                            |
+| Selection                                  | 4 ms                                                                | measure again with the checkbox column                            |
+| Open a group with rows                     | 60 ms, and 1.15x the reference build                                | passed                                                            |
+| Mount                                      | 100 ms to the paint, 60 ms to the first rows (targets 60 and 45)    | Items page: to be judged                                          |
+| Live patches (PF-PATCH)                    | 4 ms at p95, flat and grouped                                       | **never judged**; then record it in `perf/baseline.json`          |
+| Keystroke in an editor (PF-TYPE)           | 2 ms                                                                | cell editor 1.5; **field of a new item 3.4, over** (5.4, item 16) |
+| Paste of 500 rows by 10 columns (PF-PASTE) | one commit, 50 ms                                                   | **97 ms and 3 commits, over** (5.4, item 16)                      |
+
+A new computer needs its own first record; numbers from two computers are not compared.
+
+### Counts, always binding
+
+No request for a re-render, a resize, a column move or a selection; no duplicate request; exactly one request for a filter and a sort changed together; at most 6 requests for a jump; at most 10 for a refresh with 30 open groups; at most one React commit per scroll frame; at most 2,500 DOM nodes per grid; at most 40 MB per grid at the cache cap; no listener left after unmount.
+
+## 5. The open work, in order
+
+### 5.1 A saved row goes to its place later
+
+**What the owner decided:** a row that was edited stays where it is until the grid has to load more rows. Then it goes to its real place.
+
+**The design that is built** (branch of the held rows): the loaded blocks are always the server's list, asked for in whole blocks. A held row is only a matter of how that list is shown. With live patches the server's steps for held rows are kept in order and applied before the page that needs them. Without live patches the blocks on screen are read again with the new rows and land together, all or none. A row that is being edited or saved is drawn beside its old neighbours. When a held row above the window goes, the scroll offset takes in its height.
+
+**Open before it can land:**
+
+0. Merge the work branch into it. Two files conflict: `packages/editing/src/cell/cell-session.ts` (both sides are needed: grouped views read less often now) and `perf/compare-perf.test.ts`.
+1. Without live patches, after held rows have gone, a jump back to a block that was read before can show a saved row missing until that block is read again. T-ED-35, seeds 1500122, 1500139 and 800010. Letting the places after the row load instead was tried: the row that takes over the focus is then not loaded, and two tests of T-ED-31 and T-ED-36 fail.
+2. The view can shift by one row: when the first place on screen is still loading (seed 800053), and with live patches when the answer of a save has the list read again (seed 1500124).
+3. Sizes: cells 24,508 B against 23,330; core 1 B and the typical grid 16 B over the ceilings that were valid when the branch was made (check again after the merge). The hunt of 5.2 comes first; what is left goes to the council, and so does the baseline of the 3% growth limit.
+4. Not checked: the offset correction during a continuous wheel scroll. The tests set the position directly.
+5. Then an independent review, all checks and new seeds of T-ED-13, T-ED-29 and T-ED-35.
+
+**Limits that stay and are documented:** the scrollbar moves by one row height when a held row above leaves; with cursor pages a row that is being edited goes when rows load; with deferred live data it goes with the apply; a Shift range or a copy across a row that is being edited can leave it out.
+
+### 5.2 A second hunt for size in the editing sessions
+
+The council asked for it before row mode. Go through the sessions branch by branch, **the session of new items first**, because row mode has a source of drafts as it has. Take out only what a test shows to be dead or double. A branch that a review brought stays, unless the test of that finding passes without it. An independent reviewer reads each removal. The new module of 5.1 (about 8.9 KB minified) is part of the hunt.
+
+### 5.3 Row mode of `@bmesh/editing`
+
+Give row mode a bundle scenario of its own, estimate its size, and take the price to the council **before** building it.
+
+**What it is for:** a form that shows its lines in a grid. The form library (for example react-hook-form) owns the values and the validation; the grid shows them and edits a row as a whole.
+
+- The values come from a `DraftSource`: `getRowIds`, `getRow`, `setField`, `validateRow` (false keeps the row open), optional `validateAll`, `getErrors(rowId)`, optional `getRootError`, `subscribe`, optional `subscribeRow`, `restoreRow(rowId, snapshot)`, optional `insert`, `duplicate`, `remove`, `isEmpty`, and `limits` with `min` and `max`. The first form of the type is in `packages/editing/src/types.ts`.
+- Opening a row takes a snapshot and focuses its first editable field, unless told not to. Commit validates the whole row. Cancel puts the snapshot back.
+- A row with an open editor is never unmounted, and keystrokes re-render their own field only.
+- While an editor has the focus the grid handles Escape, Enter (not while composing) and Tab only.
+- Values pass through untouched: exact decimals as text, dates without a time zone.
+- An example with react-hook-form and a cross-row schema goes into `apps/examples`, with a docs page.
+
+| Test    | What it shows                                                                     |
+| ------- | --------------------------------------------------------------------------------- |
+| T-ED-20 | Commit and cancel of a row                                                        |
+| T-ED-21 | Add, duplicate and remove, within the minimum and the maximum                     |
+| T-ED-22 | Rows that are there from the start open for editing, focus on the first field     |
+| T-ED-23 | Rows with errors open again (`reopenInvalid`)                                     |
+| T-ED-24 | Paste and CSV into the rows                                                       |
+| T-ED-25 | Validation across rows, and an error of the whole form, through the source        |
+| T-ED-26 | Automatic filling of the remaining amount, and fields that depend on others       |
+| T-ED-27 | An editor for the whole row that loads its data, with ref, id and aria attributes |
+
+T-ED-28 (exact decimals to 10 places, dates without a time zone) exists for cells; add the row case.
+
+### 5.4 Before the release
+
+| #   | Item                                                                                                                                                                                                                                                                                                                                                           | Size | Needs the owner                                                    |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------------------------------------------------------------------ |
+| 1   | Packages are published with ranges that npm can follow, not `workspace:*`                                                                                                                                                                                                                                                                                      | M    | done                                                               |
+| 2   | CI has not seen this state: run every workflow after the first push, and set the limits for its computer                                                                                                                                                                                                                                                       | M    | the push                                                           |
+| 3   | The whole browser suite runs in CI                                                                                                                                                                                                                                                                                                                             | M    | done                                                               |
+| 4   | The changeset step of CI has the history it needs                                                                                                                                                                                                                                                                                                              | S    | done                                                               |
+| 5   | Version number, npm scope and first publish: **waits**, the owner decides when the features work. `@bmesh/editing` is missing from the lists in `docs/RELEASING.md`, the release page and `llms.txt`                                                                                                                                                           | S    | later                                                              |
+| 6   | Take "v2" and "v1" out of names and texts: `selection-v2.md`, `v2-query-contract.md`, docs pages, changesets, this file. No page on moving from an older version                                                                                                                                                                                               | S    | no                                                                 |
+| 7   | The first example of the README of the repo, of core and of react does not compile (`field` is a `string`); the one of react makes its adapter in the component                                                                                                                                                                                                | S    | no                                                                 |
+| 8   | Docs pages with a note instead of content: conditional formatting, state and URL, finance cells, the top of i18n, of actions and of adapters                                                                                                                                                                                                                   | M    | no                                                                 |
+| 9   | `docs/guides/select-all-across-pages.md` and `docs/guides/actions-context-menu-bulk-toolbar.md` describe v1                                                                                                                                                                                                                                                    | M    | no                                                                 |
+| 10  | 327 exported names are on no docs page. First: `createRestAdapter`, `createCallbackAdapter`, `createDataSourceLoaderAdapter`, `CreateGridOptions`, `BMeshProps`, `RowAction`, `BMeshContextMenu`, `BMeshConfirmDialog`, `BMeshExportMenu`, `BMeshToolbar`, `useUrlState`, `serializeState`, `bindGridToI18next`                                                | L    | no                                                                 |
+| 11  | `interaction.isRowLocked` is public and documented, and no code reads it. The contract of a bulk action lacks a result with `patches`, `failures` and `clearSelection`, and `selectionCount`, `precision` and `queryKey` in its context                                                                                                                        | M    | **decided: build `isRowLocked`**; the result of a bulk action: ask |
+| 12  | The range filter of `@bmesh/base-ui` accepts "from 20 to 10", and does nothing with one bound. It should refuse the first and take the second as an open range                                                                                                                                                                                                 | S    | no                                                                 |
+| 13  | No `.gitattributes`. **Do this last**, when no other branch is open: it touches every file of a Windows checkout                                                                                                                                                                                                                                               | S    | no                                                                 |
+| 14  | Reference pictures of the themes: those for Linux are older than this state, those for macOS do not exist                                                                                                                                                                                                                                                      | M    | **yes**, accept the looks                                          |
+| 15  | The quiet run (section 4): live patches, selection, scroll with a pinned column, mount of the Items page, and paired traces of the bare grid before and after the late menus                                                                                                                                                                                   | M    | the computer                                                       |
+| 16  | **PF-TYPE and PF-PASTE are over their limits**, measured for the first time (section 4; at 4x throttle, in the one round of five with a nearly quiet computer). Without the throttle a paste takes 19 to 30 ms. It makes one commit up to the paint and two after it. Measure again in the quiet run, make both faster, or take the limits back to the council | M    | no                                                                 |
+| 17  | A licence file in each package                                                                                                                                                                                                                                                                                                                                 | S    | done                                                               |
+| 18  | The install test uses every entry of every package                                                                                                                                                                                                                                                                                                             | S    | done                                                               |
+| 19  | Peer ranges instead of `*`                                                                                                                                                                                                                                                                                                                                     | S    | done                                                               |
+| 20  | ADRs that say what is no longer so: 0003, 0007, 0008, 0013 need a note, 0028 the limits of section 4                                                                                                                                                                                                                                                           | S    | no                                                                 |
+| 21  | Safari is promised and untested: add a WebKit project, or take the promise back                                                                                                                                                                                                                                                                                | M    | **yes**                                                            |
+| 22  | The check for fixed English covers every package now. Two known faults are on its allow-list: "Yes" and "No" in `editing/src/cell/cell-values.ts` (use `grid.yes` and `grid.no`), and the refused drop of a column that `header.tsx` announces                                                                                                                 | S    | no                                                                 |
+| 23  | Run a dependency audit (`exceljs` brings old packages), the release gate as a whole, the docs build with its links                                                                                                                                                                                                                                             | S    | no                                                                 |
+
+**Not proven yet about what is done:** no workflow has run on GitHub since the change (the number of parts is an estimate, and a job for the theme pictures uploads new ones without failing the run); the real `npm publish` with trusted publishing; the install test on Linux and macOS. `docs/RELEASING.md` has the reason for each version range.
+
+### 5.5 Faults that are known and open
+
+| What                                                                                                                                                                                                                                                                | How to see it                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Deferred live data with cursor pages: after a sort that was undone, live patches contradict each other                                                                                                                                                              | `SOAK_SEEDS=96015-96015 bunx vitest run packages/core/src/live/in-memory-soak.test.ts -t cursor` |
+| The same mode: a scroll while one change waits puts a row two places off                                                                                                                                                                                            | `SOAK_SEEDS=96110-96110`, same command                                                           |
+| In a flat list a row that gets a new id still shows the old id                                                                                                                                                                                                      | no test yet                                                                                      |
+| A range whose rows move to another group                                                                                                                                                                                                                            | not tested                                                                                       |
+| T-ED-07, "pressing the scrollbar does not leave the editor": failed once in a full run. The text was kept as "not saved yet" and nothing was sent, but the editor closed. 110 repeats passed, 80 of them under heavy load. Look at `leaving()` in `cell-surface.ts` | not reproduced                                                                                   |
+
+Tests that failed once or twice on a very busy computer and pass alone: "a change of one column renders each row once" (`column-model.test.tsx`), T-EX-01 and T-EX-05 (`cell-copy.test.tsx`, order of announcements), T-CP-22 in Firefox, T-CR-18 (timing). Make each wait for its result rather than for a time.
+
+## 6. Open test IDs
+
+| ID                          | State                                                                                                                |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| T-ED-20 to T-ED-27          | row mode, 5.3                                                                                                        |
+| T-ED-31, -33, -35, -36, -37 | on the branch of 5.1; -35 has the open seeds                                                                         |
+| T-SL-24, -25, -33           | the contract of a bulk action, 5.4 item 11                                                                           |
+| T-QS-12, -13                | the filters of `@bmesh/base-ui`, 5.4 item 12                                                                         |
+| T-FD-13                     | options written inline cause no request and no setter call; a comment in `use-grid-api.ts` names it as if it existed |
+| T-PF-01, -03, -04, -05      | only check that another file names the metric                                                                        |
+| T-CP-10                     | tests the long press; the double tap to edit has no test                                                             |
+
+## 7. Can wait
+
+- Select-all during a search that the server runs takes the loaded rows only. `search` and `params` of a selection scope are reserved, and refused with a reason.
+- The minus sign in the Close summary is a hyphen; core has `formatMoney` for it now. The progress cells of the finance package have a catalogue of their own (two TODOs in `progress/`).
+- The check of the churn warning (TODO in `fetch-determinism.test.tsx`).
+- The words of the filter button, and the line at columns pinned to the end, differ from the design.
+- 134 changesets make a poor changelog: write a summary at its top.
+- `Query.projection` is in the contract and never sent.
+- Hidden grids of the Items page still cost 1 to 1.6 ms.
+
+## 8. Decisions that hold
+
+Change one only with the owner.
+
+- **Rendering.** DOM and TypeScript: no WASM, canvas or workers. No component gets the whole snapshot. Rows are keyed by id; a scroll makes at most one commit per frame.
+- **Lifecycle.** A grid is rebuilt only for a new `gridKey`. A new adapter is swapped in place.
+- **Fetching.** Whole blocks aligned to the page of the adapter, at most 100 blocks per grid, 10 rows of overscan. One request scheduler, owned by the app.
+- **Groups.** Defaults per level plus exceptions; exceptions survive refresh and eviction.
+- **Selection.** A base, rules per group and exceptions per id, with a scope. Selection is an option of the grid. The checkbox options are on the column.
+- **Order.** The server decides it. Only rows kept on top and new items stand outside of it. Nulls are last.
+- **Live data.** `apply` or deferred. In a grouped view, a change of a field that the view does not name reads nothing; any other reads the groups at once and then once a second at most.
+- **Editing.** An opt-in package with cells, new items and rows as separate entries. New items stand in a fixed strip between the header and the rows. Only Enter, Tab, a press elsewhere or a picked option sends a value.
+- **Views.** The app owns storage and its controls, bmesh the model and the token. Saved views are opt-in.
+- **Totals.** Values come from the adapter; money never passes through floating point.
+- **Page layout.** bmesh knows nothing of layouts; several grids are linked through helpers over the public API.
+- **Output.** Copy and export write real values, with a guard against formulas in text.
+
+## 9. Structure
+
+`create-grid.ts` has grown past the 400 lines that were wanted (688). Either split it or drop the number; it changes nothing for users.
+
+## 10. Rules that no change may break
+
+The code and tests name these as `INV-n`; `scripts/lint/check-invariants.ts` guards their tests.
+
+| ID     | Rule                                                                                                                                                                                             |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| INV-1  | A request is sent only for a reason of the closed list in `FetchReason`. Re-renders, new callbacks, column width, order, pins, density, language, selection, focus and popovers never read rows. |
+| INV-2  | The api object stays the same for a `gridKey`. Building it has no side effects. StrictMode sends one request. No state throws.                                                                   |
+| INV-3  | An answer counts only while its query, scope, block and epoch still match.                                                                                                                       |
+| INV-4  | Nothing is cut without saying so.                                                                                                                                                                |
+| INV-5  | A filter that an adapter cannot send is refused before the request, and a view that loses one says so.                                                                                           |
+| INV-6  | Toggling an id changes that id only. The filter of a selection picks exactly the rows that show as selected.                                                                                     |
+| INV-7  | A count says "exact" only when it is.                                                                                                                                                            |
+| INV-8  | Eviction never closes a group, changes the selection or drops a focused, open, edited, new or kept row.                                                                                          |
+| INV-9  | The render limits of section 4 hold: no commit within the same window, at most 2 cells for a focus move, only the editor for a keystroke.                                                        |
+| INV-10 | Money is added as decimal text or whole minor units.                                                                                                                                             |
+| INV-11 | Changes of the view alone never read.                                                                                                                                                            |
+| INV-12 | The grid is one tab stop, and the focus always lands on a defined cell.                                                                                                                          |
+| INV-13 | After unmount nothing is left: no listener, timer or request. No `window` at module scope.                                                                                                       |
+| INV-14 | An abort is not an error; a timeout is one that can be retried.                                                                                                                                  |
+| INV-15 | An error belongs to its block or group.                                                                                                                                                          |
+| INV-16 | A group with no rows is not shown.                                                                                                                                                               |
+| INV-17 | The grid never reorders rows by itself because a value changed.                                                                                                                                  |
+| INV-18 | New items are in no query, selection, count, total or export.                                                                                                                                    |
+| INV-19 | Opened and closed groups survive refresh and eviction.                                                                                                                                           |
+| INV-20 | A row with an open editor is never unmounted; what the user typed survives refetch, patch and move.                                                                                              |
+| INV-21 | Copy and CSV hold real values; only text gets the guard against formulas.                                                                                                                        |
+| INV-22 | The path of a group, sent back to the server, gives that group's rows.                                                                                                                           |
+| INV-23 | No control is offered that the adapter cannot honour.                                                                                                                                            |
+| INV-24 | What is on screen keeps its place in pixels when something above it changes.                                                                                                                     |
+
+Other labels in comments (`D-`, `E-`, `R-`, `OD-`, `DV-` with a number) come from the earlier plans. They are names only; the comment beside each says what matters.
+
+## 11. Questions for the owner
+
+1. Safari: test it, or do not promise it?
+2. The result of a bulk action (`patches`, `failures`, `clearSelection`): build it, or take it out?
+3. The new looks of the themes: accept them when the pictures are made again?
+
+## 12. What demanding users and servers ask of it
+
+Real finance products were the measure while it was built, and these are the demands that they made. They are a way to check the library, not its purpose: bmesh is a general grid. Nothing here may put a special case for one product into core; a demand is met by the contract of the adapter, an option or a package of its own. Use the list for reviews, fixtures and reference pages.
+
+**Servers**
+
+- Pages are small, 50 rows for example, and a request for more is refused or cut. Lists have 100,000 to a million rows.
+- Group rows come with a count, and sometimes as an entry that only says "nothing here": it is never drawn, but it keeps its offset.
+- The key of a group comes back in another form than the filter wants: `"true"` as text, an enum as a number, an empty id for "none", `null`.
+- One product has servers with different filter dialects. What a dialect cannot say is refused before the request, never left out.
+- A group can bring figures of its own, such as a difference per currency and side.
+- A request takes a limited number of ids. A selection of everything, or of whole groups, goes as a filter with exceptions.
+- An export can be a job that ends later, without a file in the answer. Totals may be missing.
+- A push can say only "something changed". Pushes come late, twice, and in another order than the answers.
+- An error has a status and a body of the server's own; a missing right, an ended session, a refused value and a fault are told apart.
+
+**Users**
+
+- They work for hours in one list, and lose trust when it moves, reloads or counts differently without a reason.
+- They compare two lists: next to each other, below each other, or as one. Columns and the sideways scroll are linked, filters and selections are not.
+- They tick across groups and pages, then act on all of it, and expect the count, the act and the export to agree.
+- They see amounts in several currencies on one page, exact to 10 decimals, and dates that have no time zone.
+- They save views, share them, and open views from before a column was renamed.
+- They copy to and from a spreadsheet, thousands of rows at a time.
+- Some rows are locked, some acts need a right, and the grid says why.
+- They use the keyboard, and some a screen reader.

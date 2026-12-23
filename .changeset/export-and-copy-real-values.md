@@ -2,7 +2,6 @@
 "@bmesh/core": minor
 "@bmesh/react": minor
 "@bmesh/editing": minor
-"@bmesh/adapter-server": minor
 "@bmesh/export-excel": minor
 "@bmesh/base-ui": minor
 ---

@@ -78,7 +78,7 @@ describe("encodeViewState / decodeViewState", () => {
     expect(decoded.ok && decoded.value.state).toEqual(base);
   });
 
-  it("drops and reports unknown top-level keys (other-grid density/quickFilterValues)", () => {
+  it("drops and reports unknown top-level keys (density/quickFilterValues of another grid)", () => {
     const raw = {
       ...JSON.parse(encodeViewState(base)),
       density: "Comfortable",

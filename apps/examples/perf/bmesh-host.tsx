@@ -48,7 +48,7 @@ const withLatency = (adapter: SyntheticAdapter, latencyMs: number): Adapter<Perf
       new Promise((resolve) => {
         setTimeout(() => {
           const result = adapter.getRows(query, ctx);
-          // Counts rows for PF-VS without changing what the grid receives (same promise).
+          // Counts rows without changing what the grid receives (same promise).
           void result.then((r) => {
             const value = (r as { ok: boolean; value?: { rows?: readonly unknown[] } }).value;
             rowsFetched += value?.rows?.length ?? 0;

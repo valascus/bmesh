@@ -1,6 +1,6 @@
 # Virtualizer, render-layer subscriptions, composition and geometry
 
-Status: Accepted (Virtualizer part, P1; render-layer part, P2, 2026-12-23). Supersedes ADR-0004 (renderer mode abstraction). Source: master plan `the v2 plan` D-5, D-13, D-26, D-34 (D-14 lands with the P2 composition work); phase plans `docs/plans/2026-12-21-phase-v2-01-core-decomposition.md` §5 item 4 and `docs/plans/2026-12-21-phase-v2-02-render-layer.md` (decisions D-P2-1, D-P2-3).
+Status: Accepted (Virtualizer part, P1; render-layer part, P2, 2026-12-23). Supersedes ADR-0004 (renderer mode abstraction). Source: the v2 plan D-5, D-13, D-26, D-34 (D-14 lands with the P2 composition work); phase plans the earlier plan §5 item 4 and the earlier plan (decisions D-P2-1, D-P2-3).
 
 ADR-0004 promised a `Renderer` interface and a `RowSizingStrategy` that the core would ask for row tops and heights, so that variable-height and canvas renderers could ship as additions. Neither interface was ever written. What shipped is a fixed-height DOM renderer with offset math scattered through `viewport.ts`, the projection and the React row pool. Meanwhile three real problems appeared that the abstraction did not address: a scroll event re-rendered every mounted cell twice, content above about 17.9M px broke Firefox's scroll height, and a density change used the construction-time row height in one place and the live one in another. This ADR replaces the unbuilt abstraction with four decisions that are built or being built.
 
@@ -37,13 +37,13 @@ No component receives `GridSnapshot`. Rows are keyed by row id and memoised, and
 
 ### D-P2-1: horizontal scroll is the Body's native scroll (amended 2026-12-21, supersedes the original D-P2-1)
 
-*Original D-P2-1 (superseded):* the P2 plan kept D-5's "one CSS variable or transform per pane container", added a cached column-window prefix with hysteresis and dropped the per-cell positioner, and held native horizontal scroll of the Body as a fallback needing owner approval.
+_Original D-P2-1 (superseded):_ the P2 plan kept D-5's "one CSS variable or transform per pane container", added a cached column-window prefix with hysteresis and dropped the per-cell positioner, and held native horizontal scroll of the Body as a fallback needing owner approval.
 
 **Amended 2026-12-21 (council v2-budgets r2, owner sign-off).** The owner approved the D-5 amendment. D-5's horizontal-scroll sentence now reads:
 
 > Horizontal scroll of the Body is the Body viewport's native scroll. While scrolling, no script writes a style on any body row, strip or cell, and no inherited custom property is written over row content. Pinned column panes are sticky inside the Body. Header, group and pinned-row bands are sticky inside that scroller where they can be. Otherwise they follow with at most one transform write per frame on one container per pane. Column virtualisation is adaptive: a grid mounts all columns up to a cell budget and virtualises wider grids with hysteresis. A column-window change is at most one non-urgent commit per frame.
 
-Why: the owner directive that bmesh never loses to another grid v3 (master plan §10.6). It renders all 32 columns, so its h-scroll is a pure compositor scroll (p95 19.2 ms); bmesh measured 55 to 76 ms. Native Body x-scroll also removes the header/body double-movement bug. Ranked strategy: (1) native Body x-scroll, deleting the row-strip translate and the inherited `--bmesh-scroll-x`; (2) adaptive column window by cell budget, mounting `min(all, floor(1,400 / mounted rows))` columns, with window changes as non-urgent commits; (3) trace first (finance-split scrolls at 3.5 ms p95, the flat page at 55 ms with similar cell counts). Rejected: `will-change` on strips. Deferred: a sticky-pane redesign. PF-HSCROLL is judged on the flat 32-column page as well as on finance-split.
+Why: another grid renders all 32 columns, so its h-scroll is a pure compositor scroll (p95 19.2 ms); bmesh measured 55 to 76 ms. Native Body x-scroll also removes the header/body double-movement bug. Ranked strategy: (1) native Body x-scroll, deleting the row-strip translate and the inherited `--bmesh-scroll-x`; (2) adaptive column window by cell budget, mounting `min(all, floor(1,400 / mounted rows))` columns, with window changes as non-urgent commits; (3) trace first (finance-split scrolls at 3.5 ms p95, the flat page at 55 ms with similar cell counts). Rejected: `will-change` on strips. Deferred: a sticky-pane redesign. PF-HSCROLL is judged on the flat 32-column page as well as on finance-split.
 
 ### D-P2-3: the Body viewport is exempt from axe `scrollable-region-focusable`, and keyboard tests replace the rule
 

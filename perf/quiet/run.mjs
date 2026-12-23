@@ -207,7 +207,7 @@ const run = (log, command, args, { cwd, env, shell = false } = {}) =>
     const output = openSync(file, "w");
     const child = spawn(command, args, {
       cwd,
-      env: { ...process.env, OTHER_GRID_ROOT: "none", ...env },
+      env: { ...process.env, ...env },
       stdio: ["ignore", output, output],
       shell,
       timeout: COMMAND_MS,

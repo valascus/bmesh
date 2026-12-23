@@ -1,5 +1,5 @@
 /**
- * Query changes plan at the end of their own task (PF-VS sort): at most one `query-changed` fetch per
+ * Query changes plan at the end of their own task: at most one `query-changed` fetch per
  * frame (INV-1), and renderers skip the loading state when the adapter answers in the same task.
  */
 import { describe, expect, it } from "vitest";

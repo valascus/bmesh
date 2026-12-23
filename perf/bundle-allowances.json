@@ -32,7 +32,7 @@
     "P6": {
       "aTypicalGzipBytes": 0,
       "bCoreOnlyGzipBytes": 0,
-      "scope": "@bmesh/adapter-server, own cap, opt-in import"
+      "scope": "an adapter, own cap, opt-in import"
     },
     "P7": {
       "aTypicalGzipBytes": 0,

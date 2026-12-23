@@ -1,7 +1,7 @@
 /**
  * What it costs to open a page, build against build (docs/benchmarks/items-page.md).
  *
- *   cd apps/examples && OTHER_GRID_ROOT=none bun x vite build --config vite.perf.config.ts --minify false
+ *   cd apps/examples && bun x vite build --config vite.perf.config.ts --minify false
  *   node perf/browser/mount-trace.mjs --dirs base=<build>,new=<build>,copy=<the first again> \
  *     [--mounts 90] [--throttle 1] [--page items|bare] [--parts <label>] [--out file.json]
  *

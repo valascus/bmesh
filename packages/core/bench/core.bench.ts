@@ -3,7 +3,7 @@
  *
  * Every grid here runs on a manual scheduler, so a "frame" is `scheduler.tick()` and the numbers
  * are pure core cost: no DOM, no React. Data comes from the shared synthetic fixture
- * (`perf/fixtures`), the same rows the browser harness feeds to bmesh and other-grid.
+ * (`perf/fixtures`), the same rows the browser harness feeds to the grid.
  */
 import { bench, describe } from "vitest";
 import { createGrid, InMemoryAdapter, type GridApi, type Patch } from "@bmesh/core";

@@ -46,7 +46,7 @@
 /* A plain-text cell whose text certainly fits (rendering/cell-fit.ts) has nothing to clip, so it
    drops its overflow clip and its paint and layout containment. Each of the three gives every
    mounted cell its own paint-property node, and layerizing ~1,300 of them was most of the cost of a
-   scroll frame (PF-VS h-scroll: 6-8 ms of 10; about 1 ms without). Any other cell keeps the rule
+   scroll frame (PF-HSCROLL: 6-8 ms of 10; about 1 ms without). Any other cell keeps the rule
    above, and so does every state of one row or cell for which the app may have a rule that enlarges
    the text: nothing detects those (the probe cells below only see rules for whole columns). The row
    of the focused cell has an attribute for it: with `:focus-within` the browser would style and lay

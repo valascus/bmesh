@@ -1,6 +1,6 @@
 # Group tree, expansion by level, and child rows
 
-Status: Accepted (2026-12-23, phase v2-04). Amends ADR-0003 and ADR-0007 where they speak of groups. Source: master plan `the v2 plan` D-9, D-25, D-20 (subtotals), §7.2, §7.9; phase plan `docs/plans/2026-12-21-phase-v2-04-group-tree.md` with DV-04-1 to 50. Lines under a row are an option (`childRows()`), accepted by the owner's rule that a grid does not carry what it does not use.
+Status: Accepted (2026-12-23, phase v2-04). Amends ADR-0003 and ADR-0007 where they speak of groups. Source: the v2 plan D-9, D-25, D-20 (subtotals), §7.2, §7.9 with DV-04-1 to 50. Lines under a row are an option (`childRows()`), accepted by the owner's rule that a grid does not carry what it does not use.
 
 The first grid kept its open groups as a list of ids, dropped from that list whatever an answer did not contain, and cut a group off at 500 rows. So a refresh could close groups, an evicted block could lose an open one, and the end of a large group was not there. Expand-all wrote every id into the list. Finance also saves per level whether groups are open, which one list cannot say.
 

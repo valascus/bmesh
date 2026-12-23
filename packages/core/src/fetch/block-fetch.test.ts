@@ -360,7 +360,7 @@ describe("block-aligned fetch policy (P3 stream a2)", () => {
     h.destroy();
   });
 
-  /** The PF-VS "requests" scenario: 25 steps of 40 rows, then park at row 1,000. */
+  /** The "requests" scenario: 25 steps of 40 rows, then park at row 1,000. */
   const sequentialScroll = async (h: FetchHarness<Row>): Promise<void> => {
     for (let i = 1; i <= 25; i += 1) {
       h.scheduler.advance(40);

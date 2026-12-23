@@ -19,8 +19,6 @@
  *   (a) and (b) from the PR that switched the measurement and must never be turned off; the two
  *   tree-shaking canaries are PF-BUNDLE-CANARY (council v2-budgets r3). Editing a cap here to pass a build is never acceptable: an
  *   overrun reopens the council. The per-phase allowances are `perf/bundle-allowances.json`.
- * - PF-VS (§10.6) is a comparative gate, not a metric of this table: `PF_VS_GATES` below says which
- *   shared scenario gates when, and `perf/vs-server.ts` applies the win rule.
  */
 
 export type PerfPhase = "P0" | "P1" | "P2" | "P3" | "P4" | "P5" | "P8" | "P12";
@@ -523,53 +521,6 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     gating: true,
   },
 ];
-
-/**
- * PF-VS (master plan §10.6): which shared scenario gates in which phase. `now` rows are the ones
- * bmesh already wins: they gate as a ratchet (a row may not regress, and must pass the win rule once
- * it has passed). The rest gate from their phase exit: h-scroll, sort and filter at P2; requests at
- * P3; grouped mount and group toggle at P4; everything from P9. The ids are those of
- * `perf/vs-server.ts` SCENARIOS.
- */
-export type VsGatePhase = "now" | "P2" | "P3" | "P4" | "P9";
-
-export const PF_VS_GATE_PHASE: Readonly<Record<string, VsGatePhase>> = {
-  "mount-1k": "now",
-  "mount-100k": "now",
-  "mount-1m": "now",
-  "mount-grouped": "P4",
-  "vscroll-1-p50": "now",
-  "vscroll-1-p95": "now",
-  "vscroll-1-p99": "now",
-  "vscroll-1-long-tasks": "now",
-  "vscroll-10-p50": "now",
-  "vscroll-10-p95": "now",
-  "vscroll-10-p99": "now",
-  "hscroll-p50": "P2",
-  "hscroll-p95": "P2",
-  "hscroll-p99": "P2",
-  "focus-move": "now",
-  "select-row": "now",
-  "select-all": "now",
-  "group-expand": "P4",
-  "group-collapse": "P4",
-  "sort-change": "P2",
-  "filter-change": "P2",
-  "heap-after-scroll": "now",
-  "dom-nodes": "now",
-  "listeners-after-unmount": "now",
-  "nodes-after-unmount": "now",
-  "requests-1000-row-scroll": "P3",
-  "rows-fetched-1000-row-scroll": "P3",
-  "time-to-real-rows": "P3",
-  "grid-js-gzip": "now",
-};
-
-/**
- * The phase whose exit has been reached. A `PF_VS_GATE_PHASE` entry gates once its phase is `<=` this
- * one; `now` always gates. Flipped by editing this line in the phase-exit PR, like `gating` above.
- */
-export const PF_VS_PHASE_REACHED: VsGatePhase | "P0" | "P1" = "P1";
 
 export const budgetById = (id: string): PerfBudget | undefined =>
   PERF_BUDGETS.find((budget) => budget.id === id);

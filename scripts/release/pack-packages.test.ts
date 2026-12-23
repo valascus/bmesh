@@ -31,7 +31,7 @@ describe("published manifests", () => {
     const manifest: PackageManifest = {
       name: "@bmesh/a",
       version: VERSION,
-      dependencies: { "@bmesh/adapter-server": "workspace:^" },
+      dependencies: { "@bmesh/private": "workspace:^" },
     };
     expect(() => publishedManifest(manifest, versions)).toThrow("not published");
   });

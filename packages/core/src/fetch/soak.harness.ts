@@ -2428,7 +2428,7 @@ export const soak = async (
       const inView = new Set(viewNow());
       const groupBy = groupByNow();
       const want = server.rows.filter((r) => oracle.isSelected(r, groupBy, inView.has(r)));
-      wrong.push(...(await outputProblems(grid, server, want, viewNow())));
+      wrong.push(...(await outputProblems(grid, server, want)));
       // The view was read again and the server counts: nothing keeps the count from being exact.
       if (refreshed && config.counts && precision !== "exact") wrong.push(`count ${precision}`);
       // The number moves with the next gestures, before the server is asked again.

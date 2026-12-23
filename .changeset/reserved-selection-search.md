@@ -1,7 +1,6 @@
 ---
 "@bmesh/core": minor
 "@bmesh/adapter-kit": minor
-"@bmesh/adapter-server": patch
 "@bmesh/adapter-devextreme-datasource-loader": patch
 ---
 

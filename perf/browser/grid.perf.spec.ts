@@ -1,7 +1,7 @@
 /**
- * bmesh vs other-grid browser perf scenarios (Chromium, CDP CPU throttle 4×, built bundles).
+ * Browser perf scenarios (Chromium, CDP CPU throttle 4×, built bundles).
  *
- * For each host page (bmesh.html, othergrid.html when built) it records:
+ * For each host page (bmesh.html) it records:
  *  - mount → first rows painted (1k / 100k / 1M flat, grouped 10k × 500), median of 5 (PF-MOUNT);
  *  - vertical scroll (1 row/frame and 10 rows/frame) and horizontal scroll: per-frame main-thread
  *    busy time from a CDP trace (p50/p95/p99), long tasks, React commits per frame;
@@ -24,7 +24,7 @@ import { test, type CDPSession, type Page } from "@playwright/test";
 import { frameStats, median, percentile, scriptPerFrame, startTrace } from "./cdp";
 
 const THROTTLE = Number(process.env.PERF_CPU_THROTTLE ?? 4);
-const HOSTS = (process.env.PERF_HOSTS ?? "bmesh,othergrid").split(",");
+const HOSTS = (process.env.PERF_HOSTS ?? "bmesh").split(",");
 const RESULTS_DIR = resolve(process.cwd(), process.env.PERF_RESULTS_DIR ?? "perf/results");
 const ROW_PX = 28;
 /** `PERF_ONLY=mount` or `patches`: that section alone, written to browser-<host>-<section>.json instead. */

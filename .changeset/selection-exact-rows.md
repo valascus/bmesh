@@ -1,6 +1,5 @@
 ---
 "@bmesh/core": minor
-"@bmesh/adapter-server": minor
 "@bmesh/adapter-kit": minor
 ---
 

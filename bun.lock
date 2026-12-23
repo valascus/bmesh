@@ -41,9 +41,9 @@
         "@bmesh/core": "workspace:*",
         "@bmesh/editing": "workspace:*",
         "@bmesh/examples": "workspace:*",
+        "@bmesh/finance": "workspace:*",
         "@bmesh/multi-grid": "workspace:*",
         "@bmesh/react": "workspace:*",
-        "@bmesh/finance": "workspace:*",
         "@bmesh/themes": "workspace:*",
         "astro": "^5.0.0",
         "astro-pagefind": "^1.6.0",
@@ -65,9 +65,9 @@
         "@bmesh/base-ui": "workspace:*",
         "@bmesh/core": "workspace:*",
         "@bmesh/editing": "workspace:*",
+        "@bmesh/finance": "workspace:*",
         "@bmesh/multi-grid": "workspace:*",
         "@bmesh/react": "workspace:*",
-        "@bmesh/finance": "workspace:*",
         "@bmesh/themes": "workspace:*",
         "react": "^19.0.0",
         "react-dom": "^19.0.0",
@@ -78,15 +78,6 @@
         "@vitejs/plugin-react": "^5.0.0",
         "babel-plugin-react-compiler": "19.1.0-rc.3",
         "vite": "^7.0.0",
-      },
-    },
-    "packages/adapter-server": {
-      "name": "@bmesh/adapter-server",
-      "version": "0.0.0",
-      "dependencies": {
-        "@bmesh/adapter-devextreme-datasource-loader": "workspace:^",
-        "@bmesh/adapter-kit": "workspace:^",
-        "@bmesh/core": "workspace:^",
       },
     },
     "packages/adapter-devextreme-datasource-loader": {
@@ -176,6 +167,16 @@
         "exceljs": "^4.4.0",
       },
     },
+    "packages/finance": {
+      "name": "@bmesh/finance",
+      "version": "0.0.0",
+      "peerDependencies": {
+        "@bmesh/core": "*",
+        "@bmesh/react": "*",
+        "react": "^19.0.0",
+        "react-dom": "^19.0.0",
+      },
+    },
     "packages/i18n-i18next": {
       "name": "@bmesh/i18n-i18next",
       "version": "0.0.0",
@@ -200,16 +201,6 @@
         "@bmesh/core": "workspace:^",
       },
       "peerDependencies": {
-        "react": "^19.0.0",
-        "react-dom": "^19.0.0",
-      },
-    },
-    "packages/finance": {
-      "name": "@bmesh/finance",
-      "version": "0.0.0",
-      "peerDependencies": {
-        "@bmesh/core": "*",
-        "@bmesh/react": "*",
         "react": "^19.0.0",
         "react-dom": "^19.0.0",
       },
@@ -290,8 +281,6 @@
 
     "@bcoe/v8-coverage": ["@bcoe/v8-coverage@1.0.2", "", {}, "sha512-6zABk/ECA/QYSCQ1NGiVwwbQerUCZ+TQbp64Q3AgmfNvurHH0j8TtXa1qbShXA6qqkpAj4V5W8pP6mLe1mcMqA=="],
 
-    "@bmesh/adapter-server": ["@bmesh/adapter-server@workspace:packages/adapter-server"],
-
     "@bmesh/adapter-devextreme-datasource-loader": ["@bmesh/adapter-devextreme-datasource-loader@workspace:packages/adapter-devextreme-datasource-loader"],
 
     "@bmesh/adapter-kit": ["@bmesh/adapter-kit@workspace:packages/adapter-kit"],
@@ -310,13 +299,13 @@
 
     "@bmesh/export-excel": ["@bmesh/export-excel@workspace:packages/export-excel"],
 
+    "@bmesh/finance": ["@bmesh/finance@workspace:packages/finance"],
+
     "@bmesh/i18n-i18next": ["@bmesh/i18n-i18next@workspace:packages/i18n-i18next"],
 
     "@bmesh/multi-grid": ["@bmesh/multi-grid@workspace:packages/multi-grid"],
 
     "@bmesh/react": ["@bmesh/react@workspace:packages/react"],
-
-    "@bmesh/finance": ["@bmesh/finance@workspace:packages/finance"],
 
     "@bmesh/themes": ["@bmesh/themes@workspace:packages/themes"],
 

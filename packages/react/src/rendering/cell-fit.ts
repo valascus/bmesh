@@ -1,5 +1,5 @@
 /**
- * Which plain-text cells can do without an overflow clip (PF-VS h-scroll).
+ * Which plain-text cells can do without an overflow clip (PF-HSCROLL).
  *
  * Every clipped cell is one clip node and one paint chunk; with ~1,300 mounted cells, layerizing
  * those chunks was most of each scroll frame. A cell whose text certainly fits paints nothing

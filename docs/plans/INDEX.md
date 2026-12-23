@@ -47,7 +47,7 @@
 | 15  | Export + print                                                          | - [x]        | - [x]         |
 | 16  | Adapter kit + REST adapter                                              | - [x]        | - [ ]         |
 | 17  | DevExtreme DataSourceLoader adapter                                     | - [x]        | - [ ]         |
-| 18  | Finance helpers                                                           | - [x]        | - [x]         |
+| 18  | Finance helpers                                                         | - [x]        | - [x]         |
 | 19  | Multi-grid                                                              | - [x]        | - [x]         |
 | 20  | i18n bridge                                                             | - [x]        | - [ ]         |
 | —   | Release foundation (pre-21: npm scope lock + trusted-publish bootstrap) | - [x]        | - [ ]         |
@@ -56,24 +56,9 @@
 
 ---
 
-## bmesh v2 (finance workspace) — phases
+## The work now
 
-**Authority:** [`2026-12-21-bmesh-finance-workspace-master-plan.md`](./2026-12-21-bmesh-finance-workspace-master-plan.md) (council FINAL). Phase plans use `YYYY-MM-DD-phase-v2-NN-<slug>.md`, record subagent model/effort and numbered deviations, and are executed on branch `feat/v2-execution`.
-
-| #       | Phase                                  | Plan                                                                      | Status                                                                             |
-| ------- | -------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| P0      | Baseline, diagnostics, lifecycle       | [phase-v2-00](./2026-12-21-phase-v2-00-baseline-diagnostics-lifecycle.md) | ☑ landed                                                                           |
-| P1      | Core decomposition and seams           | [phase-v2-01](./2026-12-21-phase-v2-01-core-decomposition.md)             | ☑ landed (2 gate items open, see Results)                                          |
-| P6      | Server adapter parity                   | [phase-v2-06](./2026-12-21-phase-v2-06-server-adapter.md)                  | ☑ landed                                                                           |
-| P3      | Fetch policy, scheduler                | [phase-v2-03](./2026-12-21-phase-v2-03-fetch-policy-scheduler.md)         | ☑ landed                                                                           |
-| P2      | Render layer, composition, interaction | [phase-v2-02](./2026-12-21-phase-v2-02-render-layer.md)                   | ☑ landed                                                                           |
-| P4      | Group tree                             | [phase-v2-04](./2026-12-21-phase-v2-04-group-tree.md)                     | ☑ landed                                                                           |
-| P5      | Selection                              | [phase-v2-05](./2026-12-21-phase-v2-05-selection.md)                      | ☑ landed, gate passed                                                              |
-| P7      | Query surface                          | [phase-v2-07](./2026-12-21-phase-v2-07-query-surface.md)                  | ☑ landed, gate closed with the Items page                                          |
-| P8      | Views, linking, live, output           | [phase-v2-08](./2026-12-21-phase-v2-08-views-linking-live-output.md)      | ☑ landed; PF-PATCH waits for the quiet run                                         |
-| P9      | Reference pages                        | [phase-v2-09](./2026-12-21-phase-v2-09-reference-pages.md)                | ☑ both pages landed; the time to open the Items page is judged in the quiet run    |
-| P10–P11 | an app migration                    | see master plan §11                                                       | out of scope (owner, 2026-12-22)                                                   |
-| P12     | Editing                                | [phase-v2-12](./2026-12-21-phase-v2-12-editing.md)                        | ⌛ (p0), (a), (b) landed; (c) row mode and DV-12-23 (a saved row moves later) open |
+What is left to do, with the rules, limits and gates: [`v2-remaining-work.md`](./v2-remaining-work.md). What is built is described by the code, `docs/adr`, the docs site and the changesets.
 
 ---
 
@@ -524,12 +509,6 @@
 Recorded in ADR-0007 as the canonical list. Quick reminder of the bigger ones: editing (inline cells, range paste, undo/redo), fill handle, pivot tables, aggregates-over-selection, tree-data rows, drag-and-drop matching, N>2 grid coordination, PDF export, variable-height-default rendering, canvas rendering, multi-user collaboration / presence, cell-level audit history UI, comments/notes/attachments, 4-eyes approval flow, GraphQL adapter, OData adapter, full custom column-type registry.
 
 Each one has a documented architectural seam already in v1; consult ADR-0007's table to find which seam.
-
----
-
-## v2: finance workspace master plan (council)
-
-- [2026-12-21-bmesh-finance-workspace-master-plan.md](./2026-12-21-bmesh-finance-workspace-master-plan.md) — status **DRAFT r3**. Three-model council plan (Opus 5.5, Fable 5.2, Gemini Neon) for the finance workspace (Standard/Split/Stack) and prototype parity (Items page, Close summary): invariants, requirements (`R-REC/R-PRO/R-AUR/R-NFR`), decisions `D-1..D-36`, contracts, edge cases, perf contract, phases `P0..P12`, ADRs 0015–0028. Supersedes this roadmap for v2 work once approved.
 
 ---
 

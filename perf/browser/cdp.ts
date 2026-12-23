@@ -50,7 +50,7 @@ export const startTrace = async (
 
 /**
  * The renderer main thread that did the most work in the trace. A trace taken through one tab's CDP
- * session still carries every renderer of the browser; with two perf pages open (PF-VS) the first
+ * session still carries every renderer of the browser; with two perf pages open the first
  * `CrRendererMain` may be the idle one, so pick the busiest.
  */
 const busiestMainThread = (events: readonly TraceEvent[]): TraceEvent | undefined => {

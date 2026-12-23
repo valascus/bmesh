@@ -65,15 +65,15 @@ below.
 PF-HSCROLL p95, flat page, production React, 4x, `PERF_HOSTS=bmesh`, single runs (the perf port
 was overridden locally because another worker held 48318):
 
-| Code                                                                   | Runs (p95 ms)       | Median | Vertical 1 row/frame p95 | PF-MOUNT flat 100k (first-rows commit) | PF-DOM |
-| ---------------------------------------------------------------------- | ------------------- | -----: | -----------------------: | -------------------------------------: | -----: |
-| Base `11f3d51` (double movement, rows translate AND scroll natively)   | 46.7, 38.5          |   42.6 |               31.3, 33.8 |       165.3, 140.5 ms (63.5, 56.1 ms) |  1,339 |
-| `76c4376`: `7ddc2f1` re-applied + pinned widths + retained-row fix     | 48.7, 44.5          |   46.6 |               36.1, 41.1 |       133.5, 161.8 ms (56.8, 55.9 ms) |      — |
-| `6fd6bf9`: native Body x-scroll + adaptive column window (amended D-5) | 20.1, 22.5, 20.5    |   20.5 |         48.9, 42.8, 50.5 |  230.6, 217.4, 204.8 ms (100, 98, 94) |  2,122 |
+| Code                                                                   | Runs (p95 ms)    | Median | Vertical 1 row/frame p95 | PF-MOUNT flat 100k (first-rows commit) | PF-DOM |
+| ---------------------------------------------------------------------- | ---------------- | -----: | -----------------------: | -------------------------------------: | -----: |
+| Base `11f3d51` (double movement, rows translate AND scroll natively)   | 46.7, 38.5       |   42.6 |               31.3, 33.8 |        165.3, 140.5 ms (63.5, 56.1 ms) |  1,339 |
+| `76c4376`: `7ddc2f1` re-applied + pinned widths + retained-row fix     | 48.7, 44.5       |   46.6 |               36.1, 41.1 |        133.5, 161.8 ms (56.8, 55.9 ms) |      — |
+| `6fd6bf9`: native Body x-scroll + adaptive column window (amended D-5) | 20.1, 22.5, 20.5 |   20.5 |         48.9, 42.8, 50.5 |   230.6, 217.4, 204.8 ms (100, 98, 94) |  2,122 |
 
 - Native x-scroll halves PF-HSCROLL (42.6 → 20.5 ms p95; p50 25 → 13.6 ms; 0 long tasks; rAF p95
   16.7 ms, i.e. no dropped frames on most runs). It does **not** yet beat another grid's 19.2 ms
-  by 15 % (needs ≤ 16.3 ms); no paired other-grid run was possible here (OTHER_GRID_ROOT not installed).
+  by 15 % (needs ≤ 16.3 ms); no paired run of the other grid was possible here.
 - The adaptive window mounts all 34 columns (budget ⌊1,400 / 39⌋ = 35), so h-scroll never
   re-windows, but every entered row now builds 34 cells instead of ~21: vertical p95 rose
   (≈ 33 → 49 ms) and the first-rows commit of PF-MOUNT rose (≈ 60 → 97 ms; total ≈ 150 → 217 ms).
@@ -118,6 +118,7 @@ and the double-movement bug.
   | `overflow: visible` + `contain: style`        |             1.0 ms |
 
   The overflow clip, paint containment and layout containment each cost about the same, so all three must go.
+
 - **Fix.** A plain-text cell whose text certainly fits gets `data-bmesh-fits` (`rendering/cell-fit.ts`) and only
   `contain: style`. The rest keep the clip. Fit = sum of canvas character advances x 1.15 + 2 px + padding and
   border, against the known column width; the line must also fit the row height.

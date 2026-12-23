@@ -8,9 +8,6 @@
       "path": "./packages/adapter-devextreme-datasource-loader"
     },
     {
-      "path": "./packages/adapter-server"
-    },
-    {
       "path": "./packages/adapter-rest"
     },
     {

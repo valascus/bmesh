@@ -208,7 +208,7 @@ const Selected = ({
       await Promise.all([...opened].map((pane) => apis[pane].applyPending()));
       clearSelection();
       const items = result.value === 1 ? "item" : "items";
-      notify(`${result.value.toLocaleString("en-GB")} ${items} ${kind}d`);
+      notify(`${result.value.toLocaleString("en-GB")} ${items} ${kind}ed`);
     }
     setPending(undefined);
   };

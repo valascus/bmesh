@@ -3,7 +3,7 @@ import { resolveFinanceMessage } from "./messages";
 import { formatMoney } from "./money";
 
 /**
- * Structural shape of a server `ApiVariance` (`@bmesh/adapter-server`), declared here so finance does
+ * Structural shape of a server `ApiVariance`, declared here so finance does
  * not depend on the adapter. `(variance, currencyCode)`:
  * - `(number, code)` formats with the currency's decimals;
  * - `(number, null)` formats with 2 decimals;
@@ -24,7 +24,10 @@ export interface VarianceListProps extends FinanceI18nOptions {
 }
 
 /** Text of one variance: the formatted amount, or "—" when there is no value. */
-export const formatVariance = (variance: FinanceVariance, options: FinanceI18nOptions = {}): string =>
+export const formatVariance = (
+  variance: FinanceVariance,
+  options: FinanceI18nOptions = {},
+): string =>
   variance.variance === null
     ? resolveFinanceMessage("finance.variance.none", options)
     : formatMoney(variance.variance, variance.currencyCode, {

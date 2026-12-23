@@ -183,7 +183,7 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
   };
 
   // True after a full sweep while the stop stayed put. Rows that mount are swept one by one by the
-  // observer, so a scroll frame asks the whole grid nothing (PF-SCROLL, PF-VS h-scroll).
+  // observer, so a scroll frame asks the whole grid nothing (PF-SCROLL, PF-HSCROLL).
   let swept = false;
 
   const setStop = (element: HTMLElement): void => {
