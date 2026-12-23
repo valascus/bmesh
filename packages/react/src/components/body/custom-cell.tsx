@@ -11,10 +11,12 @@ import type {
   RowAction,
   TreeInfo,
 } from "@bmesh/core";
+import { columnTypeOf } from "../../columns/column-facts";
 import { gridOptionsOf } from "../../hooks/grid-options";
 import { readMessage } from "../../i18n/read-message";
 import { handleCellContextMenu } from "../../interactions/context-menu-events";
 import type { GridInteractionHandlers } from "../../interactions/use-grid-interactions";
+import { formatContextOf } from "../../rendering/format-context";
 import { useCellFormatComposer } from "../../rendering/use-cell-format-composer";
 import { isTruncateColumn } from "../../interactions/truncation-tooltip";
 import { gridSourceOf } from "../../store/grid-source";
@@ -26,11 +28,6 @@ import { renderChevron } from "./child-rows";
 export { FLASH_DURATION_MS } from "../../rendering/use-cell-format-composer";
 
 const DEFAULT_ACTIONS_DISPLAY_MAX = 2;
-
-export const columnTypeOf = <TRow,>(column: NormalizedColumn<TRow>): string => {
-  if (column.kind === "schema") return column.column.type;
-  return column.overlay.type ?? "custom";
-};
 
 export const actionsOf = <TRow,>(
   column: NormalizedColumn<TRow>,
@@ -272,9 +269,7 @@ const CustomCellImpl = <TRow,>({
 
   if (hasRenderer) {
     const ctx: RenderContext<TRow> = {
-      locale: locale ?? "en-US",
-      messages: messages ?? {},
-      now: () => Date.now(),
+      ...formatContextOf({ locale, messages }),
       gridApi: api,
       lastChange: api.getLastChange(rowId, column.id),
       isFocused,

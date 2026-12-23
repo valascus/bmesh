@@ -16,6 +16,7 @@
 import { useEffect, type RefObject } from "react";
 import type { GridApi, NormalizedColumn } from "@bmesh/core";
 import { gridOptionsOf } from "../hooks/grid-options";
+import { CAPTURE_PASSIVE, listen } from "./listen";
 
 export const TOOLTIP_REST_MS = 500;
 /** Time the pointer has to travel from the cell to the tooltip before it closes. */
@@ -152,23 +153,18 @@ export const attachTruncationTooltip = <TRow>(
     event.preventDefault();
     close();
   };
-  const onDismiss = (): void => close();
 
-  grid.addEventListener("pointerover", onOver);
-  grid.addEventListener("focusin", onOver);
-  grid.addEventListener("pointerout", onPointerOut);
-  grid.addEventListener("focusout", onFocusOut);
-  grid.addEventListener("keydown", onKeyDown, true);
-  grid.addEventListener("pointerdown", onDismiss, true);
-  grid.addEventListener("scroll", onDismiss, { capture: true, passive: true });
+  const stopListening = listen(grid, [
+    ["pointerover", onOver],
+    ["focusin", onOver],
+    ["pointerout", onPointerOut],
+    ["focusout", onFocusOut],
+    ["keydown", onKeyDown, true],
+    ["pointerdown", close, true],
+    ["scroll", close, CAPTURE_PASSIVE],
+  ]);
   return () => {
-    grid.removeEventListener("pointerover", onOver);
-    grid.removeEventListener("focusin", onOver);
-    grid.removeEventListener("pointerout", onPointerOut);
-    grid.removeEventListener("focusout", onFocusOut);
-    grid.removeEventListener("keydown", onKeyDown, true);
-    grid.removeEventListener("pointerdown", onDismiss, true);
-    grid.removeEventListener("scroll", onDismiss, true);
+    stopListening();
     close();
   };
 };

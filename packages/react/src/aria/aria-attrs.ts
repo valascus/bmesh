@@ -89,20 +89,6 @@ export const computeAriaRowCount = (
 export const computeAriaColCount = (counts: { start: number; main: number; end: number }): number =>
   counts.start + counts.main + counts.end;
 
-export const computeAriaColIndex = (input: {
-  pane: "start" | "main" | "end";
-  index: number;
-  visibleStartCount: number;
-  visibleMainCount: number;
-  mainFirstIndex?: number;
-}): number => {
-  if (input.pane === "start") return input.index + 1;
-  if (input.pane === "main") {
-    return input.visibleStartCount + (input.mainFirstIndex ?? 0) + input.index + 1;
-  }
-  return input.visibleStartCount + input.visibleMainCount + input.index + 1;
-};
-
 export const computeAriaSort = (
   direction: SortClause<unknown>["direction"] | undefined,
 ): AriaSortValue => {

@@ -4,9 +4,9 @@ import {
   deriveCellStyle,
   type BMeshMessages,
   type CellFormatConfig,
-  type FormatContext,
   type GridApi,
 } from "@bmesh/core";
+import { formatContextOf } from "./format-context";
 import { createStyleComposer, type StyleComposer } from "./style-composer";
 
 export interface UseCellFormatComposerInput<TRow> {
@@ -112,11 +112,7 @@ class CellComposerController<TRow> implements CellFormatComposer {
     const value = this.api.getCellValue(current.rowId, current.columnId);
     const row = this.api.getRow(current.rowId);
     this.shown = row;
-    const ctx: FormatContext = {
-      locale: current.locale ?? "en-US",
-      messages: current.messages ?? {},
-      now: () => Date.now(),
-    };
+    const ctx = formatContextOf(current);
     const classes = row === undefined ? [] : deriveCellClasses(current.config, value, row, ctx);
     const style = row === undefined ? undefined : deriveCellStyle(current.config, value, row, ctx);
     composer.apply({ classes, style });

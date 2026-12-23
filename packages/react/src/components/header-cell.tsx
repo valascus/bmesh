@@ -9,12 +9,8 @@ import {
   minColumnWidth,
   type ColumnResizeSession,
 } from "../column-ui/resize";
+import { columnTypeOf } from "../columns/column-facts";
 import { useOwnMessages } from "../i18n/use-grid-messages";
-
-const columnTypeOf = <TRow,>(column: NormalizedColumn<TRow>): string => {
-  if (column.kind === "schema") return column.column.type;
-  return column.overlay.type ?? "custom";
-};
 
 export interface HeaderReorderEvent {
   clientX: number;

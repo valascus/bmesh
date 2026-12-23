@@ -1,0 +1,22 @@
+import type { ColumnLayoutState, NormalizedColumn } from "@bmesh/core";
+
+/** Type of a column; a view-only column without one is `custom`. */
+export const columnTypeOf = <TRow>(column: NormalizedColumn<TRow>): string => {
+  if (column.kind === "schema") return column.column.type;
+  return column.overlay.type ?? "custom";
+};
+
+/** Header text: the view's, else the schema's, else the id. */
+export const columnHeaderOf = <TRow>(column: NormalizedColumn<TRow>): string =>
+  column.overlay?.header ??
+  (column.kind === "schema" ? column.column.header : undefined) ??
+  column.id;
+
+/** Every visible column in display order: pinned to the start, main, pinned to the end. */
+export const visibleColumnsOf = <TRow>(
+  layout: ColumnLayoutState<TRow>,
+): readonly NormalizedColumn<TRow>[] => [
+  ...layout.visibleStart,
+  ...layout.visibleMain,
+  ...layout.visibleEnd,
+];

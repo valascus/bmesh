@@ -76,39 +76,21 @@ interface PriorityQueue {
   removeOwner(owner: object): Entry[];
 }
 
-const createFifoQueue = (): PriorityQueue => {
-  let items: Entry[] = [];
-  return {
-    push: (entry) => {
-      items.push(entry);
-    },
-    shift: () => items.shift(),
-    remove: (entry) => {
-      const index = items.indexOf(entry);
-      if (index >= 0) {
-        items.splice(index, 1);
-      }
-    },
-    removeOwner: (owner) => {
-      const removed = items.filter((entry) => entry.owner === owner);
-      if (removed.length > 0) {
-        items = items.filter((entry) => entry.owner !== owner);
-      }
-      return removed;
-    },
-  };
-};
-
-/** Owners keep arrival order; serving an owner moves it behind the others (round-robin). */
-const createRoundRobinQueue = (): PriorityQueue => {
+/**
+ * Owners keep arrival order; serving an owner moves it behind the others (round-robin). A `fifo`
+ * queue keeps all entries in one list, as if they had one owner.
+ */
+const createQueue = (isFifo: boolean): PriorityQueue => {
   const byOwner = new Map<object, Entry[]>();
+  const keyOf = (owner: object): object => (isFifo ? byOwner : owner);
   return {
     push: (entry) => {
-      const list = byOwner.get(entry.owner);
+      const key = keyOf(entry.owner);
+      const list = byOwner.get(key);
       if (list) {
         list.push(entry);
       } else {
-        byOwner.set(entry.owner, [entry]);
+        byOwner.set(key, [entry]);
       }
     },
     shift: () => {
@@ -125,7 +107,8 @@ const createRoundRobinQueue = (): PriorityQueue => {
       return entry;
     },
     remove: (entry) => {
-      const list = byOwner.get(entry.owner);
+      const key = keyOf(entry.owner);
+      const list = byOwner.get(key);
       if (!list) {
         return;
       }
@@ -134,13 +117,16 @@ const createRoundRobinQueue = (): PriorityQueue => {
         list.splice(index, 1);
       }
       if (list.length === 0) {
-        byOwner.delete(entry.owner);
+        byOwner.delete(key);
       }
     },
     removeOwner: (owner) => {
-      const list = byOwner.get(owner);
-      byOwner.delete(owner);
-      return list ?? [];
+      const key = keyOf(owner);
+      const list = byOwner.get(key) ?? [];
+      const others = list.filter((entry) => entry.owner !== owner);
+      if (others.length > 0) byOwner.set(key, others);
+      else byOwner.delete(key);
+      return list.filter((entry) => entry.owner === owner);
     },
   };
 };
@@ -165,9 +151,9 @@ export const createRequestScheduler = (opts: {
   if (!(maxConcurrent >= 1)) {
     throw new RangeError("createRequestScheduler: maxConcurrent must be >= 1.");
   }
-  const makeQueue = opts.fairness === "fifo" ? createFifoQueue : createRoundRobinQueue;
+  const isFifo = opts.fairness === "fifo";
   const queues = new Map<FetchPriority, PriorityQueue>(
-    PRIORITIES.map((priority) => [priority, makeQueue()]),
+    PRIORITIES.map((priority) => [priority, createQueue(isFifo)]),
   );
   const runningByOwner = new Map<object, Set<Entry>>();
   let running = 0;
