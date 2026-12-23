@@ -64,7 +64,7 @@ describe("parts that a grid bundles only when it uses them", () => {
 
 describe("@bmesh/editing: a page bundles only the mode that it uses (council r9, Y3)", () => {
   const EDITING = "packages/editing/src/";
-  const CELLS = ["cell/cell-session.ts", "cell/row-ledger.ts", "cell/held-rows.ts"];
+  const CELLS = ["cell/cell-session.ts", "cell/row-ledger.ts"];
   const ITEMS = ["draft/draft-session.ts", "draft-store.ts", "paste.ts", "react/draft-host.ts"];
   it.each([
     ["u-editing-cells", CELLS, ITEMS],
