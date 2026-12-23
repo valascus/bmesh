@@ -245,8 +245,17 @@ export const createQueryController = <TRow>(
     if (!processed.ok) return processed;
     const { filter, columnFilters, warnings } = processed.value;
     // An adapter that takes one sort gets the first, and what is lost is said (INV-5).
-    const sort = capabilities.sorting.multi ? facets.sort : facets.sort?.slice(0, 1);
-    const lost = facets.sort?.slice(sort!.length) ?? [];
+    const sort = capabilities.sorting.multi
+      ? facets.sort
+      : facets.sort?.filter(
+          ({ field }, index) =>
+            !index ||
+            void warnings.push({
+              kind: "single-sort",
+              columnId: field,
+              message: `The sort by "${field}" was dropped.`,
+            }),
+        );
     const state = target.state ?? desiredState?.surface;
     const viewQuery = viewFacets({ ...facets, sort, filter });
     // Without a query surface the query is what it is given.
@@ -261,14 +270,7 @@ export const createQueryController = <TRow>(
       ? ok({
           programmaticFilter,
           columnFilters,
-          warnings: [
-            ...warnings,
-            ...lost.map(({ field }) => ({
-              kind: "single-sort" as const,
-              columnId: field,
-              message: `The sort by "${field}" was dropped.`,
-            })),
-          ],
+          warnings,
           surface: state,
           key: key.value,
           // As it was asked: a search that became a filter is still one.

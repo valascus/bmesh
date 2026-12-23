@@ -23,7 +23,8 @@ export interface ProcessColumnFiltersInput<TRow> {
 export interface ProcessColumnFiltersOutput<TRow> {
   filter?: FilterExpr<TRow>;
   columnFilters: ColumnFiltersState | undefined;
-  warnings: readonly ColumnFilterWarning[];
+  /** Made for this answer: the caller may add what else is lost. */
+  warnings: ColumnFilterWarning[];
 }
 
 const predicateExpression = <TRow>(
