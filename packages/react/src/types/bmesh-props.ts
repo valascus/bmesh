@@ -227,7 +227,6 @@ export interface BMeshSlots<_TRow> {
   renderColumnHeaderControls?: (context: ColumnHeaderSlotContext<_TRow>) => ReactNode;
   renderColumnFilterControl?: (context: ColumnFilterSlotContext<_TRow>) => ReactNode;
   renderDetail?: (context: DetailRendererContext<_TRow>) => ReactNode;
-  detailRowEstimatedHeight?: number;
   detailRowMinHeight?: number;
   detailRowMaxHeight?: number;
   actionsDisplayMax?: number;

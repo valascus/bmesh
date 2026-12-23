@@ -205,7 +205,8 @@ export interface FetchScheduler<TRow> extends Resettable {
    * change notes its reason at commit and demands the fetch when the debounce fires).
    */
   noteReason(reason: FetchReason): void;
-  demand(reason?: FetchReason): void;
+  /** `scrolled`: only the scroll position changed, so a window that is here needs no new plan. */
+  demand(reason?: FetchReason, scrolled?: boolean): void;
   initial(): void;
   /**
    * Sends any request of the grid (rows, groups, the children of a row) through the shared

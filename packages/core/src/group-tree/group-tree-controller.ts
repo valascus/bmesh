@@ -396,14 +396,8 @@ export const createGroupTreeController = <TRow>(
     tree.setNodeCounts(pathKey, isLeafScope(pathKey) ? { rowCount: count } : { childCount: count });
 
   const rowOf = (rowId: string): TRow | undefined => {
-    const slot = tree.slotOfRow(rowId);
-    if (slot === undefined) return undefined;
-    const block = tree.cache.get({
-      queryKey: query.rowKey(),
-      scope: slot.scope === ROOT_PATH_KEY ? "root" : slot.scope,
-      blockIndex: Math.floor(slot.offset / tree.blockSize),
-    });
-    const entry = block?.rows[slot.offset % tree.blockSize];
+    // A query that is committed and not bound yet has no rows here.
+    const entry = boundKey === query.rowKey() ? tree.slotOfRow(rowId)?.entry : undefined;
     return entry?.kind === "row" ? entry.row : undefined;
   };
 

@@ -3,17 +3,16 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useReducer,
   useRef,
   useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
-import { computeRenderRowMetrics, type GridSnapshot, type RenderRow } from "@bmesh/core";
+import type { GridSnapshot, RenderRow } from "@bmesh/core";
 import { effectiveLayout } from "../columns/money-floor";
 import { markViewportHost } from "../hooks/grid-options";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
-import { shallowEqual, useSnapshotSelector } from "../hooks/use-grid-selector";
+import { useSnapshotSelector } from "../hooks/use-grid-selector";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import { gridSourceOf } from "../store/grid-source";
 import type { BMeshSlots, DetailRendererContext } from "../types/bmesh-props";
@@ -21,20 +20,10 @@ import { Bands } from "./body/bands";
 import { BodyRows } from "./body/body-rows";
 import { useScrollXController } from "./horizontal-window";
 
-/** Sizes only: no scroll offset is ever part of a React slice (D-5, PF-COMMITS). */
-const selectViewportSlice = <TRow,>(snapshot: GridSnapshot<TRow>) => ({
-  rowHeight: snapshot.viewport.rowHeight,
-  renderRowMetrics: snapshot.renderRowMetrics,
-  totalCount: snapshot.totalCount,
-  scrollHeight: snapshot.scrollHeight,
-  totalWidth: snapshot.columnLayout.totalWidth,
-});
-
 export interface ViewportProps<TRow = unknown> {
   interactions: GridInteractionHandlers;
   prefetchColumns?: number | undefined;
   renderDetail?: ((context: DetailRendererContext<TRow>) => ReactNode) | undefined;
-  detailRowEstimatedHeight?: number | undefined;
   detailRowMinHeight?: number | undefined;
   detailRowMaxHeight?: number | undefined;
   actionsDisplayMax?: number | undefined;
@@ -42,8 +31,6 @@ export interface ViewportProps<TRow = unknown> {
   renderGroupRow?: BMeshSlots<TRow>["renderGroupRow"] | undefined;
   renderChildRowsStatus?: BMeshSlots<TRow>["renderChildRowsStatus"] | undefined;
 }
-
-const DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT = 96;
 
 const getAnchorRowId = <TRow,>(rows: readonly RenderRow<TRow>[]): string | undefined => {
   for (const row of rows) {
@@ -62,7 +49,6 @@ export const Viewport = <TRow,>({
   interactions,
   prefetchColumns = 3,
   renderDetail,
-  detailRowEstimatedHeight = DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT,
   detailRowMinHeight,
   detailRowMaxHeight,
   actionsDisplayMax,
@@ -72,14 +58,14 @@ export const Viewport = <TRow,>({
 }: ViewportProps<TRow>) => {
   const api = useGridApiContext<TRow>();
   const source = gridSourceOf(api);
-  const selectSlice = useCallback(
-    (snapshot: GridSnapshot<TRow>) => ({
-      ...selectViewportSlice(snapshot),
-      totalWidth: effectiveLayout(api, snapshot).totalWidth, // money floor (P2 stream d)
-    }),
-    [api],
+  // Sizes only: no scroll offset is ever part of a React slice (D-5, PF-COMMITS).
+  const innerWidth = useSnapshotSelector(
+    api,
+    useCallback(
+      (snapshot: GridSnapshot<TRow>) => effectiveLayout(api, snapshot).totalWidth, // money floor
+      [api],
+    ),
   );
-  const view = useSnapshotSelector(api, selectSlice, shallowEqual);
   const structure = useSyncExternalStore(
     source.subscribeStructure,
     source.getStructure,
@@ -168,20 +154,10 @@ export const Viewport = <TRow,>({
     api.setViewport({ scrollTop, scrollLeft });
   };
 
-  const rows = structure.rows;
-  const rowMetrics = useMemo(
-    () =>
-      view.renderRowMetrics ??
-      computeRenderRowMetrics(rows, (row: RenderRow<TRow>) =>
-        row.kind === "detail" ? detailRowEstimatedHeight : view.rowHeight,
-      ),
-    [detailRowEstimatedHeight, view.renderRowMetrics, rows, view.rowHeight],
-  );
-
   // Scroll anchoring (INV-24): when rows above the anchor change height (measured detail rows)
   // without a scroll, keep the anchor row at the same screen position. Offsets come from the
   // projected metrics; the scroll offset from the channel — no layout read.
-  const rowsStartOffset = structure.startOffset;
+  const { rows, metrics: rowMetrics, startOffset: rowsStartOffset } = structure;
   useLayoutEffect(() => {
     const viewportElement = containerRef.current;
     if (!viewportElement) return;
@@ -220,10 +196,7 @@ export const Viewport = <TRow,>({
         : undefined;
   }, [api, source, rowMetrics, rowsStartOffset, rows]);
 
-  const knownTotalHeight =
-    view.scrollHeight ?? (view.totalCount !== undefined ? view.totalCount * view.rowHeight : 0);
-  const innerHeight = Math.max(knownTotalHeight, rowsStartOffset + rowMetrics.totalHeight);
-  const innerWidth = view.totalWidth;
+  const innerHeight = Math.max(structure.scrollHeight, rowsStartOffset + rowMetrics.totalHeight);
 
   return (
     <div
@@ -239,7 +212,6 @@ export const Viewport = <TRow,>({
           interactions={interactions}
           prefetchColumns={prefetchColumns}
           renderDetail={renderDetail}
-          detailRowEstimatedHeight={detailRowEstimatedHeight}
           detailRowMinHeight={detailRowMinHeight}
           detailRowMaxHeight={detailRowMaxHeight}
           actionsDisplayMax={actionsDisplayMax}

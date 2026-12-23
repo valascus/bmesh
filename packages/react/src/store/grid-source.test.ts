@@ -108,6 +108,44 @@ describe("gridSourceOf (snapshot adapter)", () => {
     for (const off of offs) off();
   });
 
+  it("a vertical scroll reaches chrome only when a selector reads the window", async () => {
+    const { api, scheduler } = await startedGrid();
+    const source = gridSourceOf(api);
+    const calls = { structure: vi.fn(), chrome: vi.fn(), row: vi.fn() };
+    const offs = [
+      source.subscribeStructure(calls.structure),
+      source.subscribeChrome(calls.chrome),
+      source.subscribeRowState("20", calls.row),
+    ];
+    const scroll = async (scrollTop: number) => {
+      for (const call of Object.values(calls)) call.mockClear();
+      const before = source.getStructure().firstIndex;
+      api.setViewport({ scrollTop });
+      await drain(scheduler);
+      expect(source.getStructure().firstIndex).toBeGreaterThan(before);
+      expect(calls.structure).toHaveBeenCalledTimes(1);
+    };
+    await scroll(500);
+    const state = source.getSelectorState();
+    await scroll(560);
+    expect(calls.chrome).not.toHaveBeenCalled();
+    expect(source.getSelectorState()).toBe(state);
+
+    // Any other change in the same frame arrives, also in the state of a row.
+    api.setViewport({ scrollTop: 620 });
+    api.setSelection(Sel.fromIds(["20"]));
+    await drain(scheduler);
+    expect(calls.chrome).toHaveBeenCalled();
+    expect(calls.row).toHaveBeenCalledTimes(1);
+    expect(source.getRowState("20").selected).toBe(true);
+
+    expect(source.getSelectorState().windowRowIds).toBe(source.getStructure().windowRowIds);
+    await scroll(700);
+    expect(calls.chrome).toHaveBeenCalledTimes(1);
+    expect(source.getSelectorState().windowRowIds).toBe(source.getStructure().windowRowIds);
+    for (const off of offs) off();
+  });
+
   it("notifies only the rows whose state changed", async () => {
     const { api, scheduler } = await startedGrid();
     const source = gridSourceOf(api);

@@ -38,7 +38,12 @@ import { bodyScrollerOf, createDomGeometryProvider } from "../geometry/dom-geome
 import { gridOptionsOf } from "../hooks/grid-options";
 import { BMeshProvider, useGridApiContext } from "../hooks/use-grid-api-context";
 import { useTestId } from "../hooks/use-grid-options";
-import { shallowEqual, useSnapshotSelector as useGridSelector } from "../hooks/use-grid-selector";
+import {
+  shallowEqual,
+  useGridSelector as useChromeSelector,
+  useSnapshotSelector as useGridSelector,
+  type GridSelectorState,
+} from "../hooks/use-grid-selector";
 import { NOT_DEFERRED } from "../store/snapshot-source";
 import { readMessage } from "../i18n/read-message";
 import { createLiveRegion } from "../interactions/announcer";
@@ -515,9 +520,8 @@ const Grid = <TRow,>({
   // INV-18: a grouped view counts its display rows, not its leaves; unknown (-1) while any group on
   // display has an unknown size.
   const selectAriaTotal = useCallback(
-    (snapshot: GridSnapshot<TRow>): number | undefined => {
-      if ((api.getState().groupBy?.length ?? 0) === 0) {
-        const total = snapshot.totalCount;
+    ({ groupBy, totalCount: total }: GridSelectorState<TRow>): number | undefined => {
+      if (groupBy.length === 0) {
         const lines = api._childRowCount?.() ?? 0;
         return lines < 0 || total === undefined ? undefined : total + lines;
       }
@@ -526,7 +530,7 @@ const Grid = <TRow,>({
     },
     [api],
   );
-  const ariaTotal = useGridSelector(api, selectAriaTotal);
+  const ariaTotal = useChromeSelector(api, selectAriaTotal);
 
   const colCount = computeAriaColCount({
     start: chrome.startCount,
@@ -696,7 +700,6 @@ const Body = <TRow,>(props: BMeshBodyProps<TRow>): ReactElement => {
         interactions={interactions}
         prefetchColumns={bodyPrefetch}
         renderDetail={props.renderDetail}
-        detailRowEstimatedHeight={props.detailRowEstimatedHeight}
         detailRowMinHeight={props.detailRowMinHeight}
         detailRowMaxHeight={props.detailRowMaxHeight}
         actionsDisplayMax={props.actionsDisplayMax}

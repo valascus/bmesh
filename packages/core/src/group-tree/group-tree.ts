@@ -100,6 +100,13 @@ export type GroupTreeEntry<TRow> =
   | { readonly kind: "group"; readonly pathKey: PathKey }
   | { readonly kind: "row"; readonly id: string; readonly row: TRow };
 
+/** Where a data row is loaded, and what is there. */
+export interface RowSlot<TRow> {
+  readonly scope: PathKey;
+  readonly offset: number;
+  readonly entry: GroupTreeEntry<TRow>;
+}
+
 /** Band sizes around the data rows (INV-18): header rows, draft rows, keep-on-top rows, footer rows. */
 export interface GroupTreeAriaBands {
   readonly h: number;
@@ -310,7 +317,7 @@ export interface GroupTree<TRow, TMeta = unknown> {
    * `(scope, server offset)` of a resident data row, visible or not. Of several copies (a row that
    * moved while only one place was read again) the one on display counts, else the latest one.
    */
-  slotOfRow(rowId: string): { readonly scope: PathKey; readonly offset: number } | undefined;
+  slotOfRow(rowId: string): RowSlot<TRow> | undefined;
   /** INV-18: h + d + k + 1 + displayIndex. */
   ariaRowIndex(displayIndex: number, bands: GroupTreeAriaBands): number;
   /** INV-18: h + d + k + Σ slot row counts + f, or -1 while any term is unknown. */
@@ -630,8 +637,8 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
   };
 
   /** `(scope, offset)` of a resident data row of the current query, if any. */
-  const locateRow = (rowId: string): { scope: PathKey; offset: number } | undefined => {
-    let found: { scope: PathKey; offset: number } | undefined;
+  const locateRow = (rowId: string): RowSlot<TRow> | undefined => {
+    let found: RowSlot<TRow> | undefined;
     // The cache lists the copies in the order they landed.
     for (const loc of cache.locate(rowId)) {
       if (loc.block.key.queryKey !== queryKey) continue;
@@ -640,6 +647,7 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
       const at = {
         scope: scope === "root" ? ROOT : (scope as PathKey),
         offset: loc.block.key.blockIndex * blockSize + loc.index,
+        entry: loc.block.rows[loc.index]!,
       };
       if (found === undefined || onDisplay(at) || !onDisplay(found)) found = at;
     }

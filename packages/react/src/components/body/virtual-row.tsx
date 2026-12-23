@@ -90,8 +90,6 @@ export interface VirtualRowProps {
   readonly tree?: TreeInfo | "line" | undefined;
 }
 
-const NO_HIGHLIGHTS: ReadonlyMap<string, ReadonlySet<string>> = new Map();
-
 /**
  * One data row. `React.memo` over `{ rowId, top, height, columnLayoutVersion, columnWindow }`:
  * a row that stays in the window never re-renders on scroll. Selection, focus, open row,
@@ -120,7 +118,6 @@ const VirtualRowImpl = ({
     rowId,
     locale: ctx.locale,
     messages: ctx.messages,
-    highlights: NO_HIGHLIGHTS,
     rowFormat: ctx.rowFormat,
   });
   const setRef = useCallback(

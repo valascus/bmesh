@@ -12,7 +12,6 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import {
-  computeRenderRowMetrics,
   type GridSnapshot,
   type GroupTreeNodeStatus,
   type NormalizedColumn,
@@ -51,7 +50,6 @@ export interface BodyRowsProps<TRow = unknown> {
   interactions: GridInteractionHandlers;
   prefetchColumns?: number | undefined;
   renderDetail?: ((context: DetailRendererContext<TRow>) => ReactNode) | undefined;
-  detailRowEstimatedHeight?: number | undefined;
   detailRowMinHeight?: number | undefined;
   detailRowMaxHeight?: number | undefined;
   actionsDisplayMax?: number | undefined;
@@ -69,8 +67,6 @@ const childStatusOf = <TRow,>(
   return next?.kind === "placeholder" && next.level > row.group.level ? next.state : "ready";
 };
 
-const DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT = 96;
-
 /**
  * Visible-first commits (phase v2-02 §4.2, PF-MOUNT / PF-SCROLL). A row that enters the window
  * mounts only the columns the viewport shows (plus one each side). A "cold" commit (mount, a query
@@ -86,6 +82,40 @@ const FILL_LIMIT_MS = 1_000;
 const FILL_SLICE_ROWS = 3;
 const COLD_ROWS = 24;
 
+/**
+ * The one timer of the fill. During a scroll every frame puts the fill off, and a new timer each time
+ * would be a cost of every frame: a timer that was put off runs once more instead, so the fill comes
+ * after one to two delays without an event. `rested` runs when it does.
+ */
+const createFillClock = (rested: () => void) => {
+  const canIdle = typeof requestIdleCallback === "function";
+  let again: (() => void) | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let frame = 0;
+  let idle = 0;
+  const stop = (): void => {
+    clearTimeout(timer);
+    timer = undefined;
+    cancelAnimationFrame(frame);
+    if (canIdle) cancelIdleCallback(idle);
+  };
+  const wait = (delay: number, fill: () => void): void => {
+    again = timer && (() => wait(delay, fill));
+    if (again) return;
+    stop();
+    timer = setTimeout(() => {
+      timer = undefined;
+      if (again) return again();
+      rested();
+      if (!canIdle) fill();
+      // Idle time can come between a commit and its paint: wait for the frame, then for idle.
+      // One slice per frame: several would add up to one long layout.
+      else frame = requestAnimationFrame(() => void (idle = requestIdleCallback(fill)));
+    }, delay);
+  };
+  return { canIdle, stop, wait };
+};
+
 /** What a row of the window still waits for. Rows are filled by event handlers, never in render. */
 interface SeenRow {
   /** Entered in a cold commit: left out while outside the visible rows and unfilled. */
@@ -97,7 +127,6 @@ interface SeenRow {
 
 /** Everything the body reads besides the structure; none of it moves on scroll. */
 const selectBodyEnv = <TRow,>(snapshot: GridSnapshot<TRow>) => ({
-  renderRowMetrics: snapshot.renderRowMetrics,
   rowHeight: snapshot.viewport.rowHeight,
   // Rows that are not filled yet show the columns of this width.
   containerWidth: snapshot.viewport.containerWidth,
@@ -123,7 +152,6 @@ const BodyRowsImpl = <TRow,>({
   interactions,
   prefetchColumns = 3,
   renderDetail,
-  detailRowEstimatedHeight = DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT,
   detailRowMinHeight,
   detailRowMaxHeight,
   actionsDisplayMax,
@@ -152,7 +180,7 @@ const BodyRowsImpl = <TRow,>({
   const [rowRegistry] = useState(() => new Map<string, RowRegistration>());
   const [fit] = useState(createCellFit);
   const fitProbeRef = useRef<HTMLDivElement>(null);
-  const { rows, firstIndex, startOffset } = structure;
+  const { rows, firstIndex, startOffset, metrics: rowMetrics } = structure;
   const { rowHeight, pinnedTopCount } = env;
   const childRows = api._childRowCount?.() !== undefined;
   const isTreegrid =
@@ -167,47 +195,50 @@ const BodyRowsImpl = <TRow,>({
       })?.id
     : undefined;
 
-  const rowMetrics = useMemo(
-    () =>
-      env.renderRowMetrics ??
-      computeRenderRowMetrics(rows, (row: RenderRow<TRow>) =>
-        row.kind === "detail" ? detailRowEstimatedHeight : rowHeight,
-      ),
-    [detailRowEstimatedHeight, rows, env.renderRowMetrics, rowHeight],
-  );
-
-  const expandedDetailParents = useMemo(() => {
+  const detailParents = useMemo(() => {
+    if (renderDetail === undefined) return undefined;
     const parents = new Set(tree.expandedDetail);
     for (const row of rows) if (row.kind === "detail") parents.add(row.parentRowId);
     return parents;
-  }, [tree.expandedDetail, rows]);
+  }, [renderDetail, tree.expandedDetail, rows]);
 
   const retained = useRetainedRow(api, structure.windowRowIds);
 
+  /** The aria of a row that stays is the same object, so a scroll changes that of no such row. */
+  const knownAria = useMemo(
+    () => new WeakMap<RenderRow<TRow>, RowAria>(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pinnedTopCount, isTreegrid, detailParents],
+  );
   /** Structural aria per row id for the current structure (composer input). */
   const ariaById = useMemo(() => {
     const map = new Map<string, RowAria>();
     const add = (row: RenderRow<TRow>, absoluteIndex: number): void => {
       if (row.kind !== "data" && (row.kind !== "child" || row.status !== undefined)) return;
       if (row.rowId === undefined) return;
-      map.set(row.rowId, {
-        rowIndex: computeAriaRowIndex(absoluteIndex, pinnedTopCount),
-        displayIndex: absoluteIndex,
-        level: isTreegrid ? (row.level ?? 0) + 1 : undefined,
-        posInSet: isTreegrid ? row.posInSet : undefined,
-        setSize: isTreegrid ? row.setSize : undefined,
-        expanded:
-          row.kind === "data" && row.tree !== undefined
-            ? row.tree.expanded
-            : row.kind === "data" && renderDetail !== undefined
-              ? expandedDetailParents.has(row.rowId)
-              : undefined,
-      });
+      let aria = knownAria.get(row);
+      if (aria?.displayIndex !== absoluteIndex) {
+        aria = {
+          rowIndex: computeAriaRowIndex(absoluteIndex, pinnedTopCount),
+          displayIndex: absoluteIndex,
+          level: isTreegrid ? (row.level ?? 0) + 1 : undefined,
+          posInSet: isTreegrid ? row.posInSet : undefined,
+          setSize: isTreegrid ? row.setSize : undefined,
+          expanded:
+            row.kind === "data" && row.tree !== undefined
+              ? row.tree.expanded
+              : row.kind === "data"
+                ? detailParents?.has(row.rowId)
+                : undefined,
+        };
+        knownAria.set(row, aria);
+      }
+      map.set(row.rowId, aria);
     };
     rows.forEach((row, index) => add(row, firstIndex + index));
     if (retained !== undefined) add(retained.row, retained.index);
     return map;
-  }, [rows, retained, firstIndex, pinnedTopCount, isTreegrid, renderDetail, expandedDetailParents]);
+  }, [rows, retained, firstIndex, pinnedTopCount, isTreegrid, detailParents, knownAria]);
 
   const layoutColumns = useMemo<BodyLayoutColumns<TRow>>(
     () => ({
@@ -332,6 +363,7 @@ const BodyRowsImpl = <TRow,>({
   /** The user is doing something: the fill waits until nothing happened for `FILL_DELAY_MS`. */
   const resting = useRef(false);
   const armFill = useRef<() => void>(undefined);
+  const [clock] = useState(() => createFillClock(() => void (resting.current = false)));
   /** Since when rows wait for the fill at this scroll position. */
   const waiting = useRef<{ readonly top: number; readonly since: number }>(undefined);
   const viewport = api.getSnapshot().viewport;
@@ -510,21 +542,20 @@ const BodyRowsImpl = <TRow,>({
   // cannot tell when they are idle fill in one commit, and only after a cold one: a timer could land
   // inside a scroll frame.
   useEffect(() => {
-    if (!pending) {
+    const { canIdle } = clock;
+    if (!pending || (!pendingCold && !canIdle)) {
+      clock.stop();
+      armFill.current = undefined;
+      if (pending) return;
       waiting.current = undefined;
       // An answer without rows has no fill: the header still gets all its columns.
       if (env.noRows) startTransition(() => scrollX?.widen());
       return;
     }
-    const canIdle = typeof requestIdleCallback === "function";
-    if (!pendingCold && !canIdle) return;
     if (waiting.current?.top !== viewport.scrollTop) {
       waiting.current = { top: viewport.scrollTop, since: performance.now() };
     }
     const { since } = waiting.current;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let frame = 0;
-    let idle = 0;
     const fill = () =>
       startTransition(() => {
         // The header is a slice of its own.
@@ -533,44 +564,26 @@ const BodyRowsImpl = <TRow,>({
         if (!headerFirst || !canIdle) fillRows(canIdle ? FILL_SLICE_ROWS : Infinity);
         commitFill();
       });
-    const cancel = () => {
-      clearTimeout(timer);
-      cancelAnimationFrame(frame);
-      if (canIdle) cancelIdleCallback(idle);
-    };
-    const arm = () => {
-      cancel();
+    armFill.current = () => {
       if (performance.now() - since > FILL_LIMIT_MS) {
+        clock.stop();
         fill();
-        return;
-      }
-      timer = setTimeout(
-        () => {
-          resting.current = false;
-          if (!canIdle) fill();
-          // Idle time can come between a commit and its paint: wait for the frame, then for idle.
-          // One slice per frame: several would add up to one long layout.
-          else {
-            frame = requestAnimationFrame(() => {
-              idle = requestIdleCallback(fill);
-            });
-          }
-        },
-        resting.current || !canIdle ? FILL_DELAY_MS : 0,
-      );
+      } else clock.wait(resting.current || !canIdle ? FILL_DELAY_MS : 0, fill);
     };
-    arm();
-    armFill.current = arm;
-    const off = source.subscribeChrome(() => {
-      resting.current = true;
-      arm();
-    });
-    return () => {
-      off();
-      cancel();
-      armFill.current = undefined;
-    };
+    armFill.current();
   });
+  useEffect(() => {
+    // Whatever happens in the grid, a new window included, puts a fill that waits off.
+    const putOff = (): void => {
+      if (armFill.current === undefined) return;
+      resting.current = true;
+      armFill.current();
+    };
+    const offs = [source.subscribeChrome(putOff), source.subscribeStructure(putOff), clock.stop];
+    return () => {
+      for (const off of offs) off();
+    };
+  }, [source, clock]);
 
   // A horizontal scroll fills before the frame paints: no missing column inside the viewport.
   useEffect(() => {

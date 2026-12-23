@@ -48,9 +48,7 @@ const Grid = ({ name, nested }: { name: string; nested?: boolean }) => {
       <BMesh
         api={api as never}
         aria-label={name}
-        {...(nested
-          ? { renderDetail: () => <Grid name="inner" />, detailRowEstimatedHeight: 200 }
-          : {})}
+        {...(nested ? { renderDetail: () => <Grid name="inner" /> } : {})}
       />
     </div>
   );

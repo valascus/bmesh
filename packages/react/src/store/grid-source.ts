@@ -16,6 +16,7 @@ import type {
   LiveState,
   Precision,
   RenderRow,
+  RenderRowMetrics,
   RowState,
   SearchSpec,
   Selection,
@@ -41,6 +42,8 @@ export interface StructureView<TRow> {
   /** Pixel offset of `rows[0]`. */
   readonly startOffset: number;
   readonly scrollHeight: number;
+  /** Heights of `rows` and their offsets from `startOffset`. */
+  readonly metrics: RenderRowMetrics;
   readonly columnLayout: ColumnLayoutState<TRow>;
   /** Bumped whenever `columnLayout` changes identity. */
   readonly columnLayoutVersion: number;
