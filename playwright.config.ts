@@ -33,7 +33,7 @@ export default defineConfig({
     {
       name: "firefox",
       testMatch:
-        /(render-gates\.perf|keyboard|bmesh-range-drag|bmesh-columns|bmesh-editing.*)\.spec\.ts/,
+        /(render-gates\.perf|keyboard|bmesh-range-drag(-review)?|bmesh-columns|bmesh-editing.*)\.spec\.ts/,
       grep: /T-PF-08|in Firefox|bmesh-editing/,
       use: {
         ...devices["Desktop Firefox"],
