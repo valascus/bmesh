@@ -60,6 +60,10 @@ collapses to a neutral kebab disclosure. Override the threshold through the `BMe
 `actionsDisplayMax` slot prop. Pure `resolveRowActionState` / `resolveBulkActionState`
 helpers in `@bmesh/core` decide visibility and enablement.
 
+The open menu is a popover in the browser's top layer, so neither its cell nor the grid clips it. CSS
+places it at its button and moves it with a scroll; while the button is scrolled out of the grid, the
+menu is away too.
+
 ### Async affordances
 
 While an `onClick` promise is in flight the action button is `disabled` and gets
