@@ -95,12 +95,6 @@ export const encodePathKey = (path: GroupPath): PathKey => {
   return key as PathKey;
 };
 
-/** The key of a group row. */
-export const pathKeyOf = (group: {
-  readonly path: readonly { readonly field: unknown; readonly key: unknown }[];
-}): PathKey =>
-  encodePathKey(group.path.map((part) => ({ field: String(part.field), value: part.key })));
-
 /**
  * Decodes a {@link PathKey} back into its group path (master plan §7.2). Round trip:
  * `decodePathKey(encodePathKey(p))` equals `p` (`NaN` stays `NaN`, `-0` stays `-0`, dates compare by
@@ -130,6 +124,12 @@ export const decodePathKey = (key: PathKey): GroupPath => {
   if (field !== undefined || buffer !== "") throw new Error(`Invalid path key "${key}".`);
   return path;
 };
+
+/** The key of a group row. */
+export const pathKeyOf = (group: {
+  readonly path: readonly { readonly field: unknown; readonly key: unknown }[];
+}): PathKey =>
+  encodePathKey(group.path.map((part) => ({ field: String(part.field), value: part.key })));
 
 /** True iff `ancestor` is a strict ancestor of `descendant` (master plan §7.2). The root is an ancestor of every non-root key. */
 export const isAncestorKey = (ancestor: PathKey, descendant: PathKey): boolean =>

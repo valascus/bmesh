@@ -25,7 +25,8 @@
  *                  Without a server adapter
  *   p-without-*    the same page without one of its parts: the difference is what the part costs
  *                  (report only)
- *   r-product-totals the same page with totals and their footer row (report only). Totals join the page
+ *   r-product-totals the same page with totals and their footer row (the difference is under a limit of
+ *                  PF-BUNDLE-PAGE). Totals join the page
  *                  together with the checkbox column: council r8 (Z3) gives one ceiling for both
  *   q-product-ui   p with the filter, chip, bulk and select-all parts of base-ui; `@base-ui/react` is
  *                  left out (report only)
