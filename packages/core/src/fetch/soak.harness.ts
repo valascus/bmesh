@@ -1313,6 +1313,20 @@ export const soak = async (
       if (!heard() && !config.extended) silent = true;
       tell([{ kind: "row-delete", rowId: row.id, row, index }]);
     },
+    /** The last row goes while a refresh reads the end of the list. */
+    async lastGoes() {
+      scrollTo(size());
+      await clock.run(600, always);
+      news += 1;
+      grid.refresh();
+      await clock.run(int(600), always);
+      const view = viewNow();
+      const row = view.at(-1);
+      if (!row || view.length < 30) return;
+      server.rows = server.rows.filter((r) => r !== row);
+      loose = true;
+      tell([{ kind: "row-delete", rowId: row.id, row, index: view.length - 1 }]);
+    },
     pushMove() {
       loose = true;
       const view = viewNow();
@@ -2166,6 +2180,7 @@ export const soak = async (
           ["groupBy", 2],
         ] as [string, number][])
       : []),
+    ...(config.counting && config.cap ? ([["lastGoes", 8]] as [string, number][]) : []),
     ...(config.counted ? ([["pushCounted", 20]] as [string, number][]) : []),
     ...(config.deferred
       ? ([
@@ -2229,7 +2244,7 @@ export const soak = async (
 
   /** What the app and the user do that may change rows on screen; anything else must not. */
   const asks = new Set(
-    "toggle toggleTwice expandAll collapseAll sort filter groupBy revalidate reset invalidate stopStart adapter retry detail lines linesTwice linesRetry linesInvalidate applyPending liveMode twoApplies undone rangeFar restore groupOrder corrupt save".split(
+    "toggle toggleTwice expandAll collapseAll sort filter groupBy revalidate reset invalidate stopStart adapter retry detail lines linesTwice linesRetry linesInvalidate applyPending liveMode twoApplies undone lastGoes rangeFar restore groupOrder corrupt save".split(
       " ",
     ),
   );
