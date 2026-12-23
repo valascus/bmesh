@@ -80,8 +80,7 @@ export const notePage = (extent: Extent, page: PageFacts): void => {
       extent.end = found >= offset ? offset : undefined;
       if (extent.before >= extent.empty) extent.before = 0;
       // Right before the empty page first; then where an estimate says, which is a hint as well.
-      const at =
-        back > 0 && extent.count! < extent.empty ? extent.count! : extent.empty - (back || 1);
+      const at = back > 0 && extent.count! < extent.empty ? extent.count! : extent.empty - back;
       // At least one item: only an empty first page says that there is none.
       extent.guess = extent.end === undefined ? Math.max(1, found, extent.before, at) : undefined;
       extent.back = extent.end === undefined ? Math.max(page.limit, back * 2) : 0;

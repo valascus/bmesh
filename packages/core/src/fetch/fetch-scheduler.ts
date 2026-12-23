@@ -651,8 +651,9 @@ export const createFetchScheduler = <TRow>(
    * them faster than the server cannot keep the view from loading (D-P3-12).
    */
   const restart = (run: () => void): void => {
-    if (restarting()) queuedRestart = run;
-    else run();
+    // One that can run now takes the place of one that waited: it reads everything (D-P3-37).
+    queuedRestart = run;
+    runQueuedRestart();
   };
   /** Runs what arrived during the last refresh or invalidate, once that one is done. */
   const runQueuedRestart = (): boolean => {
@@ -978,7 +979,7 @@ export const createFetchScheduler = <TRow>(
       const settles = last + 1 >= view.guess!;
       const blocks = blocksForWindow({
         first,
-        last: settles ? view.guess! : last,
+        last: settles ? Math.min(view.guess!, (view.empty ?? Infinity) - 1) : last,
         overscanRows: 0,
         blockSize: bs,
         totalCount: settles ? undefined : total,
@@ -1132,7 +1133,11 @@ export const createFetchScheduler = <TRow>(
         }
         runQueuedRestart();
       },
-      failed: () => publishGrouped(),
+      failed() {
+        publishGrouped();
+        // Children that would have come with a list that failed are asked for by themselves (D-P3-36).
+        schedulePlan();
+      },
     }));
 
   /** A focus that sat on a placeholder moves to the row that landed there (E-45). */

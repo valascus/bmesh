@@ -315,6 +315,14 @@ describe("Soak", () => {
     ["deferred: flat offset, no count", 60125],
     // Scrolling up in a cursor view: no piece of what was missing started at a known cursor.
     ["deferred: told: flat cursor", 100031],
+    // Reading the list of groups failed, and nothing asked for the children that waited for it.
+    ["one level, inline children, child rows", 83029],
+    // A refresh that had waited ran after an apply that had read everything.
+    ["deferred: one level, inline children", 82029],
+    // A sort past the end stopped one row above it.
+    ["odd: flat offset, approximate count, child rows", 92368],
+    // Not of the grid: the check took no account of a page above the screen that failed late.
+    ["extended: two levels, one block per request", 130198],
   ];
   for (const [name, seed] of env.SOAK_SEEDS === undefined ? foundLater : []) {
     it(`${name}: seed ${seed} stays fixed`, async () => {

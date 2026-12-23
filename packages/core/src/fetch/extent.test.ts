@@ -180,10 +180,10 @@ describe("extent", () => {
     expect(x.found).toBe(149);
   });
 
-  it("T-BC-38 an empty page: the row before it is looked at first, then where the estimate says", () => {
+  it("T-BC-38 an empty page: the list ends there at first, then where the estimate says", () => {
     const x = createExtent();
     page(x, 1, 300, 130, { count: 120 });
-    expect(x.guess).toBe(299);
+    expect(x.guess).toBe(300);
     page(x, 2, 250, 130, { count: 120 });
     expect(x.guess).toBe(120);
     page(x, 3, 100, 130, { count: 120 });

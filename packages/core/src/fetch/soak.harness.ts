@@ -2345,6 +2345,16 @@ export const soak = async (
       await ops.linesRetry!();
       await quiet();
     }
+    if (failed) {
+      // A page that was cut short twice fails only now. Off screen it keeps its old rows, and its retry
+      // is offered when it gets there (D-P3-27). It may not keep anything on screen from loading.
+      const { rows } = grid.getSnapshot();
+      if (rows.some((r) => r.kind === "placeholder" && r.state === "loading"))
+        fail("rows that load for ever after a failure");
+      failed = false;
+      grid.refresh();
+      await quiet();
+    }
     const sent = log.length;
     await clock.run(3000, always);
     if (log.length !== sent) fail("a request at rest");

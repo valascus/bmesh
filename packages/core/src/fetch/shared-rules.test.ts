@@ -819,3 +819,49 @@ describe("an estimate that is too low (D-P3-34)", () => {
     }
   });
 });
+
+describe("found by the soak after the live modes", () => {
+  it("T-BC-45 children that come with their group load when reading the list of groups fails", async () => {
+    // Two groups of 60 rows, both open: the window has the end of the first and the second one.
+    const g = await open(
+      many(120, (i) => ({ region: i < 60 ? "R0" : "R1" })),
+      { groupBy: ["region"], inline: true },
+    );
+    for (const id of g.shown()) g.grid.toggleGroup(id);
+    await g.clock.run(1000);
+    g.log.length = 0;
+    g.net.result = "error";
+    g.grid.refresh({ mode: "revalidate" });
+    await g.clock.run(20); // the list is being read, and its answer will fail
+    g.net.result = "ok";
+    g.grid.setViewport({ scrollTop: 56 * ROW });
+    await g.clock.run(2000);
+    expect(g.log[0]).toMatchObject({ path: "" });
+    const states = g.grid.getSnapshot().rows.map((row) => row.kind);
+    expect(states).not.toContain("placeholder");
+    const sent = g.log.length;
+    await g.clock.run(5000);
+    expect(g.log).toHaveLength(sent);
+    // The list itself still offers its retry (D-P3-4).
+    g.grid.retry();
+    await g.clock.run(1000);
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+
+  it("T-BC-47 a scroll position past the end goes to the last row, not to the one before it", async () => {
+    // About 440 rows, 400 in fact. The new order is read at the end of the old extent.
+    const g = await open(many(400), { count: "approximate", maxPage: 70 });
+    g.grid.setViewport({ scrollTop: 429 * ROW });
+    g.grid.setSort([{ field: "n", direction: "desc" }]);
+    await g.clock.run(3000);
+    expect(g.grid._displayRows().size()).toBe(400);
+    expect(g.grid.getScroll().top).toBe((400 - 12) * ROW);
+    expect(g.shown().at(-1)).toBe("r0");
+    expect(g.problems()).toEqual([]);
+    const sent = g.log.length;
+    await g.clock.run(5000);
+    expect(g.log).toHaveLength(sent);
+    g.grid.destroy();
+  });
+});
