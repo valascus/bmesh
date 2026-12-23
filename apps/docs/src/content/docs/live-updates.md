@@ -12,6 +12,9 @@ the changed cells flash. `docs/guides/live-updates.md` describes that path.
 
 In a flat list a new value costs no request. Inserts, deletes and moves have the pages they shift read again.
 
+The first row on screen keeps its place when rows come, go or move above it: the scroll position changes with them.
+At the very top of the list a new row shows instead. A row that moves away by itself is not followed.
+
 A grouped view asks the server only when it has to, because counts, sums and groups are the server's:
 
 | Change                                                         | Requests                                                                                 |

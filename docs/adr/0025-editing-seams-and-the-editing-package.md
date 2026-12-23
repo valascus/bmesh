@@ -32,8 +32,8 @@ The loaded blocks are always the server's list, asked for in whole blocks. What 
 - **It goes when a place on screen has no row**, and the request for that place is what sends it. A prefetch never moves a row on screen: while a held row is in view none is sent. Rows on screen that are out of date for another reason are read again all the same with live patches: the held rows stay, drawn apart, and the list under them gets its steps first. When all held rows are out of view, they go with the prefetch.
 - **With live patches** the server's own steps for the held rows are kept in order and applied before the page that is needed, or before another row's insert, delete or move. A `row-delete` of a row whose saved values do not match the filter is its exit and not a deletion: the row stays held, and its editor open.
 - **Without them** nobody says where a row went. All loaded blocks in the window are read again with the new ones and land together, all or none, so no frame shows half of it. Blocks outside the window are read when they come on screen; where an old block and a new one meet, a place that is not sure loads. The held places are forgotten when the rows have landed, not when they are asked for. They are also forgotten with the blocks of their query: a view that is read anew has every row in its place.
-- **A row that is being edited or saved does not go.** It is drawn beside the neighbours that it had, and left out at its own place, until that is over and rows load again.
-- **The view stays.** When a row leaves from above the window, the scroll offset takes in its height, as after a refresh (INV-24). That also holds when the published rows start below the top of the screen, as after a quick scroll upwards, and when the save moves a row that is not loaded.
+- **A row that is being edited or saved does not go.** That is asked when the rows land, and not only when they are asked for. It is drawn beside the neighbours that it had, and left out at its own place, until that is over and rows load again.
+- **The view stays.** When a row leaves from above the window, the scroll offset takes in its height, as after a refresh (INV-24). Every flat list does that now, whoever moved the row; the held rows only say which rows are leaving, for the view does not follow those.
 - **The focus** goes with the row, or else to the row that is in its place now (INV-12). The grid does not scroll to it, and a screen reader hears that the row went.
 - **Nothing is read** for a row that cannot have moved, because the query names none of the fields that changed and has no computed column.
 - **Not held:** in a grouped view, whose groups are read again after a save (DV-12-8), and while live changes wait, where the move waits with them (ADR-0024).
@@ -74,7 +74,7 @@ The loaded blocks are always the server's list, asked for in whole blocks. What 
 
 ## Consequences
 
-- On a typical grid cells cost 24.7 KB gzip, new items 17.0 and both 37.5. Council r10 (Z3) set provisional ceilings of 23,330 B for cells and 18,140 B for new items (`PF-BUNDLE-EDITING`). **Cells are 1,984 B over theirs** (25,314 B), since held rows were built anew and corrected. The parts are in `docs/benchmarks/2026-12-23-editing-size.md`.
+- On a typical grid cells cost 25.1 KB gzip, new items 16.7 and both 37.5. Council r10 (Z3) set provisional ceilings of 23,330 B for cells and 18,140 B for new items (`PF-BUNDLE-EDITING`). **Cells are 2,376 B over theirs** (25,706 B), since held rows were built anew and corrected. The parts are in `docs/benchmarks/2026-12-23-editing-size.md`.
 - An app that edits cells has to wrap its adapter, and a server should remember the `key` of a draft and refuse a save with an old `token`.
 - Without live patches, a change of a colleague shows with the next read, and the count and the totals have a created row only then.
 - The server's own patch about a created row counts as a waiting change with `deferredLive()` (ADR-0024).

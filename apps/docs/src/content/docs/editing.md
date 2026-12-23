@@ -193,6 +193,8 @@ shows twice. A sort, a filter, a search or a refresh puts it in its place too.
 - What is on screen stays where it is. When a row leaves from above it, the scroll position changes by the
   height of that row.
 - A colleague's insert, delete or move does not end it.
+- Without live patches nobody says where a saved row went. When its real place is in rows that were read before, it
+  is missing there until those rows are read again, which happens when they come on screen.
 
 What the server gets for it, always in whole blocks:
 
