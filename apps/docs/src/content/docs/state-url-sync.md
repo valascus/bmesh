@@ -62,6 +62,7 @@ if (restored.ok) api.applyState(restored.value, { partial: true, onUnknownRef: "
 ```
 
 - The text is base64url of versioned JSON. `Date` and `bigint` values keep their type.
+- `deserializeState` also reads standard base64.
 - `deserializeState` never throws. Text over `MAX_SERIALIZED_STATE_LENGTH` (65,536 characters), an unknown
   version or anything that is not such a text is an error result. `serializeState` throws for a value that
   cannot be written, such as a function in a filter.
@@ -71,6 +72,19 @@ if (restored.ok) api.applyState(restored.value, { partial: true, onUnknownRef: "
   after `include`.
 - `getDefaultState(columns)` makes an empty state for the normalised columns. `stateEquals(a, b)` compares two
   states.
+
+## Saved states
+
+`api.getState()` returns the current version of the state. `applyState` and `initialState` also take older
+ones: `PersistedGridState` is `GridStateV1`, `GridStateV2` or `GridStateV3`. `migrateGridState(state)` makes
+the current one, if your code stores states and wants to read them. Sums that an older state names are dropped.
+
+| Type                      | What it is                                                                                |
+| ------------------------- | ----------------------------------------------------------------------------------------- |
+| `ClearableGridStatePatch` | What `applyState(patch, { partial: true })` takes: any field, or `undefined` to clear it. |
+| `ApplyStateOptions`       | `partial`, and `onUnknownRef`: `"error"` or `"drop"`.                                     |
+| `SerializeStateOptions`   | `include` and `exclude` of `serializeState`.                                              |
+| `GridStateSelection`      | The selection as a saved state holds it.                                                  |
 
 ## Limits
 

@@ -23,6 +23,8 @@ Both are read once, when the grid is created (`ApiExtension`).
 ## Export a file
 
 ```ts
+import { downloadBlob } from "@bmesh/react";
+
 const abort = new AbortController();
 const result = await api.exportData({
   format: "csv",
@@ -54,6 +56,32 @@ else downloadBlob(result.value.content, "payments.csv", "text/csv;charset=utf-8"
 The result has `rowCount` (`-1` for a file of a server that does not say it), `columnIds`, and `missingRowIds`
 for ticked rows that the server does not have any more. `readAt` is the time, in ms since 1970, at which the
 last answer came.
+
+### The export menu
+
+`BMeshExportMenu` of `@bmesh/base-ui` is a button with CSV, Excel and Print.
+
+```tsx
+import { BMeshExportMenu } from "@bmesh/base-ui";
+
+const menu = (
+  <BMeshExportMenu
+    api={api}
+    fileName="payments"
+    onResult={(result) => {
+      if (!result.ok) console.error(result.error.message);
+    }}
+  />
+);
+```
+
+| Prop (`BMeshExportMenuProps`) | What it does                                                                                               |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `api`                         | The grid.                                                                                                  |
+| `fileName`                    | The name without extension. Default `"export"`.                                                            |
+| `scope`                       | `"all-filtered"` (default), `"selection"` or `"loaded"`.                                                   |
+| `xlsxBuilder`                 | An `ExportContentBuilder`. Without it there is no Excel item.                                              |
+| `onResult`                    | Called after each export. The menu only downloads a file that is ready: say failures and queued jobs here. |
 
 ### Who makes the file
 
@@ -100,7 +128,9 @@ const result = await api.exportData({
   buildContent: ({ header, rawValues, columnTypes, timeZones }) =>
     buildExcelWorkbook({ header, rows: rawValues, columnTypes, timeZones }),
 });
-if (result.ok && result.value.textAmounts) warn(result.value.textAmounts);
+if (result.ok && result.value.kind !== "job" && result.value.textAmounts) {
+  warn(result.value.textAmounts);
+}
 ```
 
 An amount that is a decimal string becomes a number cell with the same decimals, so that a sum in the sheet
@@ -113,6 +143,33 @@ A sheet has no time zones, so a moment has the date and time that the grid shows
 the `timeZone` of the column's `dateFormat` (`timeZones`). A CSV file and a copy have it as ISO text in UTC.
 
 The grid works in pieces of a few milliseconds; a builder works in one.
+
+### The types, and writing a file yourself
+
+| Type                   | What it is                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------- |
+| `ExportDataOptions`    | The argument of `exportData`.                                                                           |
+| `ExportFormat`         | `"csv"`, `"xlsx"` or `"pdf"`. The grid writes CSV itself; the others need an adapter or `buildContent`. |
+| `ExportContentBuilder` | `buildContent`: returns a string, `Blob` or `Uint8Array`, or a promise of one.                          |
+| `ExportContentInput`   | What it gets: `columns`, `header`, `rows`, `rawValues`, `formattedValues`, `columnTypes`, `timeZones`.  |
+| `ExportResult`         | The result with a file (`kind: "download"`), without queued jobs.                                       |
+| `CsvBuilderOptions`    | `csv`: `delimiter` (`,`), `bom` (`false`), `newline` (`"\r\n"`).                                        |
+
+`buildCsv` of `@bmesh/core` writes CSV from values that you have (`BuildCsvInput`: `header`, `rows`,
+`columnTypes`, `options`), with the same quoting and formula guard. `sanitizeFormula(text)` is the guard alone:
+for text, never for numbers or amounts.
+
+```ts
+import { buildCsv, sanitizeFormula } from "@bmesh/core";
+
+const csv = buildCsv({ header: ["Reference"], rows: [["=1+1"]], options: { bom: true } });
+sanitizeFormula("=1+1"); // "'=1+1"
+```
+
+`buildExcelWorkbook` takes an `ExcelExportInput`: `sheetName`, `header`, `rows`, `columnTypes`, `timeZones` and
+`toneByCell(rowIndex, columnIndex)`, which names a tone for the fill of a cell. `toneToFill(tone)` is the colour
+of a tone as ARGB (`undefined` for another word), and `styleCell({ tone })` the `ExcelCellStyle` with that fill,
+for a workbook that you build with ExcelJS.
 
 ## Copy cells
 
@@ -152,3 +209,8 @@ are the texts that `cellCopy()` adds to the catalog.
 ## Print
 
 `printGrid(api)` renders every loaded row, opens the print dialog and restores the grid.
+
+`printGrid(api, options)` takes `PrintGridOptions`: `root`, the element with the class `bmesh` (by default the
+first one of the document, so pass it when a page has two grids), and `printClassName`, the class that the root
+has while printing (`bmesh-print-mode`). It returns a function that puts the grid back, which also happens by
+itself after printing.

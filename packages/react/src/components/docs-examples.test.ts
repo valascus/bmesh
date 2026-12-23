@@ -14,15 +14,20 @@ const PAGES = [
   "packages/react/README.md",
   `${DOCS}/actions-context-menu.md`,
   `${DOCS}/adapters.md`,
+  `${DOCS}/columns.md`,
+  `${DOCS}/composition.md`,
   `${DOCS}/conditional-formatting.md`,
+  `${DOCS}/export-print.md`,
   `${DOCS}/finance.md`,
   `${DOCS}/i18n.md`,
+  `${DOCS}/interaction.md`,
+  `${DOCS}/lifecycle.md`,
   `${DOCS}/select-all.md`,
   `${DOCS}/state-url-sync.md`,
 ];
 
-/** Not an example to copy as a whole: the body of a component, with its `return`. */
-const FRAGMENT = "return stale ?";
+/** Not examples to copy as a whole: the body of a component with its `return`, and an outline with `…`. */
+const FRAGMENTS = ["return stale ?", "<div ref={place} />", "=> …} />"];
 
 /**
  * What the pages leave to the reader. These are globals, so that an example that declares one of
@@ -56,6 +61,17 @@ declare const deleteRow: (row: Row) => void;
 declare const sendSelected: (selection: import("@bmesh/core").Selection<Row>) => void;
 declare const closeOnServer: (selection: import("@bmesh/core").Selection<Row>) => Promise<void>;
 declare const readToken: () => string;
+declare const toast: (outcome: unknown, cells: unknown) => void;
+declare const setProgress: (exported: number, total: number | undefined) => void;
+declare const showError: (error: unknown) => void;
+declare const showQueued: (jobId: string | undefined) => void;
+declare const warn: (cells: unknown) => void;
+declare const showPanel: (rowId: unknown) => void;
+declare const openDetails: (rowId: unknown) => void;
+declare const Details: (props: { row: unknown }) => null;
+declare const paintRow: (state: unknown) => void;
+declare const nextAdapter: import("@bmesh/core").Adapter<Row>;
+declare const tenantId: string;
 declare function fetchPage(
   query: import("@bmesh/core").Query<Row>,
   options: { signal: AbortSignal | undefined; etag: string | undefined },
@@ -78,7 +94,7 @@ const examples = (): Map<string, string> => {
     const blocks = [...readFileSync(`${root}${page}`, "utf8").matchAll(/```tsx?\n([\s\S]*?)```/g)];
     expect(blocks.length, page).toBeGreaterThan(0);
     blocks.forEach(([, code], index) => {
-      if (code!.includes(FRAGMENT)) return;
+      if (FRAGMENTS.some((fragment) => code!.includes(fragment))) return;
       // `export {}`: every example is a module of its own, also one without an import.
       const name = `${page.replace(/\W/g, "-")}-${index + 1}.example.tsx`;
       found.set(`${root}packages/react/src/components/${name}`, `${code!}\nexport {};\n`);
