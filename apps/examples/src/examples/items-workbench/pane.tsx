@@ -124,12 +124,12 @@ const PaneToolbar = ({
     const result = await model.exporting.run({ format: "csv" });
     if (!result.ok) return notify(`Nothing was copied: ${result.error.message}`);
     const { content, rowCount } = result.value;
-    try {
-      await navigator.clipboard.writeText(await new Response(content as BodyInit).text());
-      notify(`Copied ${(rowCount ?? 0).toLocaleString("en-GB")} rows as CSV`);
-    } catch {
-      notify("Copy was blocked by the browser");
-    }
+    const text = await new Response(content as BodyInit).text();
+    const rows = (rowCount ?? 0).toLocaleString("en-GB");
+    await navigator.clipboard.writeText(text).then(
+      () => notify(`Copied ${rows} rows as CSV`),
+      () => notify("Copy was blocked by the browser"),
+    );
   };
   return (
     <div role="toolbar" aria-label={`${name} toolbar`} className="iw-toolbar">

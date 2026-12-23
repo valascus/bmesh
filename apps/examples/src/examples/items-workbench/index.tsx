@@ -47,6 +47,7 @@ import {
   type ViewBook,
 } from "./page-view";
 import { Pane } from "./pane";
+import { PopupContainer } from "./popup";
 import { combine, useSelectionSummary } from "./selection-summary";
 import { createItemsServer, type ActTarget, type ItemsServer, type ServerMode } from "./server";
 import { SidePanel, useHeightOf } from "./side-panel";
@@ -93,6 +94,7 @@ const useItemsGrid = ({
   actions,
   notify,
   initial,
+  portalContainer,
 }: {
   pane: PaneKind;
   server: ItemsServer;
@@ -101,6 +103,7 @@ const useItemsGrid = ({
   actions: readonly RowAction<Item>[];
   notify: (message: string) => void;
   initial: ViewState | undefined;
+  portalContainer: HTMLElement | null;
 }): GridApi<Item> => {
   const { density, banded, lines } = useLook();
   const [options] = useState(() => ({
@@ -127,6 +130,7 @@ const useItemsGrid = ({
     selectionPolicy: Sel.policies.itemsPage,
     density: DENSITIES[density],
     look: { banded, lines },
+    portalContainer,
     enabled,
   });
 };
@@ -199,7 +203,9 @@ export const ItemsWorkbenchExample = () => {
     },
   ]);
 
-  const shared = { server, requestScheduler, actions, notify };
+  /** Menus and dialogs open in here, so they have the theme of the page. */
+  const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
+  const shared = { server, requestScheduler, actions, notify, portalContainer };
   const standard = useItemsGrid({
     ...shared,
     pane: "standard",
@@ -406,123 +412,126 @@ export const ItemsWorkbenchExample = () => {
   const headerHeight = useHeightOf(headerRef);
 
   return (
-    <div className="iw-page" data-bmesh-theme={theme} data-panel={openPane !== undefined}>
-      <header ref={headerRef} className="iw-header">
-        <h1>Items</h1>
-        <ViewsMenu
-          book={book}
-          isDirty={isDirty}
-          canSave={text !== undefined}
-          onDefault={() => applyView(DEFAULT_PAGE, DEFAULT_VIEW)}
-          onApply={(name) => {
-            const saved = book.saved.find((candidate) => candidate.name === name);
-            const read = saved && fromShareString(saved.text);
-            if (read?.ok) applyView(read.value.view, name);
-            else notify("This is not a view of this page");
-          }}
-          onSave={(name) => {
-            if (text === undefined) return;
-            const others = book.saved.filter((saved) => saved.name !== name);
-            keepBook({ saved: [...others, { name, text }], name, baseline: view });
-          }}
-          onDelete={(name) =>
-            keepBook({ ...book, saved: book.saved.filter((saved) => saved.name !== name) })
-          }
-        />
-        <ShareMenu
-          text={text}
-          notify={notify}
-          onApply={(received) => applyView(received, "Shared view")}
-        />
-        <span className="iw-spacer" />
-        {shell.layout === "standard" ? null : (
-          <label>
-            <input
-              type="checkbox"
-              checked={shell.linked}
-              onChange={(event) => changeShell({ ...shell, linked: event.currentTarget.checked })}
-            />{" "}
-            Link tables
-          </label>
-        )}
-        <div role="radiogroup" aria-label="Layout">
-          {LAYOUTS.map((layout: Layout) => (
-            <label key={layout}>
+    <PopupContainer value={portalContainer}>
+      <div className="iw-page" data-bmesh-theme={theme}>
+        <header ref={headerRef} className="iw-header">
+          <h1>Items</h1>
+          <ViewsMenu
+            book={book}
+            isDirty={isDirty}
+            canSave={text !== undefined}
+            onDefault={() => applyView(DEFAULT_PAGE, DEFAULT_VIEW)}
+            onApply={(name) => {
+              const saved = book.saved.find((candidate) => candidate.name === name);
+              const read = saved && fromShareString(saved.text);
+              if (read?.ok) applyView(read.value.view, name);
+              else notify("This is not a view of this page");
+            }}
+            onSave={(name) => {
+              if (text === undefined) return;
+              const others = book.saved.filter((saved) => saved.name !== name);
+              keepBook({ saved: [...others, { name, text }], name, baseline: view });
+            }}
+            onDelete={(name) =>
+              keepBook({ ...book, saved: book.saved.filter((saved) => saved.name !== name) })
+            }
+          />
+          <ShareMenu
+            text={text}
+            notify={notify}
+            onApply={(received) => applyView(received, "Shared view")}
+          />
+          <span className="iw-spacer" />
+          {shell.layout === "standard" ? null : (
+            <label>
               <input
-                type="radio"
-                name="iw-layout"
-                checked={shell.layout === layout}
-                onChange={() => changeShell({ ...shell, layout })}
+                type="checkbox"
+                checked={shell.linked}
+                onChange={(event) => changeShell({ ...shell, linked: event.currentTarget.checked })}
               />{" "}
-              {LAYOUT_NAMES[layout]}
+              Link tables
             </label>
+          )}
+          <div role="radiogroup" aria-label="Layout">
+            {LAYOUTS.map((layout: Layout) => (
+              <label key={layout}>
+                <input
+                  type="radio"
+                  name="iw-layout"
+                  checked={shell.layout === layout}
+                  onChange={() => changeShell({ ...shell, layout })}
+                />{" "}
+                {LAYOUT_NAMES[layout]}
+              </label>
+            ))}
+          </div>
+        </header>
+
+        <div className={`iw-layout iw-layout-${shell.layout}`}>
+          {panes.map((pane) => (
+            <Pane
+              key={pane}
+              pane={pane}
+              api={apis[pane]}
+              name={NAMES[pane]}
+              actions={actions}
+              applyUpdates={applyUpdates}
+              notify={notify}
+            />
           ))}
         </div>
-      </header>
-
-      <div className={`iw-layout iw-layout-${shell.layout}`}>
-        {panes.map((pane) => (
-          <Pane
-            key={pane}
-            pane={pane}
-            api={apis[pane]}
-            name={NAMES[pane]}
-            actions={actions}
-            applyUpdates={applyUpdates}
-            notify={notify}
+        <div className="iw-bulk-place">
+          <BulkBar
+            selection={selection}
+            pending={pending}
+            onAct={(kind) => void act(kind)}
+            onClear={clearSelection}
           />
-        ))}
-      </div>
-      <div className="iw-bulk-place">
-        <BulkBar
-          selection={selection}
-          pending={pending}
-          onAct={(kind) => void act(kind)}
-          onClear={clearSelection}
-        />
-      </div>
-      {openPane === undefined ? null : (
-        <SidePanel api={apis[openPane]} rowId={openIds[openPane]!} top={headerHeight} />
-      )}
-      <div role="status" className="iw-toast">
-        {toast}
-      </div>
+        </div>
+        {openPane === undefined ? null : (
+          <SidePanel api={apis[openPane]} rowId={openIds[openPane]!} top={headerHeight} />
+        )}
+        <div role="status" className="iw-toast">
+          {toast}
+        </div>
 
-      <section className="iw-demo" aria-label="Demo controls">
-        <label>
-          Theme{" "}
-          <select
-            value={theme}
-            onChange={(event) => setTheme(event.currentTarget.value as "light" | "dark")}
-          >
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </select>
-        </label>
-        <label>
-          Server{" "}
-          <select
-            value={serverMode}
-            onChange={(event) => {
-              const next = event.currentTarget.value as ServerMode;
-              setServerMode(next);
-              server.setMode(next);
-              for (const pane of opened) {
-                // A failure keeps the rows that are there; the other states begin again.
-                apis[pane].refresh({ mode: next === "error" ? "revalidate" : "reset" });
-              }
-            }}
-          >
-            <option value="data">Has items</option>
-            <option value="loading">Does not answer yet</option>
-            <option value="empty">Has no items</option>
-            <option value="error">Fails</option>
-          </select>
-        </label>
-        <button type="button" onClick={() => server.autoMatch()}>
-          Somebody matches items
-        </button>
-      </section>
-    </div>
+        <section className="iw-demo" aria-label="Demo controls">
+          <label>
+            Theme{" "}
+            <select
+              value={theme}
+              onChange={(event) => setTheme(event.currentTarget.value as "light" | "dark")}
+            >
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </label>
+          <label>
+            Server{" "}
+            <select
+              value={serverMode}
+              onChange={(event) => {
+                const next = event.currentTarget.value as ServerMode;
+                setServerMode(next);
+                server.setMode(next);
+                for (const pane of opened) {
+                  // A failure keeps the rows that are there; the other states begin again.
+                  apis[pane].refresh({ mode: next === "error" ? "revalidate" : "reset" });
+                }
+              }}
+            >
+              <option value="data">Has items</option>
+              <option value="loading">Does not answer yet</option>
+              <option value="empty">Has no items</option>
+              <option value="error">Fails</option>
+            </select>
+          </label>
+          <button type="button" onClick={() => server.autoMatch()}>
+            Somebody matches items
+          </button>
+        </section>
+      </div>
+      <div ref={setPortalContainer} className="iw-popups" data-bmesh-theme={theme} />
+    </PopupContainer>
   );
 };

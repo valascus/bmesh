@@ -1,3 +1,4 @@
+import { useId } from "react";
 import type { PageSelection } from "./selection-summary";
 
 const number = (value: number): string => value.toLocaleString("en-GB");
@@ -18,6 +19,46 @@ export const refusalOf = (
     : "Only outstanding items can be matched";
 };
 
+/** An act. It keeps the focus when it cannot run, and says why. */
+const ActButton = ({
+  kind,
+  reason,
+  isBusy,
+  isWaiting,
+  onAct,
+}: {
+  kind: "match" | "unmatch";
+  /** Why it cannot run. */
+  reason: string | undefined;
+  isBusy: boolean;
+  isWaiting: boolean;
+  onAct: (kind: "match" | "unmatch") => void;
+}) => {
+  const id = useId();
+  const isOff = reason !== undefined || isWaiting || isBusy;
+  return (
+    <>
+      <button
+        type="button"
+        aria-disabled={isOff || undefined}
+        aria-describedby={reason === undefined ? undefined : id}
+        aria-busy={isBusy || undefined}
+        title={reason}
+        onClick={() => {
+          if (!isOff) onAct(kind);
+        }}
+      >
+        {kind === "match" ? "Match" : "Unmatch"}
+      </button>
+      {reason === undefined ? null : (
+        <span id={id} className="iw-hidden">
+          {reason}
+        </span>
+      )}
+    </>
+  );
+};
+
 /** What is selected in all the lists on screen, and what can be done with it. */
 export const BulkBar = ({
   selection,
@@ -32,32 +73,6 @@ export const BulkBar = ({
 }) => {
   const { count, isExact, hidden, sides, variance, stale, failed } = selection;
   if (count === 0) return null;
-  const button = (kind: "match" | "unmatch", label: string) => {
-    const reason = refusalOf(kind, selection);
-    const id = `iw-${kind}-reason`;
-    return (
-      <>
-        <button
-          type="button"
-          // It keeps the focus, and says why it does nothing.
-          aria-disabled={reason !== undefined || stale || pending !== undefined || undefined}
-          aria-describedby={reason === undefined ? undefined : id}
-          aria-busy={pending === kind || undefined}
-          title={reason}
-          onClick={() => {
-            if (reason === undefined && !stale && pending === undefined) onAct(kind);
-          }}
-        >
-          {label}
-        </button>
-        {reason === undefined ? null : (
-          <span id={id} className="iw-hidden">
-            {reason}
-          </span>
-        )}
-      </>
-    );
-  };
   return (
     <div role="region" aria-label="Selected items" className="iw-bulk">
       <button type="button" onClick={onClear}>
@@ -74,8 +89,16 @@ export const BulkBar = ({
         </span>
         {failed ? " (could not be read)" : ""}
       </span>
-      {button("match", "Match")}
-      {button("unmatch", "Unmatch")}
+      {(["match", "unmatch"] as const).map((kind) => (
+        <ActButton
+          key={kind}
+          kind={kind}
+          reason={refusalOf(kind, selection)}
+          isBusy={pending === kind}
+          isWaiting={stale || pending !== undefined}
+          onAct={onAct}
+        />
+      ))}
     </div>
   );
 };

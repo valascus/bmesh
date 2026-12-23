@@ -33,10 +33,10 @@ const NAMES = { standard: "Items", bank: "Bank items", ledger: "Ledger items" } 
 /** Opens the page and waits for the rows of its lists. `query` is added to the address. */
 export const open = async (
   page: Page,
-  { query = "", panes = ["standard"] as readonly PaneKind[] } = {},
+  { query = "", latency = 30, panes = ["standard"] as readonly PaneKind[] } = {},
 ): Promise<void> => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`/?example=items-workbench&latency=30${query}`);
+  await page.goto(`/?example=items-workbench&latency=${latency}${query}`);
   for (const pane of panes) await expect(rows(page, pane).first()).toBeVisible();
 };
 export const openLayout = async (page: Page, layout: "Split" | "Stack"): Promise<void> => {
@@ -85,7 +85,8 @@ export const dialog = (page: Page): Locator => page.locator("[data-bmesh-toolbar
 /** The text of a column in the rows that are drawn, from the top. */
 export const texts = (page: Page, column: string, pane: PaneKind = "standard"): Promise<string[]> =>
   viewport(page, pane)
-    .locator(`[role="gridcell"][data-bmesh-column-id="${column}"]`)
+    // Not the cells that the grid measures its font with.
+    .locator(`[data-bmesh-row-id] [role="gridcell"][data-bmesh-column-id="${column}"]`)
     .evaluateAll((cells) =>
       cells
         .map((c) => ({ top: c.getBoundingClientRect().top, text: c.textContent ?? "" }))
