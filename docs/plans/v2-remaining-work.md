@@ -152,6 +152,8 @@ No request for a re-render, a resize, a column move or a selection; no duplicate
 
 The council asked for it before row mode. Go through the sessions branch by branch, **the session of new items first**, because row mode has a source of drafts as it has. Take out only what a test shows to be dead or double. A branch that a review brought stays, unless the test of that finding passes without it. An independent reviewer reads each removal. The new module of 5.1 (about 8.9 KB minified) is part of the hunt.
 
+**Done for the session of new items** (2026-12-23): 1,712 B minified and 328 B gzip less, with the fixes of the review in it. Still to do: the session of cells with the module of 5.1.
+
 ### 5.3 Row mode of `@bmesh/editing`
 
 The design is in [`row-mode.md`](./row-mode.md), the price and the council's decision in [`row-mode-council.md`](./row-mode-council.md): 16,400 B gzip, provisional. Before it is built: the owner answers the questions of the design, the split of the texts (on the branch of 5.1) lands, and two small trials are done: late checks, and a scroll with 200 open rows.
@@ -222,11 +224,7 @@ The owner wants these fixed before the rest of 5.4 (2026-12-23).
 
 Found on 2026-12-23, also open:
 
-- T-CR-01: on a busy computer the focused field of a new item can end up off screen. The scroll handler of `draft-host.ts` copies the old position of the list over the band that the focus had just scrolled.
-- When the app removes a new item from a listener of the store while `create()` is checking, it is still sent, as an empty item.
-- A session of new items whose view nobody has read tells its listeners about unrelated changes of the grid.
 - In a custom editor of a new item that is a plain `div`, the grid takes Enter, Space, Home and the down arrow (`use-grid-interactions.ts`, where it asks whether a control has the focus). No test yet.
-- The text of an edit that waits (`--bmesh-editing-pending-color`) is `GrayText`: too faint on a Mac, as the muted text was.
 
 Tests that failed once or twice on a very busy computer and pass alone: "a change of one column renders each row once" (`column-model.test.tsx`), T-EX-01 and T-EX-05 (`cell-copy.test.tsx`, order of announcements), T-CR-18 (timing). Make each wait for its result rather than for a time.
 
