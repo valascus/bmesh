@@ -27,7 +27,7 @@ const keyOf = (kind: ColumnsChangeEvent["kind"]): LinkColumnsKey =>
   kind === "width" ? "widths" : kind;
 
 const isSystem = (column: NormalizedColumn<unknown>): boolean =>
-  column.kind === "schema" ? column.column.system === true : column.overlay.type === "actions";
+  column.kind === "schema" ? column.column.system === true : column.overlay.type !== "custom";
 
 const isLockedVisible = (column: NormalizedColumn<unknown>): boolean =>
   column.kind === "schema" && column.column.lockVisible === true;

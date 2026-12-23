@@ -29,10 +29,10 @@ export default defineConfig({
       },
     },
     // Scaled scroll (PF-MAXROWS, a browser limit), the tab stops (R-NFR-14) and editing are checked in
-    // Firefox too.
+    // Firefox too, and so is the checkbox column.
     {
       name: "firefox",
-      testMatch: /(render-gates\.perf|keyboard|bmesh-editing.*)\.spec\.ts/,
+      testMatch: /(render-gates\.perf|keyboard|bmesh-editing.*|bmesh-selection-column)\.spec\.ts/,
       grep: /T-PF-08|in Firefox|bmesh-editing/,
       use: {
         ...devices["Desktop Firefox"],

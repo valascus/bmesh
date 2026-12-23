@@ -108,6 +108,7 @@ const MOVE_REASSERT_LIMIT_MS = 1_000;
 const INNER_CONTROL = "a[href],button,input,select,textarea,[data-bmesh-interactive]";
 /** The controls that widget mode reaches: a chevron acts for its cell instead. */
 const WIDGET_CONTROL = `:is(${INNER_CONTROL}):not(${GROUP_TOGGLE})`;
+const CHECKBOX = 'input[type="checkbox"]';
 const EDITOR = "[data-bmesh-editor]";
 const MENU = '[role="menu"],[role="dialog"],[role="listbox"]';
 
@@ -279,11 +280,12 @@ export const createGridInteractions = <TRow>(
   const copySelection = (): void => {
     const range = selectedRangeForCopy(api);
     const snapshot = api.getSnapshot();
-    if (!range) {
+    const result = range && buildTsvForRange({ api, snapshot, range });
+    // A checkbox alone is nothing to copy either.
+    if (!result || (result.ok && !result.columnCount)) {
       announce(formatLiveAnnouncement({ kind: "copyEmpty" }, snapshot));
       return;
     }
-    const result = buildTsvForRange({ api, snapshot, range });
     if (!result.ok) {
       announce(formatBlockedCopyAnnouncement(snapshot));
       return;
@@ -531,25 +533,20 @@ export const createGridInteractions = <TRow>(
         );
         return;
       case "select-all": {
-        const checkbox = element?.querySelector<HTMLElement>('input[type="checkbox"]');
-        if (checkbox) checkbox.click();
-        else selectAllMatching();
+        element?.querySelector<HTMLElement>(CHECKBOX)?.click();
         return;
       }
       case "select-all-matching":
         selectAllMatching();
         return;
       case "toggle-row-selection":
-        if (isDataRow(rowId)) toggleRowSelection(api, rowId);
+        if (isSelectable(rowId)) toggleRowSelection(api, rowId);
         return;
       case "toggle-group-selection":
-        element
-          ?.closest("[data-bmesh-row-id]")
-          ?.querySelector<HTMLElement>('input[type="checkbox"]')
-          ?.click();
+        element?.closest("[data-bmesh-row-id]")?.querySelector<HTMLElement>(CHECKBOX)?.click();
         return;
       case "range-from-anchor":
-        if (isDataRow(rowId)) selectTo(rowId);
+        if (isSelectable(rowId)) selectTo(rowId);
         return;
       case "expand-group":
       case "collapse-group":
@@ -714,9 +711,7 @@ export const createGridInteractions = <TRow>(
         editorOpen: editState?.phase === "editing",
         menuOpen: false,
         widgetMode,
-        selectionColumn:
-          cellElement?.getAttribute("data-bmesh-column-type") === "selection" ||
-          (rowKind === "header" && cellElement?.querySelector('input[type="checkbox"]') != null),
+        selectionColumn: rowKind === "header" && cellElement?.querySelector(CHECKBOX) != null,
         get sortable() {
           const column = api.getNormalizedColumns?.().find(({ id }) => id === columnId);
           return (
@@ -792,6 +787,11 @@ export const createGridInteractions = <TRow>(
     const kind = api.getRenderRow(rowId)?.kind as string | undefined;
     return kind === undefined || kind === "data";
   };
+  const isSelectable = (rowId: string): boolean => {
+    const { isRowSelectable } = policy();
+    const row = isRowSelectable && api.getRow(rowId);
+    return isDataRow(rowId) && (!row || isRowSelectable!(row));
+  };
   /** A child row: it opens like a data row, but is never selected or edited. */
   const isLine = (rowId: string): boolean => {
     const row = api.getRenderRow(rowId);
@@ -800,7 +800,8 @@ export const createGridInteractions = <TRow>(
 
   const rowClick = (rowId: string, event: ClickEventLike): void => {
     const snapshot = api.getSnapshot();
-    const mode = isLine(rowId) && policy().rowClick !== "open" ? "none" : policy().rowClick;
+    const { rowClick: click } = policy();
+    const mode = click === "open" || isSelectable(rowId) ? click : "none";
     if (mode === "open") {
       // §8.17.1 exclusions: Shift, double-click, interactive target, a multi-cell range.
       if (!event.shiftKey && event.detail <= 1 && !hasMultiCellRange(snapshot.cellRanges)) {
@@ -956,6 +957,7 @@ export const createGridInteractions = <TRow>(
         if (!isDataRow(cell.rowId)) return;
         if (
           policy().contextMenuSelection === "select-if-unselected" &&
+          isSelectable(cell.rowId) &&
           !api.isRowSelected(cell.rowId)
         ) {
           replaceRowSelection(api, cell.rowId);

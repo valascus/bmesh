@@ -2,7 +2,7 @@ import { Sel } from "@bmesh/core";
 import { Profiler, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Adapter, GridApi } from "@bmesh/core";
-import { BMesh, useGridApi } from "@bmesh/react";
+import { BMesh, selectionColumn, useGridApi } from "@bmesh/react";
 import "@bmesh/react/styles.css";
 import "@bmesh/themes/tokens.css";
 import "@bmesh/themes/light.css";
@@ -23,6 +23,17 @@ import {
 import "./perf.css";
 
 const ROW_HEIGHT = 28;
+
+/**
+ * For `scroll-trace.mjs --dirs with=<build>?boxes`: `boxes` is the checkbox column, `pinned` the first
+ * column pinned, which is what any pinned column costs.
+ */
+const query = new URLSearchParams(location.search);
+const columns = query.has("boxes")
+  ? [selectionColumn<PerfRow>()]
+  : query.has("pinned")
+    ? [{ id: "id", pinned: "start" as const }]
+    : undefined;
 
 let rowsFetched = 0;
 
@@ -61,6 +72,7 @@ const Grid = ({ options }: { options: MountOptions }) => {
     adapter: gridAdapter,
     getRowId: perfGetRowId,
     rowHeight: ROW_HEIGHT,
+    ...(columns && { columns }),
     ...(options.grouped
       ? {
           initialState: {
@@ -108,7 +120,7 @@ const host: PerfHost = {
   },
   scroller: viewport,
   hasRows() {
-    const first = document.querySelector('.bmesh-viewport [role="gridcell"]');
+    const first = document.querySelector('.bmesh-viewport [role="row"]');
     return (first?.textContent ?? "") !== "";
   },
   firstRowKey() {

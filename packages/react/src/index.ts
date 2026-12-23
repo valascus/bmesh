@@ -60,6 +60,8 @@ export { useUrlState } from "./hooks/use-url-state";
 export { useViewState } from "./hooks/use-view-state";
 export type { UseViewStateResult } from "./hooks/use-view-state";
 export type { UseUrlStateOptions } from "./hooks/use-url-state";
+export { SELECTION_COLUMN_ID, selectionColumn } from "./selection/selection-column";
+export type { SelectionColumnOptions } from "./selection/selection-column";
 export { useSelectionBanner } from "./selection/use-selection-banner";
 export type { SelectionBannerContext, SelectionBannerCopy } from "./selection/use-selection-banner";
 export type { ActionsCellProps } from "./components/actions-cell";

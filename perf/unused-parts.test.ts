@@ -18,12 +18,13 @@ const modulesOf = (scenario: string): ReadonlyMap<string, number> => {
   );
 };
 const CORE = "packages/core/src/";
+const CHECKBOXES = "packages/react/src/selection/selection-column.tsx";
 /** Bundling takes 0.1 s, but reads every source file: 1 run in 98 waited 15 s for a busy disk. */
 const BUNDLING_MS = 120_000;
 
 describe("parts that a grid bundles only when it uses them", () => {
   it.each(["a-typical", "b-core-only"])(
-    "%s has no editing, child rows or views",
+    "%s has no editing, child rows, views or checkbox column",
     (scenario) => {
       const modules = modulesOf(scenario);
       expect(modules.get(`${CORE}grid/create-grid.ts`)).toBeGreaterThan(1_000);
@@ -31,6 +32,7 @@ describe("parts that a grid bundles only when it uses them", () => {
       expect(modules.get(`${CORE}editing/edit-seams.ts`)).toBeLessThan(200);
       expect(modules.get(`${CORE}rows/child-rows.ts`) ?? 0).toBe(0);
       expect(modules.get(`${CORE}view-state/view-state-controller.ts`) ?? 0).toBe(0);
+      expect(modules.get(CHECKBOXES) ?? 0).toBe(0);
     },
     BUNDLING_MS,
   );
@@ -42,6 +44,12 @@ describe("parts that a grid bundles only when it uses them", () => {
       expect(modules.get(`${CORE}rows/child-rows.ts`)).toBeGreaterThan(1_000);
       expect(modules.get(`${CORE}view-state/view-state-controller.ts`)).toBeGreaterThan(1_000);
     },
+    BUNDLING_MS,
+  );
+
+  it(
+    "a page with the checkbox column has it",
+    () => void expect(modulesOf("p-product-page").get(CHECKBOXES)).toBeGreaterThan(1_000),
     BUNDLING_MS,
   );
 });

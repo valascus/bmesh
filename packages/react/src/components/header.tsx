@@ -22,7 +22,8 @@ import {
   type ColumnReorderTarget,
   type ColumnReorderZone,
 } from "../column-ui/reorder";
-import { columnHeaderOf } from "../columns/column-facts";
+import { columnHeaderOf, visibleColumnsOf } from "../columns/column-facts";
+import { overlayOf } from "./body/custom-cell";
 import { handleHeaderContextMenu } from "../interactions/context-menu-events";
 import { cssEscape } from "../interactions/css-escape";
 import { readMessage } from "../i18n/read-message";
@@ -112,8 +113,6 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
   >(undefined);
   const dragCleanupRef = useRef<(() => void) | undefined>(undefined);
   const sort = api.getState().sort;
-  const visibleColumnCount =
-    startCount + columnLayout.visibleMain.length + columnLayout.visibleEnd.length;
 
   const messages: MessageReader = (key, fallback) => readMessage(snapshot.messages, key, fallback);
   const announceResult = (result: AdapterResult<void>): AdapterResult<void> => {
@@ -246,6 +245,11 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     style?: React.CSSProperties,
   ) => {
     const width = columnLayout.widths[column.id] ?? 120;
+    const own = overlayOf(column)?.renderHeader?.({ api, announce: onAnnounce });
+    if (own) {
+      const place = { column, ariaColIndex, width, style };
+      return <HeaderCell<TRow> key={column.id} {...place} label={own} />;
+    }
     const label = columnHeaderOf(column);
     const actions = makeActions(column);
     const field = fieldForSort(column);
@@ -272,7 +276,8 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
       canGroup,
       grouped,
       width,
-      canHide: visibleColumnCount > 1,
+      // A row of nothing but checkboxes is no grid.
+      canHide: visibleColumnsOf(columnLayout).filter((c) => !overlayOf(c)?.renderHeader).length > 1,
       messages,
       actions,
     };

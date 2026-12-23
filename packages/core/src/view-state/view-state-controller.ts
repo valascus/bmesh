@@ -52,7 +52,9 @@ const createViewStateController = <TRow>(
   let storeUnsubscribe: (() => void) | undefined;
   let lastNotified: ViewState | undefined;
   let origin: "user" | "api" = "user";
-  const columnIdsForView = (): readonly string[] => columns.columns().map((c) => c.id);
+  /** The checkbox column is no part of a view. */
+  const columnIdsForView = (): readonly string[] =>
+    columns.columns().flatMap((c) => (c.overlay?.type === "selection" ? [] : [c.id]));
 
   const getViewState = (): ViewState => {
     const c = viewStateCache;

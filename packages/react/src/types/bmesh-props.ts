@@ -17,7 +17,6 @@ import type {
   Selection,
   SortClause,
   TotalCountPrecision,
-  TriState,
 } from "@bmesh/core";
 import type { ReactNode } from "react";
 import type { CustomRendererRegistry } from "./react-column-overlay";
@@ -167,13 +166,7 @@ export interface GroupRowRenderContext<TRow, TMeta = unknown> {
   readonly expanded: boolean;
   /** Load state of the children: "unloaded" while collapsed. */
   readonly status: GroupTreeNodeStatus;
-  /** Always "none" until group selection lands. */
-  readonly selection: TriState;
-  /** Always false until group selection lands. */
-  readonly selectable: boolean;
   toggleExpanded(): void;
-  /** Does nothing until group selection lands. */
-  toggleSelection(): void;
   /** Requests the failed blocks again. */
   retry(): void;
   /** Spread on a custom toggle button to keep the keyboard and ARIA. */
@@ -183,13 +176,12 @@ export interface GroupRowRenderContext<TRow, TMeta = unknown> {
     readonly onClick: () => void;
     readonly tabIndex: -1;
   };
-  /** Spread on a custom checkbox. */
-  readonly checkboxProps: {
-    readonly "aria-checked": boolean | "mixed";
-    readonly "aria-label": string;
-    readonly onClick: () => void;
-    readonly tabIndex: -1;
-  };
+  /**
+   * Spread on an empty `<span>`: the place of the group's checkbox. The column of `selectionColumn()`
+   * puts it there and keeps its state, which changes without a render of the row. A grid without that
+   * column shows nothing there.
+   */
+  readonly checkboxProps: { readonly "data-bmesh-group-checkbox": string; readonly hidden: true };
   /**
    * Cells lined up with the columns, for subtotals. `render` runs once per visible column after the
    * first; a column it returns nothing for gets no cell. Call it while `renderGroupRow` runs, not
