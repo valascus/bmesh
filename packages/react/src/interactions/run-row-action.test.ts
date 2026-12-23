@@ -52,6 +52,26 @@ describe("runRowActionWithConfirm", () => {
     expect(runner.runRow).toHaveBeenCalledTimes(1);
   });
 
+  it("takes a dialog that rejects for a no, and can be asked again", async () => {
+    const runner = makeRunner();
+    const confirming = new Set<string>();
+    const ask = (requestConfirm: () => Promise<boolean>) =>
+      runRowActionWithConfirm({
+        runner,
+        action: action({ requiresConfirm: true }),
+        row: { id: "a" },
+        rowId: "a",
+        closeMenu: () => {},
+        requestConfirm,
+        confirming,
+      });
+    // The buttons have no `catch`: a rejection would be one that nobody handles.
+    await expect(ask(() => Promise.reject(new Error("not loaded")))).resolves.toBeUndefined();
+    expect(runner.runRow).not.toHaveBeenCalled();
+    await ask(() => Promise.resolve(true));
+    expect(runner.runRow).toHaveBeenCalledTimes(1);
+  });
+
   it("defers to requestConfirm and only runs when confirmed", async () => {
     const runner = makeRunner();
     const requestConfirm = vi.fn(() => Promise.resolve(true));

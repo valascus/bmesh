@@ -1,4 +1,4 @@
-import type { BulkAction, GridApi, Selection } from "@bmesh/core";
+import { resolveBulkActionState, type BulkAction, type GridApi, type Selection } from "@bmesh/core";
 import type { ConfirmRequest, ConfirmSelection } from "../hooks/use-confirm-dialog-state";
 import { isWholeMatch, shownCount } from "../selection/shown-count";
 import type { ActionRunner } from "./action-runner";
@@ -25,8 +25,9 @@ const isEmpty = <TRow>({ base, rules, include }: Selection<TRow>): boolean =>
 /**
  * Run a bulk action on the selection of the grid. One with `requiresConfirm` asks `requestConfirm`
  * first, like `runRowActionWithConfirm`. It never runs on other rows than those it named: when the
- * selection changed after the question was last told of it, it asks again. Resolves `true` when the
- * action completed.
+ * selection changed after the question was last told of it, it asks again. After the yes the action says
+ * once more whether it can run on them (`visible`, `disabled`). A dialog that fails is a no. Resolves `true`
+ * when the action completed.
  */
 export const runBulkActionWithConfirm = async <TRow>({
   api,
@@ -38,6 +39,11 @@ export const runBulkActionWithConfirm = async <TRow>({
 }: RunBulkActionOptions<TRow>): Promise<boolean> => {
   const current = (): Selection<TRow> => api.getSnapshot().selection;
   const { id, label, tone } = action;
+  const canRun = (): boolean => {
+    const ctx = { gridApi: api, refresh: () => api.refresh(), closeMenu };
+    const { visible, disabled } = resolveBulkActionState(action, current(), ctx);
+    return visible && !disabled && !isEmpty(current());
+  };
   if (action.requiresConfirm && requestConfirm) {
     // The rows from before a Shift-range that is being read are not what it would run on.
     if (api.getSnapshot().rangeResolving || runner.isPending(id) || confirming?.has(id)) {
@@ -53,7 +59,8 @@ export const runBulkActionWithConfirm = async <TRow>({
       do {
         named = current();
         const request = { actionId: id, label, selection, ...(tone ? { tone } : {}) };
-        if (!(await requestConfirm(request)) || isEmpty(current())) return false;
+        const isYes = await requestConfirm(request).catch(() => false);
+        if (!isYes || !canRun()) return false;
       } while (named !== current());
     } finally {
       confirming?.delete(id);

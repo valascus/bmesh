@@ -234,7 +234,8 @@ A bulk action with `requiresConfirm` asks through the `requestConfirm` of `BMesh
 calls `runBulkAction`. `BMeshConfirmDialog` says how many rows it is about: "12 rows selected", "About 12 rows
 selected" when the number is not certain, or no number when it is not known. The number follows the selection while the
 dialog is open. A dialog of your own gets `selection()` in the request, which gives `count`, `precision` and
-`isAllMatching`; when the selection changed after it was last called, the action does not run and you are asked again.
+`isAllMatching`; when the selection changed after it was last called, the action does not run and you are asked again. After the yes, `visible` and `disabled` are asked once more. A dialog
+that rejects is a no.
 
 A control outside the toolbar uses `runBulkActionWithConfirm({ api, runner, action, requestConfirm })`, with
 `runner` from `createActionRunner`. `runner.runBulk` and `runner.runRow` never ask. The types are
