@@ -6,8 +6,5 @@ const RowElementMapContext = /*#__PURE__*/ createContext<RowElementMap | null>(n
 
 export const RowElementMapProvider = RowElementMapContext.Provider;
 
-export const useRowElementMap = (): RowElementMap => {
-  const rowMap = useContext(RowElementMapContext);
-  if (!rowMap) throw new Error("RowElementMap context missing.");
-  return rowMap;
-};
+/** Only for what is inside `<BMesh.Root>`, which provides it; the parts check that they are. */
+export const useRowElementMap = (): RowElementMap => useContext(RowElementMapContext)!;

@@ -19,10 +19,6 @@ export const useGridApiContext = <TRow>(): GridApi<TRow> => {
   return ctx.api as GridApi<TRow>;
 };
 
-export const useCustomRenderers = <TRow>(): CustomRendererRegistry<TRow> => {
-  const ctx = useContext(BMeshContext);
-  if (!ctx) {
-    throw new Error("<BMesh> context is missing.");
-  }
-  return ctx.customRenderers as CustomRendererRegistry<TRow>;
-};
+/** For a component that has called `useGridApiContext`, which checks the context. */
+export const useCustomRenderers = <TRow>(): CustomRendererRegistry<TRow> =>
+  useContext(BMeshContext)!.customRenderers as CustomRendererRegistry<TRow>;
