@@ -12,12 +12,17 @@ interface Harness {
       };
     };
     subscribe(listener: () => void): () => void;
+    setColumnFilter(columnId: string, model: unknown): unknown;
   };
   queryLog: unknown[];
 }
 
-const openColumns = async (page: Page, direction: "ltr" | "rtl" = "ltr"): Promise<void> => {
-  await page.goto("/?example=columns");
+const openColumns = async (
+  page: Page,
+  direction: "ltr" | "rtl" = "ltr",
+  more = "",
+): Promise<void> => {
+  await page.goto(`/?example=columns${more}`);
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
   await expect(page.locator('[data-bmesh-row-id="0"]')).toBeVisible();
   await page.getByLabel("Direction").selectOption(direction);
@@ -289,6 +294,8 @@ test("T-CP-15 the toolbar acts on the grid; a popover changes nothing of it", as
   await openColumns(page);
   // The grid draws its columns off screen a moment after it is mounted.
   await expect(page.locator("[data-bmesh-settling]")).toHaveCount(0);
+  // Its live region empties itself a second after "500 rows loaded".
+  await expect(page.locator(".bmesh-root > [role=status]")).toHaveText("");
   await page.waitForTimeout(300);
   // Any render of the grid that shows would change its DOM.
   await page.evaluate(() => {
@@ -299,7 +306,7 @@ test("T-CP-15 the toolbar acts on the grid; a popover changes nothing of it", as
       { childList: true, subtree: true, characterData: true },
     );
   });
-  for (const name of ["No filters", "Group", "Customise", "Columns"]) {
+  for (const name of ["No filters", "Group", "Sort", "Customise", "Columns"]) {
     await page.getByRole("button", { name, exact: true }).click();
     const dialog = page.getByRole("dialog", { name });
     await expect(dialog).toBeVisible();
@@ -328,4 +335,187 @@ test("T-CP-15 the toolbar acts on the grid; a popover changes nothing of it", as
   await page.keyboard.press("Escape");
   await expect(page.locator("[data-bmesh-group-cell]").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Group: Region" })).toBeFocused();
+});
+
+const filterBy = (page: Page, ids: readonly string[]) =>
+  page.evaluate((columnIds) => {
+    for (const id of columnIds) {
+      (window as unknown as Harness).gridApi.setColumnFilter(id, { op: "neq", value: "x" });
+    }
+  }, ids);
+
+test("T-CP-22 an act that takes its own button away keeps the focus, in Firefox too", async ({
+  page,
+}) => {
+  await openColumns(page);
+  const button = (name: string | RegExp) => page.getByRole("button", { name });
+  const press = async (name: string | RegExp) => {
+    await button(name).first().focus();
+    await page.keyboard.press("Enter");
+  };
+  await filterBy(page, ["region", "account"]);
+  await press("2 filters");
+  await press("Remove filter: Region Does not equal x");
+  await expect(button("Remove filter: Region Does not equal x")).toHaveCount(0);
+  await expect(button("Remove filter: Account Does not equal x")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(button("Close")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(button("No filters")).toBeFocused();
+
+  await filterBy(page, ["region"]);
+  await press("Clear filters");
+  await expect(button("Clear filters")).toHaveCount(0);
+  await expect(button("No filters")).toBeFocused();
+
+  await press(/^Group$/);
+  await press("Group by Region");
+  await expect(button("Stop grouping by Region")).toBeVisible();
+  await expect(button("Group by Owner")).toBeFocused();
+  await press("Stop grouping by Region");
+  await expect(button("Group by Region")).toBeVisible();
+  await expect(page.locator("[data-bmesh-toolbar-popover] :focus")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(button(/^Group$/)).toBeFocused();
+
+  await press(/^Columns$/);
+  await page.getByRole("checkbox", { name: "Region" }).uncheck();
+  await press("Reset columns");
+  await expect(page.getByRole("checkbox", { name: "Region" })).toBeChecked();
+  await expect(button("Reset columns")).toBeFocused();
+  await expect(button("Reset columns")).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(button(/^Columns$/)).toBeFocused();
+});
+
+test("T-CP-23 a drag released outside the list changes nothing; its edge still scrolls, in Firefox too", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 380 });
+  await openColumns(page);
+  const dialog = await openChooser(page);
+  const list = dialog.locator("[data-bmesh-chooser-list]");
+  const scrollTop = () => list.evaluate((element) => element.scrollTop);
+  const before = (await columnsOf(page)).order;
+  const rows = dialog.locator('ul[aria-label="Not pinned"] [data-bmesh-chooser-item]');
+  const grip = rows.last().locator("[data-bmesh-chooser-grip]");
+  const toEnd = () => list.evaluate((element) => void (element.scrollTop = element.scrollHeight));
+  const seen = (await list.boundingBox())!;
+  const middle = seen.y + seen.height / 2;
+  for (const [x, y] of [
+    [seen.x + 20, seen.y - 40],
+    [seen.x + 20, seen.y + seen.height + 30],
+    [seen.x + seen.width + 60, middle],
+  ] as const) {
+    await toEnd();
+    const from = (await grip.boundingBox())!;
+    await page.mouse.move(from.x + 5, from.y + 5);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 5, middle, { steps: 3 });
+    await page.mouse.move(x, y, { steps: 3 });
+    await expect(dialog.locator("[data-bmesh-chooser-drop]")).toHaveCount(0);
+    await page.mouse.up();
+    expect((await columnsOf(page)).order).toEqual(before);
+  }
+  // At the edge, still inside, the list scrolls, and a drop there lands where the line is.
+  await toEnd();
+  const from = (await grip.boundingBox())!;
+  const bottom = await scrollTop();
+  const moved = await rows.last().getAttribute("data-bmesh-chooser-item");
+  await page.mouse.move(from.x + 5, from.y + 5);
+  await page.mouse.down();
+  for (let i = 0; i < 6; i += 1) await page.mouse.move(from.x + 5 + (i % 2), seen.y + 8);
+  expect(await scrollTop()).toBeLessThan(bottom);
+  const line = dialog.locator("[data-bmesh-chooser-drop]");
+  const target = await line.getAttribute("data-bmesh-chooser-item");
+  const placement = await line.getAttribute("data-bmesh-chooser-drop");
+  await page.mouse.up();
+  const { order } = await columnsOf(page);
+  expect(order.indexOf(moved!) - order.indexOf(target!)).toBe(placement === "after" ? 1 : -1);
+});
+
+test("T-CP-32 a column that moves out of sight is scrolled in, with the focus, in Firefox too", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 600 });
+  await openColumns(page);
+  const isInSight = (id: string) =>
+    header(page, id).evaluate((cell) => {
+      const { left, top, width, height } = cell.getBoundingClientRect();
+      const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+      return hit !== null && cell.contains(hit);
+    });
+  await header(page, "amount").focus();
+  for (let i = 0; i < 4; i += 1) {
+    await page.keyboard.press("Alt+ArrowDown");
+    await item(page, "Move right").focus();
+    await page.keyboard.press("Enter");
+    await expect(item(page, "Move right")).toHaveCount(0);
+    await expect(header(page, "amount")).toBeFocused();
+    await expect.poll(() => isInSight("amount")).toBe(true);
+  }
+  expect(
+    await page.locator(".bmesh-viewport").evaluate((element) => element.scrollLeft),
+  ).toBeGreaterThan(0);
+});
+
+test("T-CP-34 in a modal dialog of the app the menu and the chooser keep their focus, in Firefox too", async ({
+  page,
+}) => {
+  await openColumns(page, "ltr", "&dialog");
+  await header(page, "region").focus();
+  await page.keyboard.press("Alt+ArrowDown");
+  await item(page, "Hide column").focus();
+  await page.keyboard.press("Enter");
+  await expect(header(page, "region")).toHaveCount(0);
+  await expect(header(page, "owner")).toBeFocused();
+  await page.keyboard.press("Alt+ArrowDown");
+  await item(page, "Pin end").focus();
+  await page.keyboard.press("Enter");
+  await expect(item(page, "Pin end")).toHaveCount(0);
+  await expect(header(page, "owner")).toBeFocused();
+  // Escape closes the menu, and the chooser, but not the dialog around them.
+  const app = page.getByRole("dialog", { name: "Accounts" });
+  await page.keyboard.press("Alt+ArrowDown");
+  await expect(item(page, "Hide column")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(item(page, "Hide column")).toHaveCount(0);
+  await expect(app).toBeVisible();
+  const chooser = await openChooser(page);
+  await chooser.getByRole("checkbox", { name: "Region" }).check();
+  await page.keyboard.press("Escape");
+  await expect(chooser).toHaveCount(0);
+  await expect(app).toBeVisible();
+  await expect(header(page, "region")).toBeVisible();
+});
+
+test("T-CP-34 a click beside the menu or the chooser closes it and leaves a focus, in Firefox too", async ({
+  page,
+}) => {
+  await openColumns(page);
+  const cell = page.locator('[data-bmesh-row-id="8"] [data-bmesh-column-id="score"]');
+  const hasFocus = () => page.evaluate(() => document.activeElement !== document.body);
+  await header(page, "region").focus();
+  await page.keyboard.press("Alt+ArrowDown");
+  await expect(item(page, "Hide column")).toBeVisible();
+  await cell.click();
+  await expect(item(page, "Hide column")).toHaveCount(0);
+  await expect.poll(hasFocus).toBe(true);
+  const chooser = await openChooser(page);
+  await cell.click();
+  await expect(chooser).toHaveCount(0);
+  await expect.poll(hasFocus).toBe(true);
+});
+
+test("T-CP-28 T-CP-34 the chooser counts hidden columns, also during a search, in Firefox too", async ({
+  page,
+}) => {
+  await openColumns(page);
+  const dialog = await openChooser(page);
+  await dialog.getByRole("searchbox").fill("o");
+  // Fourth of ten: Segment and Rank are hidden, and counted.
+  await dialog.getByRole("button", { name: "Move Region, position 4 of 10" }).focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(dialog.getByRole("button", { name: "Move Region, position 3 of 10" })).toBeFocused();
+  await expect(dialog.getByRole("status")).toHaveText("Region moved to position 3 of 10");
 });

@@ -14,10 +14,34 @@ export const keepFocus = (root: HTMLElement | null): (() => void) | undefined =>
   let controls: HTMLElement[] = [];
   /** The control with the focus, or the one that lost it by going away. */
   let focused: HTMLElement | undefined;
+  /** Where the focus went a moment ago: a focus trap can still take it back to its dialog. */
+  let restored: HTMLElement | undefined;
   const read = (): void => {
     controls = [...root.querySelectorAll<HTMLElement>(CONTROLS)];
   };
+  /** Returns whether a focused control was gone, and with it the focus moved on. */
+  const recover = (isLost: boolean): boolean => {
+    if (focused === undefined || isUsable(focused)) return false;
+    const at = controls.indexOf(focused);
+    const next =
+      controls.slice(at + 1).find(isUsable) ?? controls.slice(0, at).reverse().find(isUsable);
+    focused = undefined;
+    if (!isLost || next === undefined) return false;
+    restored = next;
+    setTimeout(() => {
+      restored = undefined;
+    }, 100);
+    next.focus();
+    return true;
+  };
   const onFocusIn = ({ target }: FocusEvent): void => {
+    // Right after the control went, before the observer hears of it, only a focus trap does this: it
+    // takes the first control of its dialog.
+    if (recover(true)) return;
+    if (target === root && restored && isUsable(restored)) {
+      restored.focus();
+      return;
+    }
     if (target instanceof HTMLElement && target.matches(CONTROLS)) focused = target;
   };
   const onFocusOut = ({ relatedTarget }: FocusEvent): void => {
@@ -31,16 +55,8 @@ export const keepFocus = (root: HTMLElement | null): (() => void) | undefined =>
     }, 0);
   };
   const observer = new MutationObserver(() => {
-    if (focused && !isUsable(focused)) {
-      const { activeElement, body } = document;
-      const isLost =
-        activeElement === null || [body, root, focused].includes(activeElement as HTMLElement);
-      const at = controls.indexOf(focused);
-      const next =
-        controls.slice(at + 1).find(isUsable) ?? controls.slice(0, at).reverse().find(isUsable);
-      focused = undefined;
-      if (isLost) next?.focus();
-    }
+    const { activeElement, body } = document;
+    recover(activeElement === null || [body, root, focused].includes(activeElement as HTMLElement));
     read();
   });
   read();

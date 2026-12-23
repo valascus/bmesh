@@ -5,7 +5,6 @@ import { BatteriesExample } from "./batteries";
 import { ChildRowsExample } from "./child-rows";
 import { ColumnUiExample } from "./column-ui";
 import { ColumnsExample } from "./columns";
-import { ReviewDialogExample } from "./review-dialog";
 import { ConditionalExample } from "./conditional";
 import { DetailExample } from "./detail";
 import { EditingExample } from "./editing";
@@ -170,13 +169,6 @@ export const examples: ExampleManifest = [
     summary: "The column chooser, the column menu and the + that inserts a hidden column.",
     usesBatteries: true,
     component: ColumnsExample,
-  },
-  {
-    id: "review-dialog",
-    title: "Review dialog",
-    summary: "Review fixture.",
-    usesBatteries: true,
-    component: ReviewDialogExample,
   },
   {
     id: "sticky-pinned",

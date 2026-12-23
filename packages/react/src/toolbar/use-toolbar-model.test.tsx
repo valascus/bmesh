@@ -37,13 +37,17 @@ const open: FilterExpr<Row> = {
 
 const grids: { destroy(): void }[] = [];
 const settle = () => act(() => new Promise((done) => setTimeout(done, 30)));
-const setup = async (withSurface = true) => {
-  const adapter = new InMemoryAdapter<Row>({ rows, columns, getRowId });
+const setup = async (
+  withSurface = true,
+  schema = columns,
+  surface: Parameters<typeof querySurface<Row>>[0] = {},
+) => {
+  const adapter = new InMemoryAdapter<Row>({ rows, columns: schema, getRowId });
   const requests = vi.spyOn(adapter, "getRows");
   const api = createGrid<Row>({
     adapter,
     getRowId,
-    ...(withSurface && { querySurface: querySurface() }),
+    ...(withSurface && { querySurface: querySurface<Row>(surface) }),
   });
   grids.push(api);
   api.start();
@@ -167,5 +171,149 @@ describe("T-CP-15 useToolbarModel", () => {
     });
     await settle();
     expect(renders()).toBe(before);
+  });
+});
+
+describe("T-CP-20 the sort of the model", () => {
+  it("lists every sort in order, also by a hidden column; turns and removes it", async () => {
+    const { api, model } = await setup();
+    act(() => {
+      api.setSort([
+        { field: "status", direction: "desc" },
+        { field: "name", direction: "asc" },
+      ]);
+      api.setColumnVisibility("state", false);
+    });
+    await settle();
+    expect(model().sorting.levels).toEqual([
+      { columnId: "state", label: "Status", direction: "desc", position: 1 },
+      { columnId: "name", label: "Name", direction: "asc", position: 2 },
+    ]);
+    act(() => void model().sorting.setDirection("state", "asc"));
+    await settle();
+    expect(api.getState().sort?.[0]).toEqual({ field: "status", direction: "asc" });
+    act(() => void model().sorting.remove("state"));
+    await settle();
+    expect(model().sorting.levels.map(({ columnId }) => columnId)).toEqual(["name"]);
+    act(() => void model().sorting.clear());
+    await settle();
+    expect(model().sorting.levels).toEqual([]);
+    expect(api.getState().sort).toBeUndefined();
+  });
+
+  it("filters and groups of a hidden column are listed too", async () => {
+    const { api, model } = await setup();
+    act(() => {
+      api.setColumnFilter("state", { op: "eq", value: "open" });
+      api.setGroupBy([{ field: "status" }]);
+      api.setColumnVisibility("state", false);
+    });
+    await settle();
+    expect(model().filters.columns.map(({ label }) => label)).toEqual(["Status Equals open"]);
+    expect(model().grouping.levels.map(({ label }) => label)).toEqual(["Status"]);
+  });
+});
+
+describe("T-CP-21 what is counted is listed", () => {
+  it("a slot and the filter of the page have words, and can be taken away one by one", async () => {
+    const { api, model } = await setup();
+    act(() => {
+      api.setFilterSlot("scope", open);
+      api.setFilterSlot("quick:open", open);
+      api.setFilter({
+        kind: "predicate",
+        predicate: { field: "name", op: Operator.Neq, value: "Name 9" },
+      });
+      api.setColumnFilter("state", { op: "eq", value: "open" });
+    });
+    await settle();
+    expect(model().filters.items.map(({ id, label }) => [id, label])).toEqual([
+      ["column:state", "Status Equals open"],
+      ["slot:quick:open", "open"],
+      ["user", "Filter of the page"],
+    ]);
+    for (const left of [2, 1, 0]) {
+      expect(model().filters.count).toBe(model().filters.items.length);
+      act(() => void model().filters.items[0]!.clear());
+      await settle();
+      expect(model().filters.count).toBe(left);
+    }
+    expect(Object.keys(api.getFilterSlots())).toEqual(["scope"]);
+  });
+
+  it("the app gives the words for its slots", async () => {
+    const { api } = await setup();
+    act(() => void api.setFilterSlot("quick:open", open));
+    const { result } = renderHook(() =>
+      useToolbarModel(api, { slotLabel: (slot) => `Only ${slot}` }),
+    );
+    expect(result.current.filters.items.map(({ label }) => label)).toEqual(["Only quick:open"]);
+  });
+});
+
+describe("T-CP-24 one export at a time", () => {
+  it("refuses the second of one tick, also from another toolbar, and takes the next one", async () => {
+    const { api, model } = await setup();
+    const other = renderHook(() => useToolbarModel(api));
+    const exportData = vi.spyOn(api, "exportData");
+    await act(async () => {
+      const results = await Promise.all([
+        model().exporting.run({ format: "csv" }),
+        model().exporting.run({ format: "csv" }),
+        other.result.current.exporting.run({ format: "csv" }),
+      ]);
+      expect(results.map(({ ok }) => ok)).toEqual([true, false, false]);
+      expect(results[1]).toMatchObject({ error: { message: "An export is running" } });
+    });
+    expect(exportData).toHaveBeenCalledTimes(1);
+    exportData.mockRejectedValueOnce(new Error("no"));
+    await act(async () => {
+      await expect(model().exporting.run({ format: "csv" })).rejects.toThrow("no");
+      expect((await model().exporting.run({ format: "csv" })).ok).toBe(true);
+    });
+  });
+});
+
+describe("T-CP-26 two columns on one field", () => {
+  it("the other one is not offered once the field groups", async () => {
+    const { api, model } = await setup(true, [
+      ...columns,
+      { id: "state2", field: "status", type: "string", header: "Status text" },
+    ]);
+    const offered = () => model().grouping.available.map(({ columnId }) => columnId);
+    expect(offered()).toEqual(["state", "state2"]);
+    act(() => void api.setGroupBy([{ field: "status" }]));
+    await settle();
+    expect(offered()).toEqual([]);
+  });
+});
+
+describe("T-CP-30 Clear", () => {
+  it("does not wait for the debounce of the search", async () => {
+    const { requests, model } = await setup(true, columns, { searchDebounceMs: 60_000 });
+    act(() => {
+      model().search.set("name");
+      model().search.commit();
+    });
+    await settle();
+    requests.mockClear();
+    act(() => model().filters.clearAll());
+    await settle();
+    expect(requests).toHaveBeenCalledTimes(1);
+    expect(requests.mock.calls[0]?.[0].search).toBeUndefined();
+  });
+
+  it("is one request without a query surface too", async () => {
+    const { api, requests, model } = await setup(false);
+    act(() => {
+      api.setColumnFilter("state", { op: "eq", value: "open" });
+      api.setFilter(open);
+    });
+    await settle();
+    requests.mockClear();
+    act(() => model().filters.clearAll());
+    await settle();
+    expect(model().filters.isActive).toBe(false);
+    expect(requests).toHaveBeenCalledTimes(1);
   });
 });

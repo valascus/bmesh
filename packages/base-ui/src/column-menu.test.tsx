@@ -1,7 +1,7 @@
 import { createGrid, InMemoryAdapter, type ColumnDef, type GridApi } from "@bmesh/core";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ColumnHeaderSlotContext } from "@bmesh/react";
+import { BMesh, listColumns, type ColumnHeaderSlotContext } from "@bmesh/react";
 import { BMeshColumnInsert } from "./column-insert";
 import { BMeshColumnMenu } from "./column-menu";
 
@@ -23,11 +23,11 @@ const columns: ColumnDef<Row>[] = [
 ];
 const grids: GridApi<Row>[] = [];
 
-const makeApi = (): GridApi<Row> => {
+const makeApi = (schema = columns): GridApi<Row> => {
   const getRowId = (row: Row) => row.id;
   const adapter = new InMemoryAdapter<Row>({
     rows: [{ id: "r1", amount: 1, status: "open" }],
-    columns,
+    columns: schema,
     getRowId,
   });
   const api = createGrid<Row>({ adapter, getRowId });
@@ -210,6 +210,41 @@ describe("BMeshColumnMenu", () => {
         .getByRole("menuitem", { name: "Hide column (always shown)" })
         .getAttribute("aria-disabled"),
     ).toBe("true");
+  });
+
+  it("T-CP-28 a move is counted among the visible columns", async () => {
+    const api = makeApi([
+      { id: "note", field: "id", type: "string", header: "Note" },
+      ...columns.filter(({ id }) => id !== "id"),
+    ]);
+    api.setColumnVisibility("note", false);
+    render(
+      <BMesh
+        api={api}
+        aria-label="Items"
+        renderColumnHeaderControls={(slot) =>
+          slot.column.id === "amount" ? <BMeshColumnMenu context={slot} defaultOpen /> : null
+        }
+      />,
+    );
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Move right" }));
+    // The chooser would say "position 3 of 3": it lists the hidden note too.
+    expect(document.querySelector('.bmesh-root > [role="status"]')?.textContent).toBe(
+      "Amount moved to position 2 of 2 visible columns",
+    );
+    expect(listColumns(api).map(({ id }) => id)).toEqual(["note", "status", "amount"]);
+  });
+
+  it("T-CP-29 says why a column cannot be unpinned", () => {
+    const api = makeApi([{ id: "amount", field: "amount", type: "number", pinned: "start" }]);
+    const context = makeContext({ api, column: columnOf(api, "amount") });
+    render(<BMeshColumnMenu context={context} defaultOpen />);
+    expect(
+      screen.getByRole("menuitem", { name: "Unpin (always pinned)" }).getAttribute("aria-disabled"),
+    ).toBe("true");
+    cleanup();
+    render(<BMeshColumnMenu context={makeContext()} defaultOpen />);
+    expect(screen.getByRole("menuitem", { name: "Unpin" })).toBeTruthy();
   });
 
   it("T-VS-08 a system column has no menu and no +", () => {

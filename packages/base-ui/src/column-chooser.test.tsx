@@ -1,5 +1,11 @@
-import { createGrid, InMemoryAdapter, type ColumnDef } from "@bmesh/core";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  createGrid,
+  InMemoryAdapter,
+  viewState,
+  type ColumnDef,
+  type GridState,
+} from "@bmesh/core";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BMeshColumnChooser } from "./column-chooser";
 
@@ -16,11 +22,17 @@ const columns: ColumnDef<Row>[] = [
   { id: "note", field: "note", type: "string", header: "Note" },
 ];
 const grids: { destroy(): void }[] = [];
-const makeGrid = () => {
+const makeGrid = (hidden: string[] = []) => {
   const getRowId = (row: Row) => row.id;
   const grid = createGrid<Row>({
     adapter: new InMemoryAdapter<Row>({ rows: [], columns, getRowId }),
     getRowId,
+    viewState: viewState(),
+    ...(hidden.length > 0 && {
+      initialState: {
+        columns: { order: columns.map(({ id }) => id), widths: {}, pinned: {}, hidden },
+      } as unknown as GridState<Row>,
+    }),
   });
   grids.push(grid);
   return grid;
@@ -74,7 +86,10 @@ describe("BMeshColumnChooser", () => {
     const api = makeGrid();
     const dialog = within(await openChooser(api));
     const reset = dialog.getByRole<HTMLButtonElement>("button", { name: "Reset columns" });
-    expect(reset.disabled).toBe(true);
+    expect(reset.getAttribute("aria-disabled")).toBe("true");
+    const applied = vi.spyOn(api, "applyColumnState");
+    fireEvent.click(reset);
+    expect(applied).not.toHaveBeenCalled();
     fireEvent.click(dialog.getByRole("checkbox", { name: "Note" }));
     expect(api.getState().columns.hidden).toEqual(["note"]);
     expect(dialog.getByText("2 of 3 shown")).toBeTruthy();
@@ -86,5 +101,46 @@ describe("BMeshColumnChooser", () => {
     expect(api.getState().columns.hidden).toEqual([]);
     fireEvent.click(dialog.getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("T-CP-19 a lockVisible column that starts hidden can be shown, and then not hidden", async () => {
+    const api = makeGrid(["name"]);
+    const dialog = within(await openChooser(api));
+    const name = () => dialog.getByRole<HTMLInputElement>("checkbox", { name: "Name" });
+    expect([name().checked, name().disabled]).toEqual([false, false]);
+    expect(dialog.queryByText("(always shown)")).toBeNull();
+    name().focus();
+    fireEvent.click(name());
+    expect(api.getState().columns.hidden).toEqual([]);
+    expect([name().checked, name().disabled]).toEqual([true, true]);
+    expect(dialog.getByText("(always shown)")).toBeTruthy();
+    // The checkbox is disabled now: the focus goes on.
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute("aria-label")).toBe(
+        "Move Amount, position 2 of 3",
+      ),
+    );
+  });
+
+  it("T-CP-33 follows a view and a new adapter while it is open", async () => {
+    const api = makeGrid();
+    const first = api.getViewState();
+    const dialog = within(await openChooser(api));
+    const amount = () => dialog.getByRole<HTMLInputElement>("checkbox", { name: "Amount" });
+    act(() => void api.setColumnVisibility("amount", false));
+    expect(amount().checked).toBe(false);
+    act(() => void api.applyViewState(first));
+    expect(amount().checked).toBe(true);
+    act(() => {
+      api.setAdapter(
+        new InMemoryAdapter<Row>({
+          rows: [],
+          columns: columns.filter(({ id }) => id !== "note"),
+          getRowId: (row) => row.id,
+        }),
+      );
+    });
+    expect(await dialog.findByText("2 of 2 shown")).toBeTruthy();
+    expect(dialog.queryByRole("checkbox", { name: "Note" })).toBeNull();
   });
 });

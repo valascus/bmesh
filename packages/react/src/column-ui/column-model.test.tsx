@@ -1,12 +1,14 @@
 // First: it counts the renders of react-dom.
 import { readTally, resetTally } from "../__perf__/test-profiler";
-import { act, cleanup, render, renderHook, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   computeColumns,
   createGrid,
+  diffViewState,
   InMemoryAdapter,
   querySurface,
+  viewState,
   type ColumnDef,
   type GridApi,
 } from "@bmesh/core";
@@ -309,5 +311,145 @@ describe("T-RN-08 renders of the column acts", () => {
       expect(renders.VirtualRow, name).toBeLessThanOrEqual(rowCount * passes);
     }
     expect(requests).not.toHaveBeenCalled();
+  });
+});
+
+describe("T-CP-25 refusals", () => {
+  it("are in the words of the grid's messages", async () => {
+    const { api } = await makeGrid();
+    api.setMessages({
+      "bmesh.columns.alwaysShown": "(sempre visível)",
+      "bmesh.columns.otherZone": "Outra zona",
+      "bmesh.columns.notHidden": "{label} não está oculta",
+    });
+    const { result } = renderHook(() => useColumnChooser(api));
+    act(() => void result.current.setVisible("name", false));
+    expect(result.current.announcement).toBe("Name (sempre visível)");
+    act(() => void result.current.moveTo("amount", "name", "before"));
+    expect(result.current.announcement).toBe("Outra zona");
+    expect(insertColumnAfter(api, "note", "extra")).toMatchObject({
+      ok: false,
+      error: { message: "Extra não está oculta" },
+    });
+  });
+});
+
+describe("T-CP-27 a column that the adapter lacks for now", () => {
+  it("keeps its place through a move and an insert, and is no change to reset", async () => {
+    const { api } = await makeGrid();
+    const { result } = renderHook(() => useColumnChooser(api));
+    act(() => {
+      api.applyColumnState({ order: ["later", ...order(api)] });
+    });
+    expect(result.current.canReset).toBe(false);
+    expect(result.current.total).toBe(5);
+    act(() => void moveColumn(api, "note", -1));
+    expect(order(api)).toEqual(["later", "mark", "name", "amount", "note", "status", "extra"]);
+    act(() => {
+      showColumn(api, "extra", false);
+      insertColumnAfter(api, "amount", "extra");
+    });
+    expect(order(api)).toEqual(["later", "mark", "name", "amount", "extra", "note", "status"]);
+  });
+});
+
+describe("T-CP-31 a header drag", () => {
+  it("keeps the places of hidden columns", async () => {
+    const { api } = await makeGrid();
+    api.setColumnVisibility("status", false);
+    render(<BMesh api={api} aria-label="Items" />);
+    await settle();
+    const cell = (id: string) =>
+      document.querySelector<HTMLElement>(`[role="columnheader"][data-bmesh-column-id="${id}"]`)!;
+    for (const [index, id] of ["mark", "name", "amount", "note", "extra"].entries()) {
+      cell(id).getBoundingClientRect = () => new DOMRect(index * 100, 0, 100, 30);
+    }
+    fireEvent.pointerDown(cell("extra"), { clientX: 450, pointerId: 1 });
+    fireEvent.pointerMove(window, { clientX: 210, pointerId: 1 });
+    fireEvent.pointerUp(window, { clientX: 210, pointerId: 1 });
+    // "status" is hidden, between amount and note.
+    expect(order(api)).toEqual(["mark", "name", "extra", "amount", "status", "note"]);
+  });
+});
+
+describe("T-CP-33 what holds with views, links and 60 columns", () => {
+  const many = Array.from(
+    { length: 57 },
+    (_, i): ColumnDef<Row> => ({ id: `x${i}`, field: "name", type: "string", header: `X ${i}` }),
+  );
+  const plain = columns.filter(({ id }) => ["amount", "status", "note"].includes(id));
+  const makeViewGrid = async (over: Partial<ColumnDef<Row>> = {}) => {
+    const adapter = new InMemoryAdapter<Row>({
+      rows,
+      columns: [
+        ...plain.map((c) => (c.id === "status" ? ({ ...c, ...over } as ColumnDef<Row>) : c)),
+        ...many,
+      ],
+      getRowId: (row) => row.id,
+    });
+    const requests = vi.spyOn(adapter, "getRows");
+    const api = createGrid<Row>({
+      adapter,
+      getRowId: (row) => row.id,
+      viewState: viewState(),
+    });
+    open.push(api);
+    api.start();
+    await settle();
+    requests.mockClear();
+    return { api, requests };
+  };
+  const changed = (api: GridApi<Row>) =>
+    diffViewState(api.getDefaultViewState(), api.getViewState());
+
+  it("each act is one publication and no request, in linked tables too; and a view gets clean again", async () => {
+    const a = await makeViewGrid();
+    const b = await makeViewGrid({ lockVisible: true });
+    const unlink = linkColumns([a.api, b.api]);
+    let published = [0, 0];
+    a.api.subscribe(() => void (published[0]! += 1));
+    b.api.subscribe(() => void (published[1]! += 1));
+    const step = (name: string, run: () => unknown, expected: readonly number[]) => {
+      published = [0, 0];
+      run();
+      expect(published, name).toEqual(expected);
+    };
+    expect(listColumns(a.api)).toHaveLength(60);
+    step("move", () => moveColumn(a.api, "amount", 1), [1, 1]);
+    expect(changed(a.api)).toHaveLength(1);
+    step("back", () => moveColumn(a.api, "amount", -1), [1, 1]);
+    expect(changed(a.api)).toEqual([]);
+    step("hide", () => showColumn(a.api, "amount", false), [1, 1]);
+    step("insert", () => insertColumnAfter(a.api, "x9", "amount"), [1, 1]);
+    step("wider", () => resizeColumn(a.api, "x3", 1), [1, 1]);
+    // Locked in the other table: it stays there.
+    step("hide a locked one", () => showColumn(a.api, "status", false), [1, 0]);
+    expect(b.api.getState().columns.hidden).toEqual([]);
+    step("reset", () => resetColumns(a.api), [1, 1]);
+    expect(changed(a.api)).toEqual([]);
+    await settle();
+    expect(a.requests).not.toHaveBeenCalled();
+    expect(b.requests).not.toHaveBeenCalled();
+    unlink();
+  });
+
+  it("an auto width takes a step from what is on screen", async () => {
+    const { api, requests } = await makeViewGrid();
+    api.applyColumnState({ widths: { status: "auto" } });
+    const { width, wider } = columnWidthFacts(api, "status");
+    expect(wider).toBe(width + 20);
+    resizeColumn(api, "status", 1);
+    expect(api.getState().columns.widths.status).toBe(wider);
+    await settle();
+    expect(requests).not.toHaveBeenCalled();
+  });
+
+  it("a column that its definition pins can go to the other side and back", async () => {
+    const { api } = await makeViewGrid({ pinned: "start" });
+    const status = () => listColumns(api).find(({ id }) => id === "status");
+    api.setColumnPinning("status", "end");
+    expect(status()).toMatchObject({ zone: "end", pinnedByDefinition: true });
+    api.setColumnPinning("status", "start");
+    expect(status()?.zone).toBe("start");
   });
 });

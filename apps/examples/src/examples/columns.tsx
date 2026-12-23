@@ -1,3 +1,4 @@
+import { Dialog } from "@base-ui/react/dialog";
 import { useEffect, useRef, useState } from "react";
 import {
   BMeshColumnChooser,
@@ -6,6 +7,7 @@ import {
   BMeshToolbarFilters,
   BMeshToolbarGroups,
   BMeshToolbarSearch,
+  BMeshToolbarSort,
 } from "@bmesh/base-ui";
 import {
   computeColumns,
@@ -51,11 +53,15 @@ const Toolbar = ({ api }: { api: GridApi<Row> }) => {
       <BMeshToolbarSearch api={api} model={model} />
       <BMeshToolbarFilters api={api} model={model} />
       <BMeshToolbarGroups api={api} model={model} />
+      <BMeshToolbarSort api={api} model={model} />
       <BMeshColumnChooser api={api} defaults={firstColumns} />
       <BMeshToolbarCustomise api={api} model={model} />
     </>
   );
 };
+
+/** `&dialog`: the page in a modal dialog of the app, whose focus trap the menus have to live with. */
+const inDialog = new URLSearchParams(globalThis.location?.search).has("dialog");
 
 /**
  * Managing columns: the chooser above the grid, the menu of each header and the "+" at its edge. The
@@ -89,11 +95,21 @@ export const ColumnsExample = () => {
     return installDevGlobals(api, adapter, rowsRef);
   }, [api, adapter]);
 
-  return (
+  const page = (
     <ExampleShell title="bmesh — managing columns" toolbarExtras={<Toolbar api={api} />}>
       <GridFrame>
         <BMesh api={api} aria-label="Accounts" renderColumnHeaderControls={controls} />
       </GridFrame>
     </ExampleShell>
+  );
+  if (!inDialog) return page;
+  return (
+    <Dialog.Root defaultOpen>
+      <Dialog.Portal>
+        <Dialog.Popup aria-label="Accounts" style={{ position: "fixed", inset: 10 }}>
+          {page}
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 };
