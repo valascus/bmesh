@@ -236,11 +236,19 @@ export const createRowLedger = <TRow>(
       const doubts = new Map<string, unknown>();
       const values: Fields =
         patch.kind === "cell-update" ? { [patch.field]: patch.value } : (patch.row as Fields);
+      const before = latest(patch.rowId) as Fields | undefined;
       if (!isEcho) enqueue(patch.rowId, values, at, patch.kind);
       for (const [field, value] of Object.entries(values)) {
         said.set(field, { at, value, isPatch: true });
         const known = told.get(field);
         if (known && !isSame(field, known.value, value)) doubts.set(field, known.value);
+      }
+      // One picture of the row: when one field may be from before a save, so may what else it changes.
+      if (doubts.size > 0 && before) {
+        for (const [field, value] of Object.entries(values)) {
+          if (doubts.has(field) || isSame(field, before[field], value)) continue;
+          doubts.set(field, before[field]);
+        }
       }
       return doubts;
     },

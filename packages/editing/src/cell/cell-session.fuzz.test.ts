@@ -834,7 +834,8 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
     const isDone = await Promise.race([applied, Promise.resolve(undefined)]);
     const { live: state, queryState } = h.api.getSnapshot();
     // While the rows are read again the list is the one of before.
-    if (!isDone?.ok || state?.stale || queryState.kind !== "success") return;
+    const isReading = h.reads.some(({ query }) => query.filter?.kind !== "id-in");
+    if (!isDone?.ok || state?.stale || queryState.kind !== "success" || isReading) return;
     waitingTold = waitingTold.filter((entry) => !patches.includes(entry));
     for (const [key, at] of patches) told.set(key, Math.max(told.get(key) ?? 0, at));
   };

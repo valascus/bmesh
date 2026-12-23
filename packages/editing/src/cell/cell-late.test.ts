@@ -33,6 +33,26 @@ const money: ColumnDef<Item> = {
 } as ColumnDef<Item>;
 
 describe("a value without a mark that the server does not have", () => {
+  it("T-ED-13 a row from before the save arrives late: what else it changes is in doubt too", async () => {
+    const h = await mountCells({ live: true });
+    const previousRow = h.server.rows[1]!;
+    const row = write(h, "r1", { status: "matched" });
+    save(h, "r1", "amount", "50");
+    write(h, "r1", { status: "open" }); // back, before the save is stored
+    h.saves[0]!.answer(h.saves[0]!.handle());
+    await h.settle();
+    h.failReads = true;
+    h.emit([{ kind: "row-update", rowId: "r1", row, previousRow }]);
+    await h.settle();
+    const marked = h.session.getView().marks.map(({ columnId, phase }) => `${columnId} ${phase}`);
+    expect(marked.sort()).toEqual(["amount unknown", "status unknown"]);
+    h.failReads = false;
+    h.api.refresh();
+    await h.settle();
+    expect(h.api.getRow("r1")).toMatchObject({ amount: "50", status: "open" });
+    expect(h.session.getView().marks).toEqual([]);
+  });
+
   it("T-ED-11 the answer goes over a patch that core still has in its queue", async () => {
     // Seed 611331 (live) in short. No frame runs from the patch to the answer.
     const h = await mountCells({ rows: 3, live: true });
