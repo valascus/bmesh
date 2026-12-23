@@ -144,6 +144,21 @@ describe("review, reproductions", () => {
     });
   }
 
+  it("REV-B10 a row is missing on screen until the second of two requests lands (without live patches)", async () => {
+    const h = await mountHeld(small);
+    await h.scroll(59);
+    await h.save("k63", "rank", "53.5"); // it goes up, past what is on screen
+    h.server.state.isSlow = true;
+    await h.scroll(55);
+    expect(h.server.asks).toHaveLength(2);
+    h.server.asks[0]!.answer(); // rows 50 to 59
+    await h.settle();
+    const rows = h.screen();
+    expect(rows).toContain("k58");
+    // The row after k58 is k59, or a place that loads.
+    expect(["k59", "-"]).toContain(rows[rows.indexOf("k58") + 1]);
+  });
+
   it("REV-B09 T-ED-13 seed 951026: a colleague's value that waits for the frame is overwritten by the answer of a save without a row", async () => {
     const h = await mountCells({ rows: 3, live: true });
     h.api.setGroupBy([{ field: "name" }]);
