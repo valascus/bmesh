@@ -86,6 +86,12 @@ import type { LifecycleApi } from "../lifecycle/lifecycle";
 
 export interface CreateGridOptions<TRow> {
   adapter: Adapter<TRow>;
+  /**
+   * The id of a row. It has to stay the same for as long as the row exists. A row that gets another id
+   * by a live change is read again and shows it, but it is a new row for everything that goes by ids:
+   * its tick is gone, and under a select-all it is selected like any other, also when the row was left
+   * out before.
+   */
   getRowId: (row: TRow) => string;
   columns?: readonly ColumnOverlay<TRow>[];
   initialState?: PersistedGridState<TRow>;

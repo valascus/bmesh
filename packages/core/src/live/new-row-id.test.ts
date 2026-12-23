@@ -84,12 +84,12 @@ describe("a row of a flat list that gets a new id", () => {
     }
   }
 
-  it("a ticked row stays ticked, under its new id", async () => {
+  it("a ticked row loses its tick: for the selection it is a new row", async () => {
     const g = await start();
     g.grid.selectRows(["r2", "r3"]);
     g.server.emit(patches["a row patch"]!(g));
     await g.clock.run(1_000);
-    expect([...g.grid.getSelection().include.keys()].sort()).toEqual(["r3", "real"]);
+    expect([...g.grid.getSelection().include.keys()]).toEqual(["r3"]);
     g.grid.destroy();
   });
 
@@ -226,23 +226,10 @@ describe("a new id next to other changes", () => {
     g.grid.destroy();
   });
 
-  // An action on "all but this one" would take the row that the user left out.
-  it("a row that was taken out of a select-all stays out", async () => {
-    const g = await start();
-    g.grid.selectAllMatching();
-    g.grid.deselectRows(["r2"]);
-    await g.clock.run(1_000);
-    expect(g.grid.getSelectionCount().value).toBe(59);
-    g.server.emit([change(g, "r2", { id: "real" })]);
-    await g.clock.run(3_000);
-    expect(g.grid.isRowSelected("real")).toBe(false);
-    expect(g.grid.getSelectionCount().value).toBe(59);
-    g.grid.destroy();
-  });
-
-  // The selection hears each change once and in order, also when the queue is dropped with the frame.
+  // The contract of `getRowId`: a row with a new id is a new row for the selection. What must not happen
+  // is that the mark ends on another row.
   for (const how of ["apply", "deferred", "grouped", "an invalidate in the same frame"] as const) {
-    it(`${how}: what was left out goes with its id through a swap`, async () => {
+    it(`${how}: under a select-all a row with a new id is selected like any other, and no row gets its mark`, async () => {
       const g = await start(how === "deferred" ? { live: deferredLive() } : {});
       if (how === "grouped") {
         g.grid.setGroupBy([{ field: "region" }]);
@@ -252,6 +239,7 @@ describe("a new id next to other changes", () => {
       g.grid.selectAllMatching();
       g.grid.deselectRows(["r2"]);
       await g.clock.run(1_000);
+      expect(g.grid.getSelectionCount().value).toBe(59);
       g.server.emit([
         change(g, "r2", { id: "swap" }),
         change(g, "r4", { id: "r2" }),
@@ -267,9 +255,9 @@ describe("a new id next to other changes", () => {
         expect(out()).toEqual(["r2"]); // the list on screen has the old ids
         await apply(g);
       }
-      expect(out()).toEqual(["r4"]);
+      expect(out()).toEqual([]);
       await g.clock.run(3_000);
-      expect(g.grid.getSelectionCount().value).toBe(59);
+      expect(g.grid.getSelectionCount().value).toBe(60);
       g.grid.destroy();
     });
   }
@@ -340,7 +328,7 @@ const edit = (grid: GridApi<Item>, rowId: string) => {
   return { close: () => set(undefined), detach: attached.value };
 };
 
-describe("a mark goes with the row, and to no other one (INV-6)", () => {
+describe("a mark never goes to another row (INV-6)", () => {
   // The numbers of the lines of an order: line 2 goes, and those after it move up. Right steps.
   for (const deferred of [false, true]) {
     const mode = deferred ? "deferred" : "apply";
@@ -351,22 +339,41 @@ describe("a mark goes with the row, and to no other one (INV-6)", () => {
       if (deferred) void g.grid.applyPending();
       await g.clock.run(3_000);
     };
-    it(`${mode}: a row that gets the id of one deleted before it in the batch stays ticked`, async () => {
+    it(`${mode}: a row that gets the id of one deleted before it in the batch has no tick, nor has another one`, async () => {
       const g = await opened();
       g.grid.selectRows(["r3"]);
       await push(g, [remove(g, "r2"), change(g, "r3", { id: "r2" })]);
-      expect([...g.grid.getSelection().include.keys()]).toEqual(["r2"]);
+      expect([...g.grid.getSelection().include.keys()]).toEqual([]);
       g.grid.destroy();
     });
-    it(`${mode}: and stays left out of a select-all`, async () => {
+    it(`${mode}: and is selected with all the others by a select-all`, async () => {
       const g = await opened();
       g.grid.selectAllMatching();
       g.grid.deselectRows(["r3"]);
       await push(g, [remove(g, "r2"), change(g, "r3", { id: "r2" })]);
-      expect(g.grid.isRowSelected("r2")).toBe(false);
+      expect(g.shown().filter((id) => !g.grid.isRowSelected(id))).toEqual([]);
+      expect(g.grid.getSelection().exclude.size).toBe(0);
       g.grid.destroy();
     });
-    it(`${mode}: rows that are numbered anew, told in the order of the list, keep their marks`, async () => {
+    it(`${mode}: the old id is given to a row that comes: the mark is not on that one`, async () => {
+      for (const isTicked of [true, false]) {
+        const g = await opened();
+        if (isTicked) g.grid.selectRows(["r3"]);
+        else {
+          g.grid.selectAllMatching();
+          g.grid.deselectRows(["r3"]);
+        }
+        const patch = change(g, "r3", { id: "real" });
+        const row = { ...g.server.rows[4]!, id: "r3", pos: 4.5 };
+        g.server.rows.splice(5, 0, row);
+        await push(g, [patch, { kind: "row-insert", rowId: "r3", row, index: 5 }]);
+        expect(g.shown().slice(2, 7)).toEqual(["r2", "real", "r4", "r3", "r5"]);
+        expect(g.grid.isRowSelected("r3")).toBe(!isTicked);
+        expect(g.grid.isRowSelected("real")).toBe(!isTicked);
+        g.grid.destroy();
+      }
+    });
+    it(`${mode}: rows that are numbered anew, told in the order of the list: no row has the mark of another one`, async () => {
       const g = await opened();
       g.grid.selectAllMatching();
       g.grid.deselectRows(["r2"]);
@@ -385,27 +392,26 @@ describe("a mark goes with the row, and to no other one (INV-6)", () => {
       }
       await push(g, patches);
       const out = ["r3", "r4", "last"].filter((id) => !g.grid.isRowSelected(id));
-      expect(out).toEqual(["r3"]);
+      expect(out).toEqual([]);
       g.grid.destroy();
     });
   }
 
-  it("deferred: an action on 'all but this one' leaves the row out while its new id waits", async () => {
+  it("deferred: an action while the new id waits gets the rows of the server, the one with it too", async () => {
     const g = await start({ live: deferredLive() });
     g.grid.selectAllMatching();
     g.grid.deselectRows(["r2"]);
     g.server.emit([change(g, "r2", { id: "real" })]);
     await g.clock.run(1_000);
+    expect(g.grid.isRowSelected("r2")).toBe(false); // the row on screen has its mark until the apply
     const pending = materialiseSelection(g.grid, { limit: 100 });
     await g.clock.run(1_000);
     const result = await pending;
-    // Refused would do as well: the server cannot be told which row was meant.
-    const taken = result.status === "ready" ? result.rows.map(({ id }) => id) : [];
-    expect(taken).not.toContain("real");
+    expect(result.status === "ready" && result.rows.map(({ id }) => id)).toContain("real");
     g.grid.destroy();
   });
 
-  it("the row shows as left out for as long as it is there under its old id", async () => {
+  it("the mark goes when the new id is told, also while an editor keeps the row on screen", async () => {
     const g = await start();
     const editor = edit(g.grid, "r2");
     g.grid.selectAllMatching();
@@ -413,15 +419,15 @@ describe("a mark goes with the row, and to no other one (INV-6)", () => {
     g.server.emit([change(g, "r2", { id: "real" })]);
     await g.clock.run(1_000);
     expect(g.shown()[2]).toBe("r2");
-    expect(g.grid.isRowSelected("r2")).toBe(false);
+    expect(g.grid.isRowSelected("r2")).toBe(true);
     editor.close();
     await g.clock.run(1_000);
     expect(g.shown()[2]).toBe("real");
-    expect(g.grid.isRowSelected("real")).toBe(false);
+    expect(g.grid.isRowSelected("real")).toBe(true);
     g.grid.destroy();
   });
 
-  it("grouped: a ticked row that gets a new id and another group is recorded in that group", async () => {
+  it("grouped: a ticked row that gets a new id and another group is recorded in neither", async () => {
     const g = await open(
       Array.from({ length: 40 }, (_, i) => ({ region: i < 20 ? "R0" : "R1" })),
       { groupBy: ["region"], maxPage: 500 },
@@ -431,12 +437,11 @@ describe("a mark goes with the row, and to no other one (INV-6)", () => {
     await g.clock.run(1_000);
     g.grid.selectRows(["r2"]);
     await g.clock.run(1_000);
-    const was = g.grid.getSelection().include.get("r2");
     g.grid.collapseAllGroups();
     await g.clock.run(1_000);
     g.server.emit([change(g, "r2", { id: "real", region: "R1" })]);
     await g.clock.run(5_000);
-    expect(g.grid.getSelection().include.get("real")).toBe(was!.replace("R0", "R1"));
+    expect(g.grid.getSelection().include.size).toBe(0);
     g.grid.destroy();
   });
 });

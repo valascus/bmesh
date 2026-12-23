@@ -115,7 +115,7 @@ export interface DeferredLiveDeps<TRow> {
     "apply" | "applyValue" | "flushNow" | "forgetRow" | "notePatch" | "reset"
   >;
   readonly selection: {
-    announced(patch: LivePatch<TRow> | undefined, waits?: true): void;
+    announced(patch: LivePatch<TRow> | undefined, waits: true): void;
     countsStale(): void;
     pruneDeleted(rowId: string): void;
   };

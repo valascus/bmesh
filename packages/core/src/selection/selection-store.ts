@@ -38,7 +38,6 @@ import type { LivePatch } from "../live/patch";
 import type { LegacyProjection } from "../projection/projection";
 import { programmaticFilterFieldIds } from "../query/state-refs";
 import { rowShape } from "../query/view-facets";
-import { isValuePatch, rowAfter } from "../live/names-field";
 import type { RangeEndpoint } from "./range-resolver";
 import {
   applyRange,
@@ -642,19 +641,6 @@ const createSelectionStore = <TRow>(
     if (lost.size === 0) setResolving(false);
     events.selectionChange.emit({ selection: next, previousSelection: previous, source });
   };
-  /** A value that gives a row another id: what is recorded of the row goes with it (INV-6). */
-  const follow = (patch: LivePatch<TRow>): void => {
-    if (!isValuePatch(patch)) return;
-    const { rowId } = patch;
-    const own = known.get(rowId);
-    const row = rowAfter(patch, own?.row);
-    const id = row && ctx.getRowId(row);
-    if (!own || id === undefined || id === rowId) return;
-    known.set(id, { ...own, row });
-    const on = get().include.has(rowId);
-    const ref = { id, parent: recorded(rowId), unsure: on };
-    write(setIds(removeIds(get(), [rowId]), [ref], on), "patch");
-  };
   const forgetAnchor = (): void => store.mutate((s) => void (s.selectionAnchorId = undefined));
 
   const setRows = (all: readonly string[], on: boolean, o: SelectRowsOptions = {}): void => {
@@ -818,7 +804,6 @@ const createSelectionStore = <TRow>(
     },
     halt: restartRequests,
     announced(patch, waits) {
-      if (!waits && patch) follow(patch);
       // At once: the queue applies it with the next frame, and a count said to be exact is wrong now.
       if (!patch || ctx.named(patch, true)) outdate();
       // An action gets the rows of the server, so a sum of before is not theirs any more.
@@ -900,12 +885,18 @@ const createSelectionStore = <TRow>(
         const own = known.get(rowId);
         if (own === undefined) return;
         own.rowAt = clock;
+        const row =
+          kind !== "cell-update"
+            ? patch.row
+            : own.row && { ...own.row, [patch.field]: patch.value };
+        // A row with another id is another row: a mark that stayed would be on the next one with this id.
+        if (row && ctx.getRowId(row) !== rowId) return self.pruneDeleted(rowId);
+        own.row = row;
         if (kind !== "cell-update") {
-          Object.assign(own, { row: patch.row, wholeAt: clock, pathAt: clock });
+          Object.assign(own, { wholeAt: clock, pathAt: clock });
           place([[rowId, pathOfRow(patch.row)]]);
           return;
         }
-        if (own.row) own.row = { ...own.row, [patch.field]: patch.value } as TRow;
         if (!selection.groupBy.includes(patch.field)) return;
         own.pathAt = clock;
         place([[rowId, own.row ? pathOfRow(own.row) : null]]);
