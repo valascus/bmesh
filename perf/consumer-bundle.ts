@@ -446,15 +446,16 @@ export const optInSizes = (
   );
 };
 
-/** Gzip bytes that each part adds to the product page: the page less the page without it. */
+/** Bytes that each part adds to the product page: the page less the page without it. */
 export const partSizes = (
-  sizes: readonly Pick<ScenarioSize, "scenario" | "gzipBytes">[],
+  sizes: readonly Pick<ScenarioSize, "scenario" | "gzipBytes" | "minBytes">[],
+  of: "gzipBytes" | "minBytes" = "gzipBytes",
 ): Readonly<Record<string, number>> => {
-  const gzip = (scenario: string) => sizes.find((size) => size.scenario === scenario)?.gzipBytes;
-  const page = gzip("p-product-page");
+  const sizeOf = (scenario: string) => sizes.find((size) => size.scenario === scenario)?.[of];
+  const page = sizeOf("p-product-page");
   return Object.fromEntries(
     Object.entries(WITHOUT_PART).flatMap(([part, scenario]) => {
-      const rest = gzip(scenario);
+      const rest = sizeOf(scenario);
       return page === undefined || rest === undefined ? [] : [[part, page - rest]];
     }),
   );

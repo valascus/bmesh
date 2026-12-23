@@ -544,7 +544,13 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
   );
   add(
     "PF-BUNDLE-PAGE",
-    { productPageGzipBytes: consumerGzip("p-product-page"), ...partSizes(consumer ?? []) },
+    {
+      productPageGzipBytes: consumerGzip("p-product-page"),
+      ...partSizes(consumer ?? [], "minBytes"),
+      ...Object.fromEntries(
+        Object.entries(partSizes(consumer ?? [])).map(([part, bytes]) => [`${part}-gzip`, bytes]),
+      ),
+    },
     "consumer-bundle.json (scenario p-product-page, and what it loses without each part)",
   );
   add(

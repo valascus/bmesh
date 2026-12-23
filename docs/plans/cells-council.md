@@ -1,5 +1,7 @@
 # Paper for the council: the size of cell editing, and how parts are measured
 
+**Decided on 2026-12-23; the outcome is at the end.** The text up to there is what the council read.
+
 2026-12-23. Two questions. This page stands on its own; the details are in section 5.1, 5.2 and 4 of [`v2-remaining-work.md`](./v2-remaining-work.md) and in [ADR-0025](../adr/0025-editing-seams-and-the-editing-package.md).
 
 ## 1. Cell editing is over its ceiling
@@ -64,3 +66,24 @@ Nobody touched live updates: 4 B more minified, 46 B more gzip, and the build fa
 1. A, B or C? If A: are 26,605 B gzip and 71,235 B minified right?
 2. Are the four parts to be held by their minified size plus 3%? What would that let through that the gzip figure would have caught?
 3. What does this paper have wrong, or leave out?
+
+## Outcome
+
+Three models from two vendors, each asked alone with this paper.
+
+| Question               | Decided                                                                                                                                                                                       | Votes                                                                                |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Cells                  | **Option A.** The ceilings are the size at the landing commit plus 3%, rounded down, and provisional. The 3% is for the known faults, not for features                                        | 3 of 3                                                                               |
+| New items              | Their ceilings stay                                                                                                                                                                           | 1 for staying, 1 for lowering them to 3% over today, 1 said nothing                  |
+| Four parts of the page | **Minified plus 3% binds.** The gzip size may be 180 B over the old ceiling, which is the most that was seen to move without a cause; beyond that the build fails and the council looks at it | 3 of 3 for minified; 1 for such a second limit, 1 for a warning, 1 for a report only |
+
+**What the paper had wrong, or left out**
+
+- **The price.** Held rows cost 13,614 B minified and 5,688 B gzip in all (cells with them less cells without). 4,700 B is their module alone, and "2.5 KB" is only what is over the old ceiling. That ceiling was measured with a first, smaller form of them.
+- **Option C** is not 21,000 B but what the work branch had before: 20,142 B.
+- **Who pays for nothing:** grouped views, `afterEdit: "move"` and waiting live changes do not use held rows, and carry them. If that is ever to change: the default entry keeps them, and a leaner one is offered beside it, so that nobody can forget an import.
+- **"Nothing on screen jumps"** is too much: the plan lists rare cases in which it does.
+- **The scroll offset that is published late** needs bytes in core, which are not part of the 3%.
+- **The column parts** are the difference of two pages as well. They stay in gzip while they have room (about 400 B).
+
+**A smaller design?** Two members named the same one: when held rows go, drop every block that the read did not cover, and load it again on a scroll. Their guess is 1.8 to 3 KB minified. It costs requests and placeholders on the way back, and the first rule of this grid is not to read without a reason. Not taken.

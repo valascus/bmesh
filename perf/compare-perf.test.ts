@@ -540,17 +540,24 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
     }
   });
 
-  it("holds search, live updates and totals of the page to 3% over what the council measured (r8, Z3)", () => {
+  it("holds four parts of the page to 3% of their minified size, and their gzip size with room for its noise", () => {
+    const { limits } = budgetById("PF-BUNDLE-PAGE")!;
     const part = (values: Record<string, number>) =>
       comparePerf(
         bundleBaseline,
         { "PF-BUNDLE-PAGE": measured({ productPageGzipBytes: 130_000, ...values }) },
         { maxRegression: 0.15, budgets: [budgetById("PF-BUNDLE-PAGE")!] },
-      );
-    expect(
-      part({ search: 3_796, "live-updates": 7_383, totals: 4_640, "saved-views": 9_999 }).failures,
-    ).toEqual([]);
-    expect(part({ search: 3_797, "live-updates": 7_384, totals: 4_641 }).failures).toHaveLength(3);
+      ).failures;
+    const parts = ["search", "live-updates", "totals", "checkboxes"];
+    const keys = parts.flatMap((name) => [name, `${name}-gzip`]);
+    expect(Object.keys(limits).filter((key) => key !== "productPageGzipBytes")).toEqual(
+      expect.arrayContaining(keys),
+    );
+    const atLimit = Object.fromEntries(keys.map((key) => [key, limits[key]!]));
+    expect(part({ ...atLimit, "saved-views": 99_999, "saved-views-gzip": 99_999 })).toEqual([]);
+    for (const key of keys) {
+      expect(part({ [key]: limits[key]! + 1 })).toEqual([expect.stringContaining(key)]);
+    }
   });
 
   it("fails a PR that adds more than 2% over the baseline", () => {

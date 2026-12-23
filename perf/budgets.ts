@@ -87,12 +87,14 @@ export const BUNDLE_CAPS = {
   canaryCoreGzipBytes: 0.5 * 1024,
 } as const;
 
+/** What a part may grow to: its recorded size plus 3%. */
+const plus3 = (bytes: number): number => Math.floor(bytes * 1.03);
+
 /**
- * What council v2-budgets r8 (Z3) allows a part of the product page: its size then, in KB, plus 3%.
- * Saved views are reported alone: the 2.3 of the council is what P8-a added, not what a page without them
- * saves.
+ * The gzip size of a part is the difference of two pages, and moves by up to 180 B with nothing changed in
+ * the part. Its old ceiling and that much more only catches what compresses badly; then the council decides.
  */
-const partLimit = (kb: number): number => Math.floor(kb * 1.03 * 1024);
+const GZIP_NOISE = 180;
 
 /** Any PR may add at most this over `perf/bundle-baseline.json` unless it is a phase-landing PR. */
 export const BUNDLE_RATCHET = 0.02;
@@ -461,17 +463,20 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     id: "PF-BUNDLE-PAGE",
     metric: "Gzip size of a product page: core and react with all parts a product uses",
     budget:
-      "<= 136 KB (council r8, Z3: provisional, stops growth and approves nothing); the size of each part is reported, and search, live updates and totals grow by at most 3%",
+      "<= 136 KB (council r8, Z3: provisional, stops growth and approves nothing); search, live updates, totals and the checkbox column grow by at most 3% of their minified size (council of 2026-12-23), and their gzip size stays within 180 B of the ceiling before it",
     unit: "bytes",
     limits: {
       productPageGzipBytes: BUNDLE_CAPS.productPageGzipBytes,
-      search: partLimit(3.6),
-      "live-updates": partLimit(7.0),
-      // 4,640 B. Totals are not in the page yet: they are measured as the page with them less the page.
-      totals: partLimit(4.4),
-      checkboxes: 2_953, // council r9, Y3
+      search: plus3(9_510),
+      "live-updates": plus3(18_763),
+      totals: plus3(11_620),
+      checkboxes: plus3(7_870),
+      "search-gzip": 3_796 + GZIP_NOISE,
+      "live-updates-gzip": 7_383 + GZIP_NOISE,
+      "totals-gzip": 4_640 + GZIP_NOISE,
+      "checkboxes-gzip": 2_953 + GZIP_NOISE,
     },
-    reported: ["saved-views", "child-rows"],
+    reported: ["saved-views", "child-rows", "saved-views-gzip", "child-rows-gzip"],
     regressionKey: null,
     measuredBy: ["T-BN-07"],
     gatePhase: "P8",
