@@ -363,4 +363,20 @@ describe("Soak", () => {
       expect((await soak({ ...configs[name]!, more: true }, seed, 100)).failure).toBeUndefined();
     });
   }
+  // As `SOAK_SEEDS` runs them.
+  const foundLast: typeof found = [
+    // A change waited for the frame, or a request in the queue, and the wrong one of them was the newer.
+    ["two levels, inline children", 30000100],
+    ["top: flat cursor", 100000035],
+    ["extended: flat offset, child rows, shared scheduler", 60000102],
+    // A row was in both parts of a page that the server had cut short.
+    ["flat cursor, capped page, no count", 30000049],
+    ["flat cursor, capped page, few rows", 70000020],
+  ];
+  for (const [name, seed] of env.SOAK_SEEDS === undefined ? foundLast : []) {
+    it(`${name}: seed ${seed} stays fixed`, async () => {
+      const config = { ...configs[name]!, more: true, counting: true };
+      expect((await soak(config, seed, 60)).failure).toBeUndefined();
+    });
+  }
 });
