@@ -16,6 +16,7 @@ import type {
   LiveState,
   Precision,
   RenderRow,
+  RenderRowMetrics,
   RowState,
   SearchSpec,
   Selection,
@@ -34,8 +35,6 @@ export type { RowState } from "@bmesh/core";
  * are unchanged, so a same-window scroll or a selection change never re-renders the Body.
  */
 export interface StructureView<TRow> {
-  /** Bumped whenever a new StructureView is published. */
-  readonly version: number;
   readonly windowRowIds: readonly string[];
   readonly rows: readonly RenderRow<TRow>[];
   /** Index of `rows[0]` in the row model. */
@@ -43,6 +42,8 @@ export interface StructureView<TRow> {
   /** Pixel offset of `rows[0]`. */
   readonly startOffset: number;
   readonly scrollHeight: number;
+  /** Heights of `rows` and their offsets from `startOffset`. */
+  readonly metrics: RenderRowMetrics;
   readonly columnLayout: ColumnLayoutState<TRow>;
   /** Bumped whenever `columnLayout` changes identity. */
   readonly columnLayoutVersion: number;

@@ -149,11 +149,8 @@ export const reuseProjection = <TRow>(
     ...next,
     rows: snap.rows,
     rowIdByIndex: snap.rowIdByIndex,
-    ...(snap.renderRowMetrics !== undefined &&
-    next.renderRowMetrics !== undefined &&
-    snap.renderRowMetrics.totalHeight === next.renderRowMetrics.totalHeight
-      ? { renderRowMetrics: snap.renderRowMetrics }
-      : {}),
+    ...(snap.renderRowMetrics?.totalHeight === next.renderRowMetrics?.totalHeight &&
+      snap.renderRowMetrics && { renderRowMetrics: snap.renderRowMetrics }),
   };
   const unchanged =
     reused.viewport === snap.viewport &&

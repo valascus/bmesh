@@ -163,7 +163,7 @@ describe("<Viewport>", () => {
     render(
       <BMeshProvider value={{ api, customRenderers: {} } as never}>
         <RowElementMapProvider value={new Map()}>
-          <Viewport<Row> interactions={interactions} detailRowEstimatedHeight={80} />
+          <Viewport<Row> interactions={interactions} />
         </RowElementMapProvider>
       </BMeshProvider>,
     );

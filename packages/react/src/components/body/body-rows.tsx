@@ -12,7 +12,6 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import {
-  computeRenderRowMetrics,
   type GridSnapshot,
   type GroupTreeNodeStatus,
   type NormalizedColumn,
@@ -51,7 +50,6 @@ export interface BodyRowsProps<TRow = unknown> {
   interactions: GridInteractionHandlers;
   prefetchColumns?: number | undefined;
   renderDetail?: ((context: DetailRendererContext<TRow>) => ReactNode) | undefined;
-  detailRowEstimatedHeight?: number | undefined;
   detailRowMinHeight?: number | undefined;
   detailRowMaxHeight?: number | undefined;
   actionsDisplayMax?: number | undefined;
@@ -68,8 +66,6 @@ const childStatusOf = <TRow,>(
   if (!row.expanded) return "unloaded";
   return next?.kind === "placeholder" && next.level > row.group.level ? next.state : "ready";
 };
-
-const DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT = 96;
 
 /**
  * Visible-first commits (phase v2-02 §4.2, PF-MOUNT / PF-SCROLL). A row that enters the window
@@ -93,8 +89,7 @@ const COLD_ROWS = 24;
  */
 const createFillClock = (rested: () => void) => {
   const canIdle = typeof requestIdleCallback === "function";
-  let again: number | undefined;
-  let fill = (): void => {};
+  let again: (() => void) | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let frame = 0;
   let idle = 0;
@@ -104,35 +99,21 @@ const createFillClock = (rested: () => void) => {
     cancelAnimationFrame(frame);
     if (canIdle) cancelIdleCallback(idle);
   };
-  const start = (delay: number): void => {
-    again = undefined;
+  const wait = (delay: number, fill: () => void): void => {
+    again = timer && (() => wait(delay, fill));
+    if (again) return;
+    stop();
     timer = setTimeout(() => {
       timer = undefined;
-      if (again !== undefined) return start(again);
+      if (again) return again();
       rested();
       if (!canIdle) fill();
       // Idle time can come between a commit and its paint: wait for the frame, then for idle.
       // One slice per frame: several would add up to one long layout.
-      else {
-        frame = requestAnimationFrame(() => {
-          idle = requestIdleCallback(() => fill());
-        });
-      }
+      else frame = requestAnimationFrame(() => void (idle = requestIdleCallback(fill)));
     }, delay);
   };
-  return {
-    canIdle,
-    stop,
-    wait(delay: number, next: () => void): void {
-      fill = next;
-      if (timer !== undefined) {
-        again = delay;
-        return;
-      }
-      stop();
-      start(delay);
-    },
-  };
+  return { canIdle, stop, wait };
 };
 
 /** What a row of the window still waits for. Rows are filled by event handlers, never in render. */
@@ -146,7 +127,6 @@ interface SeenRow {
 
 /** Everything the body reads besides the structure; none of it moves on scroll. */
 const selectBodyEnv = <TRow,>(snapshot: GridSnapshot<TRow>) => ({
-  renderRowMetrics: snapshot.renderRowMetrics,
   rowHeight: snapshot.viewport.rowHeight,
   // Rows that are not filled yet show the columns of this width.
   containerWidth: snapshot.viewport.containerWidth,
@@ -172,7 +152,6 @@ const BodyRowsImpl = <TRow,>({
   interactions,
   prefetchColumns = 3,
   renderDetail,
-  detailRowEstimatedHeight = DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT,
   detailRowMinHeight,
   detailRowMaxHeight,
   actionsDisplayMax,
@@ -201,7 +180,7 @@ const BodyRowsImpl = <TRow,>({
   const [rowRegistry] = useState(() => new Map<string, RowRegistration>());
   const [fit] = useState(createCellFit);
   const fitProbeRef = useRef<HTMLDivElement>(null);
-  const { rows, firstIndex, startOffset } = structure;
+  const { rows, firstIndex, startOffset, metrics: rowMetrics } = structure;
   const { rowHeight, pinnedTopCount } = env;
   const childRows = api._childRowCount?.() !== undefined;
   const isTreegrid =
@@ -216,25 +195,16 @@ const BodyRowsImpl = <TRow,>({
       })?.id
     : undefined;
 
-  const rowMetrics = useMemo(
-    () =>
-      env.renderRowMetrics ??
-      computeRenderRowMetrics(rows, (row: RenderRow<TRow>) =>
-        row.kind === "detail" ? detailRowEstimatedHeight : rowHeight,
-      ),
-    [detailRowEstimatedHeight, rows, env.renderRowMetrics, rowHeight],
-  );
-
-  const expandedDetailParents = useMemo(() => {
+  const detailParents = useMemo(() => {
+    if (renderDetail === undefined) return undefined;
     const parents = new Set(tree.expandedDetail);
     for (const row of rows) if (row.kind === "detail") parents.add(row.parentRowId);
     return parents;
-  }, [tree.expandedDetail, rows]);
+  }, [renderDetail, tree.expandedDetail, rows]);
 
   const retained = useRetainedRow(api, structure.windowRowIds);
 
   /** The aria of a row that stays is the same object, so a scroll changes that of no such row. */
-  const detailParents = renderDetail && expandedDetailParents;
   const knownAria = useMemo(
     () => new WeakMap<RenderRow<TRow>, RowAria>(),
     // eslint-disable-next-line react-hooks/exhaustive-deps

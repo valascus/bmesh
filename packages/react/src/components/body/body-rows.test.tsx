@@ -160,7 +160,6 @@ describe("<BodyRows>", () => {
           <BodyRows<Row>
             interactions={interactions}
             renderDetail={({ row: detailRow }) => <span>Audit {detailRow.id}</span>}
-            detailRowEstimatedHeight={80}
             detailRowMinHeight={48}
             detailRowMaxHeight={240}
           />

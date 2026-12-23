@@ -19,6 +19,7 @@
  * change and its notification can never swallow the notification.
  */
 import {
+  computeRenderRowMetrics,
   createRowStateChannel,
   type GridApi,
   type GridSnapshot,
@@ -70,7 +71,6 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
   let structureRows: Snap["rows"] = [];
   let notifiedStructure: StructureView<TRow> | undefined;
   let layoutVersion = 0;
-  let structureVersion = 0;
 
   const getStructure = (): StructureView<TRow> => {
     const snapshot = api.getSnapshot();
@@ -78,9 +78,12 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
     structureSnapshot = snapshot;
     const windowRowIds = snapshot.rows.map((row) => row.rowId);
     const firstIndex = snapshot.rowsStartIndex;
-    const startOffset = snapshot.rowsStartOffset ?? firstIndex * snapshot.viewport.rowHeight;
+    const { rowHeight } = snapshot.viewport;
+    const startOffset = snapshot.rowsStartOffset ?? firstIndex * rowHeight;
     const scrollHeight =
-      snapshot.scrollHeight ?? snapshot.rowIdByIndex.length * snapshot.viewport.rowHeight;
+      snapshot.scrollHeight ?? (snapshot.totalCount ?? windowRowIds.length) * rowHeight;
+    const metrics =
+      snapshot.renderRowMetrics ?? computeRenderRowMetrics(snapshot.rows, () => rowHeight);
     const prev = structure;
     if (
       prev !== undefined &&
@@ -88,6 +91,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       prev.firstIndex === firstIndex &&
       prev.startOffset === startOffset &&
       prev.scrollHeight === scrollHeight &&
+      prev.metrics === metrics &&
       shallowEqual(prev.windowRowIds, windowRowIds) &&
       sameStructuralRows(structureRows, snapshot.rows)
     ) {
@@ -95,9 +99,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
     }
     structureRows = snapshot.rows;
     if (prev === undefined || prev.columnLayout !== snapshot.columnLayout) layoutVersion += 1;
-    structureVersion += 1;
     structure = {
-      version: structureVersion,
       windowRowIds:
         prev !== undefined && shallowEqual(prev.windowRowIds, windowRowIds)
           ? prev.windowRowIds
@@ -106,6 +108,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       firstIndex,
       startOffset,
       scrollHeight,
+      metrics,
       columnLayout: snapshot.columnLayout,
       columnLayoutVersion: layoutVersion,
     };
@@ -269,18 +272,24 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       unsubscribeOpenRow = undefined;
     }
   };
-  const addTo = (set: Set<() => void>, cb: () => void, onEmpty?: () => void): (() => void) => {
-    const listener = () => cb();
-    set.add(listener);
+  /** A subscription that keeps the one of the api, until it is let go (once). */
+  const retained = (off: () => void): (() => void) => {
     retain();
     let active = true;
     return () => {
       if (!active) return;
       active = false;
-      set.delete(listener);
-      if (set.size === 0) onEmpty?.();
+      off();
       release();
     };
+  };
+  const addTo = (set: Set<() => void>, cb: () => void, onEmpty?: () => void): (() => void) => {
+    const listener = () => cb();
+    set.add(listener);
+    return retained(() => {
+      set.delete(listener);
+      if (set.size === 0) onEmpty?.();
+    });
   };
 
   return {
@@ -290,17 +299,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       return addTo(structureListeners, cb);
     },
     getRowState: rowState.getRowState,
-    subscribeRowState(rowId, cb) {
-      const off = rowState.subscribeRowState(rowId, cb);
-      retain();
-      let active = true;
-      return () => {
-        if (!active) return;
-        active = false;
-        off();
-        release();
-      };
-    },
+    subscribeRowState: (rowId, cb) => retained(rowState.subscribeRowState(rowId, cb)),
     subscribeCell: (rowId, columnId, cb) => api.subscribeCell(rowId, columnId, cb),
     getSelectorState,
     subscribeChrome(cb) {

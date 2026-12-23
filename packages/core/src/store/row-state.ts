@@ -134,10 +134,10 @@ const rowStateOf = (
 
 interface Entry {
   /** What `state` was read from: every cell of a row asks for it. */
-  snapshot: object | undefined;
-  openRowId: string | undefined;
-  state: RowState | undefined;
-  notified: RowState | undefined;
+  snapshot?: object;
+  openRowId?: string | undefined;
+  state?: RowState;
+  notified?: RowState;
   readonly listeners: Set<() => void>;
 }
 
@@ -154,13 +154,7 @@ export const createRowStateChannel = <TRow>(
   const sync = (rowId: string): Entry & { readonly state: RowState } => {
     let entry = rows.get(rowId);
     if (entry === undefined) {
-      entry = {
-        snapshot: undefined,
-        openRowId: undefined,
-        state: undefined,
-        notified: undefined,
-        listeners: new Set(),
-      };
+      entry = { listeners: new Set() };
       rows.set(rowId, entry);
     }
     const snapshot = getSnapshot();
