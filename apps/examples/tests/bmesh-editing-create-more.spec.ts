@@ -310,6 +310,16 @@ const countCommits = (page: Page): Promise<unknown> =>
     };
   });
 
+/** The list draws rows ahead when the browser has time, and Firefox has it late: those are other commits. */
+const atRest = (page: Page): Promise<void> =>
+  page.evaluate(async () => {
+    const w = window as unknown as { commits: number };
+    for (let before = -1, quiet = 0; quiet < 8; before = w.commits) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      quiet = w.commits === before ? quiet + 1 : 0;
+    }
+  });
+
 test("PF-PASTE 500 rows are one commit of React, the shorter list and the rows below included", async ({
   page,
 }) => {
@@ -318,7 +328,7 @@ test("PF-PASTE 500 rows are one commit of React, the shorter list and the rows b
   await expect(rows(page).first()).toBeVisible();
   await button(page, "New item").click();
   await expect(field(page, 0, "payee")).toBeFocused();
-  await page.waitForTimeout(500);
+  await atRest(page);
   const commits = await page.evaluate(async () => {
     const w = window as unknown as { commits: number };
     const before = w.commits;
@@ -434,7 +444,7 @@ test("PF-PASTE what an app adds or takes away in one task is drawn in one commit
   await expect(rows(page).first()).toBeVisible();
   await button(page, "New item").click();
   await expect(field(page, 0, "payee")).toBeFocused();
-  await page.waitForTimeout(500);
+  await atRest(page);
   const run = (count: number, goes: boolean): Promise<{ commits: number; ms: number }> =>
     page.evaluate(
       async ([adds, isLeaving]) => {
@@ -451,6 +461,7 @@ test("PF-PASTE what an app adds or takes away in one task is drawn in one commit
       [count, goes] as const,
     );
   const [some, gone, many] = [await run(8, false), await run(8, true), await run(400, false)];
+  console.log('RUN', JSON.stringify([some, gone, many]));
   test.info().annotations.push({ type: "400 adds (ms)", description: String(many.ms) });
   await expect(drafts(page)).toHaveCount(409);
   expect([some, many].map(({ commits }) => commits)).toEqual([1, 1]);
