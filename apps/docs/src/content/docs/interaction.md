@@ -66,6 +66,21 @@ listeners on the Grid element handles header and body keys.
 | Alt+ArrowDown                     | open the column menu                                          | —                                                                              | —                             |
 | ContextMenu / Shift+F10           | header menu                                                   | row menu                                                                       | group menu                    |
 
+### Cell ranges
+
+A drag over cells, Shift+click and Shift with an arrow, Page, Home or End key make a rectangular range
+(`snapshot.cellRanges`). Its first corner stays, the other one moves; Shift+click without a range starts at the
+focused cell. With `rowClick: "replace"` a Shift+click selects the rows as well.
+
+A drag near an edge of the visible part of the body scrolls: rows and columns, at most 20 rows a second, and the
+rows are read as for any other scroll. It ends when the pointer is released, also outside of the window, on Escape
+(which then does what `escape` says), and when the window loses the focus. The rows between corners that were
+scrolled away stay in the range.
+
+The range is cleared when other rows are between its corners: by a change of the query, `refresh({ mode: "reset" })`,
+`setAdapter()`, a group that opens or closes, and an `applyPending()` that brings, removes or moves rows. Hiding the
+column of a corner clears it too. A plain refresh, a live value and a scroll do not.
+
 Banner, empty, no-results and error rows are one-cell rows in the order: arrow down from the header
 to reach them and press Enter to run their action (Try again, Clear filters). With more than one
 control, Enter enters **widget mode**, and Escape leaves it. An open editor takes every key first.

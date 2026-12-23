@@ -833,6 +833,98 @@ describe("focus of a row that is scrolled away (second review)", () => {
     expect(focusedRow()).toBe("r27");
   });
 
+  it("T-EX-09 Shift+click moves the end of the range, or takes it from the focused cell", async () => {
+    const view = await open(200);
+    const click = (id: string, columnId: string, shiftKey: boolean) =>
+      act(() => {
+        const cell = view.container.querySelector<HTMLElement>(
+          `[data-bmesh-row-id="${id}"] [data-bmesh-column-id="${columnId}"]`,
+        )!;
+        const init = { clientX: 5, clientY: 5, pointerType: "mouse", shiftKey };
+        fireEvent.pointerDown(cell, init);
+        cell.focus(); // as the browser does before the release
+        fireEvent.pointerUp(cell, init);
+      });
+    const ranges = () =>
+      view.api
+        .getSnapshot()
+        .cellRanges?.map(({ anchor, focus }) =>
+          [anchor, focus].map(({ rowId, columnId }) => `${rowId}/${columnId}`).join(" "),
+        );
+    focusOn(view, "r5");
+    click("r7", "region", true);
+    expect(ranges()).toEqual(["r5/n r7/region"]);
+    click("r2", "n", true);
+    expect(ranges()).toEqual(["r5/n r2/n"]);
+    click("r8", "n", false);
+    click("r9", "n", true);
+    expect(ranges()).toEqual(["r8/n r9/n"]);
+    expect(focusedRow()).toBe("r9");
+  });
+
+  it("T-EX-09 Shift+Home, End and Page move the end, and the rows between are drawn", async () => {
+    const view = await open(200);
+    focusOn(view, "r5");
+    press("+PageDown", "+PageDown", "+PageDown");
+    await draw(view);
+    const drawn = () =>
+      view.api
+        .getSnapshot()
+        .rowIdByIndex.filter((id) =>
+          view.container.querySelector(`[data-bmesh-row-id="${id}"] .bmesh-cell-range-selected`),
+        );
+    const { rowIdByIndex } = view.api.getSnapshot();
+    expect(rowIdByIndex).not.toContain("r5");
+    const end = view.api.getSnapshot().cellRanges![0]!.focus.rowId;
+    expect(drawn()).toEqual(rowIdByIndex.slice(0, rowIdByIndex.indexOf(end) + 1));
+    press("+Home");
+    await draw(view);
+    expect(view.api.getSnapshot().cellRanges![0]!.anchor.rowId).toBe("r5");
+  });
+
+  it("T-EX-09 a hidden column of a corner and an opened group clear the range", async () => {
+    const view = await open(200);
+    const { columnLayout } = view.api.getSnapshot();
+    const [first, second] = columnLayout.visibleMain.map(({ id }) => id);
+    const corner = (columnId: string) => ({ rowId: "r5", columnId });
+    act(() => view.api.setCellRanges([{ anchor: corner(second!), focus: corner(second!) }]));
+    act(() => void view.api.setColumnVisibility(first!, false));
+    expect(view.api.getSnapshot().cellRanges).toHaveLength(1);
+    act(() => void view.api.setColumnVisibility(second!, false));
+    expect(view.api.getSnapshot().cellRanges).toEqual([]);
+    act(() => void view.api.setGroupBy([{ field: "region" }]));
+    await view.rest();
+    const groupId = view.api.getSnapshot().rowIdByIndex[0]!;
+    act(() => view.api.setCellRanges([{ anchor: corner("n"), focus: corner("n") }]));
+    act(() => void view.api.toggleGroup(groupId));
+    expect(view.api.getSnapshot().cellRanges).toEqual([]);
+    await view.rest();
+  });
+
+  it("T-EX-09 a query change during a drag ends it: no range between other rows", async () => {
+    const view = await open(200);
+    const cell = (id: string) =>
+      view.container.querySelector(`[data-bmesh-row-id="${id}"] [data-bmesh-column-id="n"]`)!;
+    const point = (clientY: number) => ({ clientX: 5, clientY, pointerType: "mouse" });
+    const frame = () => act(() => new Promise((r) => setTimeout(r, 30)));
+    for (const isMoved of [true, false]) {
+      const ids = view.api.getSnapshot().rowIdByIndex;
+      act(() => void fireEvent.pointerDown(cell(ids[3]!), point(100)));
+      if (isMoved) {
+        act(() => void fireEvent.pointerMove(cell(ids[6]!), point(200)));
+        await frame();
+        expect(view.api.getSnapshot().cellRanges).toHaveLength(1);
+      }
+      act(() => void view.api.setSort([{ field: "n", direction: isMoved ? "desc" : "asc" }]));
+      await view.rest();
+      const rowId = view.api.getSnapshot().rowIdByIndex[4]!;
+      act(() => void fireEvent.pointerMove(cell(rowId), point(210)));
+      await frame();
+      act(() => void fireEvent.pointerUp(cell(rowId), point(210)));
+      expect(view.api.getSnapshot().cellRanges ?? []).toEqual([]);
+    }
+  });
+
   it("T-KB-28 a click ends the wait: the keys that waited act on no other row", async () => {
     const view = await open(200, { select: {} });
     focusOn(view, "r5");

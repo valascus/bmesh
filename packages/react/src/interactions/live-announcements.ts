@@ -96,7 +96,8 @@ export const formatSortChangedAnnouncement = <TRow>(
 
 export const rangeCellCount = (
   range: RangeSelection,
-  rowIds: readonly string[],
+  /** Where the rows are on display: the corners of a long range are not both in the window. */
+  rowIds: { indexOf(rowId: string): number },
   columnIds: readonly string[],
 ): number => {
   const anchorRowIndex = rowIds.indexOf(range.anchor.rowId);

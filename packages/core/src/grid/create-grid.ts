@@ -228,6 +228,24 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     isLive: () => ctx.isLive(),
   });
 
+  /**
+   * A refresh answered a loaded row again. Notifies the cells whose value changed, then the row (its
+   * host cells are written from the row channel). Identical data, compared by value, notifies nothing.
+   */
+  const rowReplaced = (rowId: string, previous: TRow, next: TRow): void => {
+    const fields = changedFields(previous, next, deepValueEquals);
+    for (const field of fields) store.notifyCell(rowId, field);
+    if (fields.length > 0) store.notifyRow(rowId);
+  };
+
+  // Rows kept outside the cache (INV-8): the selected ids' and the open row's.
+  const openRow = () => attachedInteractionOf(api);
+  const rowsLanded = (rows: readonly TRow[], scope?: PathKey): void => {
+    if (fetch.isOutdated()) return;
+    selection.noteRows(rows, scope);
+    openRow()?.noteRows(rows);
+  };
+
   // INV-8: a block holding one of these rows is never evicted.
   const retained = (rowId: string): boolean => {
     if (store.getSnapshot().focusedCell?.rowId === rowId) return true;
@@ -259,8 +277,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       store.update((s) =>
         s.focusedCell === undefined ? s : { ...s, focusedCell: { ...s.focusedCell, rowId } },
       ),
-    rowReplaced: (rowId, previous, next) => rowReplaced(rowId, previous, next),
-    rowsLanded: (rows) => rowsLanded(rows),
+    rowReplaced,
+    rowsLanded,
     resetForRefetch: (kind) => {
       resetData(kind);
       store.update((s) => ({ ...s, queryState: invalidateQueryState(s), ...pinnedBands() }));
@@ -276,16 +294,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     },
   });
 
-  /**
-   * A refresh answered a loaded row again. Notifies the cells whose value changed, then the row (its
-   * host cells are written from the row channel). Identical data, compared by value, notifies nothing.
-   */
-  const rowReplaced = (rowId: string, previous: TRow, next: TRow): void => {
-    const fields = changedFields(previous, next, deepValueEquals);
-    for (const field of fields) store.notifyCell(rowId, field);
-    if (fields.length > 0) store.notifyRow(rowId);
-  };
-
   const groupTree: GroupTreeController<TRow> = createGroupTreeController<TRow>({
     ctx,
     query,
@@ -295,7 +303,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     initialExpansion: initialState,
     isDestroyed,
     expansionChanged: (kind) => fetch.expansionChanged(kind),
-    rowsLanded: (rows, scope) => rowsLanded(rows, scope),
+    rowsLanded,
     groupsLanded: (scope, keys) => selection.noteGroups(scope, keys),
     children: () => childRows,
   });
@@ -370,14 +378,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   });
   selection.init(initialState?.selection ?? EMPTY_SELECTION_STATE, query.lostFilters());
 
-  // Rows kept outside the cache (INV-8): the selected ids' and the open row's.
-  const openRow = () => attachedInteractionOf(api);
-  const rowsLanded = (rows: readonly TRow[], scope?: PathKey): void => {
-    if (fetch.isOutdated()) return;
-    selection.noteRows(rows, scope);
-    openRow()?.noteRows(rows);
-  };
-
   const live: LiveController<TRow> = createLiveController<TRow>({
     ctx,
     isDestroyed,
@@ -412,6 +412,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
   // ─── Reset coordinator (phase v2-01 §2) ───────────────────────────────────────
   const resetData = (kind: ResetKind, opts: { fromApplyState?: boolean } = {}): void => {
+    // The rows between the corners are other ones now (R-PRO-04).
+    if (kind !== "invalidate") api.setCellRanges([]);
     // Every data reset starts a new fetch epoch (INV-3): re-fetching afterwards is never a duplicate.
     diagnostics.bumpEpoch();
     projection.reset(kind); // first: it holds the rows on screen
@@ -631,7 +633,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       store.notifyViewport();
       // Selection belongs to the old dataset (D-4): clear it (emits selectionChange when non-empty).
       if (options.selection) api.clearSelection();
-      api.setCellRanges([]);
       if (started) {
         live.attach();
         fetch.start();

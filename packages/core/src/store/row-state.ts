@@ -51,11 +51,13 @@ interface RangeModel {
 }
 
 /** What `read` makes of an object that is replaced, never changed: read once. */
-const memo = <K extends object, V>(read: (key: K) => V): ((key: K) => V) => {
+const memo = <K extends object, V, O extends readonly unknown[]>(
+  read: (key: K, ...rest: O) => V,
+): ((key: K, ...rest: O) => V) => {
   const known = new WeakMap<K, { readonly value: V }>();
-  return (key) => {
+  return (key, ...rest) => {
     let entry = known.get(key);
-    if (!entry) known.set(key, (entry = { value: read(key) }));
+    if (!entry) known.set(key, (entry = { value: read(key, ...rest) }));
     return entry.value;
   };
 };
@@ -69,42 +71,45 @@ const visibleColumns =
 export const visibleColumnIdsOf = <TRow>(layout: ColumnLayoutState<TRow>): readonly string[] =>
   visibleColumns(layout as unknown as ColumnLayoutState<never>);
 
-const rangeModelOf = /* @__PURE__ */ memo((snapshot: GridSnapshot<unknown>): RangeModel | null => {
-  const { cellRanges } = snapshot;
-  if (!cellRanges || cellRanges.length === 0) return null;
-  const rowIds = snapshot.rowIdByIndex;
-  const columnIds = visibleColumnIdsOf(snapshot.columnLayout);
-  const rowIndexById = new Map(rowIds.map((rowId, index) => [rowId, index] as const));
-  const columnIndexById = new Map(columnIds.map((columnId, index) => [columnId, index] as const));
-  const spans: RangeSpan[] = [];
-  for (const range of cellRanges) {
-    const anchorRow = rowIndexById.get(range.anchor.rowId);
-    const focusRow = rowIndexById.get(range.focus.rowId);
-    const anchorColumn = columnIndexById.get(range.anchor.columnId);
-    const focusColumn = columnIndexById.get(range.focus.columnId);
-    if (
-      anchorRow === undefined ||
-      focusRow === undefined ||
-      anchorColumn === undefined ||
-      focusColumn === undefined
-    ) {
-      continue;
-    }
-    spans.push({
-      rowStart: Math.min(anchorRow, focusRow),
-      rowEnd: Math.max(anchorRow, focusRow),
-      colStart: Math.min(anchorColumn, focusColumn),
-      colEnd: Math.max(anchorColumn, focusColumn),
+type RowIndexOf = (rowId: string) => number | undefined;
+
+const rangeModelOf = /* @__PURE__ */ memo(
+  (snapshot: GridSnapshot<unknown>, indexOf: RowIndexOf | undefined): RangeModel => {
+    const rowIds = snapshot.rowIdByIndex;
+    const columnIds = visibleColumnIdsOf(snapshot.columnLayout);
+    const rowIndexById = new Map(rowIds.map((rowId, index) => [rowId, index] as const));
+    /** In the window; a corner outside of it is just before the first row, or just after the last. */
+    const rowAt = (rowId: string): number | undefined => {
+      const inside = rowIndexById.get(rowId);
+      if (inside !== undefined) return inside;
+      const index = indexOf?.(rowId);
+      if (index === undefined) return undefined;
+      return index < snapshot.rowsStartIndex ? -1 : rowIds.length;
+    };
+    const spans = (snapshot.cellRanges ?? []).flatMap(({ anchor, focus }): RangeSpan[] => {
+      const inRows = [rowAt(anchor.rowId), rowAt(focus.rowId)];
+      const inColumns = [anchor, focus].map(({ columnId }) => columnIds.indexOf(columnId));
+      if (inRows.includes(undefined) || inColumns.includes(-1)) return [];
+      return [
+        {
+          rowStart: Math.min(...(inRows as number[])),
+          rowEnd: Math.max(...(inRows as number[])),
+          colStart: Math.min(...inColumns),
+          colEnd: Math.max(...inColumns),
+        },
+      ];
     });
-  }
-  return { rowIndexById, spans };
-});
+    return { rowIndexById, spans };
+  },
+);
 
 /** Inputs of a row's state that are not on `GridSnapshot`. */
 export interface RowStateExtras {
   readonly openRowId?: string | undefined;
   /** `api.isRowSelected`: knows the group of a row, and the lines a select-all leaves out. */
   readonly isSelected?: ((rowId: string) => boolean) | undefined;
+  /** Where a row is on display, also outside of the window: for a cell range that began there. */
+  readonly rowIndexOf?: RowIndexOf | undefined;
 }
 
 const NONE: readonly never[] = [];
@@ -115,8 +120,8 @@ const rowStateOf = (
   extras?: RowStateExtras,
 ): RowState => {
   const { selection, focusedCell } = snapshot;
-  const model = snapshot.cellRanges ? rangeModelOf(snapshot) : null;
-  const rowIndex = model?.rowIndexById.get(rowId) ?? -1;
+  const model = snapshot.cellRanges?.length ? rangeModelOf(snapshot, extras?.rowIndexOf) : null;
+  const rowIndex = model?.rowIndexById.get(rowId) ?? NaN;
   const highlights = snapshot.highlights.get(rowId);
   return {
     selected:

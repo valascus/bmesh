@@ -131,6 +131,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
     () => ({
       openRowId: openRowOf(api as GridApi<unknown>),
       isSelected: api.isRowSelected,
+      rowIndexOf: (rowId) => api._displayRows().indexOf(rowId),
     }),
   );
 
@@ -259,7 +260,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
         }
       }
       // A cell range is drawn between the rows of the window that hold its corners.
-      if (!scrolled || seen.cellRanges)
+      if (!scrolled || seen.cellRanges?.length)
         rowState.publish(
           isFocusMove
             ? [previous.focusedCell?.rowId ?? "", seen.focusedCell?.rowId ?? ""]

@@ -38,6 +38,7 @@ import {
   type GridCommand,
 } from "./keyboard-map";
 import { formatLiveAnnouncement, type LiveAnnouncement } from "./live-announcements";
+import { createRangeDrag } from "./range-drag";
 import {
   extendCellRange,
   extendRowSelection,
@@ -86,13 +87,6 @@ export interface GridInteractionHandlers {
   onCellPointerMove(cell: CellRef, event: PointerEvent<HTMLElement>): void;
   onCellPointerUp(cell: CellRef, event: PointerEvent<HTMLElement>): void;
   onCellPointerCancel(): void;
-}
-
-interface PendingPointerRange {
-  anchor: CellRef;
-  startX: number;
-  startY: number;
-  dragging: boolean;
 }
 
 /** An off-window keyboard move scrolls to its target again after this long without a change… */
@@ -233,7 +227,6 @@ export const createGridInteractions = <TRow>(
   optionsRef: { readonly current: UseGridInteractionsOptions },
   disposedRef: { readonly current: boolean } = { current: false },
 ): GridInteractions => {
-  let pending: PendingPointerRange | undefined;
   let detach: (() => void) | undefined;
 
   /** The next publication only says where the DOM focus already is: nothing to restore after it. */
@@ -391,6 +384,10 @@ export const createGridInteractions = <TRow>(
 
   const scrollerOf = (): HTMLElement | null | undefined =>
     focus.grid()?.querySelector<HTMLElement>(".bmesh-viewport");
+  /** Before the columns scroll: the scroller keeps the keys in the grid. */
+  const keepFocusInGrid = (): void => {
+    if (focus.hasFocus()) scrollerOf()?.focus({ preventScroll: true });
+  };
   const isRtl = (): boolean => focus.grid()?.closest("[dir]")?.getAttribute("dir") === "rtl";
 
   /** Scrolls the cell in, so that it mounts. An axis that is in view stays put: its block loads. */
@@ -428,7 +425,7 @@ export const createGridInteractions = <TRow>(
     const beyond = x - Math.abs(scroller.scrollLeft);
     if (beyond < 0 || (containerWidth && beyond >= containerWidth)) {
       // The focused cell can leave the column window: the scroller keeps the keys in the grid.
-      if (focus.hasFocus()) scroller.focus({ preventScroll: true });
+      keepFocusInGrid();
       scroller.scrollLeft = isRtl() ? -x : x;
     }
   };
@@ -808,34 +805,51 @@ export const createGridInteractions = <TRow>(
     });
   };
 
+  const queryKeyNow = () =>
+    (api.getSnapshot().queryState as { readonly viewQueryKey?: string } | undefined)?.viewQueryKey;
+  /** The query of the last press. */
+  let pressedIn: string | undefined;
+  const drag = createRangeDrag({
+    grid: focus.grid,
+    scroller: scrollerOf,
+    rowHeight: () => api.getSnapshot().viewport.rowHeight,
+    cellOf(target) {
+      const cell = cellRefOf(target);
+      // A slot whose row is still loading has another id once it is here.
+      return cell && api.getRenderRow(cell.rowId)?.kind !== "placeholder" ? cell : undefined;
+    },
+    extend(anchor, cell) {
+      // The rows under the pointer became other ones: a range between them was not meant.
+      if (queryKeyNow() !== pressedIn) drag.stop();
+      else api.setCellRanges([{ anchor, focus: cell }]);
+    },
+    beforeScrollX: keepFocusInGrid,
+    ended: () => scheduleRestore(),
+    release(anchor, end) {
+      api.setCellRanges([{ anchor, focus: end }]);
+      focus.moveTo({ kind: "cell", ...end }, { scroll: false });
+    },
+  });
   const pointerDown = (
     cell: CellRef,
-    event: { pointerType: string; target: EventTarget | null; clientX: number; clientY: number },
+    event: {
+      readonly pointerType: string;
+      readonly target: EventTarget | null;
+      readonly clientX: number;
+      readonly clientY: number;
+      readonly shiftKey: boolean;
+    },
   ): void => {
     if (event.pointerType === "touch" || isInteractive(event.target)) return;
     if (api.getRenderRow(cell.rowId)?.kind === "group") return; // a group row starts no range
     getSelection()?.removeAllRanges(); // a press on a cell does not end it by itself
-    pending = { anchor: cell, startX: event.clientX, startY: event.clientY, dragging: false };
+    // Shift+click moves the end of the range that is there, or takes it from the focused cell.
+    const { cellRanges, focusedCell } = api.getSnapshot();
+    const from = event.shiftKey ? (cellRanges?.[0]?.anchor ?? focusedCell) : undefined;
+    const isFrom = from && api.getRenderRow(from.rowId)?.kind !== "group";
+    pressedIn = queryKeyNow();
+    drag.start(isFrom ? cellOf(from) : cell, event, cell);
   };
-  const pointerMove = (cell: CellRef, event: { clientX: number; clientY: number }): void => {
-    if (!pending) return;
-    const dx = event.clientX - pending.startX;
-    const dy = event.clientY - pending.startY;
-    if (!pending.dragging && Math.hypot(dx, dy) <= 3) return;
-    pending.dragging = true;
-    api.setCellRanges([{ anchor: pending.anchor, focus: cell }]);
-  };
-  const pointerCancel = (): void => {
-    pending = undefined;
-  };
-  const pointerUp = (cell: CellRef): void => {
-    if (!pending) return;
-    const { anchor, dragging } = pending;
-    pending = undefined;
-    api.setCellRanges([{ anchor, focus: dragging ? cell : anchor }]);
-    focus.moveTo({ kind: "cell", ...cell }, { scroll: false });
-  };
-
   // Restore after structure changes (INV-12), coalesced to one check per frame.
   let restoreFrame: number | undefined;
   /** The element of the grid with the DOM focus, or the last one until it is clear why it lost it. */
@@ -858,7 +872,8 @@ export const createGridInteractions = <TRow>(
         focus.sweepNested();
       }
       settlePendingMove();
-      if (pendingMove !== undefined) return; // the DOM focus stays until the cell is drawn
+      // The DOM focus stays until the cell is drawn, or the range is dragged out.
+      if (pendingMove !== undefined || drag.isActive()) return;
       // INV-12: a refresh or refetch empties the window for a moment. The rows that come back
       // decide where focus lands (same row id, else the clamped index); falling back to the header
       // now would answer a question that is not settled yet. An empty result (success, no rows)
@@ -959,17 +974,6 @@ export const createGridInteractions = <TRow>(
         const cell = cellRefOf(event.target);
         if (cell) pointerDown(cell, event);
       },
-      pointermove(event) {
-        if (!pending) return;
-        const cell = cellRefOf(event.target);
-        if (cell) pointerMove(cell, event);
-      },
-      pointerup(event) {
-        const cell = cellRefOf(event.target);
-        if (cell) pointerUp(cell);
-        else pointerCancel();
-      },
-      pointercancel: pointerCancel,
       copy(event) {
         const element = asElement(event.target);
         if (element?.closest(`${EDITOR},input,textarea,[contenteditable="true"]`)) return;
@@ -998,7 +1002,19 @@ export const createGridInteractions = <TRow>(
       // One publication only: a listener of the app may publish something else from inside it.
       if (isRecording) isRecording = false;
       else scheduleRestore();
+      // R-PRO-04: a range ends with the column of a corner, and when a group opens or closes.
+      const snapshot = api.getSnapshot();
+      const isCut = snapshot.cellRanges?.some(({ anchor, focus: end }) =>
+        [anchor, end].some(({ columnId }) => !getVisibleColumnIds(snapshot).includes(columnId)),
+      );
+      if (isCut) api.setCellRanges([]);
     });
+    const unsubscribeRange = [
+      api.events.groupExpansionChange.subscribe(() => api.setCellRanges([])),
+      api.events.cellRangesChange.subscribe(({ cellRanges }) => {
+        if (cellRanges.length === 0) drag.stop();
+      }),
+    ];
     // Rows mount after the publication (React commits, the row pool's frame): sweep each added
     // subtree so a nested control never becomes a second tab stop (INV-12).
     const observer =
@@ -1028,6 +1044,8 @@ export const createGridInteractions = <TRow>(
       observer?.disconnect();
       detachEvents();
       unsubscribe();
+      for (const off of unsubscribeRange) off();
+      drag.stop();
     };
   };
 
@@ -1037,8 +1055,8 @@ export const createGridInteractions = <TRow>(
     onViewportKeyDown: handleKeyDown,
     onRowClick: rowClick,
     onCellPointerDown: pointerDown,
-    onCellPointerMove: pointerMove,
-    onCellPointerUp: pointerUp,
-    onCellPointerCancel: pointerCancel,
+    onCellPointerMove: (cell, { nativeEvent }) => drag.move(nativeEvent, cell),
+    onCellPointerUp: drag.up,
+    onCellPointerCancel: drag.stop,
   };
 };
