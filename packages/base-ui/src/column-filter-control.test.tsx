@@ -371,6 +371,47 @@ describe("BMeshColumnFilterControl", () => {
       expect(setModel).toHaveBeenLastCalledWith({ op: "gte", value });
     });
 
+    it("reads the fields when it is applied, and sends nothing that came from outside", () => {
+      const { setModel, field, fill } = range();
+      fill("20", "30");
+      setModel.mockClear();
+      // As a browser does from half a number to an empty field: no `change`, the value was "" already.
+      const end = field("Amount end");
+      let isHalf = true;
+      Object.defineProperty(end, "validity", { get: () => ({ badInput: isHalf }) });
+      fireEvent.input(end, { target: { value: "" } });
+      act(() => vi.advanceTimersByTime(300));
+      expect(setModel).not.toHaveBeenCalled();
+      isHalf = false;
+      fireEvent.keyUp(end, { key: "Backspace" });
+      act(() => vi.advanceTimersByTime(300));
+      expect(setModel.mock.calls).toEqual([[{ op: "gte", value: 20 }]]);
+    });
+
+    it("does not send a saved range again, and keeps its words", () => {
+      vi.useFakeTimers();
+      const setModel = vi.fn(() => ok);
+      const at = (value: readonly [number, number]) => (
+        <BMeshColumnFilterControl
+          context={makeContext(setModel, {
+            column: amountColumn,
+            label: "Amount",
+            operators: ["between", "gte", "lte"],
+            model: { op: "between", value },
+          })}
+          defaultOpen
+        />
+      );
+      const { rerender } = render(at([10, 20]));
+      expect(screen.queryByRole("alert")).toBeNull();
+      rerender(at([20, 10]));
+      act(() => vi.advanceTimersByTime(300));
+      expect(setModel).not.toHaveBeenCalled();
+      expect(screen.getByRole("alert").textContent).toBe(
+        "No row can match: the start is after the end.",
+      );
+    });
+
     it("says so when a saved range that is in force is the wrong way round", () => {
       render(
         <BMeshColumnFilterControl

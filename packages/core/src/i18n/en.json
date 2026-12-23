@@ -230,6 +230,7 @@
   "filter.rangeEnd": "{label} end",
   "filter.rangeReversed": "Not applied: the start is after the end.",
   "filter.rangeNeedsBoth": "Enter both values.",
+  "filter.rangeMatchesNothing": "No row can match: the start is after the end.",
   "filter.trigger": "Filter: {label}",
   "filter.triggerText": "Filter",
   "filter.boolean.true": "True",

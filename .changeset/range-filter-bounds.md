@@ -7,4 +7,6 @@ The range filter of `BMeshColumnFilterControl` refuses a start after its end, in
 
 Amounts are compared exactly, and one that a JS number cannot hold is sent as text instead of rounded. Dates are compared without a time zone.
 
-New messages: `filter.rangeReversed` and `filter.rangeNeedsBoth`.
+What the fields show is what filters: a bound that held half a number or half a date and was then emptied opens the range. A saved range that is the wrong way round says so when the control opens.
+
+New messages: `filter.rangeReversed`, `filter.rangeNeedsBoth` and `filter.rangeMatchesNothing`.
