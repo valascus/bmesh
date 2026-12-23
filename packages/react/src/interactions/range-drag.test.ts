@@ -1,52 +1,78 @@
 /** @vitest-environment happy-dom */
 /** The drag of a cell range at the edge of the viewport (R-PRO-04, §8.13.1, E-159). */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CellRef } from "@bmesh/core";
+import type { CellRef, GridApi, RangeSelection } from "@bmesh/core";
+import { edgeScroll } from "./edge-scroll";
+import type { FocusControllerRuntime } from "./focus-controller";
 import { createRangeDrag } from "./range-drag";
 
 const ROW = 32;
 const at = (rowId: string, columnId = "a"): CellRef => ({ rowId, columnId });
-const pointer = (type: string, clientX: number, clientY: number): PointerEvent =>
-  new MouseEvent(type, { clientX, clientY, bubbles: true }) as PointerEvent;
+const pointer = (type: string, clientX: number, clientY: number, init: object = {}): PointerEvent =>
+  Object.assign(new MouseEvent(type, { clientX, clientY, bubbles: true, ...init }), {
+    pointerId: 1,
+    ...init,
+  }) as PointerEvent;
 
 /** A viewport of 600 by 320 px at (100, 100) with rows of 32 px; the cell under a point is told by its row. */
-const setup = () => {
+const setup = (withEdge = true) => {
   const grid = document.createElement("div");
   const scroller = document.createElement("div");
+  scroller.className = "bmesh-viewport";
   grid.append(scroller);
   document.body.append(grid);
   Object.defineProperty(scroller, "clientWidth", { value: 600 });
   Object.defineProperty(scroller, "clientHeight", { value: 320 });
   scroller.getBoundingClientRect = () => ({ left: 100, top: 100 }) as DOMRect;
   const hits: [number, number][] = [];
-  document.elementFromPoint = (x, y) => {
-    hits.push([x, y]);
+  const cellUnder = (y: number): HTMLElement => {
     const cell = document.createElement("i");
     cell.dataset.at = `r${Math.floor((y - 100 + scroller.scrollTop) / ROW)}`;
+    scroller.replaceChildren(cell);
     return cell;
   };
+  document.elementFromPoint = (x, y) => {
+    hits.push([x, y]);
+    return cellUnder(y);
+  };
   const extended: string[] = [];
-  const released: string[] = [];
+  const focused: string[] = [];
   const ended = vi.fn();
-  const beforeScrollX = vi.fn();
-  const drag = createRangeDrag({
-    grid: () => grid,
-    scroller: () => scroller,
-    rowHeight: () => ROW,
-    cellOf: (element) => {
-      const row = (element as HTMLElement | null)?.dataset.at;
-      return row === undefined ? undefined : at(row);
+  const snapshot = {
+    queryState: { kind: "success", viewQueryKey: "k" },
+    viewport: { rowHeight: ROW },
+    cellRanges: undefined as unknown,
+  };
+  const api = {
+    getSnapshot: () => snapshot,
+    setCellRanges(ranges: readonly RangeSelection[]) {
+      snapshot.cellRanges = ranges;
+      extended.push(ranges[0]!.focus.rowId);
     },
-    extend: (_, cell) => extended.push(cell.rowId),
-    beforeScrollX,
-    ended,
-    release: (anchor, end) => released.push(`${anchor.rowId} ${end.rowId}`),
-  });
+  } as unknown as GridApi<unknown>;
+  if (withEdge) api._dragAt = edgeScroll(api);
+  const focus = {
+    moveTo: ({ rowId }: CellRef) => focused.push(rowId),
+  } as unknown as FocusControllerRuntime;
+  const cellAt = (target: EventTarget | null): CellRef | undefined => {
+    const row = (target as HTMLElement | null)?.dataset?.at;
+    return row === undefined ? undefined : at(row);
+  };
+  const drag = createRangeDrag(api, focus, cellAt, ended);
+  const press = (rowId: string, x: number, y: number, init: object = {}) => {
+    const event = pointer("pointerdown", x, y, init);
+    cellUnder(y).dispatchEvent(event); // that is its target
+    drag.start(at(rowId), at(rowId), event);
+  };
+  const send = (type: string, x: number, y: number, init: object = {}) =>
+    (y > 100 && y < 420 && x > 100 && x < 700 ? cellUnder(y) : document).dispatchEvent(
+      pointer(type, x, y, init),
+    );
   const to = (x: number, y: number) => {
-    document.dispatchEvent(pointer("pointermove", x, y));
+    send("pointermove", x, y);
     vi.advanceTimersByTime(17);
   };
-  return { grid, scroller, drag, extended, released, ended, beforeScrollX, hits, to };
+  return { grid, scroller, drag, extended, focused, ended, hits, to, press, send, snapshot };
 };
 
 beforeEach(() => void vi.useFakeTimers());
@@ -58,7 +84,7 @@ afterEach(() => {
 describe("a drag at the edge", () => {
   it("T-EX-09 past the edge the rows go by at 20 a second and no faster, and the range grows", () => {
     const g = setup();
-    g.drag.start(at("r2"), pointer("pointerdown", 300, 180));
+    g.press("r2", 300, 180);
     g.to(300, 700);
     const from = g.scroller.scrollTop;
     vi.advanceTimersByTime(2000);
@@ -72,7 +98,7 @@ describe("a drag at the edge", () => {
 
   it("T-EX-09 slower inside of the 24 px, not at all before them, and it stops when the pointer goes back", () => {
     const g = setup();
-    g.drag.start(at("r2"), pointer("pointerdown", 300, 180));
+    g.press("r2", 300, 180);
     g.to(300, 395);
     vi.advanceTimersByTime(1000);
     expect(g.scroller.scrollTop).toBe(0);
@@ -93,7 +119,7 @@ describe("a drag at the edge", () => {
     const { documentElement } = document;
     Object.defineProperty(documentElement, "clientHeight", { value: 300, configurable: true });
     try {
-      g.drag.start(at("r2"), pointer("pointerdown", 300, 180));
+      g.press("r2", 300, 180);
       g.to(300, 299);
       vi.advanceTimersByTime(500);
       expect(g.scroller.scrollTop).toBeGreaterThan(8 * ROW);
@@ -105,20 +131,20 @@ describe("a drag at the edge", () => {
 
   it("PF-DRAG moves are told once per frame, the last one; a release does not wait for the frame", () => {
     const g = setup();
-    g.drag.start(at("r2"), pointer("pointerdown", 300, 180));
-    for (const y of [200, 240, 280]) document.dispatchEvent(pointer("pointermove", 300, y));
+    g.press("r2", 300, 180);
+    for (const y of [200, 240, 280]) g.send("pointermove", 300, y);
     expect(g.extended).toEqual([]);
     vi.advanceTimersByTime(17);
     expect(g.extended).toEqual(["r5"]);
-    document.dispatchEvent(pointer("pointermove", 300, 320));
-    document.dispatchEvent(pointer("pointerup", 300, 320));
+    g.send("pointermove", 300, 310);
+    g.send("pointerup", 300, 320);
     expect(g.extended).toEqual(["r5", "r6"]);
     expect(vi.getTimerCount()).toBe(0);
   });
 
   it("T-EX-09 a long frame does not jump", () => {
     const g = setup();
-    g.drag.start(at("r2"), pointer("pointerdown", 300, 180));
+    g.press("r2", 300, 180);
     g.to(300, 700);
     const before = g.scroller.scrollTop;
     const now = performance.now();
@@ -130,7 +156,7 @@ describe("a drag at the edge", () => {
 
   it("T-EX-09 a drag along the last row does not scroll", () => {
     const g = setup();
-    g.drag.start(at("r9"), pointer("pointerdown", 300, 415));
+    g.press("r9", 300, 415);
     g.to(400, 417);
     vi.advanceTimersByTime(1000);
     expect(g.scroller.scrollTop).toBe(0);
@@ -141,11 +167,14 @@ describe("a drag at the edge", () => {
     for (const began of [500, -500]) {
       const g = setup();
       g.scroller.scrollLeft = began;
-      g.drag.start(at("r2"), pointer("pointerdown", 400, 200));
+      g.press("r2", 400, 200);
+      const cell = g.scroller.firstElementChild as HTMLElement;
+      cell.tabIndex = g.scroller.tabIndex = -1;
+      cell.focus();
       g.to(110, 200);
       vi.advanceTimersByTime(300);
       expect(g.scroller.scrollLeft).toBeLessThan(began);
-      expect(g.beforeScrollX).toHaveBeenCalled();
+      expect(document.activeElement).toBe(g.scroller); // the cell of the focus can leave the document
       const left = g.scroller.scrollLeft;
       g.to(695, 200);
       vi.advanceTimersByTime(300);
@@ -159,7 +188,7 @@ describe("a drag at the edge", () => {
 describe("the end of a drag", () => {
   const dragging = () => {
     const g = setup();
-    g.drag.start(at("r2"), pointer("pointerdown", 300, 180));
+    g.press("r2", 300, 180);
     g.to(300, 700);
     vi.advanceTimersByTime(200);
     return g;
@@ -179,7 +208,7 @@ describe("the end of a drag", () => {
   it("T-EX-09 released outside of the grid: it ends at the last cell", () => {
     const g = dragging();
     document.dispatchEvent(pointer("pointerup", 300, 900));
-    expect(g.released).toEqual([`r2 ${g.extended.at(-1)}`]);
+    expect(g.focused).toEqual([g.extended.at(-1)]);
     isOver(g);
   });
 
@@ -191,7 +220,7 @@ describe("the end of a drag", () => {
     const g = dragging();
     end();
     document.dispatchEvent(pointer("pointerup", 300, 900));
-    expect(g.released).toEqual([]);
+    expect(g.focused).toEqual([]);
     isOver(g);
   });
 

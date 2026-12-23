@@ -27,9 +27,6 @@ const interactions: GridInteractionHandlers = {
   onViewportKeyDown: () => {},
   onRowClick: () => {},
   onCellPointerDown: () => {},
-  onCellPointerMove: () => {},
-  onCellPointerUp: () => {},
-  onCellPointerCancel: () => {},
 };
 
 const makeSnapshot = (row: Row, rowsStartIndex: number): GridSnapshot<Row> => ({
@@ -363,13 +360,9 @@ describe("<BodyRows>", () => {
       _notifyRowFocus: () => {},
     } as unknown as GridApi<Row>;
     const down = vi.fn();
-    const up = vi.fn();
-    const cancel = vi.fn();
     const handlers: GridInteractionHandlers = {
       ...interactions,
       onCellPointerDown: down,
-      onCellPointerUp: up,
-      onCellPointerCancel: cancel,
     };
 
     render(
@@ -389,8 +382,6 @@ describe("<BodyRows>", () => {
     fireEvent.contextMenu(amountCell);
     fireEvent.contextMenu(row);
     expect(down).not.toHaveBeenCalled();
-    expect(up).not.toHaveBeenCalled();
-    expect(cancel).not.toHaveBeenCalled();
     expect(notified).toEqual([]);
   });
 });

@@ -129,9 +129,6 @@ const portalInteractionAttrs = <TRow,>(
       };
     attrs = {
       onPointerDown: forCell(interactions.onCellPointerDown),
-      onPointerMove: forCell(interactions.onCellPointerMove),
-      onPointerUp: forCell(interactions.onCellPointerUp),
-      onPointerCancel: forCell(interactions.onCellPointerCancel),
       onContextMenu: forCell(({ rowId, columnId }, event) =>
         handleCellContextMenu(api, rowId, columnId, event),
       ),

@@ -188,27 +188,7 @@ const Harness = ({
           onClick={(event) => interactions.onRowClick(extraRowId, event)}
         />
       ) : null}
-      <div
-        data-testid="cell-r1-id"
-        onPointerDown={(event) =>
-          interactions.onCellPointerDown({ rowId: "r1", columnId: "id" }, event)
-        }
-        onPointerMove={(event) =>
-          interactions.onCellPointerMove({ rowId: "r1", columnId: "id" }, event)
-        }
-        onPointerUp={(event) =>
-          interactions.onCellPointerUp({ rowId: "r1", columnId: "id" }, event)
-        }
-      />
-      <div
-        data-testid="cell-r2-amount"
-        onPointerMove={(event) =>
-          interactions.onCellPointerMove({ rowId: "r2", columnId: "amount" }, event)
-        }
-        onPointerUp={(event) =>
-          interactions.onCellPointerUp({ rowId: "r2", columnId: "amount" }, event)
-        }
-      />
+      <div data-testid="cell-r1-id" />
     </div>
   );
 };
@@ -372,31 +352,6 @@ describe("useGridInteractions", () => {
 
     fireEvent.click(row, { ctrlKey: true });
     expect([...getSnapshot().selection.include.keys()]).toEqual([]);
-  });
-
-  it("commits a dragged pointer range after crossing the movement threshold", () => {
-    const { api, getSnapshot } = makeApi();
-    render(<Harness api={api} />);
-
-    fireEvent.pointerDown(screen.getByTestId("cell-r1-id"), {
-      clientX: 0,
-      clientY: 0,
-      pointerType: "mouse",
-    });
-    fireEvent.pointerMove(screen.getByTestId("cell-r2-amount"), {
-      clientX: 8,
-      clientY: 0,
-      pointerType: "mouse",
-    });
-    fireEvent.pointerUp(screen.getByTestId("cell-r2-amount"), {
-      clientX: 8,
-      clientY: 0,
-      pointerType: "mouse",
-    });
-
-    expect(getSnapshot().cellRanges).toEqual([
-      { anchor: { rowId: "r1", columnId: "id" }, focus: { rowId: "r2", columnId: "amount" } },
-    ]);
   });
 
   it("writes TSV for Ctrl+C when a range is selected", async () => {
@@ -835,6 +790,28 @@ describe("focus of a row that is scrolled away (second review)", () => {
       { anchor: { rowId: "r5", columnId: "n" }, focus: { rowId: "r26", columnId: "n" } },
     ]);
     expect(focusedRow()).toBe("r27");
+  });
+
+  it("commits a dragged pointer range after crossing the movement threshold", async () => {
+    const view = await open(200);
+    const cell = (id: string, columnId: string) =>
+      view.container.querySelector<HTMLElement>(
+        `[data-bmesh-row-id="${id}"] [data-bmesh-column-id="${columnId}"]`,
+      )!;
+    const at = (clientX: number) => ({ clientX, clientY: 0, pointerType: "mouse" });
+    const drag = (clientX: number) =>
+      act(() => {
+        fireEvent.pointerDown(cell("r1", "region"), at(0));
+        fireEvent.pointerMove(cell("r2", "n"), at(clientX));
+        fireEvent.pointerUp(cell("r2", "n"), at(clientX));
+      });
+    const anchor = { rowId: "r1", columnId: "region" };
+    drag(3);
+    expect(view.api.getSnapshot().cellRanges).toEqual([{ anchor, focus: anchor }]);
+    drag(8);
+    expect(view.api.getSnapshot().cellRanges).toEqual([
+      { anchor, focus: { rowId: "r2", columnId: "n" } },
+    ]);
   });
 
   it("T-EX-09 Shift+click moves the end of the range, or takes it from the focused cell", async () => {

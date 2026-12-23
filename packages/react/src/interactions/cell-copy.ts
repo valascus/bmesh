@@ -13,6 +13,8 @@ import {
   type ReadCellsResult,
 } from "@bmesh/core";
 
+import { edgeScroll } from "./edge-scroll";
+
 export interface CellCopyOptions {
   /** The most rows of one copy. Default 5,000. */
   readonly limit?: number;
@@ -75,11 +77,13 @@ const write = async (text: string | Promise<string>): Promise<boolean> => {
  * Copies the real values of a cell or a range (master plan §8.13.1): `useGridApi({ copier: cellCopy() })`.
  * Amounts have no grouping or rounding, dates are ISO, a status is its label, and `copyValue` or
  * `exportValue` of a column win. Rows that are not loaded are read first, up to `limit`; more are refused.
- * Without it Ctrl+C copies the text on screen, of loaded rows only.
+ * With it a drag near an edge of the grid scrolls. Without it Ctrl+C copies the text on screen, of loaded
+ * rows only.
  */
 export const cellCopy = ({ limit = 5_000, onCopy }: CellCopyOptions = {}): ApiExtension => ({
   extend<TRow>(api: GridApi<TRow>): void {
     const endpointOf = rememberCorners(api);
+    api._dragAt = edgeScroll(api);
     let current: AbortController | undefined;
     /** The clipboard is being filled; it settles when that is over. */
     let filling: Promise<unknown> | undefined;

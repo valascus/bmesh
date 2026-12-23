@@ -15,6 +15,7 @@ import type { ColumnLayoutState } from "../grid/column-layout";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import { deepValueEquals } from "../grid/state-codec";
 import { isSelected, needsMaterialisation } from "../selection/sel";
+import type { CellRef } from "../selection/selection";
 
 export interface RowState {
   readonly selected: boolean;
@@ -75,27 +76,26 @@ type RowIndexOf = (rowId: string) => number | undefined;
 
 const rangeModelOf = /* @__PURE__ */ memo(
   (snapshot: GridSnapshot<unknown>, indexOf: RowIndexOf | undefined): RangeModel => {
-    const rowIds = snapshot.rowIdByIndex;
     const columnIds = visibleColumnIdsOf(snapshot.columnLayout);
-    const rowIndexById = new Map(rowIds.map((rowId, index) => [rowId, index] as const));
-    /** In the window; a corner outside of it is just before the first row, or just after the last. */
-    const rowAt = (rowId: string): number | undefined => {
-      const inside = rowIndexById.get(rowId);
-      if (inside !== undefined) return inside;
-      const index = indexOf?.(rowId);
-      if (index === undefined) return undefined;
-      return index < snapshot.rowsStartIndex ? -1 : rowIds.length;
-    };
-    const spans = (snapshot.cellRanges ?? []).flatMap(({ anchor, focus }): RangeSpan[] => {
-      const inRows = [rowAt(anchor.rowId), rowAt(focus.rowId)];
-      const inColumns = [anchor, focus].map(({ columnId }) => columnIds.indexOf(columnId));
-      if (inRows.includes(undefined) || inColumns.includes(-1)) return [];
+    const rowIndexById = new Map(snapshot.rowIdByIndex.map((rowId, index) => [rowId, index]));
+    /** Counted from the first row of the window, also outside of it. NaN, which is in no span: nowhere. */
+    const rowAt = ({ rowId }: CellRef): number =>
+      rowIndexById.get(rowId) ?? (indexOf?.(rowId) ?? NaN) - snapshot.rowsStartIndex;
+    const columnAt = ({ columnId }: CellRef): number => columnIds.indexOf(columnId);
+    const spans = snapshot.cellRanges!.flatMap(({ anchor, focus }): RangeSpan[] => {
+      const [rowA, rowB, colA, colB] = [
+        rowAt(anchor),
+        rowAt(focus),
+        columnAt(anchor),
+        columnAt(focus),
+      ] as const;
+      if (colA < 0 || colB < 0) return [];
       return [
         {
-          rowStart: Math.min(...(inRows as number[])),
-          rowEnd: Math.max(...(inRows as number[])),
-          colStart: Math.min(...inColumns),
-          colEnd: Math.max(...inColumns),
+          rowStart: Math.min(rowA, rowB),
+          rowEnd: Math.max(rowA, rowB),
+          colStart: Math.min(colA, colB),
+          colEnd: Math.max(colA, colB),
         },
       ];
     });

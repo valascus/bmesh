@@ -106,9 +106,6 @@ const interactions: GridInteractionHandlers = {
   onViewportKeyDown: () => {},
   onRowClick: () => {},
   onCellPointerDown: () => {},
-  onCellPointerMove: () => {},
-  onCellPointerUp: () => {},
-  onCellPointerCancel: () => {},
 };
 
 /**

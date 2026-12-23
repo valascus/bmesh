@@ -320,6 +320,15 @@ export interface GridApi<TRow>
    * `copier` option.
    */
   copyCells?(options?: CopyCellsOptions): Promise<CopyCellsResult>;
+  /**
+   * @internal Of the `copier` option. Asked in each frame of a drag of a cell range, with the pointer event
+   * that began it and the last one: scrolls when the pointer is near an edge.
+   */
+  _dragAt?(
+    began: unknown,
+    last: unknown,
+  ): /** The element there; `isScrolling`: ask again in the next frame. */
+  { readonly target: unknown; readonly isScrolling?: true } | undefined;
   getLastChange(rowId: string, columnId: string): LastChange | undefined;
 
   /**
