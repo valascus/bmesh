@@ -97,11 +97,7 @@ const press = async (key: string): Promise<void> => {
   await settle();
 };
 const topOf = (id: string): number =>
-  Number(
-    /translateY\((.*)px\)/.exec(
-      cell(id).closest<HTMLElement>(".bmesh-row-positioner")!.style.transform,
-    )![1],
-  );
+  parseFloat(cell(id).closest<HTMLElement>(".bmesh-row-positioner")!.style.insetBlockStart);
 /** Group 1 has 500 rows, groups 2 and 3 have 3 each. */
 const three = (): Row[] => [
   ...Array.from({ length: 500 }, (_, i) => row(`a${i}`, 1)),

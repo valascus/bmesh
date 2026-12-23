@@ -220,7 +220,9 @@ describe("<BodyRows>", () => {
 
     const positioner = document.querySelector(".bmesh-row-positioner") as HTMLElement;
     expect(positioner).not.toBeNull();
-    expect(positioner.style.transform).toBe("translateY(0px)");
+    expect(parseFloat(positioner.style.insetBlockStart)).toBe(0);
+    // A transform would make every row a stacking context again (docs/benchmarks/pinned-columns.md).
+    expect(positioner.style.transform).toBe("");
 
     const row = screen.getByRole("row");
     expect(row.classList.contains("bmesh-row")).toBe(true);
@@ -337,7 +339,7 @@ describe("<BodyRows>", () => {
     // One real row, one row below the hole.
     const row = screen.getByRole("row");
     expect(row.getAttribute("data-bmesh-row-id")).toBe("r1");
-    expect(row.parentElement?.style.transform).toBe("translateY(160px)");
+    expect(row.parentElement?.style.insetBlockStart).toBe("160px");
   });
 
   it("rows bind no pointer or context-menu handlers: the Grid element delegates them (P2 stream c)", () => {

@@ -201,6 +201,9 @@ const install = () => {
   const settle = (ms) => new Promise((r) => setTimeout(r, ms));
   const scroller = () => document.querySelector(".bmesh-viewport");
   const positioners = () => [...scroller().querySelectorAll(".bmesh-row-positioner")];
+  // Data rows have their place in `inset-block-start`; builds before 2026-12-23 in `transform`.
+  const topOf = (row) =>
+    parseFloat(row.style.insetBlockStart || /translateY\((.*?)px\)/.exec(row.style.transform)[1]);
   const nodesOf = (row) => {
     const walker = document.createTreeWalker(row, NodeFilter.SHOW_ALL);
     let count = 1;
@@ -233,7 +236,6 @@ const install = () => {
     async makeFloor(steps, settled) {
       await window.__v.prepare(settled);
       const root = document.querySelector(".bmesh-root");
-      const topOf = (row) => Number(/translateY\((.*?)px\)/.exec(row.style.transform)[1]);
       const byTop = () => positioners().sort((a, b) => topOf(a) - topOf(b));
       const start = scroller().scrollTop;
       const shell = root.cloneNode(true);
@@ -246,7 +248,7 @@ const install = () => {
           rows.push(row.cloneNode(true));
         }
       });
-      made = { shell, rows, start, topOf };
+      made = { shell, rows, start };
       return {
         html: { shell: shell.outerHTML, rows: rows.map((row) => row.outerHTML), start },
         rows: rows.length,
@@ -257,14 +259,13 @@ const install = () => {
     /** The most elements and texts that a mounted row has. */
     nodesPerRow: () => Math.max(...positioners().map(nodesOf)),
     async loadFloor({ shell, rows, start }) {
-      const topOf = (row) => Number(/translateY\((.*?)px\)/.exec(row.style.transform)[1]);
       const parse = (html) => {
         const template = document.createElement("template");
         template.innerHTML = html;
         return document.importNode(template.content.firstElementChild, true);
       };
       // The styles come with the grid's module, which the page has loaded.
-      made = { shell: parse(shell), rows: rows.map(parse), start, topOf };
+      made = { shell: parse(shell), rows: rows.map(parse), start };
     },
     async floor(steps, variant) {
       await window.__perf.unmount();
@@ -280,7 +281,7 @@ const install = () => {
           nopane: ".bmesh-row-positioner .bmesh-pane{display:none}",
         }[variant] ?? "";
       document.head.append(css);
-      const { shell, rows, start, topOf } = made;
+      const { shell, rows, start } = made;
       const host = document.getElementById("root");
       const root = shell.cloneNode(true);
       host.replaceChildren(root);

@@ -128,6 +128,7 @@
 .bmesh-viewport-spacer {
   position: relative;
   inline-size: 100%;
+  contain: layout;
 }
 
 .bmesh-row-positioner {
@@ -136,6 +137,20 @@
   inset-block-start: 0;
   inline-size: 100%;
   contain: layout;
+}
+
+/* A data row is no stacking context (no transform, no layout containment): its main strip is one, and its
+   pinned panes belong to that of the viewport, over the strips of all rows. A sticky pane is a compositor
+   layer. When every row held its own, the browser had to fit the strip of each row between the panes of
+   the rows before it: half of what a pinned column added to a scroll frame (docs/benchmarks/pinned-columns.md).
+   A theme can make a row box taller than its place (`min-block-size`). The next row covers what is too much,
+   but not of a pane, which therefore has the height of the place inline; and the spacer contains the last row. */
+.bmesh-row-placed {
+  contain: none;
+}
+
+.bmesh-row > .bmesh-row-main {
+  z-index: 0;
 }
 
 /* Panes at their content width, the main strip in what is left. Flex, not grid: the same three
