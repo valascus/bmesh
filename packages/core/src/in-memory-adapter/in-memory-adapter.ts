@@ -33,6 +33,7 @@ import { groupKeyId, groupRows, type GroupChildren, type GroupRow } from "../gro
 import type { Patch, PatchObserver } from "../live/patch";
 import { decodeCursor, encodeCursor, type CursorPayload } from "./cursor";
 import { structuralSteps } from "../live/structural-steps";
+import { sameItems } from "../grid/internal/equality";
 import { changedCells } from "./diff-rows";
 import { exportCsv } from "./export-csv";
 import { validateAggregations, validateGroupBy } from "../grid/group-validation";
@@ -320,8 +321,10 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
         : last;
     // Grouped views are not patched row by row.
     const isFlat = !last || (query !== undefined && !query.groupBy?.length);
+    const byId = (rows: readonly TRow[]) => new Map(rows.map((row) => [this.#getRowId(row), row]));
     const previous = isFlat ? this.#rowsOf(query) : [];
-    const previousById = new Map(previous.map((row) => [this.#getRowId(row), row]));
+    const previousById = byId(previous);
+    const before = byId(this.#sourceOf(query).rows);
     this.#rows = [...nextRows];
     this.#dataVersion++;
     this.#materializeCache = [];
@@ -340,11 +343,21 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     // Also so that they fit in the arguments of a call.
     if (this.#view.steps.length + steps.length > MAX_STEPS) this.#newView();
     else this.#view.steps.push(...steps);
-    const { columns } = this.#sourceOf(query);
+    const { columns, rows } = this.#sourceOf(query);
     const patches = [...changedCells(previousById, next, columns, this.#getRowId), ...steps];
-
-    // Also without a patch: a grid that shows another view by now has to know that rows changed.
-    for (const observer of this.#observers) observer.onPatches?.(patches, last);
+    const push = (list: readonly Patch<TRow>[]): void => {
+      for (const observer of this.#observers) observer.onPatches?.(list, last);
+    };
+    if (patches.length > 0) push(patches);
+    if (steps.length === 0 && next !== rows) {
+      // What this view does not show, for a grid with another one: new values of the other rows, and
+      // an empty push when rows came, went or moved.
+      const shown = byId(next);
+      const others = rows.filter((row) => !shown.has(this.#getRowId(row)));
+      const isMoved = !sameItems([...before.keys()], rows.map(this.#getRowId));
+      const cells = isMoved ? [] : changedCells(before, others, columns, this.#getRowId);
+      if (isMoved || cells.length > 0) push(cells);
+    }
 
     return patches;
   }
@@ -409,7 +422,11 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     readonly range: OffsetRange;
     readonly signal: AbortSignal;
   }): Promise<AdapterResult<readonly string[]>> {
-    const page = await this.getRows({ ...req.query, range: req.range }, req);
+    // Next to the view of the grid, so live changes stay about that one.
+    const page = await this.getRows(
+      { ...req.query, range: req.range },
+      { signal: req.signal, reason: { kind: "aux", op: "resolve-range" } },
+    );
     if (!page.ok) return page;
     return ok(page.value.kind === "flat" ? page.value.rows.map(this.#getRowId) : []);
   }

@@ -9,6 +9,7 @@ import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { FetchScheduler, GridContext, LiveController } from "../grid/internal/seams";
 import { changedFields } from "../grid/internal/equality";
 import { mergeLastChange } from "../grid/last-change";
+import { namesField } from "./names-field";
 import type { LastChange, LivePatch, PatchObserver } from "./patch";
 import { reportContradictions } from "./patch-check";
 import { createPatchQueue } from "./patch-queue";
@@ -235,9 +236,16 @@ export const createLiveController = <TRow>(
       const target = ctx.deferred?.observe(observer) ?? observer;
       adapterUnsubscribe = currentAdapter.subscribe({
         onPatches(patches, of) {
-          // About another query it only says that something changed.
-          if (query.shows?.(of ?? fetch.askedFor?.()) === false) target.onInvalidate!();
-          else target.onPatches!(patches);
+          // About another query: a new value holds here too, unless it can change which rows this view
+          // has or their order. A place never does, and an empty push says that rows changed that the
+          // other query does not show.
+          const isOther = query.shows?.(of ?? fetch.askedFor?.()) === false;
+          if (
+            isOther &&
+            (patches.length === 0 || patches.some((patch) => namesField(patch, query.rowKey())))
+          ) {
+            target.onInvalidate!();
+          } else target.onPatches!(patches);
         },
         onInvalidate: target.onInvalidate!,
       });

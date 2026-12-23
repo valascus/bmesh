@@ -499,6 +499,9 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
         return finishPage(await ask(start()));
       };
       const reread = refreshes || isFresh();
+      // What came meanwhile does not tell where its rows belong: without a count nothing else would say
+      // that they are of a newer list.
+      if (!reread && !certain) return refuse();
       const known = sizeOf(scope);
       let { value } = answer;
       const count = countOf(value);
@@ -902,12 +905,14 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
 
   // ─── Highlights with an end ──────────────────────────────────────────────────
   const timed = new Map<string, Map<string, object>>();
-  /** The method takes ids as well, for this mode alone. */
-  const clearHighlight = (className: string, rowIds: readonly string[]): void =>
-    (base.clearHighlight as (className: string, rowIds: readonly string[]) => void)(
-      className,
-      rowIds,
+  /** The api takes a class off every row that has it: the others get it back. */
+  const clearHighlight = (className: string, rowIds: readonly string[]): void => {
+    const others = [...(store.getSnapshot().highlights ?? [])].flatMap(([rowId, classes]) =>
+      classes.has(className) && !rowIds.includes(rowId) ? [rowId] : [],
     );
+    base.clearHighlight(className);
+    if (others.length > 0) base.highlight(others, className);
+  };
   const highlight: GridApi<TRow>["highlight"] = (rowIds, className, o) => {
     const own = timed.get(className) ?? new Map<string, object>();
     timed.set(className, own);

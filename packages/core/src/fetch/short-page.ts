@@ -61,8 +61,11 @@ export const completePage = async <TRow>(
   const more = answer.value;
   if (tries > 0 && count !== undefined && (countOf(more) ?? count) !== count) {
     const again = await ask(range);
-    if (!again.ok) return again;
-    return completePage(again.value, range, blockSize, countOf(again.value), ask, tries - 1);
+    const now = again.ok ? countOf(again.value) : undefined;
+    // The list may end in it by now: without a cursor "the rest" would be the start of the list.
+    return again.ok && isCutShort(again.value, range, now)
+      ? completePage(again.value, range, blockSize, now, ask, tries - 1)
+      : again;
   }
   if (itemsOf(more).length === 0 && range.kind === "offset") {
     return ok(endingHere(response, start + got));
