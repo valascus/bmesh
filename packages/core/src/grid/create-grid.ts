@@ -450,12 +450,13 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     ctx.deferred?.halt();
   };
 
-  const gridExport = createGridExport<TRow>({
+  const exportData = createGridExport<TRow>({
     ctx,
     guard: () => ensureNotDestroyed() ?? ensureRunning("exportData"),
     query,
-    loadedRows: () => api.getLoadedRows(),
-    formattedCellValue: (rowId, columnId) => api.getFormattedCellValue(rowId, columnId),
+    fetch,
+    loadedRows: projection.api.getLoadedRows,
+    textOf: columns.format,
     selectionPayload: selection.exportPayload,
   });
   const applyState = createApplyState<TRow>({
@@ -509,7 +510,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     ...noLiveApi(ctx),
     getCapabilities: () => ctx.capabilities(),
     ...columns.api,
-    ...gridExport.api,
+    exportData,
     ...projection.api,
     getRowId: (row) => getRowId(row),
     getLastChange: (rowId, columnId) => live.lastChange(rowId, columnId),
@@ -692,6 +693,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     gridKey: diagnostics.gridId,
   });
 
+  options.exporter?.extend(api);
+  options.copier?.extend(api);
   options.viewState?.open(api);
   if (enabled) api.start();
   ctx.deferred?.extend(api);

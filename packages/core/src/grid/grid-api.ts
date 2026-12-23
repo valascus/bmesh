@@ -8,8 +8,10 @@ import type {
 } from "../query/query-surface-model";
 import type { AdapterCapabilities, ExportFormat } from "../adapter/capabilities";
 import type { AdapterResult } from "../adapter/errors";
+import type { ExportDataResult } from "../adapter/export-request";
 import type { ColumnDef } from "../columns/column-def";
 import type { CsvBuilderOptions } from "../export/build-csv";
+import type { CopyCellsOptions, CopyCellsResult } from "../export/copy-model";
 import type {
   AggregationClause,
   FilterExpr,
@@ -158,6 +160,16 @@ export interface CreateGridOptions<TRow> {
    * return an error and their code is not bundled.
    */
   querySurface?: QuerySurfaceModel<TRow>;
+  /**
+   * Exports that the grid reads itself, in blocks: `blockExport()`. Without it `exportData` can write the
+   * loaded rows, and needs `Adapter.exportRows` for the others.
+   */
+  exporter?: ApiExtension;
+  /**
+   * Copying real values, also of rows that are not loaded: `cellCopy()` of the react package. Without it
+   * Ctrl+C copies the text on screen, of loaded rows only.
+   */
+  copier?: ApiExtension;
   patchQueue?: {
     maxQueueSize?: number;
     maxQueueAge?: number;
@@ -165,12 +177,27 @@ export interface CreateGridOptions<TRow> {
   };
 }
 
+/** An option that adds methods to the api, or replaces them, when the grid is created. */
+export interface ApiExtension {
+  extend<TRow>(api: GridApi<TRow>): void;
+}
+
 export interface ExportDataOptions<TRow> {
   format: ExportFormat;
-  /** "all-filtered"/"selection" go through the adapter; "loaded" is client-side. Default "all-filtered". */
+  /**
+   * `all-filtered` (default): every row that matches, loaded or not, in the order of the view. `selection`:
+   * exactly the rows that an action would get. `loaded`: what the grid has. The first two are made by
+   * `Adapter.exportRows`; with the `exporter` option the grid reads the rows itself when it has to.
+   */
   scope?: "all-filtered" | "selection" | "loaded";
   /** "raw" (default) emits native values; "formatted" emits display strings. */
   values?: "raw" | "formatted";
+  /**
+   * `visible` (default): what is shown, in display order. `all`: the hidden ones after them. Or these ids.
+   * Checkbox, action and marker columns are never in a file. Needs the `exporter` option: without it a
+   * file has every column of the adapter.
+   */
+  columns?: "visible" | "all" | readonly string[];
   includePinned?: boolean;
   signal?: AbortSignal;
   onProgress?: (progress: { exported: number; total?: number }) => void;
@@ -179,11 +206,8 @@ export interface ExportDataOptions<TRow> {
   buildContent?: ExportContentBuilder<TRow>;
 }
 
-export interface ExportResult {
-  format: ExportFormat;
-  content: string | Blob | Uint8Array;
-  rowCount: number;
-}
+/** The file of an export; `ExportDataResult` has queued jobs as well. */
+export type ExportResult = Extract<ExportDataResult, { kind: "download" }>;
 
 export interface ExportContentInput<TRow> {
   columns: readonly ColumnDef<TRow>[];
@@ -264,7 +288,12 @@ export interface GridApi<TRow>
    * single-row selection.
    */
   getRowRangeIds(anchorId: string, focusId: string): readonly string[] | undefined;
-  exportData(opts: ExportDataOptions<TRow>): Promise<AdapterResult<ExportResult>>;
+  exportData(opts: ExportDataOptions<TRow>): Promise<AdapterResult<ExportDataResult>>;
+  /**
+   * Copies the cell range, or the focused cell, to the clipboard: what Ctrl/Cmd+C does. Only with the
+   * `copier` option.
+   */
+  copyCells?(options?: CopyCellsOptions): Promise<CopyCellsResult>;
   getLastChange(rowId: string, columnId: string): LastChange | undefined;
 
   /**

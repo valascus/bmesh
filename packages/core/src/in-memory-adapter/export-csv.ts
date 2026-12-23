@@ -12,6 +12,7 @@ export const exportCsv = <TRow>(
   const values = exportable.map((column) => resolveColumnValues(column).exportValue);
   return buildCsv({
     header: exportable.map(extractColumnHeader),
+    columnTypes: exportable.map(({ type }) => type),
     rows: rows.map((row) => values.map((exportValue) => exportValue(row))),
   });
 };

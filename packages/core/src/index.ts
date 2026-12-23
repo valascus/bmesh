@@ -205,6 +205,9 @@ export {
 export { buildCsv } from "./export/build-csv";
 export type { BuildCsvInput, CsvBuilderOptions } from "./export/build-csv";
 export { sanitizeFormula } from "./export/sanitize-formula";
+export { blockExport } from "./export/block-export";
+export type { BlockExportOptions } from "./export/block-export";
+export type { CopyCellsOptions, CopyCellsResult, CopyOutcome } from "./export/copy-model";
 export type { GridDiagnosticEvent } from "./grid/diagnostic";
 export type {
   DevWarning,
@@ -254,6 +257,7 @@ export type {
   SortChangeEvent,
 } from "./grid/events";
 export type {
+  ApiExtension,
   ApplyStateOptions,
   CreateGridOptions,
   ExportContentBuilder,
