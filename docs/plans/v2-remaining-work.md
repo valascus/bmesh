@@ -194,7 +194,7 @@ T-ED-28 (exact decimals to 10 places, dates without a time zone) exists for cell
 | 8   | Docs pages with a note instead of content: conditional formatting, state and URL, finance cells, the top of i18n, of actions and of adapters                                                                                                                                                                                                                   | M    | no                                                                 |
 | 9   | `docs/guides/select-all-across-pages.md` and `docs/guides/actions-context-menu-bulk-toolbar.md` describe v1                                                                                                                                                                                                                                                    | M    | no                                                                 |
 | 10  | 327 exported names are on no docs page. First: `createRestAdapter`, `createCallbackAdapter`, `createDataSourceLoaderAdapter`, `CreateGridOptions`, `BMeshProps`, `RowAction`, `BMeshContextMenu`, `BMeshConfirmDialog`, `BMeshExportMenu`, `BMeshToolbar`, `useUrlState`, `serializeState`, `bindGridToI18next`                                                | L    | no                                                                 |
-| 11  | `interaction.isRowLocked` is public and documented, and no code reads it. The contract of a bulk action lacks a result with `patches`, `failures` and `clearSelection`, and `selectionCount`, `precision` and `queryKey` in its context                                                                                                                        | M    | **decided: build `isRowLocked`**; the result of a bulk action: ask |
+| 11  | `interaction.isRowLocked` works: **done** (2026-12-23), for cells and for row actions made with `unlessRowLocked`. Open: the contract of a bulk action lacks a result with `patches`, `failures` and `clearSelection`, and `selectionCount`, `precision` and `queryKey` in its context                                                                         | M    | the result of a bulk action: ask                                   |
 | 12  | The range filter of `@bmesh/base-ui` accepts "from 20 to 10", and does nothing with one bound. It should refuse the first and take the second as an open range                                                                                                                                                                                                 | S    | no                                                                 |
 | 13  | No `.gitattributes`. **Do this last**, when no other branch is open: it touches every file of a Windows checkout                                                                                                                                                                                                                                               | S    | no                                                                 |
 | 14  | Reference pictures of the themes: those for Linux are older than this state, those for macOS do not exist                                                                                                                                                                                                                                                      | M    | **yes**, accept the looks                                          |
@@ -224,6 +224,7 @@ The owner wants these fixed before the rest of 5.4 (2026-12-23).
 
 Found on 2026-12-23, also open:
 
+- The menu behind the "⋮" button of an actions column is cut off by its own cell (`contain: content`). The menu by right click is not.
 - In a custom editor of a new item that is a plain `div`, the grid takes Enter, Space, Home and the down arrow (`use-grid-interactions.ts`, where it asks whether a control has the focus). No test yet.
 
 Tests that failed once or twice on a very busy computer and pass alone: "a change of one column renders each row once" (`column-model.test.tsx`), T-EX-01 and T-EX-05 (`cell-copy.test.tsx`, order of announcements), T-CR-18 (timing). Make each wait for its result rather than for a time.
@@ -308,6 +309,8 @@ Other labels in comments (`D-`, `E-`, `R-`, `OD-`, `DV-` with a number) come fro
 
 1. The result of a bulk action (`patches`, `failures`, `clearSelection`): build it, or take it out?
 2. The new looks of the themes: accept them when the pictures are made again?
+3. A cell range when live data moves the row of a corner somewhere else: end the range (proposed), or stretch it over all rows between, as today?
+4. The questions of [`row-mode.md`](./row-mode.md): may the row of an open editor leave the page while its fields are kept, and may each key go to the form?
 
 ## 12. What demanding users and servers ask of it
 
