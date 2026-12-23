@@ -1,41 +1,52 @@
-import { cellText } from "./cell-text";
+import { cellText, type OutputType } from "./cell-text";
 import type { OutputColumn } from "./output-columns";
-
-/** `yyyy-mm-dd` of a date in the time zone of the user. */
-const isoDay = (date: Date): string =>
-  new Date(+date - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 
 const TIME_PARTS = ["timeStyle", "hour", "minute", "second", "fractionalSecondDigits"] as const;
 
-/**
- * How the values of a column are written. A date is the day that the grid shows, so in the time zone of
- * its `dateFormat`; one that is shown with a time is ISO with its offset, as nothing may be cut in silence.
- */
-export const columnWriter = <TRow>({
+/** What the values of a column are in a file, a copy or a workbook: the one place that decides it. */
+export const outputTypeOf = <TRow>({
   column: { type },
   of: { overlay },
-}: OutputColumn<TRow>): ((value: unknown) => string) => {
-  if (type !== "date") {
-    return (value) => (value instanceof Date && Number.isNaN(+value) ? "" : cellText(value, type));
-  }
-  const format = overlay?.dateFormat;
-  const hasTime = TIME_PARTS.some((part) => format?.[part] !== undefined);
+}: Pick<OutputColumn<TRow>, "column" | "of">): OutputType =>
+  type === "date" && TIME_PARTS.some((part) => overlay?.dateFormat?.[part] !== undefined)
+    ? "datetime"
+    : type;
+
+/**
+ * The value of a column as a file has it. In a `date` column that is a `Date` at the start of the day that the
+ * grid shows, on the user's clock: a day of another time zone (`dateFormat.timeZone`) is the same day here.
+ */
+export const outputValue = <TRow>(
+  column: Pick<OutputColumn<TRow>, "column" | "of" | "value">,
+): ((row: TRow) => unknown) => {
+  const { value } = column;
+  if (column.column.type !== "date") return value;
+  const isDay = outputTypeOf(column) === "date";
+  const timeZone = column.of.overlay?.dateFormat?.timeZone;
   const day =
-    format?.timeZone === undefined
-      ? undefined
-      : new Intl.DateTimeFormat("en-US", {
-          timeZone: format.timeZone,
+    isDay && timeZone !== undefined
+      ? new Intl.DateTimeFormat("en-US", {
+          timeZone,
           year: "numeric",
-          month: "2-digit",
-          day: "2-digit",
-        });
-  return (value) => {
-    const date = typeof value === "number" ? new Date(value) : value;
-    if (!(date instanceof Date)) return cellText(date);
-    if (Number.isNaN(+date)) return "";
-    if (hasTime) return date.toISOString();
-    if (!day) return isoDay(date);
-    const [month, dayOfMonth, year = ""] = day.format(date).split("/");
-    return `${year.padStart(4, "0")}-${month}-${dayOfMonth}`;
+          month: "numeric",
+          day: "numeric",
+        })
+      : undefined;
+  return (row) => {
+    const own = value(row);
+    const date = typeof own === "number" ? new Date(own) : own;
+    if (!(date instanceof Date) || Number.isNaN(+date) || !day) return date;
+    const [month = 1, dayOfMonth, year = 0] = day.format(date).split("/").map(Number);
+    const here = new Date(2000, month - 1, dayOfMonth);
+    here.setFullYear(year, month - 1, dayOfMonth);
+    return here;
   };
+};
+
+/** How the values of a column are written as text. */
+export const columnWriter = <TRow>(
+  column: Pick<OutputColumn<TRow>, "column" | "of">,
+): ((value: unknown) => string) => {
+  const type = outputTypeOf(column);
+  return (value) => (value instanceof Date && Number.isNaN(+value) ? "" : cellText(value, type));
 };

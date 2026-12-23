@@ -1,4 +1,4 @@
-import { pastedCell, splitCopied, wasCopied, type BMeshMessages } from "@bmesh/core";
+import { pastedCell, splitCopied, type BMeshMessages } from "@bmesh/core";
 import { editingMessage } from "./messages";
 import { DEFAULT_MAX_CELL_CHARS, normaliseCell } from "./normalise";
 import type { PasteColumn, PasteError, PasteErrorCode, PasteGridResult } from "./types";
@@ -13,6 +13,11 @@ export interface ParsePasteGridContext {
   readonly startColumnId: string;
   /** BCP 47 locale: decimal and grouping separators, day/month order. */
   readonly locale: string;
+  /**
+   * The text is the copy of a grid, `isCopiedCells(event.clipboardData)`: its amounts have a point as decimal
+   * separator, and its quoted cells may have tabs and lines. Without it the text is read by the `locale`.
+   */
+  readonly copied?: boolean;
   /** Rows kept per paste; the excess sets `truncated`. Default 500. */
   readonly maxRows?: number;
   /** Characters kept per text cell; longer non-text cells fail. Default 200. */
@@ -95,9 +100,9 @@ const parse = (
     return wholePaste("no-creatable-columns", "editing.paste.noCreatableColumns");
   }
 
-  // What the grid copied has a point as decimal separator, whatever the locale of the page.
-  const from = wasCopied(text) ? "en-GB" : locale;
-  const lines = splitCopied(text);
+  // What a grid copied has a point as decimal separator, whatever the locale of the page.
+  const from = context.copied ? "en-GB" : locale;
+  const lines = splitCopied(text, context.copied);
   while (lines.length > 0 && lines.at(-1)!.every((cell) => cell.trim() === "")) lines.pop();
   const truncated = lines.length > maxRows;
   if (truncated) lines.length = maxRows;

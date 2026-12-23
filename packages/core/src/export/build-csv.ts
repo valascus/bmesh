@@ -1,5 +1,4 @@
-import type { ColumnType } from "../columns/column-def";
-import { cellText } from "./cell-text";
+import { cellText, type OutputType } from "./cell-text";
 
 export interface CsvBuilderOptions {
   /** Field delimiter. Default ",". */
@@ -15,12 +14,15 @@ export interface BuildCsvInput {
   /** Each cell is already RAW (native). The builder owns stringify + sanitize + quote. */
   rows: readonly (readonly unknown[])[];
   /**
-   * The type of each column (§7.17): amounts are never guarded against formulas. Without it every string
-   * is guarded as text.
+   * The type of each column (§7.17): amounts are never guarded against formulas, and a date of a
+   * `date` column is its day. Without it every string is guarded as text, and a `Date` is ISO.
    */
-  columnTypes?: readonly ColumnType[];
+  columnTypes?: readonly OutputType[];
   options?: CsvBuilderOptions;
 }
+
+/** A line with nothing on it is no record for most readers: the only cell of a row, when it is empty. */
+export const EMPTY = '""';
 
 export const quoteField = (field: string, delimiter: string): string =>
   /["\r\n]/.test(field) || field.includes(delimiter) ? `"${field.replaceAll('"', '""')}"` : field;
@@ -29,7 +31,9 @@ export const buildCsv = ({ header, rows, columnTypes, options }: BuildCsvInput):
   const delimiter = options?.delimiter ?? ",";
   const newline = options?.newline ?? "\r\n";
   const encodeRow = (cells: readonly unknown[]): string =>
-    cells.map((cell, i) => quoteField(cellText(cell, columnTypes?.[i]), delimiter)).join(delimiter);
+    cells
+      .map((cell, i) => quoteField(cellText(cell, columnTypes?.[i]), delimiter))
+      .join(delimiter) || EMPTY;
 
   const lines = [
     header.map((label) => quoteField(label, delimiter)).join(delimiter),

@@ -14,15 +14,16 @@
  * What nobody told is found when two blocks do not fit together, by the row on their edge and the count.
  */
 import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
-import type { ApiExtension, ExportDataOptions, GridApi } from "../grid/grid-api";
+import type { ApiExtension, ExportDataOptions, GridApi, TextAmounts } from "../grid/grid-api";
 import { encodePathKey } from "../group-tree/path-key";
 import { defaultFormatValue } from "../grid/default-format-value";
 import { viewFacets } from "../query/view-facets";
 import { rowReader, type Described } from "../selection/row-reader";
 import { needsMaterialisation, toFilter } from "../selection/sel";
 import {
-  peekSelectionHost,
+  NO_ROW_SELECTED,
   noSelectionError,
+  peekSelectionHost,
   rangePending,
   rowsChanged,
   type SelectionHost,
@@ -35,9 +36,10 @@ import {
 } from "../values/column-values-model";
 import type { ExportDataResult } from "../adapter/export-request";
 import { createBreath, type Breath } from "./breath";
-import { quoteField } from "./build-csv";
+import { EMPTY, quoteField } from "./build-csv";
+import { cellText } from "./cell-text";
 import { sanitizeFormula } from "./sanitize-formula";
-import { columnWriter } from "./column-text";
+import { columnWriter, outputTypeOf, outputValue } from "./column-text";
 import { inGroupOrder, mergeSorted } from "./order-rows";
 import { missingColumn, outputColumns } from "./output-columns";
 import { settleRows } from "./settle-rows";
@@ -52,6 +54,10 @@ type ServerExport<TRow> = (
   columnIds: readonly string[],
 ) => ReturnType<GridApi<TRow>["exportData"]>;
 
+/** A number, or a decimal string. */
+const isNumber = (value: unknown): boolean =>
+  typeof value === "number" || (typeof value === "string" && /^-?\d+(\.\d+)?$/.test(value));
+
 /** How often the rows are read from the start when they change meanwhile. */
 const MAX_READS = 3;
 
@@ -60,6 +66,7 @@ const aborted = (message = "The export was aborted.") => err(gridError("aborted"
 interface ReadRows<TRow> {
   readonly rows: readonly TRow[];
   readonly gone: readonly string[];
+  readonly readAt: number;
 }
 
 /** The rows of the scope, all of one moment, in the order of the view. */
@@ -79,6 +86,8 @@ const readScope = async <TRow>(
   const schema = ctx.schema(true);
   const selection = scope === "selection" ? api.getSelection() : undefined;
   if (selection && api.getSnapshot().rangeResolving) return err(rangePending());
+  if (selection && toFilter(selection).kind === "false")
+    return err(gridError("validation", NO_ROW_SELECTED));
 
   let described: Described<TRow> | undefined;
   if (!selection) {
@@ -104,7 +113,7 @@ const readScope = async <TRow>(
     const run = host.startRange(false, signal);
     const since = host.now();
     let before = 0;
-    let hasPage = false;
+    let pages = 0;
     const reader = rowReader(host, {
       limit: Infinity,
       signal: run.signal,
@@ -113,7 +122,7 @@ const readScope = async <TRow>(
       pageSize: blockSize,
       sort: sort.length > 0 ? sort : undefined,
       async onPage(read, total = expected) {
-        hasPage = true;
+        pages += 1;
         onProgress?.({ exported: before + read, ...(total !== undefined && { total }) });
         if (breath.due()) await breath.take();
       },
@@ -126,7 +135,7 @@ const readScope = async <TRow>(
       }
       if (run.error || !answer) return undefined;
       // A cursor is outdated when the rows changed, and each adapter says that in its own way.
-      const isCursor = hasPage && adapter.capabilities.pagination === "cursor";
+      const isCursor = pages > 0 && adapter.capabilities.pagination === "cursor";
       if (!isCursor || !["adapter", "aborted"].includes(answer.error.kind)) return answer;
       lastError = answer.error;
       return undefined;
@@ -140,11 +149,13 @@ const readScope = async <TRow>(
         for (const [id, row] of answer.value.rows!) rows.set(id, row);
         before = rows.size;
       }
+      let idPages = 0;
       const gone: string[] = [];
       const lists = [[...rows.values()]];
       if (ids.length > 0) {
         const answer = await reader.byId(ids, gone);
         if (!answer.ok) return failed(answer);
+        idPages = described ? Infinity : pages;
         for (const [id, row] of answer.value!) {
           if (!rows.has(id)) lists.push([row]);
           rows.set(id, row);
@@ -157,7 +168,8 @@ const readScope = async <TRow>(
       run.end();
 
       // One answer has the order of the server. Rows from several are put in order here.
-      const isWhole = ids.length === 0 || (!described && ids.length <= Math.min(500, blockSize));
+      const readAt = Date.now();
+      const isWhole = ids.length === 0 || idPages < 2;
       let all: readonly TRow[] = [...rows.values()];
       if (!isWhole && sort.length > 0) {
         const model = createColumnValuesModel(schema);
@@ -188,7 +200,8 @@ const readScope = async <TRow>(
         const value = (row as Record<string, unknown>)[field];
         return adapter.normaliseGroupKey ? adapter.normaliseGroupKey(field, value) : value;
       };
-      return ok({ rows: await inGroupOrder(all, groupBy, keyOf, placeOf as never, breath), gone });
+      const ordered = await inGroupOrder(all, groupBy, keyOf, placeOf as never, breath);
+      return ok({ rows: ordered, gone, readAt });
     } finally {
       run.end();
     }
@@ -242,10 +255,11 @@ const exportBlocks = async <TRow>(
   const { pinnedTop, pinnedBottom } = start;
   let rows = api.getLoadedRows();
   let gone: readonly string[] = [];
+  let readAt = Date.now();
   if (scope !== "loaded") {
     const read = await readScope(api, host, opts, signal, blockSize, breath);
     if (!read.ok) return read;
-    ({ rows, gone } = read.value);
+    ({ rows, gone, readAt } = read.value);
   }
   const isNewer =
     scope !== "loaded" && (start.live?.stale === true || api.getSnapshot().live?.stale === true);
@@ -259,29 +273,48 @@ const exportBlocks = async <TRow>(
       defaultFormatValue(readColumnValue(of, row), row, of, { locale, messages, now }),
     );
   const header = columns.map((column) => column.header);
+  const values = columns.map(outputValue);
+  const types = columns.map(outputTypeOf);
 
   let content: string | Blob | Uint8Array;
   if (buildContent) {
     const rawValues: (readonly unknown[])[] = [];
     const formattedValues: (readonly string[])[] = [];
     for (const row of rows) {
-      rawValues.push(columns.map(({ value }) => value(row)));
+      rawValues.push(values.map((value) => value(row)));
       if (isFormatted) formattedValues.push(formatted(row));
       if (!breath.due()) continue;
       await breath.take();
       if (signal.aborted) return aborted();
     }
     const defs = columns.map(({ column }) => column);
-    content = await buildContent({ columns: defs, header, rows, rawValues, formattedValues });
+    content = await buildContent({
+      columns: defs,
+      columnTypes: types,
+      header,
+      rows,
+      rawValues,
+      formattedValues,
+    });
   } else {
     const { delimiter = ",", newline = "\r\n", bom } = opts.csv ?? {};
     const writers = columns.map(columnWriter);
     const line = (cells: readonly string[]) =>
-      cells.map((cell) => quoteField(cell, delimiter)).join(delimiter);
+      cells.map((cell) => quoteField(cell, delimiter)).join(delimiter) || EMPTY;
     const parts: string[] = [`${bom ? "\uFEFF" : ""}${line(header.map(sanitizeFormula))}`];
     for (const row of rows) {
-      const cells = isFormatted ? formatted(row) : columns.map(({ value }) => value(row));
-      parts.push(line(cells.map((cell, i) => writers[i]!(cell))));
+      const raw = values.map((value) => value(row));
+      const shown = isFormatted ? formatted(row) : undefined;
+      parts.push(
+        line(
+          raw.map((value, i) =>
+            // What is shown of a number is an amount, also in a `custom` column.
+            shown
+              ? cellText(shown[i], types[i] === "custom" && isNumber(value) ? "number" : types[i])
+              : writers[i]!(value),
+          ),
+        ),
+      );
       if (!breath.due()) continue;
       await breath.take();
       if (signal.aborted) return aborted();
@@ -289,15 +322,22 @@ const exportBlocks = async <TRow>(
     content = parts.join(newline);
   }
   if (signal.aborted) return aborted();
+  // A builder says it on the bytes it returns, by the places in `rawValues`.
+  const textAmounts = (content as Partial<TextAmounts>).textAmounts?.map(([row, column]) => ({
+    rowId: host.ctx.getRowId(rows[row]!),
+    columnId: columns[column]!.id,
+  }));
   if (scope === "loaded") onProgress?.({ exported: rows.length, total: rows.length });
   return ok({
     kind: "download",
     format,
     content,
     rowCount: rows.length,
+    readAt,
     columnIds: columns.map(({ id }) => id),
     ...(isNewer && { newerThanScreen: true as const }),
     ...(gone.length > 0 && { missingRowIds: gone }),
+    ...(textAmounts && textAmounts.length > 0 && { textAmounts }),
   });
 };
 
@@ -321,8 +361,9 @@ export const blockExport = ({ blockSize = 1_000 }: BlockExportOptions = {}): Api
         const columnIds = columns.map(({ id }) => id);
         const answer = await (exportData as ServerExport<TRow>)(opts, columnIds);
         const isNewer = start.live?.stale || api.getSnapshot().live?.stale;
-        if (!answer.ok || !isNewer || answer.value.kind === "job") return answer;
-        return ok({ ...answer.value, newerThanScreen: true as const });
+        if (!answer.ok || answer.value.kind === "job") return answer;
+        const readAt = Date.now();
+        return ok({ readAt, ...answer.value, ...(isNewer && { newerThanScreen: true as const }) });
       }
       try {
         return await exportBlocks(api, host, opts, Math.max(2, Math.floor(blockSize)));

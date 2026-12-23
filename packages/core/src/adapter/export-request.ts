@@ -1,3 +1,4 @@
+import type { CsvBuilderOptions } from "../export/build-csv";
 import type { ExportFormat } from "./capabilities";
 import type {
   AggregationClause,
@@ -27,13 +28,15 @@ export interface ExportRequest<TRow> {
   aggregations?: readonly AggregationClause<TRow>[];
   /**
    * The selection when it is a list of ids, or every match except some. For all-matching the
-   * matched set is `request.filter`. With a list of ids there is no `filter`: ticked rows that the
-   * grid's filter hides are part of the selection, and of its count. Absent when `selectionFilter`
+   * matched set is `request.filter`. With a list of ids there is no `filter`, `search` or `params`: ticked
+   * rows that these hide are part of the selection, and of its count. Never an empty list. Absent when `selectionFilter`
    * describes it.
    */
   selection?: ExportSelectionPayload;
   /** Default false: pinned rows are excluded unless explicitly requested. */
   includePinned?: boolean;
+  /** How a CSV file is to be written; a server that cannot do it makes its own. */
+  csv?: CsvBuilderOptions;
   /** Ordered column ids to export (master plan §7.17, D-29). */
   columns?: readonly string[];
   /** Quick search to apply, kept separate from `filter` (master plan §7.17, §7.11). */
@@ -84,6 +87,13 @@ export type ExportDataResult =
        * on screen.
        */
       readonly newerThanScreen?: true;
+      /**
+       * When the last answer of the server came, in ms since 1970. The file has what was changed, and told,
+       * until then; what the server changed and did not tell yet may be missing.
+       */
+      readonly readAt?: number;
+      /** Amounts that are text in a workbook: they have more digits than a number cell keeps. */
+      readonly textAmounts?: readonly { readonly rowId: string; readonly columnId: string }[];
       /** Ticked rows that the server does not have any more: they are not in the file. */
       readonly missingRowIds?: readonly string[];
     }

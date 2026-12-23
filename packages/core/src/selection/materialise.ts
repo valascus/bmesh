@@ -27,7 +27,7 @@ const matching = async <TRow>(
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const run = host.startRange(false);
     const answer = await walk(filter);
-    const heard = run.error ?? (run.gone.size > 0 || [...run.heard.values()].includes(true));
+    const heard = run.error ?? (run.gone.size > 0 || [...run.heard.values()].some(Boolean));
     run.end();
     if (!answer.ok) return answer;
     const { fits, pages, rows } = answer.value;

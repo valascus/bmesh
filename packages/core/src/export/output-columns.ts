@@ -37,6 +37,27 @@ export const outputColumn = <TRow>(of: NormalizedColumn<TRow>): OutputColumn<TRo
   };
 };
 
+/**
+ * A column of copied text: `copyValue`, else what a file has. A column without a value is an empty cell, or
+ * the cells after it would move to the left.
+ */
+export const copiedColumn = <TRow>(
+  of: NormalizedColumn<TRow>,
+): OutputColumn<TRow> & { readonly isEmpty: boolean } => {
+  const own = outputColumn(of);
+  const column = of.kind === "schema" ? of.column : (of.overlay as ColumnDef<TRow>);
+  const value = column.type === "actions" || column.system ? undefined : column.copyValue;
+  return {
+    id: of.id,
+    header: "",
+    column,
+    of,
+    ...own,
+    value: value ?? own?.value ?? (() => null),
+    isEmpty: !value && !own,
+  };
+};
+
 /** The columns of a file: the visible ones as they are shown, all of them, or these. */
 export const outputColumns = <TRow>(
   { visibleStart, visibleMain, visibleEnd, hidden }: ColumnLayoutState<TRow>,

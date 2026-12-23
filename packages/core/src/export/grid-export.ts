@@ -9,6 +9,7 @@ import type {
   ExportRequest,
 } from "../adapter/export-request";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
+import { definedProps } from "../grid/internal/defined-props";
 import { missingOption } from "../grid/internal/missing-option";
 import { buildCsv } from "./build-csv";
 import { getColumnValue } from "../columns/column-def";
@@ -83,23 +84,21 @@ export const createGridExport =
       return ok({ kind: "download", format, content, rowCount: rows.length });
     }
 
-    const request: ExportRequest<TRow> = {
+    const payload = scope === "selection" ? selectionPayload() : ok({});
+    if (!payload.ok) return payload;
+    const selected: Pick<ExportRequest<TRow>, "selection"> = payload.value;
+    // A ticked row is exported whether or not the filter shows it: the count counts it (§7.17).
+    const { filter, search, params, ...shape } = viewFacets(query.committed());
+    const request = definedProps({
       scope,
       format,
-      ...viewFacets(query.committed()),
-      ...(columnIds && { columns: columnIds }),
-      ...(includePinned !== undefined && { includePinned }),
-    };
-    if (scope === "selection") {
-      const payload = selectionPayload();
-      if (!payload.ok) return payload;
-      Object.assign(request, payload.value);
-      // A ticked row is exported whether or not the filter shows it: the count counts it (§7.17).
-      if (request.selection?.kind === "explicit") {
-        delete request.filter;
-        delete request.search;
-      }
-    }
+      columns: columnIds,
+      csv: opts.csv,
+      includePinned,
+      ...shape,
+      ...(selected.selection?.kind !== "explicit" && { filter, search, params }),
+      ...selected,
+    }) as ExportRequest<TRow>;
     const answer = await fetch.aux("export", "aux", signal, (s, reason) =>
       adapter.exportRows!(request, { signal: s, reason }),
     );

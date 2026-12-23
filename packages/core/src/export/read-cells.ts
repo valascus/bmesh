@@ -10,9 +10,9 @@ import type { RangeSelection } from "../selection/selection";
 import { rowReader } from "../selection/row-reader";
 import { rowsChanged, selectionHostOf } from "../selection/selection-host";
 import { createBreath } from "./breath";
-import { columnWriter } from "./column-text";
+import { columnWriter, outputValue } from "./column-text";
 import { copiedCell } from "./copied-text";
-import { outputColumn, type OutputColumn } from "./output-columns";
+import { copiedColumn } from "./output-columns";
 import { settleRows } from "./settle-rows";
 
 export interface ReadCellsOptions {
@@ -69,9 +69,9 @@ export const readCells = <TRow>(
   const [left = -1, right = -1] = [range.anchor, range.focus]
     .map(({ columnId }) => shown.findIndex((column) => column.id === columnId))
     .sort((a, b) => a - b);
-  const columns: readonly OutputColumn<TRow>[] =
-    left < 0 ? [] : shown.slice(left, right + 1).flatMap((column) => outputColumn(column) ?? []);
-  if (columns.length === 0) return { status: "empty" };
+  // As many as on screen, always: the cells of a sheet have to be under each other.
+  const columns = left < 0 ? [] : shown.slice(left, right + 1).map(copiedColumn);
+  if (columns.every(({ isEmpty }) => isEmpty)) return { status: "empty" };
 
   // What is on display at the gesture, in one step.
   const display = api._displayRows();
@@ -108,11 +108,11 @@ export const readCells = <TRow>(
   const edit = attachedEditSeamsOf(api);
   let unsavedCells = 0;
   const writers = columns.map((column) => {
-    const { copyValue } = column.column;
+    const valueOf = outputValue(column);
     const write = columnWriter(column);
     return ({ id, row }: Entry<TRow>) => {
       if (edit?.getCellEditState(id, column.id)) unsavedCells += 1;
-      const value = copyValue ? copyValue(row!) : column.value(row!);
+      const value = valueOf(row!);
       return copiedCell(write(value), value);
     };
   });
@@ -190,9 +190,12 @@ export const readCells = <TRow>(
       }
       for (; next < ids.length; next += 1) all.push({ id: ids[next]! });
 
+      const listed = new Set(ids);
       const rows = new Map<string, TRow>();
-      const missing = () =>
-        all.filter(({ id, isLine }) => !isLine && !api.getRow(id) && !rows.has(id));
+      // A loaded row that waiting changes may have is read as well: else the copy had old rows and new ones.
+      const isLoaded = (id: string): boolean =>
+        api.getRow(id) !== undefined && !host.ctx.deferred?.doubtsRow(id);
+      const missing = () => ids.filter((id) => !rows.has(id) && !isLoaded(id));
       const total = missing().length;
       const breath = createBreath();
       const reader = rowReader(host, {
@@ -205,26 +208,23 @@ export const readCells = <TRow>(
           if (breath.due()) await breath.take();
         },
       });
-      for (let left = missing(); left.length > 0; left = missing()) {
+      const stopped = (error: GridError) => isOver() ?? (run.error ? undefined : failed(error));
+      do {
         const gone: string[] = [];
-        const got = await reader.byId(
-          left.map(({ id }) => id),
-          gone,
-        );
-        if (!got.ok) return isOver() ?? (run.error ? undefined : failed(got.error));
+        const got = await reader.byId(missing(), gone);
+        if (!got.ok) return stopped(got.error);
         if (gone.length > 0) return undefined;
         for (const [id, row] of got.value!) rows.set(id, row);
-      }
-      // Which rows they are is settled: only their values can still change.
-      const settled = await settleRows(run, rows, reader, true);
-      if (!settled.ok) return isOver() ?? (run.error ? undefined : failed(settled.error));
-      const over = isOver();
-      if (over) return over;
-      if (!settled.value) return undefined;
+        // Which rows they are is settled; a value that changed meanwhile, of a loaded row too, is read again.
+        const settled = await settleRows(run, rows, reader, listed);
+        if (!settled.ok) return stopped(settled.error);
+        const over = isOver();
+        if (over) return over;
+        if (!settled.value) return undefined;
+      } while (missing().length > 0);
       const isNewer = rows.size > 0 && api.getSnapshot().live?.stale === true;
-      // A loaded row is copied as it is on screen.
       return write(
-        all.map(({ id, row }) => ({ id, row: row ?? api.getRow(id) ?? rows.get(id)! })),
+        all.map(({ id, row }) => ({ id, row: row ?? rows.get(id) ?? api.getRow(id)! })),
         isNewer,
       );
     } finally {

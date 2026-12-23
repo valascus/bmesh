@@ -1,8 +1,8 @@
 import {
+  COPIED_TYPE,
   copyMessages,
   formatGridMessage,
   gridError,
-  noteCopied,
   readCells,
   rememberCorners,
   type ApiExtension,
@@ -20,6 +20,30 @@ export interface CellCopyOptions {
   readonly onCopy?: (result: CopyCellsResult) => void;
 }
 
+/**
+ * Fills the clipboard by a `copy` event, the only way to put a mark next to the text that a paste event can
+ * read. False when the browser does not take it: not within a key press or a click, for one.
+ */
+const writeMarked = (text: string): boolean => {
+  if (typeof document === "undefined" || typeof document.execCommand !== "function") return false;
+  let isTaken = false;
+  const onCopy = (event: ClipboardEvent): void => {
+    event.preventDefault();
+    event.stopImmediatePropagation(); // the grid would copy again
+    event.clipboardData?.setData("text/plain", text);
+    event.clipboardData?.setData(COPIED_TYPE, "1");
+    isTaken = !!event.clipboardData;
+  };
+  document.addEventListener("copy", onCopy, true);
+  try {
+    return document.execCommand("copy") && isTaken;
+  } catch {
+    return false;
+  } finally {
+    document.removeEventListener("copy", onCopy, true);
+  }
+};
+
 /** Fills the clipboard. False: the browser has none for this page, or refused. */
 const write = async (text: string | Promise<string>): Promise<boolean> => {
   if (typeof navigator === "undefined") return false;
@@ -29,6 +53,7 @@ const write = async (text: string | Promise<string>): Promise<boolean> => {
       // The clipboard has to be asked within the key press; the text may come later.
       const blob = text.then((ready) => new Blob([ready], { type: "text/plain" }));
       await clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+      writeMarked(await text);
       return true;
     } catch {
       // No text came of it, or a browser that takes no promise: tried again with the text.
@@ -37,6 +62,7 @@ const write = async (text: string | Promise<string>): Promise<boolean> => {
   try {
     // Within the key press when the text is there: a browser may refuse it later.
     const ready = typeof text === "string" ? text : await text;
+    if (writeMarked(ready)) return true;
     if (!clipboard?.writeText) return false;
     await clipboard.writeText(ready);
     return true;
@@ -55,6 +81,23 @@ export const cellCopy = ({ limit = 5_000, onCopy }: CellCopyOptions = {}): ApiEx
   extend<TRow>(api: GridApi<TRow>): void {
     const endpointOf = rememberCorners(api);
     let current: AbortController | undefined;
+    /** The clipboard is being filled; it settles when that is over. */
+    let filling: Promise<unknown> | undefined;
+    /** As `write`; an older text that the browser is still writing does not stay on the clipboard. */
+    const fill = (text: string | Promise<string>, signal: AbortSignal): Promise<boolean> => {
+      const older = filling;
+      const done = (async () => {
+        const isWritten = await write(text);
+        if (!older) return isWritten;
+        await older;
+        return isWritten && !signal.aborted ? write(await text) : isWritten;
+      })();
+      filling = done;
+      void done.then(() => {
+        if (filling === done) filling = undefined;
+      });
+      return done;
+    };
 
     const copy = async (
       { onProgress, announce }: CopyCellsOptions,
@@ -95,8 +138,8 @@ export const cellCopy = ({ limit = 5_000, onCopy }: CellCopyOptions = {}): ApiEx
           if (signal.aborted || read.status !== "ready") throw new Error("Nothing to copy.");
           return read.text;
         });
-        written = write(text);
-      } else if (reading.status === "ready") written = write(reading.text);
+        written = fill(text, signal);
+      } else if (reading.status === "ready") written = fill(reading.text, signal);
 
       const read = await reading;
       if (signal.aborted) return ended("aborted");
@@ -115,7 +158,7 @@ export const cellCopy = ({ limit = 5_000, onCopy }: CellCopyOptions = {}): ApiEx
         case "ready": {
           const { text, cells, rows, skippedRows, newerThanScreen, unsavedCells } = read;
           const isWritten = await written;
-          if (isWritten) noteCopied(text);
+          if (signal.aborted) return ended("aborted");
           if (!isWritten) {
             say("grid.copyDenied");
             return ended("blocked", { text });

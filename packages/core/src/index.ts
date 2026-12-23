@@ -206,11 +206,12 @@ export {
 export { buildCsv } from "./export/build-csv";
 export type { BuildCsvInput, CsvBuilderOptions } from "./export/build-csv";
 export { cellText } from "./export/cell-text";
+export type { OutputType } from "./export/cell-text";
 export { sanitizeFormula } from "./export/sanitize-formula";
 export { blockExport } from "./export/block-export";
 export { readCells, rememberCorners } from "./export/read-cells";
 export type { ReadCellsOptions, ReadCellsResult } from "./export/read-cells";
-export { noteCopied, pastedCell, splitCopied, wasCopied } from "./export/copied-text";
+export { COPIED_TYPE, isCopiedCells, pastedCell, splitCopied } from "./export/copied-text";
 export type { BlockExportOptions } from "./export/block-export";
 export type { CopyCellsOptions, CopyCellsResult, CopyOutcome } from "./export/copy-model";
 export type { GridDiagnosticEvent } from "./grid/diagnostic";
@@ -272,6 +273,7 @@ export type {
   FilterChangeOptions,
   GridApi,
   RefreshOptions,
+  TextAmounts,
 } from "./grid/grid-api";
 export type {
   ClearableGridStatePatch,

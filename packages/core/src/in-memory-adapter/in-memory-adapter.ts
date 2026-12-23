@@ -103,30 +103,20 @@ interface PaginatedRows<TItem> {
 /** Changes that are kept for the cursors of the current view. */
 const MAX_STEPS = 10_000;
 
-const supportedExportFormats = /* @__PURE__ */ new Set<ExportFormat>(["csv"]);
-
 const mergeCapabilities = (
   defaults: AdapterCapabilities,
   override: Partial<AdapterCapabilities> | undefined,
-): AdapterCapabilities => {
-  const merged = {
-    ...defaults,
-    ...override,
-    filtering: { ...defaults.filtering, ...override?.filtering },
-    sorting: { ...defaults.sorting, ...override?.sorting },
-    ...(override?.search !== undefined || defaults.search !== undefined
-      ? { search: override?.search ?? defaults.search }
-      : {}),
-    grouping: { ...defaults.grouping, ...override?.grouping },
-    aggregations: { ...defaults.aggregations, ...override?.aggregations },
-    mutations: { ...defaults.mutations, ...override?.mutations },
-  };
-
-  return {
-    ...merged,
-    exportFormats: merged.exportFormats.filter((format) => supportedExportFormats.has(format)),
-  };
-};
+): AdapterCapabilities => ({
+  ...defaults,
+  ...override,
+  filtering: { ...defaults.filtering, ...override?.filtering },
+  sorting: { ...defaults.sorting, ...override?.sorting },
+  search: override?.search ?? defaults.search!,
+  grouping: { ...defaults.grouping, ...override?.grouping },
+  aggregations: { ...defaults.aggregations, ...override?.aggregations },
+  mutations: { ...defaults.mutations, ...override?.mutations },
+  exportFormats: (override?.exportFormats ?? defaults.exportFormats).filter((f) => f === "csv"),
+});
 
 export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   readonly capabilities: AdapterCapabilities;
@@ -365,10 +355,10 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     ctx: { signal?: AbortSignal } = {},
   ): Promise<AdapterResult<string>> {
     if (ctx.signal?.aborted) {
-      return err(gridError("aborted", "The export was aborted."));
+      return err(gridError("aborted", "The query was aborted."));
     }
 
-    if (request.format !== "csv" || !this.capabilities.exportFormats.includes(request.format)) {
+    if (!this.capabilities.exportFormats.includes(request.format)) {
       return err(gridError("validation", `Export format "${request.format}" is not supported.`));
     }
 
@@ -376,11 +366,8 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     // so #materialize validates filter/sort/groupBy but we keep ALL matching rows (no #paginate).
     // `selectionFilter` describes exactly the rows to export, in place of the view's filter.
     const { selectionFilter } = request;
-    const filter: FilterExpr<TRow> | undefined = selectionFilter
-      ? selectionFilter.kind === "expr"
-        ? selectionFilter.expr
-        : selectionFilter
-      : request.filter;
+    const filter: FilterExpr<TRow> | undefined =
+      selectionFilter?.kind === "expr" ? selectionFilter.expr : (selectionFilter ?? request.filter);
     const query: Query<TRow> = {
       range: this.#fullRange(),
       ...viewFacets({ ...request, filter, search: selectionFilter ? undefined : request.search }),
@@ -397,19 +384,15 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     let rows = query.groupBy?.length
       ? this.#flattenGroupLeaves(materialized.value.groupedRows)
       : materialized.value.rows;
-    if (request.scope === "selection" && request.selection) {
+    if (request.scope === "selection" && !selectionFilter) {
       rows = this.#applySelection(rows, request.selection);
-    }
-
-    if (ctx.signal?.aborted) {
-      return err(gridError("aborted", "The export was aborted."));
     }
 
     const exportRows = request.includePinned
       ? [...this.#pinnedTop, ...rows, ...this.#pinnedBottom]
       : rows;
 
-    return ok(exportCsv(exportRows, this.#sourceOf(query).columns));
+    return ok(exportCsv(exportRows, this.#sourceOf(query).columns, request.csv));
   }
 
   // ─── Selection (RowIdResolverCapability, master plan §7.5) ───────────────────
@@ -482,39 +465,27 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   }
 
   #fullRange(): Range {
-    return this.capabilities.pagination === "offset"
-      ? { kind: "offset", offset: 0, limit: Number.MAX_SAFE_INTEGER }
-      : { kind: "cursor", direction: "next", limit: Number.MAX_SAFE_INTEGER };
+    const { pagination: kind } = this.capabilities;
+    return { kind, offset: 0, direction: "next", limit: Number.MAX_SAFE_INTEGER };
   }
 
   /** Depth-first flatten of a grouped tree to its leaf rows, preserving group clustering. */
   #flattenGroupLeaves(groups: readonly GroupRow<TRow>[]): readonly TRow[] {
-    const leaves: TRow[] = [];
-    const visit = (nodes: readonly GroupRow<TRow>[]): void => {
-      for (const node of nodes) {
-        const children = node.children;
-        if (!children) continue;
-        if (children.kind === "groups") {
-          visit(children.groups);
-        } else {
-          for (const row of children.rows) leaves.push(row);
-        }
-      }
-    };
-    visit(groups);
-    return leaves;
+    return groups.flatMap(({ children }) =>
+      children?.kind === "groups"
+        ? this.#flattenGroupLeaves(children.groups)
+        : (children?.rows ?? []),
+    );
   }
 
   #applySelection(
     rows: readonly TRow[],
-    selection: NonNullable<ExportRequest<TRow>["selection"]>,
+    /** Without one nothing is chosen: that is no rows, never all of them. */
+    selection: ExportRequest<TRow>["selection"],
   ): readonly TRow[] {
-    if (selection.kind === "explicit") {
-      const ids = new Set(selection.rowIds);
-      return rows.filter((row) => ids.has(this.#getRowId(row)));
-    }
-    const excluded = new Set(selection.excludedRowIds);
-    return rows.filter((row) => !excluded.has(this.#getRowId(row)));
+    const isList = selection?.kind !== "all-matching";
+    const ids = new Set(isList ? selection?.rowIds : selection.excludedRowIds);
+    return rows.filter((row) => ids.has(this.#getRowId(row)) === isList);
   }
 
   /** The rows and columns a query reads: the adapter's own, plus its computed columns. */
@@ -588,7 +559,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
 
   /** The search to apply, or undefined when absent or blank after trim (master plan §8.2.1). */
   #activeSearch(search: SearchSpec | undefined): SearchSpec | undefined {
-    return search && search.text.trim() !== "" ? search : undefined;
+    return search?.text.trim() ? search : undefined;
   }
 
   /**

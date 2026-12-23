@@ -13,15 +13,19 @@ export const settleRows = async <TRow>(
   run: RangeRun<TRow>,
   rows: Map<string, TRow>,
   { byId }: Pick<RowReader<TRow>, "byId">,
-  /** The list of rows is settled: a row may move, as long as it exists. */
-  isListed = false,
+  /** The list is settled, and may have rows that were not read yet: they may move, but have to exist. */
+  list?: ReadonlySet<string>,
 ): Promise<AdapterResult<boolean>> => {
   for (let round = 0; ; round += 1) {
-    const isMoved = run.gone.size > 0 || [...run.heard.values()].includes(true);
-    if (run.error || (isMoved && !isListed) || [...run.gone.keys()].some((id) => rows.has(id))) {
+    const isMoved = run.gone.size > 0 || [...run.heard.values()].includes(2);
+    if (
+      run.error ||
+      (isMoved && !list) ||
+      [...run.gone.keys()].some((id) => (list ?? rows).has(id))
+    ) {
       return ok(false);
     }
-    const changed = [...run.heard.keys()].filter((id) => rows.has(id));
+    const changed = [...run.heard.keys()].filter((id) => (list ?? rows).has(id));
     if (changed.length === 0) return ok(true);
     if (round === MAX_ROUNDS) return ok(false);
     run.heard.clear();

@@ -13,6 +13,7 @@ import type { AdapterResult } from "../adapter/errors";
 import type { ExportDataResult } from "../adapter/export-request";
 import type { ColumnDef } from "../columns/column-def";
 import type { CsvBuilderOptions } from "../export/build-csv";
+import type { OutputType } from "../export/cell-text";
 import type { CopyCellsOptions, CopyCellsResult } from "../export/copy-model";
 import type {
   AggregationClause,
@@ -223,7 +224,14 @@ export interface ExportContentInput<TRow> {
   header: readonly string[];
   rows: readonly TRow[];
   rawValues: readonly (readonly unknown[])[];
+  /** What the values of each column are; `date` is a day, `datetime` a moment. With the `exporter` option. */
+  columnTypes?: readonly OutputType[];
   formattedValues: readonly (readonly string[])[];
+}
+
+/** Bytes of a builder may say which cells, `[row, column]` of `rawValues`, are amounts written as text. */
+export interface TextAmounts {
+  readonly textAmounts: readonly (readonly [row: number, column: number])[];
 }
 
 export type ExportContentBuilder<TRow> = (
