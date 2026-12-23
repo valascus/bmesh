@@ -87,7 +87,6 @@ export interface ChildRowsDeps<TRow> {
  * edit channel of `@bmesh/editing` (`Adapter.over`).
  */
 export interface ListRowsDeps<TRow> extends ChildRowsDeps<TRow> {
-  readonly ctx: ChildRowsDeps<TRow>["ctx"] & Pick<GridContext<TRow>, "named">;
   readonly query: ChildRowsDeps<TRow>["query"] & Pick<QueryController<TRow>, "rowKey" | "names">;
   readonly fetch: ChildRowsDeps<TRow>["fetch"] & {
     readonly blockCache: Pick<

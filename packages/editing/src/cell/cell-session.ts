@@ -51,7 +51,7 @@ import {
   type TextContext,
 } from "./cell-values";
 import type { EditChannel } from "./edit-channel";
-import type { HeldRows } from "./held-rows";
+import type { HeldRows, Saved } from "./held-rows";
 import { createRowLedger, type Disputed } from "./row-ledger";
 
 export interface CellCommitRequest<TRow> {
@@ -925,19 +925,13 @@ export const createEditSession = <TRow>(
   const isHolding = (): boolean =>
     options.afterEdit !== "move" && !isGrouped() && list() !== undefined;
   const isBusy = (rowId: string): boolean => open?.rowId === rowId || isSaving(rowId);
-  /** A value of this row was saved, or may have been. Without live patches nobody says where it is then. */
-  const savedPatch = (
-    cell: Cell<TRow>,
-    value: unknown,
-  ): LivePatch<TRow> & { readonly rowId: string } => {
-    const { rowId, column } = cell;
-    const field = fieldOf(column) as Field<TRow> | undefined;
-    return field === undefined
-      ? { kind: "row-move", rowId, fromIndex: 0, toIndex: 0 } // of any field
-      : { kind: "cell-update", rowId, field, value, previousValue: undefined };
+  const saveOf = ({ rowId, column }: Cell<TRow>): Saved => {
+    const field = fieldOf(column);
+    return { rowId, fields: field === undefined ? undefined : [field] };
   };
-  const mayHaveMoved = (patch: LivePatch<TRow> & { readonly rowId: string }): void => {
-    if (isHolding() && !channel.isLive()) list()!.mayHaveMoved(patch);
+  /** A value of this row was saved, or may have been. Without live patches nobody says where it is then. */
+  const mayHaveMoved = (save: Saved): void => {
+    if (isHolding() && !channel.isLive()) list()!.mayHaveMoved(save);
   };
   /** The row with the focus is about to go, and these come after and before it. */
   let leaves:
@@ -1090,12 +1084,13 @@ export const createEditSession = <TRow>(
       else {
         held.set(rowId, flight.sentAt);
         // The field that was saved counts always: what is known of a row that is not loaded can be old.
-        const previousRow = field === undefined ? base : { ...base, [field]: undefined };
-        mayHaveMoved(
-          isTold
-            ? { kind: "row-update", rowId, row: { ...base, ...said }, previousRow }
-            : savedPatch(cell, value),
-        );
+        const isNews = ([name, now]: [string, unknown]): boolean =>
+          name === field ||
+          [base, api.getRow(rowId) ?? base].some(
+            (each) => !sameValue((each as Record<string, unknown>)[name], now),
+          );
+        const news = Object.entries(said as object).filter(isNews);
+        mayHaveMoved(isTold ? { rowId, fields: news.map(([name]) => name) } : saveOf(cell));
       }
       if (!inDoubt) {
         cell.doubt = undefined;
@@ -1135,7 +1130,7 @@ export const createEditSession = <TRow>(
       passEcho(cell, flight);
       if (!isUnclear) cell.mine = cell.mine.filter((each) => each !== commit);
       const wasPast = isPast();
-      if (isUnclear) mayHaveMoved(savedPatch(cell, commit.value));
+      if (isUnclear) mayHaveMoved(saveOf(cell));
       if (isUnclear && !cell.out.has(flight)) {
         cell.isUnsure = true;
         // The user went on, and it may have been stored after all.
@@ -1861,7 +1856,7 @@ export const createEditSession = <TRow>(
         *saving() {
           if (channel.isLive() || !isHolding()) return;
           for (const cell of cells.values()) {
-            if (cell.flying !== undefined) yield savedPatch(cell, cell.flying.value);
+            if (cell.flying !== undefined) yield saveOf(cell);
           }
         },
         viewport: () => api.getSnapshot().viewport,
