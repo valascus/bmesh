@@ -63,7 +63,7 @@ export interface ViewportControllerDeps<TRow> {
     /** Rows the scroll extent covers and the height overrides, for the live snapshot. */
     geometry(snap: GridSnapshot<TRow>): { count: number; overrides: ReadonlyMap<number, number> };
     /**
-     * Rows can move or appear above the viewport (grouped views): keep the anchor row by id. False for
+     * Rows can move or appear above the viewport: keep the anchor row by id. False for
      * a row that goes to another place on its own: the view does not follow it.
      */
     anchorsByRow?(rowId?: string): boolean;
@@ -230,26 +230,33 @@ export const createViewportController = <TRow>(
       vCount > 0 && count > 0 && (densityChange || shrink || (overridesChange && !countChange));
     let anchor: { index: number; delta: number } | undefined;
     let anchorId: string | undefined;
-    // Grouped views and child rows: rows above the viewport came, went or moved. The first fully
-    // visible row that is still there stays where it is; at the very top the top stays in view.
+    // Rows above the viewport came, went or moved. The first fully visible row that is still there stays
+    // where it is; at the very top the top stays in view, and what is new there.
     let movedTo: number | undefined;
-    if (vCount > 0 && count > 0 && viewport.scrollTop > 0 && deps.projection().anchorsByRow?.()) {
+    const projection = deps.projection();
+    if (vCount > 0 && count > 0 && viewport.scrollTop > 0 && projection.anchorsByRow?.()) {
       v.setScrollTop(viewport.scrollTop);
       const at = v.captureAnchor()!;
       const { rowIdByIndex, rowsStartIndex } = store.getSnapshot();
-      let index: number | undefined;
+      /** By how many places the row in this slot went; NaN when nothing says so. */
+      const shiftOf = (slot: number): number => {
+        const id = rowIdByIndex[slot] ?? "";
+        return rowsStartIndex + slot >= at.index && projection.anchorsByRow!(id)
+          ? projection.indexOf(id)! - rowsStartIndex - slot
+          : NaN;
+      };
+      let by = 0;
       const old =
         rowsStartIndex +
-        rowIdByIndex.findIndex((id, i) => {
-          if (rowsStartIndex + i >= at.index && deps.projection().anchorsByRow!(id)) {
-            index = deps.projection().indexOf(id);
-          }
-          return index !== undefined;
+        rowIdByIndex.findIndex((_, i) => {
+          by = shiftOf(i);
+          // The view does not follow a row that went elsewhere by itself: it went further than the one
+          // behind it. By a place or two nobody can tell which of them went.
+          return !isNaN(by) && !(Math.abs(by) > 2 + Math.abs(by && shiftOf(i + 1)));
         });
       // After a scroll upwards the published rows can start below the top of the screen, or below all of it.
-      if (rowsStartIndex > v.window(0).lastVisibleIndex) index = undefined;
-      if (index !== undefined && index < count && index !== old) {
-        movedTo = index;
+      if (by && old + by < count && rowsStartIndex <= v.window(0).lastVisibleIndex) {
+        movedTo = old + by;
         anchored = true;
         anchor = { index: old, delta: at.delta + v.offsetOf(old) - v.offsetOf(at.index) };
       }
@@ -279,9 +286,9 @@ export const createViewportController = <TRow>(
       let index = movedTo ?? anchor.index;
       if (shrink && movedTo === undefined) {
         const located =
-          anchorId === undefined || deps.projection().isNewView?.()
+          anchorId === undefined || projection.isNewView?.()
             ? undefined
-            : deps.projection().indexOf(anchorId);
+            : projection.indexOf(anchorId);
         index = located !== undefined && located < count ? located : Math.min(index, count - 1);
       }
       v.restoreAnchor(anchor, index);

@@ -105,8 +105,8 @@ export interface LegacyProjection<TRow>
   /** Rows the scroll extent covers and the height overrides, for the viewport controller. */
   geometry(snap: GridSnapshot<TRow>): { count: number; overrides: ReadonlyMap<number, number> };
   /**
-   * Views with groups or child rows keep the first visible row in place when rows above it change
-   * (INV-24). Not across a query change: that orders the rows anew, and the scroll position stays.
+   * The first visible row keeps its place when rows above it change (INV-24). Not across a query change:
+   * that orders the rows anew, and the scroll position stays.
    */
   anchorsByRow(rowId?: string): boolean;
   /** The rows on screen are of an earlier query. */
@@ -608,7 +608,8 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     geometry: (snap) => ({ count: scrollExtent(snap), overrides: heightOverrides() }),
     anchorsByRow: (rowId) =>
       !projection.isNewView() &&
-      (ctx.deferred?.anchors(rowId) ?? (query.isGrouped() || children?.active() === true)),
+      ctx.deferred?.anchors(rowId) !== false &&
+      children?.anchors?.(rowId) !== false,
     isNewView: () => shownKey !== query.rowKey(),
     serverRange: (range) => children?.serverRange(range, walkBlocks) ?? range,
     pinnedTop: mergedPinnedTop,
