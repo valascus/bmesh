@@ -12,7 +12,23 @@ export interface MountOptions {
   grouped?: { groups: number; rowsPerGroup: number };
   /** Fake network latency per request (ms). 0 = resolved promise. */
   latencyMs?: number;
+  /** `deferredLive({ mode })`; without it the grid has no such option (PF-PATCH). */
+  live?: "apply";
+  /** The server keeps what `streamPatches` changed, so a row that is read again has the new values. */
+  keepsPatches?: boolean;
 }
+
+/** PF-PATCH: what `patchStream` sent, from the end of its warm-up on. */
+export interface PatchStreamRun {
+  readonly patches: number;
+  readonly frames: number;
+  readonly perSecond: number;
+  /** Adapter requests in the same time. */
+  readonly requests: number;
+}
+/** `performance.mark` names around the measured part of `patchStream`, for the trace. */
+export const STREAM_START_MARK = "bmesh:patches:start";
+export const STREAM_END_MARK = "bmesh:patches:end";
 
 export interface PerfHost {
   readonly name: "bmesh" | "other-grid";
@@ -45,6 +61,8 @@ export interface PerfHost {
     sortChange: () => void;
     filterChange: () => void;
     patchCells: (count: number) => void;
+    /** Makes a sender of cell patches: rows in the viewport in turn, then the next column. */
+    streamPatches: () => (count: number) => void;
   }>;
 }
 
@@ -299,6 +317,57 @@ export const installDriver = (host: PerfHost): void => {
         await nextPaint();
       }
       return (performance.now() - t0) / batches;
+    },
+
+    /**
+     * PF-PATCH: `perSecond` cell patches a second, by the clock, one push per frame. `warmMs` go
+     * first (compiled code, and as many running flashes as there will be). Whoever measures reads the
+     * trace between the two marks; every frame there has patches to flush.
+     */
+    async patchStream(
+      perSecond: number,
+      ms: number,
+      warmMs = 1_000,
+    ): Promise<PatchStreamRun | null> {
+      const send = host.interactions.streamPatches?.();
+      if (!send) return null;
+      for (const name of [STREAM_START_MARK, STREAM_END_MARK]) performance.clearMarks(name);
+      let start = await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+      let sent = 0;
+      const run = async (duration: number): Promise<PatchStreamRun> => {
+        const from = start;
+        const requestsBefore = host.requests();
+        let frames = 0;
+        let now = from;
+        sent = 0;
+        while (now - from < duration) {
+          now = await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+          const due = Math.floor(((now - from) * perSecond) / 1_000) - sent;
+          if (due > 0) send(due);
+          sent += due;
+          frames += 1;
+        }
+        start = now;
+        return {
+          patches: sent,
+          frames,
+          perSecond: (sent * 1_000) / (now - from),
+          requests: host.requests() - requestsBefore,
+        };
+      };
+      await run(warmMs);
+      commits = 0;
+      performance.mark(STREAM_START_MARK);
+      const result = await run(ms);
+      performance.mark(STREAM_END_MARK);
+      await nextPaint();
+      return result;
+    },
+
+    /** Opens the first group, and resolves when a window of its rows shows. */
+    async openFirstGroup(): Promise<void> {
+      host.interactions.toggleGroup?.();
+      await waitFor(() => (host.shownDataRows?.() ?? 0) >= 20);
     },
   };
   (window as unknown as { __perf: typeof api }).__perf = api;

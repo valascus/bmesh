@@ -187,10 +187,10 @@ export const createGridStoreApi = <TRow>(
   const api: Pick<GridApi<TRow>, GridStoreApiKeys> = {
     subscribe: (listener, o) =>
       o?.render === true ? store.subscribeRender(listener) : store.subscribe(listener),
-    getSnapshot: () => store.getSnapshot(),
-    subscribeCell: (rowId, columnId, listener) => store.subscribeCell(rowId, columnId, listener),
-    subscribeRow: (rowId, listener) => store.subscribeRow(rowId, listener),
-    subscribeViewport: (listener) => store.subscribeViewport(listener),
+    getSnapshot: store.getSnapshot,
+    subscribeCell: store.subscribeCell,
+    subscribeRow: store.subscribeRow,
+    subscribeViewport: store.subscribeViewport,
     focusCell(rowId, columnId, hasFocus) {
       if (isDestroyed()) return err(gridError("lifecycle", "Grid has been destroyed."));
       if (!deps.hasRow(rowId)) {

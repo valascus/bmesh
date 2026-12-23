@@ -129,8 +129,20 @@ describe("budgets data", () => {
   it("the timing budgets are the ones that need a quiet computer", () => {
     const quiet = PERF_BUDGETS.filter((budget) => budget.quietGate).map((budget) => budget.id);
     expect(quiet.sort()).toEqual(
-      ["PF-SCROLL", "PF-HSCROLL", "PF-FOCUS", "PF-SELECT", "PF-GROUP", "PF-MOUNT"].sort(),
+      [
+        "PF-SCROLL",
+        "PF-HSCROLL",
+        "PF-FOCUS",
+        "PF-SELECT",
+        "PF-GROUP",
+        "PF-PATCH",
+        "PF-MOUNT",
+      ].sort(),
     );
+  });
+
+  it("holds a stream of cell patches to 4 ms of script per frame and no render", () => {
+    expect(budgetById("PF-PATCH")!.limits).toEqual({ flushMsPerFrame: 4, reactRenders: 0 });
   });
 
   it("holds the opening of a group with rows to council r8 (Z1), and no time to paint of PF-SELECT", () => {

@@ -1,4 +1,4 @@
-import { Sel } from "@bmesh/core";
+import { deferredLive, Sel } from "@bmesh/core";
 import { Profiler, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Adapter, GridApi } from "@bmesh/core";
@@ -59,6 +59,24 @@ const withLatency = (adapter: SyntheticAdapter, latencyMs: number): Adapter<Perf
   };
 };
 
+/** Values that `streamPatches` sent, by row (`MountOptions.keepsPatches`). */
+let patched = new Map<string, Record<string, unknown>>();
+
+const keepingPatches = (source: Adapter<PerfRow>): Adapter<PerfRow> => ({
+  capabilities: source.capabilities,
+  columns: source.columns,
+  subscribe: source.subscribe!.bind(source),
+  getRows: async (request, ctx) => {
+    const result = await source.getRows(request, ctx);
+    if (!result.ok || result.value.kind !== "flat") return result;
+    const rows = result.value.rows.map((row) => {
+      const values = patched.get(row.id);
+      return values === undefined ? row : { ...row, ...values };
+    });
+    return { ...result, value: { ...result.value, rows } };
+  },
+});
+
 let root: Root | undefined;
 let adapter: SyntheticAdapter | undefined;
 let api: GridApi<PerfRow> | undefined;
@@ -68,11 +86,15 @@ let filterOn = false;
 const Grid = ({ options }: { options: MountOptions }) => {
   // PF-MOUNT starts where the grid api is constructed (useGridApi's first render).
   useState(() => performance.mark(MOUNT_START_MARK));
-  const [gridAdapter] = useState(() => withLatency(adapter!, options.latencyMs ?? 0));
+  const [gridAdapter] = useState(() => {
+    const server = withLatency(adapter!, options.latencyMs ?? 0);
+    return options.keepsPatches ? keepingPatches(server) : server;
+  });
   const gridApi = useGridApi<PerfRow>({
     adapter: gridAdapter,
     getRowId: perfGetRowId,
     rowHeight: ROW_HEIGHT,
+    ...(options.live ? { live: deferredLive({ mode: options.live }) } : {}),
     ...(pinnedColumns.length > 0 ? { columns: pinnedColumns } : {}),
     ...(options.grouped
       ? {
@@ -111,6 +133,7 @@ const host: PerfHost = {
     sortDesc = false;
     filterOn = false;
     rowsFetched = 0;
+    patched = new Map();
     root = createRoot(document.getElementById("root")!);
     root.render(<Grid options={options} />);
   },
@@ -240,6 +263,42 @@ const host: PerfHost = {
         };
       });
       adapter.emit(patches);
+    },
+    streamPatches() {
+      const box = viewport()!.getBoundingClientRect();
+      const inView = (element: Element): boolean => {
+        const rect = element.getBoundingClientRect();
+        return (
+          rect.bottom > box.top &&
+          rect.top < box.bottom &&
+          rect.right > box.left &&
+          rect.left < box.right
+        );
+      };
+      const rows = dataRows().filter(
+        (row) => inView(row) && !row.classList.contains("bmesh-group-row"),
+      );
+      const ids = rows.map((row) => row.getAttribute("data-bmesh-row-id")!);
+      const fields = [
+        ...rows[0]!.querySelectorAll('[role="gridcell"][data-bmesh-column-type="number"]'),
+      ]
+        .filter(inView)
+        .map((cell) => cell.getAttribute("data-bmesh-column-id") as "amount");
+      let sent = 0;
+      return (count) => {
+        const patches = Array.from({ length: count }, () => {
+          const rowId = ids[sent % ids.length]!;
+          const field = fields[Math.floor(sent / ids.length) % fields.length]!;
+          sent += 1;
+          const values = patched.get(rowId) ?? {};
+          patched.set(rowId, values);
+          const previousValue = (values[field] as number | undefined) ?? 0;
+          const value = sent % 2 === 0 ? sent : -sent;
+          values[field] = value;
+          return { kind: "cell-update" as const, rowId, field, value, previousValue };
+        });
+        adapter!.emit(patches);
+      };
     },
   },
 };

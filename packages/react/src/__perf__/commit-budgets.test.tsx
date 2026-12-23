@@ -1272,6 +1272,94 @@ describe("P2 render layer gates (INV-9)", () => {
     expect(document.querySelectorAll("[data-bmesh-focused], .bmesh-cell-focused")).toHaveLength(1);
   });
 
+  /** Pushes `frames` pushes of patches, one per frame, and returns the cells whose text each frame wrote. */
+  const streamPatches = async (
+    ctx: MountedGrid,
+    frames: number,
+    patchesOf: (frame: number) => Parameters<SyntheticAdapter["emit"]>[0],
+  ): Promise<{ written: string[][]; tally: RenderTally; calls: number }> => {
+    await settle();
+    const written: string[][] = [];
+    const records: MutationRecord[] = [];
+    const observer = new MutationObserver((delivered) => void records.push(...delivered));
+    observer.observe(viewportEl(), { characterData: true, childList: true, subtree: true });
+    const callsBefore = ctx.adapter.calls;
+    resetTally();
+    for (let frame = 0; frame < frames; frame += 1) {
+      const patches = patchesOf(frame);
+      await act(async () => {
+        // Two pushes in one frame, as two messages of a server.
+        ctx.adapter.emit(patches.slice(0, 5));
+        ctx.adapter.emit(patches.slice(5));
+        await drainMicrotasks();
+        expect(records, "nothing is written before the frame").toEqual([]);
+        scheduler.tick();
+        await drainMicrotasks();
+      });
+      written.push(
+        records.splice(0).map(({ target, type }) => {
+          const cell = target.parentElement!.closest("[data-bmesh-column-id]");
+          const row = target.parentElement!.closest("[data-bmesh-row-id]");
+          expect(type).toBe("characterData");
+          return `${row!.getAttribute("data-bmesh-row-id")}.${cell!.getAttribute("data-bmesh-column-id")}`;
+        }),
+      );
+    }
+    const result = { written, tally: readTally(), calls: ctx.adapter.calls - callsBefore };
+    observer.disconnect();
+    return result;
+  };
+  const cellPatch = (rowId: string, field: "amount" | "qty", value: number) => ({
+    kind: "cell-update" as const,
+    rowId,
+    field,
+    value,
+    previousValue: value - 1,
+  });
+
+  it("T-PF-06 a sustained stream of cell patches renders nothing and writes each patched cell once per frame", async () => {
+    // Default text cells only. 17 patches per frame are 1,000 a second at 60 Hz; here for a second.
+    const ctx = await mount(false, { columns: [] });
+    const ids = Array.from({ length: 20 }, (_, i) => `r${i}`);
+    let sent = 0;
+    const expected: string[][] = [];
+    const { written, tally, calls } = await streamPatches(ctx, 60, (frame) => {
+      const patches = Array.from({ length: 16 }, () => {
+        sent += 1;
+        const field = Math.floor(sent / ids.length) % 2 === 0 ? "amount" : "qty";
+        return cellPatch(ids[sent % ids.length]!, field, 1_000_000 + sent);
+      });
+      expected.push(patches.map(({ rowId, field }) => `${rowId}.${field}`).sort());
+      // The first cell once more in the same frame: the last value is written, once.
+      return [...patches, { ...patches[0]!, value: 2_000_000 + frame }];
+    });
+    expect(written.map((cells) => [...cells].sort())).toEqual(expected);
+    expect(tally).toEqual({ commits: 0, renders: {}, mounts: {} });
+    expect(calls).toBe(0);
+  });
+
+  it("T-PF-06 a column that computes its text from the row is written with the patched cell", async () => {
+    const ctx = await mount(false, {
+      columns: [
+        { id: "status", formatValue: (value, row) => `${String(value)} ${row.amount}` },
+        {
+          id: "double",
+          pinned: "start",
+          type: "custom",
+          valueGetter: (row) => row.amount * 2,
+          formatValue: String,
+        },
+      ],
+    });
+    const { written, tally } = await streamPatches(ctx, 1, () => [
+      cellPatch("r3", "amount", 7_001),
+    ]);
+    expect(cellEl("r3", "status").textContent).toMatch(/ 7001$/);
+    expect(cellEl("r3", "double").textContent).toBe("14002");
+    expect([...written[0]!].sort()).toEqual(["r3.amount", "r3.double", "r3.status"]);
+    expect(tally.commits).toBe(0);
+  });
+
   it("T-RN-07 an open-row change re-renders only the old and new rows", async () => {
     const ctx = await mount();
     const api = ctx.api();

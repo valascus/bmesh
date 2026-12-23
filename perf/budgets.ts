@@ -277,11 +277,21 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     metric: "Cell patches on visible rows",
     budget: "1,000/s sustained, flush <= 4 ms/frame, 0 React renders for default text cells",
     unit: "ms",
+    // The p95 of the frames of a stream, at 4x throttle like the other timing budgets.
     limits: { flushMsPerFrame: 4, reactRenders: 0 },
+    reported: [
+      "flushP50Ms",
+      "flushCpuP95Ms",
+      "patchesPerSecond",
+      "deferredApplyP95Ms",
+      "groupedP95Ms",
+      "burstToPaintMs",
+    ],
     regressionKey: "flushMsPerFrame",
     measuredBy: ["T-PF-06"],
     gatePhase: "P8",
     gating: false,
+    quietGate: true, // the renders are also counted in every run of the unit tests (T-PF-06)
   },
   {
     id: "PF-BURST",

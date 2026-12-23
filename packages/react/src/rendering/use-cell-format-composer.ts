@@ -7,7 +7,7 @@ import {
   type GridApi,
 } from "@bmesh/core";
 import { formatContextOf } from "./format-context";
-import { createStyleComposer, type StyleComposer } from "./style-composer";
+import { createStyleComposer, UNSTYLED, type StyleComposer } from "./style-composer";
 
 export interface UseCellFormatComposerInput<TRow> {
   api: GridApi<TRow>;
@@ -104,7 +104,7 @@ class CellComposerController<TRow> implements CellFormatComposer {
     const current = this.inputs;
     if (current.config === undefined) {
       // Clear formatting left over from a prior config; nothing to do when none was ever owned.
-      this.composer?.apply({ classes: [], style: undefined });
+      this.composer?.apply(UNSTYLED);
       return;
     }
     const composer = this.ensureComposer();
@@ -113,9 +113,14 @@ class CellComposerController<TRow> implements CellFormatComposer {
     const row = this.api.getRow(current.rowId);
     this.shown = row;
     const ctx = formatContextOf(current, this.api);
-    const classes = row === undefined ? [] : deriveCellClasses(current.config, value, row, ctx);
-    const style = row === undefined ? undefined : deriveCellStyle(current.config, value, row, ctx);
-    composer.apply({ classes, style });
+    composer.apply(
+      row === undefined
+        ? UNSTYLED
+        : {
+            classes: deriveCellClasses(current.config, value, row, ctx),
+            style: deriveCellStyle(current.config, value, row, ctx),
+          },
+    );
   }
 
   /** A change flashes once: a refetch that repaints the row later is not that live change again. */

@@ -31,7 +31,8 @@ export interface RowComposer {
   dispose(): void;
 }
 
-const setAttr = (element: Element, name: string, value: string | undefined): void => {
+/** Writes only what is different; `undefined` takes the attribute away. */
+export const setAttr = (element: Element, name: string, value: string | undefined): void => {
   if (value === undefined) {
     if (element.hasAttribute(name)) element.removeAttribute(name);
   } else if (element.getAttribute(name) !== value) {

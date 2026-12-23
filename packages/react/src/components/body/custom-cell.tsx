@@ -1,5 +1,5 @@
 import { memo, useCallback, useReducer, useSyncExternalStore } from "react";
-import type { CSSProperties, PointerEvent, ReactNode } from "react";
+import type { PointerEvent, ReactNode } from "react";
 import type {
   ActionsColumnDef,
   BMeshMessages,
@@ -50,38 +50,15 @@ const subtypeOf = <TRow,>(column: NormalizedColumn<TRow>): string | undefined =>
 
 export const overlayOf = <TRow,>(
   column: NormalizedColumn<TRow>,
-): ReactColumnOverlay<TRow> | undefined => {
-  if (column.kind === "schema") return column.overlay as ReactColumnOverlay<TRow> | undefined;
-  return column.overlay as ReactColumnOverlay<TRow>;
-};
+): ReactColumnOverlay<TRow> | undefined => column.overlay as ReactColumnOverlay<TRow> | undefined;
 
-/** Format config per overlay, built once so the composer's effect deps stay stable. */
-const cellConfigCache = new WeakMap<object, CellFormatConfig<never> | null>();
-
+/** The overlay itself when it has format rules: as stable as the column, so effect deps stay the same. */
 export const cellConfigOf = <TRow,>(
   overlay: ReactColumnOverlay<TRow> | undefined,
-): CellFormatConfig<TRow> | undefined => {
-  if (overlay === undefined) return undefined;
-  let config = cellConfigCache.get(overlay) as CellFormatConfig<TRow> | null | undefined;
-  if (config === undefined) {
-    config =
-      overlay.cellClassName !== undefined ||
-      overlay.cellClassRules !== undefined ||
-      overlay.cellStyle !== undefined
-        ? {
-            ...(overlay.cellClassName !== undefined
-              ? { cellClassName: overlay.cellClassName }
-              : {}),
-            ...(overlay.cellClassRules !== undefined
-              ? { cellClassRules: overlay.cellClassRules }
-              : {}),
-            ...(overlay.cellStyle !== undefined ? { cellStyle: overlay.cellStyle } : {}),
-          }
-        : null;
-    cellConfigCache.set(overlay, config as CellFormatConfig<never> | null);
-  }
-  return config ?? undefined;
-};
+): CellFormatConfig<TRow> | undefined =>
+  (overlay?.cellClassName ?? overlay?.cellClassRules ?? overlay?.cellStyle) === undefined
+    ? undefined
+    : (overlay as CellFormatConfig<TRow>);
 
 /**
  * True when a column needs a component cell: an app renderer (overlay `renderCell` or a registered
@@ -174,8 +151,7 @@ export interface CustomCellProps<TRow> {
   rowId: string;
   column: NormalizedColumn<TRow>;
   ariaColIndex: number;
-  /** Main-pane position (absolute); undefined for pinned panes. Primitives keep memo effective. */
-  left: number | undefined;
+  /** Set in a pinned pane; in the main pane the cell fills its positioner. */
   width: number | undefined;
   interactions: GridInteractionHandlers;
   registry: CustomRendererRegistry<TRow>;
@@ -207,7 +183,6 @@ const CustomCellImpl = <TRow,>({
   rowId,
   column,
   ariaColIndex,
-  left,
   width,
   interactions,
   registry,
@@ -243,12 +218,7 @@ const CustomCellImpl = <TRow,>({
   const isInRangeSelection = (flags & 4) !== 0;
   const portalAttrs = isLive ? portalInteractionAttrs(api, interactions) : undefined;
 
-  const style: CSSProperties | undefined =
-    left === undefined
-      ? width === undefined
-        ? undefined
-        : { inlineSize: width }
-      : { position: "absolute", insetInlineStart: left, inlineSize: width, blockSize: "100%" };
+  const style = width === undefined ? undefined : { inlineSize: width };
   const common = {
     ref: composer.ref,
     role: "gridcell",

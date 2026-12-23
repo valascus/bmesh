@@ -1,9 +1,9 @@
 import type { CSSProperties, ReactNode } from "react";
-import type { GridApi, NormalizedColumn } from "@bmesh/core";
+import { isFieldBackedColumn, type GridApi, type NormalizedColumn } from "@bmesh/core";
 import { createStyleComposer, type StyleComposer } from "../../rendering/style-composer";
 import { columnTypeOf } from "../../columns/column-facts";
 import { isTruncateColumn } from "../../interactions/truncation-tooltip";
-import { ROW_CLIP_ATTR } from "../../rendering/row-composer";
+import { ROW_CLIP_ATTR, setAttr } from "../../rendering/row-composer";
 import { FITS_ATTR, fitKeyOf, type CellFit } from "../../rendering/cell-fit";
 import type { BodyContextValue } from "./virtual-row";
 import { CustomCell, FLASH_DURATION_MS, isComponentColumn, treeText } from "./custom-cell";
@@ -101,7 +101,6 @@ export const renderPaneCells = <TRow,>(
           rowId={rowId}
           column={column}
           ariaColIndex={ariaColIndex}
-          left={undefined}
           width={pane === "main" ? undefined : ctx.widths[column.id]}
           interactions={ctx.interactions}
           registry={ctx.registry}
@@ -307,9 +306,7 @@ const placeCells = (
     if (stays !== undefined) {
       if (isText && previous?.geometry !== geometry) {
         for (const name of GEOMETRY_ATTRS) {
-          const value = source!.getAttribute(name);
-          if (value === null) stays.removeAttribute(name);
-          else if (stays.getAttribute(name) !== value) stays.setAttribute(name, value);
+          setAttr(stays, name, source!.getAttribute(name) ?? undefined);
         }
         stays.style.insetInlineStart = source!.style.insetInlineStart;
         stays.style.inlineSize = source!.style.inlineSize;
@@ -356,10 +353,21 @@ export interface HostCellGeometry {
 export interface HostCellWriter {
   /** Places the cells of the panes it owns, re-scans the others (after a render), fills new cells. */
   sync(geometry?: HostCellGeometry, panes?: readonly RowPane[]): void;
-  /** Re-formats every host cell (a row patch or a locale change) and flashes changed ones. */
-  update(): void;
+  /**
+   * Re-formats every host cell (a row patch or a locale change), or after a cell patch those that a
+   * new value of `field` can change, and flashes changed ones.
+   */
+  update(field?: string): void;
   dispose(): void;
 }
+
+/** May a new value of `field` change the text of this column? A function of the app reads any field. */
+const showsField = <TRow,>(column: NormalizedColumn<TRow>, field: string): boolean =>
+  column.id === field ||
+  column.kind === "view-only" ||
+  !isFieldBackedColumn(column.column) ||
+  column.column.field === field ||
+  column.overlay?.formatValue !== undefined;
 
 export const createHostCellWriter = <TRow,>(
   api: GridApi<TRow>,
@@ -383,8 +391,7 @@ export const createHostCellWriter = <TRow,>(
     // An unknown column: `settle` reads it and asks for the answer again.
     if (fits === undefined || fits === cell.fits) return;
     cell.fits = fits;
-    if (fits) cell.element.setAttribute(FITS_ATTR, "");
-    else cell.element.removeAttribute(FITS_ATTR);
+    cell.element.toggleAttribute(FITS_ATTR, fits);
   };
   const unregister = fit?.register(() => {
     if (row.classList.contains("bmesh-row-selected")) {
@@ -459,8 +466,15 @@ export const createHostCellWriter = <TRow,>(
       }
       cells = next;
     },
-    update() {
-      for (const [columnId, cell] of cells) write(columnId, cell, true);
+    update(field) {
+      if (field === undefined) {
+        for (const [columnId, cell] of cells) write(columnId, cell, true);
+        return;
+      }
+      for (const column of api.getNormalizedColumns()) {
+        const cell = cells.get(column.id);
+        if (cell && showsField(column, field)) write(column.id, cell, true);
+      }
     },
     dispose() {
       unregister?.();

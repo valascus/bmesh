@@ -34,7 +34,7 @@ full budget.
 
 ## The quiet run
 
-The limits of PF-SCROLL, PF-HSCROLL, PF-FOCUS, PF-SELECT, PF-GROUP and PF-MOUNT mean something only on a quiet computer
+The limits of PF-SCROLL, PF-HSCROLL, PF-FOCUS, PF-SELECT, PF-GROUP, PF-PATCH and PF-MOUNT mean something only on a quiet computer
 (`quietGate` in `budgets.ts`; council v2-budgets r6 to r8). Without `--quiet` they are reported. With it they bind, and a
 limit without a number fails. The 15% regression check of PF-MOUNT binds always.
 
@@ -53,6 +53,21 @@ bun perf/compare-perf.ts --quiet
 - It notes the load before each run, and names the runs that began above 15%. Cores that need more than 1.5 times as long as
   the median core are left out (`--all-cores` keeps them).
 - Another set of builds needs `--fresh`, or `--out` with another directory.
+
+## PF-PATCH
+
+The page sends 1,000 cell patches a second by the clock, one push per frame, through the adapter's `subscribe`: rows in
+the viewport in turn, number columns in turn, so nearly every patch of a frame is for another row. Each view has a page of its
+own, as PF-SCROLL has: late in the long session of the other scenarios the same stream costs more. After 1 s to warm up,
+4 s are traced. `flushMsPerFrame` is the p95 over the frames of all script of the page: the flush, the queue, the flashes,
+and the page making the patches. Layout and paint are not in it. The CPU is throttled 4x, as for every timing budget:
+that is the reference machine of §10.1. A frame that comes late has more patches to flush, so a busy computer
+counts twice; `flushCpuP95Ms` is the same in CPU time, without what other programs take. `reactRenders` is the number of commits
+that the profiling build reports for the same stream.
+
+Reported next to it: the stream with `deferredLive({ mode: "apply" })`, the stream in a grouped view (where every push
+reads the groups again, answered by the page's adapter in the same thread), and `burstToPaintMs`, 1,000 patches in one
+frame up to the paint. `PERF_ONLY=patches` runs the streams alone, in about 20 s.
 
 ## Changing a gate or the baseline
 

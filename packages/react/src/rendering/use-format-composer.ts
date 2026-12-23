@@ -7,7 +7,7 @@ import {
   type RowFormatConfig,
 } from "@bmesh/core";
 import { formatContextOf } from "./format-context";
-import { createStyleComposer, type StyleComposer } from "./style-composer";
+import { createStyleComposer, UNSTYLED, type StyleComposer } from "./style-composer";
 
 export interface UseRowFormatComposerInput<TRow> {
   api: GridApi<TRow>;
@@ -59,9 +59,14 @@ export const useRowFormatComposer = <TRow>({
     }
     const row = api.getRow(current.rowId);
     const ctx = formatContextOf(current, api);
-    const classes = row === undefined ? [] : deriveRowClasses(current.rowFormat, row, ctx);
-    const style = row === undefined ? undefined : deriveRowStyle(current.rowFormat, row, ctx);
-    composer.apply({ classes, style });
+    composer.apply(
+      row === undefined
+        ? UNSTYLED
+        : {
+            classes: deriveRowClasses(current.rowFormat, row, ctx),
+            style: deriveRowStyle(current.rowFormat, row, ctx),
+          },
+    );
   }, [api]);
 
   // Composer lifecycle is bound to the DOM node only: create on attach, recycle on detach/reuse.

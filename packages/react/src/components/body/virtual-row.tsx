@@ -155,7 +155,7 @@ const VirtualRowImpl = ({
     rowRegistry.set(rowId, registration);
     applyState();
     const offState = source.subscribeRowState(rowId, applyState);
-    const offPatch = api.subscribeRow(rowId, () => writer.update());
+    const offPatch = api.subscribeRow(rowId, writer.update);
     return () => {
       offState();
       offPatch();

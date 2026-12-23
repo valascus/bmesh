@@ -52,7 +52,7 @@ export interface LiveControllerDeps<TRow> {
   readonly announced: (patch?: LivePatch<TRow>) => void;
   readonly store: {
     notifyCell(rowId: string, columnId: string): void;
-    notifyRow(rowId: string): void;
+    notifyRow(rowId: string, field?: string): void;
   };
   /** A value patch changed a loaded row. */
   readonly rowPatched?: ((rowId: string, row: TRow) => void) | undefined;
@@ -83,13 +83,9 @@ export const createLiveController = <TRow>(
   const { ctx, fetch, projection, query, store } = deps;
 
   // Transient per-(rowId, field) live-update delta ledger. Never serialized.
-  const lastChangeByCell = new Map<string, LastChange>();
-  const lastChangeKey = (rowId: string, field: string): string => `${rowId}|${field}`;
+  const lastChanges = new Map<string, Map<string, LastChange>>();
   const forgetRow = (rowId: string): void => {
-    const prefix = lastChangeKey(rowId, "");
-    for (const key of lastChangeByCell.keys()) {
-      if (key.startsWith(prefix)) lastChangeByCell.delete(key);
-    }
+    lastChanges.delete(rowId);
     projection.onRowDeleted(rowId);
   };
 
@@ -113,15 +109,17 @@ export const createLiveController = <TRow>(
       });
       return;
     }
+    const changes = lastChanges.get(rowId) ?? new Map<string, LastChange>();
+    lastChanges.set(rowId, changes);
     // A row says which fields it changed; a cell patch is news, whatever it calls the old value.
     for (const field of isCell ? [patch.field as string] : changedFields(before, after)) {
-      const key = lastChangeKey(rowId, field);
-      const merged = mergeLastChange(lastChangeByCell.get(key), before[field], after[field]);
-      if (merged === undefined) lastChangeByCell.delete(key);
-      else lastChangeByCell.set(key, merged);
+      const merged = mergeLastChange(changes.get(field), before[field], after[field]);
+      if (merged === undefined) changes.delete(field);
+      else changes.set(field, merged);
       store.notifyCell(rowId, field);
     }
-    store.notifyRow(rowId);
+    // The whole row for a row patch: what it says was there before may not be what is on screen.
+    store.notifyRow(rowId, isCell ? patch.field : undefined);
     deps.rowPatched?.(rowId, row);
   };
 
@@ -183,7 +181,7 @@ export const createLiveController = <TRow>(
         // An `if` of its own: a bundler drops the check with it.
         if (process.env.NODE_ENV !== "production") reportContradictions(deps, patches);
       }
-      lastChangeByCell.clear();
+      lastChanges.clear();
       for (const patch of patches) applyPatchToCache(patch);
     },
     onInvalidate: (reason) => {
@@ -258,9 +256,7 @@ export const createLiveController = <TRow>(
       adapterUnsubscribe = undefined;
       patchQueue.discard();
     },
-    // Asked once per mounted cell: no key is built while nothing has changed.
-    lastChange: (rowId, col) =>
-      lastChangeByCell.size === 0 ? undefined : lastChangeByCell.get(lastChangeKey(rowId, col)),
+    lastChange: (rowId, col) => lastChanges.get(rowId)?.get(col),
     flushNow: () => patchQueue.flushNow(),
     apply(patch) {
       deps.announced(patch);
@@ -277,10 +273,10 @@ export const createLiveController = <TRow>(
     reset(kind) {
       // `refetch()` keeps the ledger: the rows are re-fetched, not replaced by a new view.
       if (kind === "refresh") return;
-      lastChangeByCell.clear();
+      lastChanges.clear();
     },
     dispose() {
-      lastChangeByCell.clear();
+      lastChanges.clear();
       patchQueue.dispose();
     },
   };

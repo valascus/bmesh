@@ -70,8 +70,8 @@
 | P4      | Group tree                             | [phase-v2-04](./2026-12-21-phase-v2-04-group-tree.md)                     | ☑ landed                                                        |
 | P5      | Selection                              | [phase-v2-05](./2026-12-21-phase-v2-05-selection.md)                      | ☑ landed, gate passed                                           |
 | P7      | Query surface                          | [phase-v2-07](./2026-12-21-phase-v2-07-query-surface.md)                  | ⌛ all streams landed; its gate closes with the Items page (P9) |
-| P8      | Views, linking, live, output           | [phase-v2-08](./2026-12-21-phase-v2-08-views-linking-live-output.md)      | ⌛ all streams landed; its gate is open: PF-PATCH               |
-| P9      | Reference pages                        | [phase-v2-09](./2026-12-21-phase-v2-09-reference-pages.md)                | ⌛ (b0) landed                                                  |
+| P8      | Views, linking, live, output           | [phase-v2-08](./2026-12-21-phase-v2-08-views-linking-live-output.md)      | ☑ landed; PF-PATCH waits for the quiet run                      |
+| P9      | Reference pages                        | [phase-v2-09](./2026-12-21-phase-v2-09-reference-pages.md)                | ⌛ (b0), (b) Close summary landed; (a) Items page open          |
 | P10–P11 | an app migration                    | see master plan §11                                                       | out of scope (owner, 2026-12-22)                                |
 | P12     | Editing                                | [phase-v2-12](./2026-12-21-phase-v2-12-editing.md)                        | ⌛ (p0), (a), (b) landed; (c) row mode and DV-12-23 open        |
 
