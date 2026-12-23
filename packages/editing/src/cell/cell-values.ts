@@ -10,6 +10,7 @@ import {
   defaultFormatValue,
   parseDecimal,
   rescaleMinor,
+  resolveGridMessage,
   type BMeshMessages,
   type GridApi,
   type NormalizedColumn,
@@ -131,7 +132,10 @@ const kindOf = <TRow>(column: NormalizedColumn<TRow>): CellEditorKind | undefine
   }
 };
 
-const optionsOf = <TRow>(column: NormalizedColumn<TRow>): readonly CellEditorOption[] => {
+const optionsOf = <TRow>(
+  column: NormalizedColumn<TRow>,
+  messages: BMeshMessages,
+): readonly CellEditorOption[] => {
   if (column.kind !== "schema") return NO_OPTIONS;
   const { column: schema, overlay } = column;
   if (schema.type === "enum") {
@@ -141,7 +145,11 @@ const optionsOf = <TRow>(column: NormalizedColumn<TRow>): readonly CellEditorOpt
     }));
   }
   if (schema.type === "boolean") {
-    const labels = overlay?.booleanLabels ?? { true: "Yes", false: "No" };
+    // The words of the grid itself, see `defaultFormatValue`.
+    const labels = overlay?.booleanLabels ?? {
+      true: resolveGridMessage(messages, "grid.yes", "en"),
+      false: resolveGridMessage(messages, "grid.no", "en"),
+    };
     return [
       { value: true, label: labels.true },
       { value: false, label: labels.false },
@@ -176,10 +184,11 @@ export const fieldOf = <TRow>(column: NormalizedColumn<TRow>): string | undefine
 export const cellEditorOf = <TRow>(
   column: NormalizedColumn<TRow>,
   spec: CellEditorSpec<TRow> = {},
+  messages: BMeshMessages = {},
 ): CellEditor<TRow> | undefined => {
   const kind = spec.kind ?? kindOf(column);
   if (kind === undefined) return undefined;
-  const options = spec.options ?? (kind === "select" ? optionsOf(column) : NO_OPTIONS);
+  const options = spec.options ?? (kind === "select" ? optionsOf(column, messages) : NO_OPTIONS);
   const numeric = kind === "money" || kind === "number";
   const required = spec.required === true;
 

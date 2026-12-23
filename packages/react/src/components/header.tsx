@@ -14,8 +14,8 @@ import {
   unpinColumn,
 } from "../column-ui/column-actions";
 import {
-  commitColumnReorder,
   getColumnReorderDrop,
+  placeColumn,
   type ColumnReorderDrop,
   type ColumnReorderTarget,
   type ColumnReorderZone,
@@ -24,6 +24,7 @@ import { columnHeaderOf, columnOrderOf, fieldOf, visibleColumnsOf } from "../col
 import { overlayOf } from "./body/custom-cell";
 import { handleHeaderContextMenu } from "../interactions/context-menu-events";
 import { cssEscape } from "../interactions/css-escape";
+import { formatApiMessage } from "../i18n/format-api-message";
 import { readMessage } from "../i18n/read-message";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { usePortalContainer } from "../hooks/use-grid-options";
@@ -82,9 +83,7 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
   const startCount = columnLayout.visibleStart.length;
   const headerRootRef = useRef<HTMLDivElement | null>(null);
   const suppressNextSortClickRef = useRef(false);
-  const [dropIndicator, setDropIndicator] = useState<
-    { columnId: string; placement: "before" | "after" } | undefined
-  >(undefined);
+  const [dropIndicator, setDropIndicator] = useState<ColumnReorderDrop | undefined>(undefined);
   const dragRef = useRef<
     | {
         columnId: string;
@@ -192,18 +191,12 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     if (!drag) return;
     if (!drag.active && Math.abs(clientX - drag.startClientX) < 3) return;
     drag.active = true;
-    const drop = getColumnReorderDrop({
-      draggedColumnId: drag.columnId,
+    drag.drop = getColumnReorderDrop({
       draggedZone: drag.zone,
       pointerClientX: clientX,
       targets: reorderTargets(),
     });
-    drag.drop = drop;
-    if (drop.kind === "valid") {
-      setDropIndicator({ columnId: drop.targetColumnId, placement: drop.placement });
-    } else {
-      setDropIndicator(undefined);
-    }
+    setDropIndicator(drag.drop);
   };
 
   const commitReorderDrag = () => {
@@ -211,15 +204,14 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     const drag = dragRef.current;
     dragRef.current = undefined;
     setDropIndicator(undefined);
-    if (!drag?.active || !drag.drop) return;
+    if (!drag?.active) return;
     suppressNextSortClickRef.current = true;
-    const result = commitColumnReorder({
-      api,
-      order: columnOrderOf(api),
-      draggedColumnId: drag.columnId,
-      drop: drag.drop,
-    });
-    if (!result.committed) onAnnounce?.(result.announcement);
+    const { columnId, drop } = drag;
+    if (drop) {
+      api.setColumnOrder(placeColumn(columnOrderOf(api), columnId, drop.columnId, drop.placement));
+    } else {
+      onAnnounce?.(formatApiMessage(api, "bmesh.header.dropRefused"));
+    }
   };
 
   const renderCell = (

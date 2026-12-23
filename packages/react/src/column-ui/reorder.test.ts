@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { crossZoneDropAnnouncement, commitColumnReorder, getColumnReorderDrop } from "./reorder";
+import { describe, expect, it } from "vitest";
+import { getColumnReorderDrop, placeColumn } from "./reorder";
 
 const order = ["select", "id", "name", "secret", "amount", "status", "actions"];
 
@@ -16,46 +16,22 @@ describe("column reorder helpers", () => {
   it("plans pointer drops before or after targets in the current zone", () => {
     expect(
       getColumnReorderDrop({
-        draggedColumnId: "amount",
         draggedZone: "visibleMain",
         pointerClientX: 125,
         targets,
       }),
-    ).toEqual({
-      kind: "valid",
-      zone: "visibleMain",
-      targetColumnId: "name",
-      placement: "before",
-    });
+    ).toEqual({ columnId: "name", placement: "before" });
     expect(
       getColumnReorderDrop({
-        draggedColumnId: "amount",
         draggedZone: "visibleMain",
         pointerClientX: 470,
         targets,
       }),
-    ).toEqual({
-      kind: "valid",
-      zone: "visibleMain",
-      targetColumnId: "status",
-      placement: "after",
-    });
+    ).toEqual({ columnId: "status", placement: "after" });
   });
 
-  it("T-CP-14 commits the full column order; a hidden column keeps its place", () => {
-    const api = { setColumnOrder: vi.fn() };
-    const drop = getColumnReorderDrop({
-      draggedColumnId: "amount",
-      draggedZone: "visibleMain",
-      pointerClientX: 125,
-      targets,
-    });
-
-    expect(commitColumnReorder({ api, order, draggedColumnId: "amount", drop })).toEqual({
-      committed: true,
-      order: ["select", "id", "amount", "name", "secret", "status", "actions"],
-    });
-    expect(api.setColumnOrder).toHaveBeenCalledWith([
+  it("T-CP-14 places the column in the full order; a hidden column keeps its place", () => {
+    expect(placeColumn(order, "amount", "name", "before")).toEqual([
       "select",
       "id",
       "amount",
@@ -64,65 +40,23 @@ describe("column reorder helpers", () => {
       "status",
       "actions",
     ]);
+    expect(placeColumn(order, "id", "select", "before")).toEqual([
+      "id",
+      "select",
+      "name",
+      "secret",
+      "amount",
+      "status",
+      "actions",
+    ]);
+    expect(placeColumn(order, "actions", "actions", "after")).toEqual(order);
   });
 
-  it("reorders independently in start and end zones", () => {
-    const api = { setColumnOrder: vi.fn() };
-
-    expect(
-      commitColumnReorder({
-        api,
-        order,
-        draggedColumnId: "id",
-        drop: {
-          kind: "valid",
-          zone: "visibleStart",
-          targetColumnId: "select",
-          placement: "before",
-        },
-      }),
-    ).toMatchObject({
-      committed: true,
-      order: ["id", "select", "name", "secret", "amount", "status", "actions"],
-    });
-    expect(
-      commitColumnReorder({
-        api,
-        order,
-        draggedColumnId: "actions",
-        drop: {
-          kind: "valid",
-          zone: "visibleEnd",
-          targetColumnId: "actions",
-          placement: "after",
-        },
-      }),
-    ).toMatchObject({
-      committed: true,
-      order: ["select", "id", "name", "secret", "amount", "status", "actions"],
-    });
-  });
-
-  it("rejects cross-zone pointer drops with the required announcement", () => {
-    const api = { setColumnOrder: vi.fn() };
-    const drop = getColumnReorderDrop({
-      draggedColumnId: "amount",
-      draggedZone: "visibleMain",
-      pointerClientX: 500,
-      targets,
-    });
-
-    expect(drop).toEqual({
-      kind: "rejected",
-      announcement: crossZoneDropAnnouncement,
-    });
-    expect(crossZoneDropAnnouncement).toBe(
-      "Cannot drop here. Use the column menu to change pinning.",
-    );
-    expect(commitColumnReorder({ api, order, draggedColumnId: "amount", drop })).toEqual({
-      committed: false,
-      announcement: crossZoneDropAnnouncement,
-    });
-    expect(api.setColumnOrder).not.toHaveBeenCalled();
+  it("refuses a drop in another zone and outside of the header", () => {
+    for (const pointerClientX of [500, 100, -1, 9999]) {
+      expect(
+        getColumnReorderDrop({ draggedZone: "visibleMain", pointerClientX, targets }),
+      ).toBeUndefined();
+    }
   });
 });

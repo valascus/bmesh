@@ -73,6 +73,7 @@ export const gridMessages = {
   // Header cell and row actions (react: header-cell.tsx, actions-cell.tsx).
   "bmesh.header.sortPriority": "Sort priority {position}",
   "bmesh.header.resize": "Resize {label}",
+  "bmesh.header.dropRefused": "Cannot drop here. Use the column menu to change pinning.",
   "bmesh.actions.more": "More actions",
   "bmesh.actions.moreFor": "More actions: {rowName}",
   "grid.rowNameFallback": "item without a reference",
