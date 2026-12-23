@@ -206,9 +206,17 @@ test("T-PX-13 R-PRO-13: an act says why it cannot run, and runs on what is selec
 
   await cell(page, pair[1]!.id, SELECTION).click();
   await expect(match).not.toHaveAttribute("aria-disabled");
+  // It is busy for a quarter of a second: noted when it happens.
+  const wasBusy = await match.evaluateHandle((button) => {
+    const seen = { busy: false };
+    new MutationObserver(() => {
+      seen.busy ||= button.getAttribute("aria-busy") === "true";
+    }).observe(button, { attributes: true });
+    return seen;
+  });
   await match.click();
-  await expect(match).toHaveAttribute("aria-busy", "true");
   await expect(toast(page)).toHaveText("2 items matched");
+  expect(await wasBusy.jsonValue()).toEqual({ busy: true });
   await expect(bulkBar(page)).toHaveCount(0);
   for (const { id } of pair) await expect(cell(page, id, "status")).toHaveText("Matched");
   // The change came with the answer, and no list was read again for it.

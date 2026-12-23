@@ -47,7 +47,11 @@ describe("@bmesh/themes baseline CSS", () => {
   it("T-RN-23 asks `:has()` of single cells only, never of a grid or a row", () => {
     // The browser asks it again of every element above one that comes or goes: on a grid or a row that is
     // work for all rows in every scroll frame (docs/benchmarks/items-page.md).
-    const leaves = [".bmesh-actions-cell", ":where(.bmesh-header-cell-controls)"];
+    const leaves = [
+      ".bmesh-actions-cell",
+      ":where(.bmesh-header-cell-controls)",
+      ":where(.bmesh-header-cell-controls", // its own `:not(:has(+ ...))`
+    ];
     const files = [
       "../../react/src/styles.css",
       "tokens.css",
