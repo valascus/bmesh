@@ -19,6 +19,7 @@ import {
 import type { ReactNode } from "react";
 import { catalogText } from "./catalog-text";
 import { HiddenColumnItems } from "./column-insert";
+import { LateTrigger } from "./late-trigger";
 import { useHeaderMenu, type Direction } from "./use-header-menu";
 
 export interface BMeshColumnMenuProps<TRow> {
@@ -247,34 +248,38 @@ export const BMeshColumnMenu = <TRow,>({
   if (isSystemColumn(column)) return null;
 
   return (
-    <DirectionProvider direction={direction}>
-      <Menu.Root defaultOpen={defaultOpen} modal={false} onOpenChange={onOpenChange}>
-        <Menu.Trigger
-          ref={triggerRef}
-          type="button"
-          aria-label={catalogText(
-            context.messages,
-            isFiltered ? "bmesh.columnMenu.filtered" : "bmesh.columnMenu.ariaLabel",
-            { menu: readLabel(context, "open"), label: context.label },
-          )}
-          data-bmesh-column-menu-trigger=""
-          data-bmesh-filtered={isFiltered ? "" : undefined}
-        >
-          {readLabel(context, "open")}
-        </Menu.Trigger>
-        <Menu.Portal container={context.portalContainer}>
-          <Menu.Positioner side="bottom" align="start">
-            <Menu.Popup data-bmesh-column-menu="" dir={direction} finalFocus={finalFocus}>
-              <ColumnMenuItems
-                context={context}
-                direction={direction}
-                leave={leave}
-                {...(width && { width })}
-              />
-            </Menu.Popup>
-          </Menu.Positioner>
-        </Menu.Portal>
-      </Menu.Root>
-    </DirectionProvider>
+    <LateTrigger
+      ref={triggerRef}
+      popup="menu"
+      isOpen={defaultOpen}
+      aria-label={catalogText(
+        context.messages,
+        isFiltered ? "bmesh.columnMenu.filtered" : "bmesh.columnMenu.ariaLabel",
+        { menu: readLabel(context, "open"), label: context.label },
+      )}
+      data-bmesh-column-menu-trigger=""
+      data-bmesh-filtered={isFiltered ? "" : undefined}
+      root={(trigger) => (
+        <DirectionProvider direction={direction}>
+          <Menu.Root defaultOpen={defaultOpen} modal={false} onOpenChange={onOpenChange}>
+            <Menu.Trigger {...trigger} />
+            <Menu.Portal container={context.portalContainer}>
+              <Menu.Positioner side="bottom" align="start">
+                <Menu.Popup data-bmesh-column-menu="" dir={direction} finalFocus={finalFocus}>
+                  <ColumnMenuItems
+                    context={context}
+                    direction={direction}
+                    leave={leave}
+                    {...(width && { width })}
+                  />
+                </Menu.Popup>
+              </Menu.Positioner>
+            </Menu.Portal>
+          </Menu.Root>
+        </DirectionProvider>
+      )}
+    >
+      {readLabel(context, "open")}
+    </LateTrigger>
   );
 };
