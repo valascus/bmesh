@@ -187,10 +187,11 @@ export const createApplyState = <TRow>(
       },
     );
     if (!prepared.ok) return prepared;
+    /** A patch says only what it names; a state says everything. */
+    const says = (key: string): boolean => opts?.partial !== true || Object.hasOwn(state, key);
     // A patch without `selection` is a query change like any other: the policy decides.
     const saved =
-      effectiveState.selection === undefined ||
-      (opts?.partial === true && !Object.hasOwn(state, "selection"))
+      effectiveState.selection === undefined || !says("selection")
         ? undefined
         : selection.read(effectiveState.selection);
     if (saved && !saved.ok) return saved;
@@ -203,9 +204,11 @@ export const createApplyState = <TRow>(
     const commit = query.assign(prepared.value);
     const nextColumnFilters: ColumnFiltersState | undefined = prepared.value.columnFilters;
     const previousExpansion = groupTree.assign({
-      expandedGroups: groupClausesEqual(previousGroupBy, query.committed().groupBy)
-        ? [...effectiveState.expandedGroups]
-        : [],
+      // Open groups of before belong to the levels of before.
+      expandedGroups:
+        says("expandedGroups") || groupClausesEqual(previousGroupBy, query.committed().groupBy)
+          ? effectiveState.expandedGroups
+          : [],
       ...expansionModeOf(effectiveState.expansionDefaults, effectiveState.collapsedGroups),
     });
     projection.assignExpandedDetail(effectiveState.expandedDetail);

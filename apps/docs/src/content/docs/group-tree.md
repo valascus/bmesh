@@ -23,7 +23,9 @@ window load. A group the user closes afterwards stays closed through refreshes a
 `groupBy` ends expand-all.
 
 `getState()` saves `expandedGroups` as before. While a level is expanded by default it also has
-`expansionDefaults` and `collapsedGroups`, so a saved expand-all view opens the same way.
+`expansionDefaults` and `collapsedGroups`, so a saved expand-all view opens the same way. `applyState` opens the groups that a state names also when the
+grouping changes with it. A patch that changes `groupBy` and names no `expandedGroups` closes them: they belong to the
+levels of before.
 
 ## Child rows
 

@@ -290,6 +290,21 @@ describe("useUrlState says the whole of what it writes", () => {
     expect(window.location.hash).toContain("grid=");
   });
 
+  it("INV-19 a link and Back bring the open groups of a grouping", () => {
+    const grouped = {
+      groupBy: [{ field: "amount" as const }],
+      expandedGroups: ["group:amount:number:3"],
+    };
+    window.history.replaceState(null, "", `#grid=${written(grouped)}`);
+    const api = mount();
+    expect(api.getState()).toMatchObject(grouped);
+    act(() => void api.setGroupBy([]));
+    settle();
+    expect(api.getState().expandedGroups).toEqual([]);
+    travel(`#grid=${written(grouped)}`);
+    expect(api.getState()).toMatchObject(grouped);
+  });
+
   it("leaves alone what it does not write", () => {
     const api = mount({ exclude: ["sort"] });
     act(() => {

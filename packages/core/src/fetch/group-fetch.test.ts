@@ -309,6 +309,36 @@ describe("grouped requests", () => {
     h.destroy();
   });
 
+  it("INV-19 a state brings its open groups along with another grouping", async () => {
+    const byAccount = [{ field: "account" }] as const;
+    const saved = stateOf({ expandedGroups: [regionId(1)] });
+    const h = await mount(memory(makeRows(3, 2)), { initialState: stateOf({ groupBy: [] }) });
+    expect(kinds(h)).not.toContain("group");
+    const changes: unknown[] = [];
+    h.grid.events.groupExpansionChange.subscribe((event) => changes.push(event.expandedGroups));
+    const opened = [regionId(0), regionId(1), "1-0", "1-1", regionId(2)];
+    // A whole state, and a patch that names both.
+    for (const apply of [
+      () => h.grid.applyState(saved),
+      () =>
+        h.grid.applyState(
+          { groupBy: saved.groupBy, expandedGroups: [regionId(1)] },
+          { partial: true },
+        ),
+    ]) {
+      expect(apply().ok).toBe(true);
+      await answer(h);
+      expect(ids(h)).toEqual(opened);
+      expect(h.grid.getState().expandedGroups).toEqual([regionId(1)]);
+      expect(changes.at(-1)).toEqual([regionId(1)]);
+      // A patch with another grouping alone: the open groups belong to the levels of before.
+      expect(h.grid.applyState({ groupBy: byAccount }, { partial: true }).ok).toBe(true);
+      await answer(h);
+      expect(h.grid.getState().expandedGroups).toEqual([]);
+    }
+    h.destroy();
+  });
+
   it("pages a cursor adapter's groups and rows in order", async () => {
     const h = await mount(memory(makeRows(130, 120), { pagination: "cursor" }));
     h.grid.toggleGroup(regionId(0));
