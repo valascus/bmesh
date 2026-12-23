@@ -34,7 +34,7 @@ const later = async (h: CellHarness): Promise<void> => {
   }
 };
 
-describe("T-ED-35 saves in a grouped view", () => {
+describe("T-ED-39 saves in a grouped view", () => {
   for (const live of [false, true]) {
     it(`a save of an unnamed field during a refresh stays (${live ? "live" : "polled"})`, async () => {
       const h = await start(live);
