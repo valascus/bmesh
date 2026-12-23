@@ -15,7 +15,7 @@ export interface FocusController {
     options?: { readonly scroll?: boolean; readonly focus?: boolean },
   ): boolean;
   /**
-   * INV-12: same row id, else the collapsed group that hides it, else the same index clamped, else
+   * INV-12, while the DOM focus is in the grid: same row id, else the collapsed group that hides it, else the same index clamped, else
    * the first header cell.
    */
   restoreAfterStructureChange(): void;
@@ -38,9 +38,6 @@ export interface FocusControllerRuntime extends FocusController {
   sweepNested(roots?: Iterable<Node>): void;
   /** Runs `task` now, or right after the `focus()` call of a running move. */
   afterFocus(task: () => void): void;
-  /** Marks an off-window move in flight (the target mounts after a fetch). */
-  setAwaiting(value: boolean): void;
-  isAwaiting(): boolean;
 }
 
 /** Focusable descendants that the roving model forces to `tabIndex=-1` (§8.20). */
@@ -61,8 +58,8 @@ export interface FocusControllerDeps {
   readonly collapsedInto?: (rowId: string) => string | undefined;
   /** Rows of the window are still loading: a missing row may be among them. */
   readonly loading?: () => boolean;
-  /** Scrolls an off-window row in (api.scrollToRow). */
-  readonly scrollToRow?: (rowId: string) => void;
+  /** Moves to a cell that is not drawn yet. */
+  readonly goTo?: (rowId: string, columnId: string) => void;
 }
 
 const groupCellOf = (row: HTMLElement): HTMLElement | null => {
@@ -142,8 +139,6 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
   let lastRowIndex = 0;
   let lastColumnId: string | undefined;
   let widget = false;
-  /** A move to a cell that is not mounted yet (scrolled in, loading). */
-  let awaiting = false;
   /** Tasks of the listeners of a running `focus()` call. */
   let held: (() => void)[] | undefined;
 
@@ -208,18 +203,17 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
   };
 
   const moveTo: FocusController["moveTo"] = (target, options = {}) => {
-    let element = elementOf(target);
-    if (element === null && target.kind === "cell") {
-      // Off-window: scroll it in; the pending focus intent focuses it once mounted.
-      if (gridElement !== null) deps.scrollToRow?.(target.rowId);
-      deps.onCellFocus?.(target.rowId, target.columnId, false);
-      remember(target);
-      awaiting = gridElement !== null;
+    const element = elementOf(target);
+    if (element === null) {
+      // Not drawn: a key waits for it (use-grid-interactions). Without a Grid element there is only
+      // the grid state to move.
+      if (gridElement === null && target.kind === "cell") {
+        deps.onCellFocus?.(target.rowId, target.columnId, false);
+        remember(target);
+      }
       return false;
     }
-    if (element === null) return false;
     widget = false;
-    awaiting = false;
     remember(target);
     // The browser computes style and layout inside both calls. They come before the row composer
     // writes the new state (`held`), so there is next to nothing to compute: the frame does it once.
@@ -237,7 +231,8 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
       }
     } else setStop(element);
     if (target.kind === "cell" && targetsEqual(current, target)) {
-      const hasFocus = element.ownerDocument.activeElement === element;
+      // A move that leaves the DOM focus where it is does not ask the grid for it either.
+      const hasFocus = options.focus === false || element.ownerDocument.activeElement === element;
       deps.onCellFocus?.(target.rowId, target.columnId, hasFocus);
     }
     return true;
@@ -329,7 +324,6 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
     hasFocus,
     restoreAfterStructureChange() {
       if (gridElement === null) return;
-      const focused = hasFocus();
       // The column was hidden: its cell never mounts, so a move that waits for it would wait for ever.
       const columnIds = deps.columnIds();
       const [column] = columnIds;
@@ -342,31 +336,22 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
       }
       const element = current === undefined ? null : elementOf(current);
       if (element !== null) {
-        // Only a keyboard move that waited for its row scrolls; a re-created element (a row that
-        // moved into the retained slot after a wheel scroll) keeps the user's scroll position.
-        const waited = awaiting;
-        awaiting = false;
         setStop(element);
-        // Re-created element (same row id) or a target that just mounted (off-window move): DOM
-        // focus follows the active target while the grid has focus, or if focus fell to <body>.
-        const active = gridElement.ownerDocument.activeElement;
-        const lost = active === null || active === gridElement.ownerDocument.body;
-        if (lost || (focused && active !== null && !element.contains(active))) {
+        // The element is new (same row id), or the focus was parked: DOM focus follows the active
+        // target. The user's scroll position stays.
+        if (!element.contains(gridElement.ownerDocument.activeElement)) {
           element.focus({ preventScroll: true });
-          if (waited) scrollIn(element);
         }
         return;
       }
-      // An off-window move is still loading: keep the current stop until the target mounts.
-      if (awaiting) return;
       const fallback = fallbackTarget();
       if (fallback === undefined) {
         ensureTabStop();
         return;
       }
-      const active = gridElement.ownerDocument.activeElement;
-      const lostFocus = active === null || active === gridElement.ownerDocument.body;
-      moveTo(fallback, { focus: lostFocus, scroll: false });
+      if (!moveTo(fallback, { scroll: false }) && fallback.kind === "cell") {
+        deps.goTo?.(fallback.rowId, fallback.columnId); // not drawn yet
+      }
     },
     enterWidget() {
       if (stop === null) return false;
@@ -407,9 +392,5 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
       if (held === undefined) task();
       else held.push(task);
     },
-    setAwaiting(value) {
-      awaiting = value;
-    },
-    isAwaiting: () => awaiting,
   };
 };

@@ -54,6 +54,8 @@ export const BUNDLE_CAPS = {
   bCoreOnlyGzipBytes: 60 * 1024,
   /** (a) typical: core + `<BMesh>` / `useGridApi`. */
   aTypicalGzipBytes: 110 * 1024,
+  /** A product page with every part that the council named (`p-product-page`; council r5 V1, r7 X3). */
+  productPageGzipBytes: 117 * 1024,
   /** Canary: a `useGridApi`-only import with `@bmesh/core` external. */
   canaryReactGzipBytes: 3.5 * 1024,
   /** Canary: a `GridConfigError`-only import from `@bmesh/core`. */
@@ -391,6 +393,17 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     measuredBy: ["T-BN-07"],
     gatePhase: "P0",
     gating: true, // never off: (a) and (b) gate from the PR that switched the measurement
+  },
+  {
+    id: "PF-BUNDLE-PAGE",
+    metric: "Gzip size of a product page: core and react with all parts a product uses",
+    budget: "<= 117 KB (measured 114.7 when P8-c landed, plus 2%)",
+    unit: "bytes",
+    limits: { productPageGzipBytes: BUNDLE_CAPS.productPageGzipBytes },
+    regressionKey: null,
+    measuredBy: ["T-BN-07"],
+    gatePhase: "P8",
+    gating: true,
   },
   {
     id: "PF-BUNDLE-CANARY",

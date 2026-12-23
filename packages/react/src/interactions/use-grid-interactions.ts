@@ -17,6 +17,7 @@ import {
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent, PointerEvent } from "react";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { offsetOutside } from "../components/body/retained-rows";
+import { mainPrefixOf } from "../components/horizontal-window";
 import { gridOptionsOf } from "../hooks/grid-options";
 import { buildTsvForRange } from "./copy-tsv";
 import { cssEscape } from "./css-escape";
@@ -258,9 +259,7 @@ export const createGridInteractions = <TRow>(
     },
     loading: () =>
       api.getSnapshot().rows.some((row) => row.kind === "placeholder" && row.state === "loading"),
-    scrollToRow: (rowId) => {
-      api.scrollToRow(rowId);
-    },
+    goTo: (rowId, columnId) => goTo(api._displayRows().indexOf(rowId) ?? -1, columnId),
   });
 
   const announce = (message: string): void => optionsRef.current.onAnnounce?.(message);
@@ -355,27 +354,33 @@ export const createGridInteractions = <TRow>(
     return "data";
   };
 
-  // ── Off-window moves (§8.20: the target scrolls in; one window is fetched) ──
+  // ── Moves to a cell that is not drawn (§8.20: the target scrolls in; one window is fetched) ──
+  /**
+   * Where the keys say the user is, while that cell is not drawn. DOM focus and the grid's focused
+   * cell stay on the old cell until it is: that row stays mounted, so every key reaches the grid.
+   */
   interface PendingMove {
+    /** -1: the header. */
     readonly index: number;
-    /** The loading slot in a group: it keeps its place when groups above change size. */
-    readonly slot: string | undefined;
+    /** The row or loading slot: it keeps its place when groups above change size. */
+    slot?: string | undefined;
     readonly columnId: string;
+    /** The cell a range grows from (Shift). */
+    readonly from: CellRef | undefined;
+    /** Keys that act on the cell, and all keys after them: they run once it is drawn. */
+    readonly keys: KeyEventLike[];
     /** `Date.now()` after which the move is dropped instead of re-asserted. */
     readonly expiresAt: number;
   }
   let pendingMove: PendingMove | undefined;
   let reassertTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const cancelReassert = (): void => {
-    if (reassertTimer !== undefined) clearTimeout(reassertTimer);
-    reassertTimer = undefined;
-  };
+  /** The move cannot be done, or the focus went elsewhere: the keys that wait for it go too. */
   const dropMove = (): void => {
     if (pendingMove === undefined) return;
     pendingMove = undefined;
-    cancelReassert();
-    focus.setAwaiting(false);
+    clearTimeout(reassertTimer);
+    scheduleRestore();
   };
   /** Where the pending move goes now; undefined once its slot is gone (its group collapsed). */
   const pendingIndex = (move: PendingMove): number | undefined =>
@@ -387,88 +392,103 @@ export const createGridInteractions = <TRow>(
    * again. The deadline keeps this from pulling back a user who carries on scrolling.
    */
   const armReassert = (): void => {
-    cancelReassert();
+    clearTimeout(reassertTimer);
     reassertTimer = setTimeout(() => {
-      reassertTimer = undefined;
-      const move = pendingMove;
-      const index = move && pendingIndex(move);
-      // In view but not there yet: its block is still loading, however long that takes.
-      if (move === undefined || (index !== undefined && isIndexInView(index))) return;
-      if (index === undefined || Date.now() >= move.expiresAt) {
-        dropMove();
-        return;
-      }
-      scrollToIndex(index, api.getSnapshot());
-      armReassert();
+      settlePendingMove(); // arms again while the cell is not drawn
+      scrollToPendingMove();
     }, MOVE_REASSERT_QUIET_MS);
   };
 
-  const topOf = <T>(index: number, snapshot: GridSnapshot<T>): number => {
-    const { rows, renderRowMetrics: metrics, viewport } = snapshot;
+  const scrollerOf = (): HTMLElement | null | undefined =>
+    focus.grid()?.querySelector<HTMLElement>(".bmesh-viewport");
+  const isRtl = (): boolean => focus.grid()?.closest("[dir]")?.getAttribute("dir") === "rtl";
+
+  /** Scrolls the cell in, so that it mounts. An axis that is in view stays put: its block loads. */
+  const scrollToPendingMove = (): void => {
+    if (pendingMove === undefined) return;
+    const scroller = scrollerOf();
+    if (!scroller) {
+      dropMove();
+      return;
+    }
+    const { columnId, expiresAt } = pendingMove;
+    const index = pendingIndex(pendingMove) ?? -1;
+    const snapshot = api.getSnapshot();
+    const { rows, renderRowMetrics: metrics } = snapshot;
+    const { rowHeight, containerHeight, containerWidth } = snapshot.viewport;
     const first = snapshot.rowsStartIndex ?? 0;
     const start = snapshot.rowsStartOffset ?? 0;
     const inside = metrics?.offsets[index - first];
-    if (inside !== undefined) return start + inside;
-    const height = metrics?.totalHeight ?? rows.length * viewport.rowHeight;
-    return offsetOutside(index, { first, count: rows.length, start, height }, viewport.rowHeight);
+    const height = metrics?.totalHeight ?? rows.length * rowHeight;
+    const top =
+      inside === undefined
+        ? offsetOutside(index, { first, count: rows.length, start, height }, rowHeight)
+        : start + inside;
+    const visible = scroller.clientHeight || containerHeight;
+    const y = top - scroller.scrollTop;
+    if (index >= 0 && (y <= -rowHeight || y >= visible)) {
+      if (Date.now() >= expiresAt) {
+        dropMove();
+        return;
+      }
+      scroller.scrollTop = y < 0 ? top : top + rowHeight - visible;
+    }
+    // Undefined, so in view, for a pinned column.
+    const x = mainPrefixOf(snapshot.columnLayout).offsets[columnId]!;
+    const beyond = x - Math.abs(scroller.scrollLeft);
+    if (beyond < 0 || (containerWidth && beyond >= containerWidth)) {
+      // The focused cell can leave the column window: the scroller keeps the keys in the grid.
+      if (focus.hasFocus()) scroller.focus({ preventScroll: true });
+      scroller.scrollLeft = isRtl() ? -x : x;
+    }
   };
 
-  const isIndexInView = (index: number): boolean => {
-    const scroller = focus.grid()?.querySelector<HTMLElement>(".bmesh-viewport");
-    if (!scroller) return false;
-    const snapshot = api.getSnapshot();
-    const { rowHeight, containerHeight } = snapshot.viewport;
-    const top = topOf(index, snapshot) - scroller.scrollTop;
-    return top > -rowHeight && top < (scroller.clientHeight || containerHeight);
-  };
-
-  const scrollToIndex = <T>(index: number, snapshot: GridSnapshot<T>): boolean => {
-    const scroller = focus.grid()?.querySelector<HTMLElement>(".bmesh-viewport");
-    if (!scroller) return false;
-    const rowHeight = snapshot.viewport.rowHeight;
-    const start = snapshot.rowsStartIndex ?? 0;
-    const height = scroller.clientHeight || snapshot.viewport.containerHeight;
-    const top = topOf(index, snapshot);
-    scroller.scrollTop = Math.max(0, index >= start ? top + rowHeight - height : top);
-    return true;
-  };
-
-  const moveOffWindow = <T>(index: number, columnId: string, snapshot: GridSnapshot<T>): void => {
-    if (focus.grid()?.querySelector(".bmesh-viewport") == null) return;
-    const rows = api._displayRows();
-    const id = rows.rowAt(index)?.rowId;
+  /** Focuses the cell, or makes it the place that the next keys go on from until it is drawn. */
+  const goTo = (index: number, columnId: string, from?: CellRef): void => {
     pendingMove = {
       index,
-      slot: id !== undefined && rows.indexOf(id) !== undefined ? id : undefined,
       columnId,
+      from,
+      keys: [],
       expiresAt: Date.now() + MOVE_REASSERT_LIMIT_MS,
     };
-    focus.setAwaiting(true);
-    if (!isIndexInView(index)) scrollToIndex(index, snapshot);
-    armReassert();
+    settlePendingMove();
+    if (pendingMove === undefined) return;
+    const rows = api._displayRows();
+    const id = rows.rowAt(index)?.rowId;
+    if (id !== undefined && rows.indexOf(id) !== undefined) pendingMove.slot = id;
+    scrollToPendingMove();
   };
 
+  /** Focuses the cell of the pending move once it is drawn; then the keys that waited run. */
   const settlePendingMove = (): void => {
     if (pendingMove === undefined) return;
+    const { columnId, from, keys } = pendingMove;
+    const snapshot = api.getSnapshot();
     const index = pendingIndex(pendingMove);
-    const model = bodyModelOf(api, api.getSnapshot());
+    const model = bodyModelOf(api, snapshot);
     if (index === undefined || model.skips(index)) {
       dropMove(); // its group collapsed, or its block failed: focus stays where it is
       return;
     }
     const rowId = model.idAt(index);
-    if (rowId === undefined) {
-      if (!isIndexInView(index)) armReassert(); // re-armed until scrolling is quiet
+    const target: FocusTarget =
+      rowId === undefined ? { kind: "header", columnId } : { kind: "cell", rowId, columnId };
+    if (from !== undefined && target.kind === "cell") {
+      api.setCellRanges(extendCellRange(snapshot.cellRanges, cellOf(target), from));
+    }
+    // Tab can take the focus out of the grid meanwhile: then only the tab stop moves.
+    if ((index >= 0 && rowId === undefined) || !focus.moveTo(target, { focus: focus.hasFocus() })) {
+      // A hidden column never mounts.
+      if (getVisibleColumnIds(snapshot).includes(columnId)) armReassert();
+      else dropMove();
       return;
     }
-    const { columnId } = pendingMove;
     pendingMove = undefined;
-    cancelReassert();
-    const keyboardInGrid = focus.hasFocus();
-    if (!focus.moveTo({ kind: "cell", rowId, columnId }, { focus: keyboardInGrid })) {
-      focus.setAwaiting(true);
-    }
-    api._notifyRowFocus(rowId, "keyboard");
+    clearTimeout(reassertTimer);
+    if (rowId !== undefined) api._notifyRowFocus(rowId, "keyboard");
+    // A key may open a panel or an editor: what follows was not meant for the grid any more.
+    for (const event of keys) if (focus.hasFocus()) press(event);
   };
 
   /** Runs on what the key press was resolved against (`element`: the target's, if mounted). */
@@ -481,37 +501,23 @@ export const createGridInteractions = <TRow>(
     columnIds: readonly string[],
     controls: readonly string[],
     element: HTMLElement | null,
+    at: number,
   ): void => {
+    // The key map gives a command on a row only for a body cell.
+    const { rowId, columnId } = target as CellRef;
     switch (command.type) {
       case "move": {
-        let next: FocusTarget | undefined;
-        const from = target.kind === "cell" ? model.indexOf(target.rowId) : -1;
-        const index =
-          command.row < controls.length
-            ? -1
-            : landingOf(model, command.row - controls.length, from);
-        if (command.row < 0 || (index < 0 && controls.length === 0)) {
-          const columnId = columnIds[command.column];
-          if (columnId !== undefined) next = { kind: "header", columnId };
-        } else if (command.row < controls.length) {
-          const rowKey = controls[command.row];
-          if (rowKey !== undefined) next = { kind: "control-row", rowKey };
-        } else {
-          const rowId = model.idAt(index);
-          const columnId = columnIds[command.column];
-          if (rowId === undefined && columnId !== undefined) {
-            moveOffWindow(index, columnId, snapshot);
-            return;
-          }
-          if (rowId !== undefined && columnId !== undefined)
-            next = { kind: "cell", rowId, columnId };
+        const row = command.row - controls.length;
+        const index = row < 0 ? row : landingOf(model, row, at);
+        const rowKey = controls[controls.length + index];
+        const nextColumnId = columnIds[command.column];
+        if (rowKey !== undefined) {
+          dropMove();
+          focus.moveTo({ kind: "control-row", rowKey });
+        } else if (nextColumnId !== undefined) {
+          const from = command.extend && target.kind === "cell" ? cellOf(target) : undefined;
+          goTo(Math.max(-1, index), nextColumnId, from);
         }
-        if (next === undefined) return;
-        if (command.extend && next.kind === "cell" && target.kind === "cell") {
-          api.setCellRanges(extendCellRange(snapshot.cellRanges, cellOf(next), cellOf(target)));
-        }
-        if (!focus.moveTo(next) && next.kind === "cell") return;
-        if (next.kind === "cell") api._notifyRowFocus(next.rowId, "keyboard");
         return;
       }
       case "sort":
@@ -529,9 +535,7 @@ export const createGridInteractions = <TRow>(
         selectAllMatching();
         return;
       case "toggle-row-selection":
-        if (target.kind === "cell" && isDataRow(target.rowId)) {
-          toggleRowSelection(api, target.rowId);
-        }
+        if (isDataRow(rowId)) toggleRowSelection(api, rowId);
         return;
       case "toggle-group-selection":
         element
@@ -540,34 +544,26 @@ export const createGridInteractions = <TRow>(
           ?.click();
         return;
       case "range-from-anchor":
-        if (target.kind === "cell" && isDataRow(target.rowId)) {
-          selectTo(target.rowId);
-        }
+        if (isDataRow(rowId)) selectTo(rowId);
         return;
       case "expand-group":
       case "collapse-group":
       case "toggle-group":
-        if (target.kind === "cell") api.toggleGroup(target.rowId);
+        api.toggleGroup(rowId);
         return;
       case "focus-parent-group": {
-        const parentId = target.kind === "cell" ? api._parentGroupId(target.rowId) : undefined;
-        if (parentId === undefined || target.kind !== "cell") return;
-        focus.moveTo({ ...target, rowId: parentId });
-        api._notifyRowFocus(parentId, "keyboard");
+        const parentId = api._parentGroupId(rowId);
+        if (parentId !== undefined) goTo(model.indexOf(parentId), columnId);
         return;
       }
       case "toggle-children":
-        if (target.kind === "cell") api.toggleChildren(target.rowId);
+        api.toggleChildren(rowId);
         return;
       case "toggle-detail":
-        if (target.kind === "cell") {
-          (api as DetailInteractionApi<TRow>).toggleDetail?.(target.rowId);
-        }
+        (api as DetailInteractionApi<TRow>).toggleDetail?.(rowId);
         return;
       case "edit":
-        if (target.kind === "cell") {
-          attachedEditSeamsOf(api)?.activate(target.rowId, target.columnId, command.trigger);
-        }
+        attachedEditSeamsOf(api)?.activate(rowId, columnId, command.trigger);
         return;
       case "enter-widget":
         focus.enterWidget();
@@ -576,7 +572,7 @@ export const createGridInteractions = <TRow>(
         focus.exitWidget();
         return;
       case "open-row":
-        if (target.kind === "cell") interactionOf(api).setOpenRow(target.rowId, "enter");
+        interactionOf(api).setOpenRow(rowId, "enter");
         return;
       case "run-control":
         element?.querySelector<HTMLElement>(INNER_CONTROL)?.click();
@@ -629,7 +625,6 @@ export const createGridInteractions = <TRow>(
           return;
         }
         if (target.kind === "cell") {
-          const { rowId, columnId } = target;
           api._notifyContextMenu(
             rowKindOf(target) === "group"
               ? { target: "group", rowId, anchor }
@@ -652,17 +647,27 @@ export const createGridInteractions = <TRow>(
   };
 
   const handleKeyDown = (event: KeyEventLike): void => {
-    if (event.defaultPrevented) return;
-    const element = asElement(event.target);
+    if (!event.defaultPrevented) press(event, asElement(event.target));
+  };
+
+  /** `element` has the DOM focus. */
+  const press = (
+    event: KeyEventLike,
+    element = focus.grid()?.ownerDocument.activeElement ?? null,
+  ): void => {
     if (isInside(element, `${EDITOR},${MENU}`)) return;
     // A control outside any roving cell (app chrome, a portal) owns its keys.
     if (element && isInside(element, INNER_CONTROL) && !targetOfElement(element)) return;
-    // While a move waits for its row, DOM focus is still on the old one: this key goes on from where
-    // that move goes, or a held arrow key would lose steps.
-    const waitsForRow = pendingMove === undefined && focus.isAwaiting() && focus.active();
-    const target = waitsForRow || currentTarget(event.target);
+    const waiting = pendingMove;
+    const waitingIndex = waiting && pendingIndex(waiting);
+    // A slot without a row counts as a data row: that decides which keys are the grid's.
+    const target: FocusTarget | undefined =
+      waiting === undefined || waitingIndex === undefined
+        ? currentTarget(element)
+        : waitingIndex < 0
+          ? { kind: "header", columnId: waiting.columnId }
+          : { kind: "cell", rowId: waiting.slot ?? "", columnId: waiting.columnId };
     if (target === undefined) return;
-    const waitingIndex = pendingMove && pendingIndex(pendingMove);
     const snapshot = api.getSnapshot();
     const model = bodyModelOf(api, snapshot);
     const columnIds = getVisibleColumnIds(snapshot);
@@ -670,14 +675,14 @@ export const createGridInteractions = <TRow>(
     const rowKind = rowKindOf(target);
     const cellElement = focus.elementOf(target);
     const columnId = target.kind === "control-row" ? undefined : target.columnId;
+    const at = target.kind === "cell" ? (waitingIndex ?? model.indexOf(target.rowId)) : -1;
     const rowIndex =
       target.kind === "header"
         ? -1
         : target.kind === "control-row"
           ? Math.max(0, controls.indexOf(target.rowKey))
-          : controls.length + (waitingIndex ?? model.indexOf(target.rowId));
-    if (target.kind === "cell" && model.indexOf(target.rowId) < 0) return;
-    const grid = focus.grid();
+          : controls.length + at;
+    if (target.kind === "cell" && at < 0) return;
     const renderRow = target.kind === "cell" ? api.getRenderRow(target.rowId) : undefined;
     // An editing package creates these: a grid without one does not bundle their runtime.
     const edit = attachedEditSeamsOf(api);
@@ -703,7 +708,7 @@ export const createGridInteractions = <TRow>(
         columnCount: columnIds.length,
         viewportHeight: snapshot.viewport.containerHeight,
         rowHeight: snapshot.viewport.rowHeight,
-        rtl: grid?.closest("[dir]")?.getAttribute("dir") === "rtl",
+        rtl: isRtl(),
         editorOpen: editState?.phase === "editing",
         menuOpen: false,
         widgetMode,
@@ -749,7 +754,19 @@ export const createGridInteractions = <TRow>(
       return;
     }
     event.preventDefault();
-    runCommand(command, target, event, snapshot, model, columnIds, controls, cellElement);
+    // While a move waits for its cell, a key that only moves goes on from where that move goes. Any
+    // other key needs the cell, and so do the keys after it.
+    if (
+      waiting !== undefined &&
+      (waiting.keys.length > 0 ||
+        waiting.from !== undefined ||
+        event.shiftKey ||
+        !/^(Arrow[UD]|Page|Home|End)/.test(event.key))
+    ) {
+      waiting.keys.push(event);
+      settlePendingMove();
+    } else
+      runCommand(command, target, event, snapshot, model, columnIds, controls, cellElement, at);
   };
 
   // ── Pointer and click ──
@@ -826,7 +843,8 @@ export const createGridInteractions = <TRow>(
 
   // Restore after structure changes (INV-12), coalesced to one check per frame.
   let restoreFrame: number | undefined;
-  let hadFocus = false;
+  /** The element of the grid with the DOM focus, or the last one until it is clear why it lost it. */
+  let focused: Element | null = null;
   let sweptRows: unknown;
   let sweptStart: number | undefined;
   const scheduleRestore = (): void => {
@@ -845,6 +863,7 @@ export const createGridInteractions = <TRow>(
         focus.sweepNested();
       }
       settlePendingMove();
+      if (pendingMove !== undefined) return; // the DOM focus stays until the cell is drawn
       // INV-12: a refresh or refetch empties the window for a moment. The rows that come back
       // decide where focus lands (same row id, else the clamped index); falling back to the header
       // now would answer a question that is not settled yet. An empty result (success, no rows)
@@ -856,7 +875,7 @@ export const createGridInteractions = <TRow>(
         queryState.kind === "refreshing" ||
         (queryState.kind === "success" && totalCount > 0);
       if (busy && rows.length === 0 && focus.active()?.kind === "cell") return;
-      if (hadFocus || focus.hasFocus()) focus.restoreAfterStructureChange();
+      if (focus.hasFocus()) focus.restoreAfterStructureChange();
       else focus.ensureTabStop();
     });
   };
@@ -876,8 +895,7 @@ export const createGridInteractions = <TRow>(
   const attachGrid = (element: HTMLElement | null): void => {
     detach?.();
     detach = undefined;
-    cancelReassert();
-    pendingMove = undefined;
+    dropMove();
     if (restoreFrame !== undefined) {
       frameClock.cancel(restoreFrame);
       restoreFrame = undefined;
@@ -964,27 +982,19 @@ export const createGridInteractions = <TRow>(
         copySelection();
       },
       focusin(event) {
-        hadFocus = true;
-        const element = asElement(event.target);
+        const element = (focused = asElement(event.target));
         if (element !== null) focus.afterFocus(() => focusArrived(element));
       },
       focusout(event) {
         const related = event.relatedTarget;
-        if (related instanceof Node) {
-          if (!element.contains(related)) hadFocus = false;
+        if (related !== null) {
+          if (!element.contains(related as Node)) focused = null;
           return;
         }
-        // No related target: focus went outside the document, or the focused element is being
-        // removed (a row left the window). Decide once the commit is done.
-        const target = asElement(event.target);
+        // No related target: focus went outside the document, or a commit takes the element out of
+        // the document (the observer below puts the focus back, before this timer).
         setTimeout(() => {
-          if (focus.grid() !== element) return;
-          if (target !== null && !target.isConnected) {
-            hadFocus = true;
-            scheduleRestore();
-          } else if (!focus.hasFocus()) {
-            hadFocus = false;
-          }
+          if (!focus.hasFocus()) focused = null;
         }, 0);
       },
     });
@@ -996,11 +1006,22 @@ export const createGridInteractions = <TRow>(
         ? undefined
         : new MutationObserver((records) => {
             const added: Node[] = [];
-            for (const record of records) for (const node of record.addedNodes) added.push(node);
+            for (const record of records) {
+              added.push(...record.addedNodes);
+              // A commit that removes the focused row, or moves it (it leaves the drawn rows), drops
+              // the focus to the page. Back at once: the next key can come before the next frame.
+              for (const node of record.removedNodes) {
+                const { activeElement, body } = element.ownerDocument;
+                if (activeElement !== body || !node.contains(focused)) continue;
+                const back = focused!.isConnected ? (focused as HTMLElement) : scrollerOf();
+                back?.focus({ preventScroll: true });
+                scheduleRestore();
+              }
+            }
             if (added.length === 0) return;
             focus.sweepNested(added);
             // A keyboard target that waited for its row: focus it as soon as it mounts.
-            if (pendingMove !== undefined || focus.isAwaiting()) scheduleRestore();
+            if (pendingMove !== undefined) scheduleRestore();
           });
     observer?.observe(element, { childList: true, subtree: true });
     detach = () => {

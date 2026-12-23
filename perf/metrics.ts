@@ -443,6 +443,11 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
     },
   );
   add(
+    "PF-BUNDLE-PAGE",
+    { productPageGzipBytes: consumerGzip("p-product-page") },
+    "consumer-bundle.json (scenario p-product-page)",
+  );
+  add(
     "PF-BUNDLE-CANARY",
     {
       canaryReactGzipBytes: consumerGzip("e-canary-react"),
