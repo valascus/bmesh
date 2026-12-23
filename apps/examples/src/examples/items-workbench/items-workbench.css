@@ -3,7 +3,8 @@
   position: relative;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) 48px auto;
-  block-size: max(94vh, 560px);
+  /* The list of the examples stands above it. */
+  block-size: max(calc(100vh - 212px), 560px);
   overflow: hidden;
   background: var(--bmesh-color-surface);
   color: var(--bmesh-color-text);

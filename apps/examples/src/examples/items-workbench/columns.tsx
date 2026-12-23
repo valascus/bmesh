@@ -1,4 +1,4 @@
-import { formatMoney, type ColumnDef, type GridState, type RowAction } from "@bmesh/core";
+import { formatMoney, type ColumnDef, type RowAction, type ViewState } from "@bmesh/core";
 import { selectionColumn, type ReactColumnOverlay } from "@bmesh/react";
 import { StatusCell, type StatusValues } from "@bmesh/finance";
 import type { Item, ItemStatus, PaneKind } from "./data";
@@ -23,6 +23,7 @@ export const formatAmount = ({ amount, currency }: Item): string =>
 
 type Column = ColumnDef<Item>;
 
+/** Wider than in the prototype where the controls of a header leave no room for its words (DV-09-2). */
 const common: readonly Column[] = [
   {
     id: "status",
@@ -39,7 +40,7 @@ const common: readonly Column[] = [
     field: "notes",
     header: "Notes",
     type: "custom",
-    width: 90,
+    width: 120,
     sortValue: (item) => item.notes,
     filterValue: (item) => item.noteText,
     searchText: (item) => item.noteText,
@@ -50,14 +51,14 @@ const common: readonly Column[] = [
     field: "transactionDate",
     header: "Transaction Date",
     type: "date",
-    width: 150,
+    width: 190,
   },
   {
     id: "valueDate",
     field: "valueDate",
     header: "Value Date",
     type: "date",
-    width: 130,
+    width: 150,
     hidden: true,
   },
   {
@@ -77,7 +78,7 @@ const common: readonly Column[] = [
     lockVisible: true,
   },
   { id: "amount", field: "amount", header: "Amount", type: "currency", width: 140 },
-  { id: "currency", field: "currency", header: "Currency", type: "string", width: 110 },
+  { id: "currency", field: "currency", header: "Currency", type: "string", width: 130 },
   { id: "account", field: "account", header: "Account", type: "string", width: 150 },
   { id: "itemType", field: "itemType", header: "Item Type", type: "string", width: 130 },
   {
@@ -85,7 +86,7 @@ const common: readonly Column[] = [
     field: "createdOn",
     header: "Created On",
     type: "date",
-    width: 130,
+    width: 160,
     hidden: true,
   },
   {
@@ -133,7 +134,7 @@ const hide = (column: Column): Column => ({ ...column, hidden: true });
 const SCHEMA: Record<PaneKind, readonly Column[]> = {
   standard: [
     ...common.slice(0, 2),
-    { id: "side", field: "side", header: "Side", type: "string", width: 100 },
+    { id: "side", field: "side", header: "Side", type: "string", width: 110 },
     ...common.slice(2),
     ...bankOnly.map(hide),
     ...ledgerOnly.map(hide),
@@ -147,17 +148,25 @@ export const schemaOf = (pane: PaneKind): readonly Column[] => SCHEMA[pane];
 export const hiddenAtFirst = (pane: PaneKind): readonly string[] =>
   SCHEMA[pane].filter(({ hidden }) => hidden).map(({ id }) => id);
 
-/** The newest first. */
-export const firstState = (pane: PaneKind): GridState<Item> => ({
-  version: 3,
-  columns: { order: [], widths: {}, hidden: hiddenAtFirst(pane), pinned: {} },
-  sort: [{ field: "transactionDate", direction: "desc" }],
-  expandedGroups: [],
-  expandedDetail: [],
-  selection: { version: 1, base: "none", groupBy: [], rules: [], include: [], exclude: [] },
+/**
+ * The view that a new list has: the newest first. It is the page's, not the grid's: the default of the
+ * grid (`getDefaultViewState`) shows every column and has no sort.
+ */
+export const defaultViewOf = (pane: PaneKind): ViewState => ({
+  version: 1,
+  columns: {
+    order: SCHEMA[pane].map(({ id }) => id),
+    widths: {},
+    hidden: hiddenAtFirst(pane),
+    pinned: {},
+  },
+  sort: [{ columnId: "transactionDate", direction: "desc" }],
+  groupBy: [],
+  filters: {},
 });
 
-const dash = (value: unknown): string => (value == null || value === "" ? "–" : String(value));
+/** `formatValue` is not asked for a value that is missing; a cell renderer is. */
+const dash = ({ value }: { value: unknown }): string => (value == null ? "–" : String(value));
 
 /** How this page shows the columns. */
 export const overlaysOf = (
@@ -177,8 +186,8 @@ export const overlaysOf = (
   { id: "valueDate", formatValue: formatDay },
   { id: "createdOn", formatValue: formatDay },
   { id: "amount", formatValue: (_, item) => formatAmount(item) },
-  { id: "caseId", formatValue: dash },
-  { id: "matchingRule", formatValue: dash },
-  { id: "matchedBy", formatValue: dash },
+  { id: "caseId", renderCell: dash },
+  { id: "matchingRule", renderCell: dash },
+  { id: "matchedBy", renderCell: dash },
   { id: "actions", type: "actions", header: "Actions", width: 90, pinned: "end", actions },
 ];

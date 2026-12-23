@@ -55,6 +55,12 @@ export const useSelectionSummary = (api: GridApi<Item>): PaneSelection => {
         return;
       }
       if (asked === selection) return;
+      const { kind } = api.getSnapshot().queryState;
+      if (kind === "loading" || kind === "refreshing") {
+        // The rows of a new query are on their way: one question when they are there, not two.
+        setShown((last) => (last.stale ? last : { ...last, stale: true }));
+        return;
+      }
       asked = selection;
       abort?.abort();
       const own = new AbortController();

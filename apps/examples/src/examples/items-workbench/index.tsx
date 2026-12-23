@@ -29,7 +29,7 @@ import "../styles";
 import "@bmesh/themes/finance.css";
 import "./items-workbench.css";
 import { BulkBar } from "./bulk-bar";
-import { firstState, overlaysOf } from "./columns";
+import { defaultViewOf, overlaysOf } from "./columns";
 import { getItemId, PANES, type Item, type PaneKind } from "./data";
 import { DEFAULT_LOOK, DENSITIES, setLook, useLook } from "./look";
 import {
@@ -74,6 +74,16 @@ const interaction = {
   isRowLocked: (item: Item) => item.locked,
 };
 
+const DEFAULT_PAGE: PageView = {
+  shell: { layout: "standard", linked: false },
+  look: DEFAULT_LOOK,
+  views: {
+    standard: defaultViewOf("standard"),
+    bank: defaultViewOf("bank"),
+    ledger: defaultViewOf("ledger"),
+  },
+};
+
 /** One list of the page: every option of the grid that the page needs. */
 const useItemsGrid = ({
   pane,
@@ -95,9 +105,8 @@ const useItemsGrid = ({
   const { density, banded, lines } = useLook();
   const [options] = useState(() => ({
     columns: overlaysOf(actions),
-    initialState: firstState(pane),
     querySurface: querySurface<Item>(),
-    viewState: viewState({ initial }),
+    viewState: viewState({ initial: initial ?? defaultViewOf(pane) }),
     live: deferredLive(),
     totals: totals({ columns: ["amount"], by: "currency" }),
     childRows: childRows(),
@@ -147,7 +156,7 @@ export const ItemsWorkbenchExample = () => {
       mode: (params().get("server") ?? "data") as ServerMode,
     }),
   );
-  const [requestScheduler] = useState(() => createRequestScheduler({ concurrency: 6 }));
+  const [requestScheduler] = useState(() => createRequestScheduler({ maxConcurrent: 6 }));
   const [remembered] = useState(() => pageStorage.load());
   const [shell, setShell] = useState<Shell>(
     () => remembered?.shell ?? { layout: "standard", linked: false },
@@ -271,15 +280,7 @@ export const ItemsWorkbenchExample = () => {
     setApplied(undefined);
   }, [applied, shell, look, standard, bank, ledger]);
 
-  const baseline: PageView = book.baseline ?? {
-    shell: { layout: "standard", linked: false },
-    look: DEFAULT_LOOK,
-    views: {
-      standard: standard.getDefaultViewState(),
-      bank: bank.getDefaultViewState(),
-      ledger: ledger.getDefaultViewState(),
-    },
-  };
+  const baseline = book.baseline ?? DEFAULT_PAGE;
   const isDirty =
     baseline.shell.layout !== shell.layout ||
     baseline.shell.linked !== shell.linked ||
@@ -370,13 +371,17 @@ export const ItemsWorkbenchExample = () => {
     return () => clearInterval(timer);
   }, [standard, bank, ledger]);
   const applyUpdates = async (pane: PaneKind): Promise<void> => {
+    const waited = apis[pane].getSnapshot().live?.pendingCount ?? 0;
     const result = await apis[pane].applyPending();
     if (!result.ok) return;
     updatedAt.current[pane] = Date.now();
     const { length } = result.value.changedRowIds;
     notify(
       length === 0
-        ? "Updated. Nothing changed."
+        ? // The grid names the loaded rows that changed. Others may have.
+          waited > 0
+          ? "Updated."
+          : "Updated. Nothing changed."
         : `Updated. ${length} ${length === 1 ? "item" : "items"} changed.`,
     );
   };
@@ -408,12 +413,7 @@ export const ItemsWorkbenchExample = () => {
           book={book}
           isDirty={isDirty}
           canSave={text !== undefined}
-          onDefault={() => {
-            for (const pane of PANES) apis[pane].resetViewState();
-            setLook(DEFAULT_LOOK);
-            changeShell({ layout: "standard", linked: false });
-            setApplied({ name: DEFAULT_VIEW });
-          }}
+          onDefault={() => applyView(DEFAULT_PAGE, DEFAULT_VIEW)}
           onApply={(name) => {
             const saved = book.saved.find((candidate) => candidate.name === name);
             const read = saved && fromShareString(saved.text);
