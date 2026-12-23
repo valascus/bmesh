@@ -486,8 +486,14 @@ const create = <TRow>(
     isRecheck = !isDue;
     fetch.refresh("revalidate", REREAD);
   };
-  const has = ({ range }: Page, start: number): boolean =>
-    range.kind === "cursor" || (range.offset <= start && start < range.offset + range.limit);
+  const isLoading = (counts: (block: Block<TRow>) => boolean = () => true): boolean =>
+    cache.blocks(query.rowKey()).some((block) => block.state === "loading" && counts(block));
+  /** By its index: a block that was never read has no place of its own yet. */
+  const has = ({ range }: Page, index: number): boolean => {
+    if (range.kind === "cursor") return true;
+    const start = index * fetch.flightDeps.blockSize();
+    return range.offset <= start && start < range.offset + range.limit;
+  };
   /** The pages that are on their way: once all have answered they land together, or fail together. */
   const settle = (): void => {
     const all = [...pages];
@@ -507,11 +513,7 @@ const create = <TRow>(
       failures.push(...all);
       // One of the same plan may still have to start. Without `reading` it would have all read again, for
       // no reason but that this one failed (INV-1).
-      const isOver = !cache
-        .blocks(query.rowKey())
-        .some(
-          ({ state, start }) => state === "loading" && !failures.some((page) => has(page, start)),
-        );
+      const isOver = !isLoading(({ key }) => !failures.some((page) => has(page, key.blockIndex)));
       if (isOver && blocks().some((block) => block.landed > landed)) finish(false);
       else if (isOver) {
         reading = undefined;
@@ -532,10 +534,8 @@ const create = <TRow>(
   };
   /** Pages have landed. The rows of before stay while the server cut one short, or the next one is on its way. */
   const isAllHere = (): void => {
-    if (!isLanding || !reading?.asked || pages.size > 0) return;
-    if (!cache.blocks(query.rowKey()).some(({ state }) => state === "loading")) {
-      finish(reading.failed.length === 0);
-    }
+    if (!isLanding || !reading?.asked || pages.size > 0 || isLoading()) return;
+    finish(reading.failed.length === 0);
   };
 
   /** The rows that are not busy go. True when the list is read again for it. */
