@@ -53,8 +53,11 @@ export default defineConfig(async () => ({
           [
             "babel-plugin-react-compiler",
             {
+              // What the published dist compiles, and the reference page as the examples app does.
               sources: (file: string) =>
-                file.replaceAll("\\", "/").includes("/packages/react/src/"),
+                /\/(packages\/react\/src|examples\/items-workbench)\//.test(
+                  file.replaceAll("\\", "/"),
+                ),
             },
           ],
         ],

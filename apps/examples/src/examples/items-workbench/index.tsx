@@ -146,6 +146,73 @@ declare global {
   }
 }
 
+/**
+ * The bulk bar over the selections of the lists on screen. A component of its own: a tick renders this
+ * bar, and not the page.
+ */
+const Selected = ({
+  apis,
+  panes,
+  opened,
+  server,
+  notify,
+}: {
+  apis: Workbench["apis"];
+  panes: readonly PaneKind[];
+  opened: ReadonlySet<PaneKind>;
+  server: ItemsServer;
+  notify: (message: string) => void;
+}) => {
+  const selections = {
+    standard: useSelectionSummary(apis.standard),
+    bank: useSelectionSummary(apis.bank),
+    ledger: useSelectionSummary(apis.ledger),
+  };
+  const selection = combine(panes.map((pane) => selections[pane]));
+  const [pending, setPending] = useState<"match" | "unmatch">();
+  const clearSelection = (): void => {
+    for (const pane of PANES) apis[pane].clearSelection();
+  };
+  /** The selected items of the lists on screen, for the server. */
+  const targetOf = async (): Promise<ActTarget | string> => {
+    const [first, second] = panes.map((pane) => apis[pane].getSelection());
+    const union = unionSelections(first!, second ?? Sel.fromIds<Item>([]));
+    if (union.kind === "ids") return { ids: union.ids };
+    if (union.kind === "filter") return { filter: union.expr };
+    const ids: string[] = [];
+    if (union.kind === "requires-materialisation") {
+      for (const pane of panes) {
+        const rows = await materialiseSelection(apis[pane], { limit: 5_000 });
+        if (rows.status !== "ready") return "The selection could not be read. Try again.";
+        ids.push(...rows.rows.map(getItemId));
+      }
+    }
+    return { ids };
+  };
+  const act = async (kind: "match" | "unmatch"): Promise<void> => {
+    setPending(kind);
+    const target = await targetOf();
+    const result = typeof target === "string" ? target : await server.act(kind, target);
+    if (typeof result === "string") notify(result);
+    else if (!result.ok) notify("The server did not answer. Nothing has been changed.");
+    else {
+      // The user's own change waits for no banner.
+      await Promise.all([...opened].map((pane) => apis[pane].applyPending()));
+      clearSelection();
+      notify(`${result.value.toLocaleString("en-GB")} items ${kind}d`);
+    }
+    setPending(undefined);
+  };
+  return (
+    <BulkBar
+      selection={selection}
+      pending={pending}
+      onAct={(kind) => void act(kind)}
+      onClear={clearSelection}
+    />
+  );
+};
+
 const params = () => new URLSearchParams(globalThis.location?.search);
 
 /**
@@ -326,48 +393,6 @@ export const ItemsWorkbenchExample = ({
   };
   const text = toShareString(view);
 
-  // ── Selection ──
-  const selections = {
-    standard: useSelectionSummary(standard),
-    bank: useSelectionSummary(bank),
-    ledger: useSelectionSummary(ledger),
-  };
-  const selection = combine(panes.map((pane) => selections[pane]));
-  const [pending, setPending] = useState<"match" | "unmatch">();
-  const clearSelection = (): void => {
-    for (const pane of PANES) apis[pane].clearSelection();
-  };
-  /** The selected items of the lists on screen, for the server. */
-  const targetOf = async (): Promise<ActTarget | string> => {
-    const [first, second] = panes.map((pane) => apis[pane].getSelection());
-    const union = unionSelections(first!, second ?? Sel.fromIds<Item>([]));
-    if (union.kind === "ids") return { ids: union.ids };
-    if (union.kind === "filter") return { filter: union.expr };
-    const ids: string[] = [];
-    if (union.kind === "requires-materialisation") {
-      for (const pane of panes) {
-        const rows = await materialiseSelection(apis[pane], { limit: 5_000 });
-        if (rows.status !== "ready") return "The selection could not be read. Try again.";
-        ids.push(...rows.rows.map(getItemId));
-      }
-    }
-    return { ids };
-  };
-  const act = async (kind: "match" | "unmatch"): Promise<void> => {
-    setPending(kind);
-    const target = await targetOf();
-    const result = typeof target === "string" ? target : await server.act(kind, target);
-    if (typeof result === "string") notify(result);
-    else if (!result.ok) notify("The server did not answer. Nothing has been changed.");
-    else {
-      // The user's own change waits for no banner.
-      await Promise.all([...opened].map((pane) => apis[pane].applyPending()));
-      clearSelection();
-      notify(`${result.value.toLocaleString("en-GB")} items ${kind}d`);
-    }
-    setPending(undefined);
-  };
-
   // ── Updates that wait ──
   const updatedAt = useRef<Record<PaneKind, number>>({ standard: 0, bank: 0, ledger: 0 });
   useEffect(() => {
@@ -489,12 +514,7 @@ export const ItemsWorkbenchExample = ({
           ))}
         </div>
         <div className="iw-bulk-place">
-          <BulkBar
-            selection={selection}
-            pending={pending}
-            onAct={(kind) => void act(kind)}
-            onClear={clearSelection}
-          />
+          <Selected apis={apis} panes={panes} opened={opened} server={server} notify={notify} />
         </div>
         {openPane === undefined ? null : (
           <SidePanel api={apis[openPane]} rowId={openIds[openPane]!} top={headerHeight} />

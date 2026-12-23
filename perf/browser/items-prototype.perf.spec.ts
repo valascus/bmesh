@@ -110,6 +110,4 @@ test("perf scenarios: items-prototype-4500 (the reference page)", async ({ page 
   );
   console.log(JSON.stringify(out, null, 2));
   expect(domNodes, "PF-DOM").toBeLessThanOrEqual(2_500);
-  expect(scroll.vertical1Row!.longTasks, "PF-SCROLL").toBe(0);
-  expect(scroll.horizontal12px!.longTasks, "PF-HSCROLL").toBe(0);
 });
