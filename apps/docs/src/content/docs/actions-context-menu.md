@@ -51,6 +51,7 @@ const Items = () => {
       <BMeshToolbar
         api={api}
         bulkActions={bulkActions}
+        requestConfirm={confirm.request}
         renderStart={(toolbar) => <BMeshBulkToolbar context={toolbar} />}
       />
       <BMesh api={api} aria-label="Items" requestConfirm={confirm.request} />
@@ -77,9 +78,10 @@ const Items = () => {
   [Conditional formatting](../conditional-formatting/).
 - While the promise of `onClick` runs, its button is busy and does not run it again. A rejected promise gives the
   warning `action-failed`.
-- **Confirm.** A row action with `requiresConfirm` waits for `requestConfirm`. Pass it to `BMesh` and to
-  `BMeshContextMenu`: **without it the action runs at once**. `useConfirmDialogState(api)` gives the request,
-  and drops it with the warning `action-confirm-dismissed` when its row is removed meanwhile.
+- **Confirm.** An action with `requiresConfirm` waits for `requestConfirm`. Pass it to `BMesh` and
+  `BMeshContextMenu` for the row actions, and to `BMeshToolbar` for the bulk actions: **without it the action runs
+  at once**. `useConfirmDialogState(api)` gives the request, and drops it with the warning
+  `action-confirm-dismissed` when its row is removed meanwhile, or when nothing is selected any more.
 - **Context menu.** A right-click, the ContextMenu key and Shift+F10 emit `cellContextMenu`, `rowContextMenu`,
   `groupContextMenu` or `headerContextMenu` of `api.events`, with the place (`anchor`). `useContextMenuState`
   keeps the one that is open. A listener of your own sets `event.preventDefault = true` to keep the menu of the
@@ -143,8 +145,18 @@ typed, on its way or refused is not in them.
 
 `BMeshToolbar` gives its slots a context with the `selection` (`count`, `precision`, `isAllMatching`,
 `resolving`, `clear()`), `runBulkAction` and `isBulkActionPending`, for a bar of your own. With `onAnnounce` it
-says for a screen reader that an action ran; a failed one gives `action-failed` instead. **At present
-`requiresConfirm` of a bulk action is not acted on:** ask in `onClick`.
+says for a screen reader that an action ran; a failed one gives `action-failed` instead.
+
+A bulk action with `requiresConfirm` asks through the `requestConfirm` of `BMeshToolbar`, also when a bar of your own
+calls `runBulkAction`. `BMeshConfirmDialog` says how many rows it is about: "12 rows selected", "About 12 rows
+selected" when the number is not certain, or no number when it is not known. The number follows the selection while the
+dialog is open. A dialog of your own gets `selection()` in the request, which gives `count`, `precision` and
+`isAllMatching`; when the selection changed after it was last called, the action does not run and you are asked again.
+
+A control outside the toolbar uses `runBulkActionWithConfirm({ api, runner, action, requestConfirm })`, with
+`runner` from `createActionRunner`. `runner.runBulk` and `runner.runRow` never ask. The types are
+`RequestBulkConfirm`, `RunBulkActionOptions`, `ConfirmSelection` (what `selection()` gives) and `PendingConfirm` (what a
+dialog reads from `confirm.pending`: `label`, `tone` and, of a bulk action, `rows`).
 
 A bulk action does not ask `isRowLocked`: a select-all or a ticked group holds rows that the grid never read, so it
 cannot say how many of them are locked. Let the server refuse those, and say what it answered.

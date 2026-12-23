@@ -71,6 +71,7 @@ export const BatteriesExample = () => {
       <BMeshToolbar
         api={api}
         bulkActions={bulkActions}
+        requestConfirm={confirm.request}
         onAnnounce={setLiveMessage}
         renderStart={(context) => <DefaultFilterChipBar context={context} />}
         renderEnd={(context) => <BMeshBulkToolbar context={context} />}

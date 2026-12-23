@@ -15,7 +15,10 @@ interface WarningEmitter {
 export interface ActionRunner<TRow> {
   /** Resolves `true` when the action's onClick completed, `false` when it threw or was skipped. */
   runRow(action: RowAction<TRow>, row: TRow, closeMenu: () => void): Promise<boolean>;
-  /** Resolves `true` when the action's onClick completed, `false` when it threw or was skipped. */
+  /**
+   * Resolves `true` when the action's onClick completed, `false` when it threw or was skipped. Does not
+   * ask: `runBulkActionWithConfirm` does.
+   */
   runBulk(
     action: BulkAction<TRow>,
     selection: Selection<TRow>,
