@@ -21,49 +21,43 @@ export const attachLongPress = (
 ): (() => void) => {
   const delayMs = options.delayMs ?? LONG_PRESS_MS;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let start: { x: number; y: number; target: Element } | undefined;
-  let nativeContextMenu = false;
+  let press: PointerEvent | undefined;
   let swallowClickUntil = 0;
-  const win = grid.ownerDocument.defaultView;
 
   const cancel = (): void => {
-    if (timer !== undefined) clearTimeout(timer);
-    timer = undefined;
-    start = undefined;
+    clearTimeout(timer);
+    press = undefined;
   };
 
-  const onDown = (event: Event): void => {
-    const e = event as PointerEvent;
-    if (e.pointerType === "mouse" || !(e.target instanceof Element)) return;
+  const onDown = (event: PointerEvent): void => {
+    const { clientX, clientY, pointerType, target } = event;
+    if (pointerType === "mouse" || !(target instanceof Element)) return;
     cancel();
-    nativeContextMenu = false;
-    const origin = { x: e.clientX, y: e.clientY, target: e.target };
-    start = origin;
+    press = event;
     timer = setTimeout(() => {
-      timer = undefined;
-      start = undefined;
-      if (nativeContextMenu || !origin.target.isConnected) return;
+      cancel();
+      if (!target.isConnected) return;
       swallowClickUntil = Date.now() + 700;
-      origin.target.dispatchEvent(
+      target.dispatchEvent(
         new MouseEvent("contextmenu", {
           bubbles: true,
           cancelable: true,
           composed: true,
           button: 2,
-          clientX: origin.x,
-          clientY: origin.y,
-          ...(win !== null ? { view: win } : {}),
+          clientX,
+          clientY,
+          view: grid.ownerDocument.defaultView,
         }),
       );
     }, delayMs);
   };
-  const onMove = (event: Event): void => {
-    if (start === undefined) return;
-    const e = event as PointerEvent;
-    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > MOVE_TOLERANCE_PX) cancel();
+  const onMove = ({ clientX, clientY }: PointerEvent): void => {
+    if (press && Math.hypot(clientX - press.clientX, clientY - press.clientY) > MOVE_TOLERANCE_PX)
+      cancel();
   };
+  /** The browser opened a menu itself (Android). */
   const onNativeContextMenu = (event: Event): void => {
-    if (event.isTrusted) nativeContextMenu = true;
+    if (event.isTrusted) cancel();
   };
   const onClick = (event: Event): void => {
     if (Date.now() > swallowClickUntil) return;

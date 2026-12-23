@@ -647,7 +647,9 @@ export const createFetchScheduler = <TRow>(
   };
 
   const checkSettled = (): void => {
-    if (!pendingPlanReason && !cancelGroupedPublish && !restarting()) ctx.deferred?.settled();
+    if (pendingPlanReason || cancelGroupedPublish || restarting()) return;
+    ctx.deferred?.settled();
+    ctx.settled?.();
   };
 
   /** After blocks landed: evict, project, publish, and plan again when the total changed. */
@@ -1293,15 +1295,15 @@ export const createFetchScheduler = <TRow>(
     syncWindowError(viewKey);
   };
 
+  const runPlan = (): void => {
+    planAndFetch();
+    checkSettled();
+  };
   const schedulePlan = (scrolled?: boolean): void => {
     if (!scrolled) calm = undefined;
     if (!ctx.isLive()) return;
     if (pendingPlanCancel) return;
-    pendingPlanCancel = tasks.frame(() => {
-      pendingPlanCancel = undefined;
-      planAndFetch();
-      checkSettled();
-    });
+    pendingPlanCancel = tasks.frame(runPlan);
   };
   const cancelPlan = (): void => {
     pendingPlanCancel?.();
@@ -1317,7 +1319,7 @@ export const createFetchScheduler = <TRow>(
   const scheduleQueryPlan = (): void => {
     schedulePlan();
     if (!ctx.isLive() || startPending || queryPlannedThisFrame || pendingQueryPlanCancel) return;
-    pendingQueryPlanCancel = tasks.microtask(planAndFetch);
+    pendingQueryPlanCancel = tasks.microtask(runPlan);
   };
 
   const initial = (): void => {
@@ -1531,7 +1533,7 @@ export const createFetchScheduler = <TRow>(
         const loaded = query.isGrouped()
           ? deps.groups().hasRoot()
           : blockCache.blocks(query.rowKey()).length > 0;
-        if (loaded) planAndFetch();
+        if (loaded) runPlan();
         else initial();
       });
     },

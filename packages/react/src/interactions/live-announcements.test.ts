@@ -145,6 +145,13 @@ describe("rangeCellCount", () => {
       ),
     ).toBe(9);
   });
+
+  it("is 1 when a corner is not on display", () => {
+    const at = (rowId: string, columnId: string) => ({ rowId, columnId });
+    for (const focus of [at("gone", "c1"), at("r1", "gone")]) {
+      expect(rangeCellCount({ anchor: at("r2", "c2"), focus }, ["r1", "r2"], ["c1", "c2"])).toBe(1);
+    }
+  });
 });
 
 describe("createDebouncedAnnouncer", () => {

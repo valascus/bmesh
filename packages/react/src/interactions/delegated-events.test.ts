@@ -18,7 +18,7 @@ const manualClock = () => {
     frames.clear();
     for (const cb of pending) cb();
   };
-  return { clock, flush, pending: () => frames.size };
+  return { clock, flush };
 };
 
 describe("delegated events (Grid element)", () => {
@@ -41,32 +41,21 @@ describe("delegated events (Grid element)", () => {
     const grid = document.createElement("div");
     const add = vi.spyOn(grid, "addEventListener");
     const remove = vi.spyOn(grid, "removeEventListener");
-    const { clock, pending } = manualClock();
     const noop = () => {};
-    const detach = attachDelegatedEvents(
-      grid,
-      {
-        pointerdown: noop,
-        pointermove: noop,
-        pointerup: noop,
-        pointercancel: noop,
-        click: noop,
-        dblclick: noop,
-        contextmenu: noop,
-        keydown: noop,
-        copy: noop,
-        paste: noop,
-        focusin: noop,
-        focusout: noop,
-      },
-      clock,
-    );
-    expect(add).toHaveBeenCalledTimes(12);
-    grid.dispatchEvent(new Event("pointermove"));
-    expect(pending()).toBe(1);
+    const detach = attachDelegatedEvents(grid, {
+      pointerdown: noop,
+      click: noop,
+      dblclick: noop,
+      contextmenu: noop,
+      keydown: noop,
+      copy: noop,
+      paste: noop,
+      focusin: noop,
+      focusout: noop,
+    });
+    expect(add).toHaveBeenCalledTimes(9);
     detach();
-    expect(remove).toHaveBeenCalledTimes(12);
-    expect(pending()).toBe(0);
+    expect(remove).toHaveBeenCalledTimes(9);
   });
 
   it("the executor unsubscribes from the api and detaches the Grid element on unmount", () => {

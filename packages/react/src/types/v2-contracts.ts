@@ -121,11 +121,14 @@ export interface InteractionEvents<TRow> {
   }>;
   /**
    * Fires for a `delete` patch. For the open row it also fires when a revalidation (`refresh`,
-   * `applyPending`, `query-changed`) settles and the id is in no block that revalidation fetched: the
-   * grid then issues one request `aux: "resolve-row"` (`id-in([id]) ∧ effective filter ∧ search`,
-   * limit 1). Empty → `rowRemoved`. Found → the open row object is refreshed and the panel stays.
-   * An adapter without `id-in`: after `query-changed` → `rowRemoved`; after `refresh`/`applyPending`
-   * → the panel stays on the last known row.
+   * `invalidate` by the app or the adapter, `applyPending`, `query-changed`) settles and the id is in no
+   * block that revalidation fetched: the grid then issues one request `aux: "resolve-row"`
+   * (`id-in([id]) ∧ effective filter ∧ search`, limit 1). Empty → `rowRemoved`. Found → the open row
+   * object is refreshed and the panel stays. The invalidate that a live patch causes in a grouped view
+   * asks nothing: a delete patch says so itself.
+   * An adapter without `id-in`: after a change of the filter, the search or the params → `rowRemoved`;
+   * after anything else, also a sort, `groupBy` or aggregations (they cannot take a row away) → the
+   * panel stays on the last known row. (DV-08-99, DV-08-100.)
    */
   readonly rowRemoved: Observable<{ readonly rowIds: readonly string[] }>;
   readonly columnsChange: Observable<{

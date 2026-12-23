@@ -211,7 +211,7 @@ export type { OutputType } from "./export/cell-text";
 export { sanitizeFormula } from "./export/sanitize-formula";
 export { blockExport } from "./export/block-export";
 export { exportFormatsOf } from "./export/export-formats";
-export { readCells, rememberCorners } from "./export/read-cells";
+export { readCells } from "./export/read-cells";
 export type { ReadCellsOptions, ReadCellsResult } from "./export/read-cells";
 export { COPIED_TYPE, isCopiedCells, pastedCell, splitCopied } from "./export/copied-text";
 export type { BlockExportOptions } from "./export/block-export";
@@ -560,6 +560,8 @@ export type {
   RowClickPolicy,
 } from "./interaction/interaction-options";
 export { createInteractionHost, interactionOf } from "./interaction/open-row";
+export { trackOpenRow } from "./interaction/track-open-row";
+export type { OpenRowModel, RowRemovedEvent } from "./interaction/track-open-row";
 export type {
   CellActivateEvent,
   EditRejectedEvent,

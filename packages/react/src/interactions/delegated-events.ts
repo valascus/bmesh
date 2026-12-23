@@ -1,18 +1,13 @@
 /**
  * Delegated listeners on the Grid element (master plan §6.3, §8.20, D-5): one set per grid for
  * pointer, click, dblclick, contextmenu, keydown, copy, paste and focusin/out, shared by the
- * header and body. Pointermove during a drag is coalesced to one call per frame (PF-DRAG ≤ 1
- * commit/frame).
+ * header and body. What follows a press is in `range-drag.ts`: that listens to the document.
  */
 
 import { listen } from "./listen";
 
 export interface DelegatedHandlers {
   readonly pointerdown?: (event: PointerEvent) => void;
-  /** Coalesced: called at most once per animation frame with the latest event. */
-  readonly pointermove?: (event: PointerEvent) => void;
-  readonly pointerup?: (event: PointerEvent) => void;
-  readonly pointercancel?: (event: PointerEvent) => void;
   readonly click?: (event: MouseEvent) => void;
   readonly dblclick?: (event: MouseEvent) => void;
   readonly contextmenu?: (event: MouseEvent) => void;
@@ -73,33 +68,4 @@ export const coalescePerFrame = <T>(
 export const attachDelegatedEvents = (
   grid: HTMLElement,
   handlers: DelegatedHandlers,
-  clock?: FrameClock,
-): (() => void) => {
-  const move = handlers.pointermove
-    ? coalescePerFrame<PointerEvent>(handlers.pointermove, clock)
-    : undefined;
-  const { pointerup, pointercancel, ...others } = handlers;
-  const stopListening = listen(
-    grid,
-    Object.entries({
-      ...others,
-      pointermove: move,
-      pointerup:
-        pointerup &&
-        ((event: PointerEvent) => {
-          move?.flush();
-          pointerup(event);
-        }),
-      pointercancel:
-        pointercancel &&
-        ((event: PointerEvent) => {
-          move?.cancel();
-          pointercancel(event);
-        }),
-    }),
-  );
-  return () => {
-    move?.cancel();
-    stopListening();
-  };
-};
+): (() => void) => listen(grid, Object.entries(handlers));

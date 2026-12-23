@@ -34,6 +34,7 @@ describe("parts that a grid bundles only when it uses them", () => {
       expect(modules.get(`${CORE}rows/child-rows.ts`) ?? 0).toBe(0);
       expect(modules.get(`${CORE}view-state/view-state-controller.ts`) ?? 0).toBe(0);
       expect(modules.get(`${CORE}totals/totals.ts`) ?? 0).toBe(0);
+      expect(modules.get(`${CORE}interaction/track-open-row.ts`) ?? 0).toBe(0);
       expect(modules.get(`${CORE}totals/format-total.ts`) ?? 0).toBe(0);
       expect(modules.get("packages/react/src/components/totals-footer.tsx") ?? 0).toBe(0);
       expect(modules.get(`${CORE}export/block-export.ts`) ?? 0).toBe(0);

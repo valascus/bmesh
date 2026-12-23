@@ -9,6 +9,7 @@ import type {
 } from "../query/query-surface-model";
 import type { AggregateValue } from "../aggregates/aggregates";
 import type { TotalsApi, TotalsModel } from "../totals/totals-model";
+import type { OpenRowModel, RowRemovedEvent } from "../interaction/track-open-row";
 import type { AdapterCapabilities, ExportFormat } from "../adapter/capabilities";
 import type { AdapterResult } from "../adapter/errors";
 import type { ExportDataResult } from "../adapter/export-request";
@@ -177,6 +178,12 @@ export interface CreateGridOptions<TRow> {
    */
   totals?: TotalsModel;
   /**
+   * What becomes of the row in the app's panel: `trackOpenRow()`. It adds `api.events.rowRemoved`, and asks
+   * for the open row when a refresh or a query change did not bring it. Without it the grid keeps the row
+   * object of the open row, and the code is not bundled.
+   */
+  openRow?: OpenRowModel;
+  /**
    * Exports that the grid reads itself, in blocks: `blockExport()`. Without it `exportData` can write the
    * loaded rows, and needs `Adapter.exportRows` for the others.
    */
@@ -325,6 +332,15 @@ export interface GridApi<TRow>
    * `copier` option.
    */
   copyCells?(options?: CopyCellsOptions): Promise<CopyCellsResult>;
+  /**
+   * @internal Of the `copier` option. Asked in each frame of a drag of a cell range, with the pointer event
+   * that began it and the last one: scrolls when the pointer is near an edge.
+   */
+  _dragAt?(
+    began: unknown,
+    last: unknown,
+  ): /** The element there; `isScrolling`: ask again in the next frame. */
+    { readonly target: unknown; readonly isScrolling?: true } | undefined;
   getLastChange(rowId: string, columnId: string): LastChange | undefined;
 
   /**
@@ -362,6 +378,12 @@ export interface GridApi<TRow>
      * dropped and what it ignored. Only with the `viewState` option.
      */
     viewApplied?: Observable<AppliedView>;
+    /**
+     * Rows that are gone: deleted by a live patch (all of one flush at once, when it is applied). For the
+     * open row also when it is no longer in the query, or on the server, after `refresh()`,
+     * `invalidate()`, `applyPending()` or a query change. Only with the `openRow` option.
+     */
+    rowRemoved?: Observable<RowRemovedEvent>;
   };
 
   /** Commits immediately; `{ debounce: true }` (filter editors) waits `filterDebounceMs`. */

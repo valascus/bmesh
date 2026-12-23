@@ -443,7 +443,8 @@ const useAnnouncements = <TRow,>(
       events.cellRangesChange.subscribe(({ cellRanges: [range] }) => {
         if (range === undefined) return;
         const current = api.getSnapshot();
-        const cellCount = rangeCellCount(range, current.rowIdByIndex, getVisibleColumnIds(current));
+        const displayed = { indexOf: (id: string) => api._displayRows().indexOf(id) ?? -1 };
+        const cellCount = rangeCellCount(range, displayed, getVisibleColumnIds(current));
         debounced.announce(format({ kind: "rangeSelected", cellCount }));
       }),
     ];

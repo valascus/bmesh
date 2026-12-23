@@ -23,7 +23,7 @@ import type { Range } from "../adapter/query";
 import type { Block, BlockCacheCore, BlockScope } from "../fetch/block-cache";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { GridApi } from "../grid/grid-api";
-import { changesMatch } from "./names-field";
+import { changesMatch, namesField } from "./names-field";
 import { reportContradictions } from "./patch-check";
 import { isRestart } from "../fetch/flights";
 import { countOf } from "../fetch/short-page";
@@ -106,7 +106,7 @@ const countIn = ({ values, log, reread }: Pick<Waiting<unknown>, "reread"> & Siz
 const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): DeferredLive<TRow> => {
   const { ctx, fetch, groupTree, live, query, selection, store } = deps;
   /** The api without the option, from {@link DeferredLive.extend} on. */
-  let base: Pick<GridApi<TRow>, "clearHighlight" | "getLoadedRows" | "highlight">;
+  let base: Pick<GridApi<TRow>, "clearHighlight" | "getLoadedRows" | "highlight" | "setCellRanges">;
   const { getRowId } = ctx;
   const { changedHighlight = DEFAULT_HIGHLIGHT, maxPending = 5_000 } = options;
   const tasks = createTaskScope(ctx.scheduler);
@@ -792,6 +792,16 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       waiting.reread !== undefined ||
       bandsHeld ||
       (grouped ? all.some(({ patch }) => patch.kind !== "group-update") : !certain);
+    // Rows came, went or moved, or may have: other ones are between the corners of a cell range.
+    const isRegrouped = ({ patch }: Pick<WaitingPatch<TRow>, "patch">): boolean =>
+      patch.kind !== "group-update" && namesField(patch, query.rowKey());
+    if (
+      waiting.log.length > 0 ||
+      waiting.reread ||
+      (grouped && [...waiting.values.values()].some(isRegrouped))
+    ) {
+      base.setCellRanges([]);
+    }
     movers = moved;
     const { since, reread: wanted } = take();
     // Pages on their way, or waiting for each other, are of the list of before.

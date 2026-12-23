@@ -123,6 +123,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
     () => ({
       openRowId: openRowOf(api as GridApi<unknown>),
       isSelected: api.isRowSelected,
+      rowIndexOf: (rowId) => api._displayRows().indexOf(rowId),
     }),
   );
 
@@ -221,6 +222,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
     const pending: (() => void)[] = [];
     const previous = seen;
     seen = api.getSnapshot();
+    if (seen === previous) selectorSnapshot = undefined; // the open row, which is not in it
     const sameWords = messages === seen.messages && locale === seen.locale;
     ({ messages, locale } = seen);
     // A focus move changes the state of two rows at most, and no structure.
@@ -249,7 +251,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
         }
       }
       // A cell range is drawn between the rows of the window that hold its corners.
-      if (!scrolled || seen.cellRanges)
+      if (!scrolled || seen.cellRanges?.length)
         rowState.publish(
           isFocusMove
             ? [previous.focusedCell?.rowId ?? "", seen.focusedCell?.rowId ?? ""]
@@ -271,6 +273,8 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       }
     }
     for (const listener of pending) listener();
+    // R-PRO-04: it ends with the column or the row of a corner.
+    if (rowState.isRangeLost()) api.setCellRanges([]);
   };
 
   let unsubscribeOpenRow: (() => void) | undefined;
@@ -278,7 +282,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
   const hold = (off: () => void): (() => void) => {
     listenerCount += 1;
     if (unsubscribeApi === undefined) {
-      seen = undefined; // publications went by unheard
+      seen = selectorSnapshot = undefined; // publications went by unheard
       unsubscribeApi = api.subscribe(onSnapshot, { render: true });
       // An open-row change re-publishes row state (only the old and new open rows re-render).
       unsubscribeOpenRow = interactionOf(api).subscribeOpenRow(onSnapshot);

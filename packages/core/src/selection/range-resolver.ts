@@ -489,13 +489,23 @@ export const resolveRange = async <TRow>(
   api: GridApi<TRow>,
   anchor: RangeEndpoint,
   focus: RangeEndpoint,
-  { limit = 1000, signal }: ResolveRangeOptions = {},
+  options: ResolveRangeOptions = {},
 ): Promise<RangeResult> => {
   const host = selectionHostOf(api, "resolveRange");
-  if (!host.ok) return failed(host.error);
-  const run = host.value.startRange(false, signal);
   const tops = api.getKeepOnTopIds?.();
-  const result = await resolve(host.value, run, anchor, focus, limit, tops);
+  return host.ok ? resolveOn(host.value, anchor, focus, options, tops) : failed(host.error);
+};
+
+/** @internal The same for a host that says itself which rows are loaded. */
+export const resolveOn = async <TRow>(
+  host: SelectionHost<TRow>,
+  anchor: RangeEndpoint,
+  focus: RangeEndpoint,
+  { limit = 1000, signal }: ResolveRangeOptions = {},
+  tops?: readonly string[],
+): Promise<RangeResult> => {
+  const run = host.startRange(false, signal);
+  const result = await resolve(host, run, anchor, focus, limit, tops);
   run.end();
   return result;
 };

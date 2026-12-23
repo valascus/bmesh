@@ -70,6 +70,25 @@ listeners on the Grid element handles header and body keys.
 | Alt+ArrowDown                     | open the column menu                                          | —                                                                              | —                             |
 | ContextMenu / Shift+F10           | header menu                                                   | row menu                                                                       | group menu                    |
 
+### Cell ranges
+
+A drag over cells, Shift+click and Shift with an arrow, Page, Home or End key make a rectangular range
+(`snapshot.cellRanges`). Its first corner stays, the other one moves; Shift+click without a range starts at the
+focused cell. With `rowClick: "replace"` a Shift+click selects the rows as well.
+
+The press sets the range, a drag moves its other corner. It ends when the pointer is released, also outside of
+the window, on Escape (which then does what `escape` says), and when the window loses the focus. The right button
+starts no range and keeps the one that is there, for a menu that copies it.
+
+With `copier: cellCopy()` a drag near an edge of the visible part of the body scrolls: rows and columns, at most 20
+rows a second, and the rows are read as for any other scroll. Without it a drag ends at the rows on screen, because
+a longer range could not be copied.
+
+The range is cleared when other rows are between its corners: by a change of the query, `refresh({ mode: "reset" })`,
+`setAdapter()`, a group that opens or closes, and an `applyPending()` that brings, removes or moves rows, also to
+another group. It is cleared as well when the row or the column of a corner goes away. A plain refresh, a live value
+and a scroll do not clear it: the rows of its corners stay loaded as long as it is there.
+
 Banner, empty, no-results and error rows are one-cell rows in the order: arrow down from the header
 to reach them and press Enter to run their action (Try again, Clear filters). With more than one
 control, Enter enters **widget mode**, and Escape leaves it. An open editor takes every key first.
@@ -113,6 +132,57 @@ openRow.getOpenRowData(); // captured at open, refreshed by every fetch carrying
 
 The panel is app UI: close it when the row disappears, and return focus with
 `api.focusCell(openRowId)`. The finance pane keeps opening details on double-click (`rowDoubleClick`).
+
+### A panel that follows the row
+
+Pass `openRow: trackOpenRow()` (an `OpenRowModel`) to `useGridApi` or `createGrid`. It adds
+`api.events.rowRemoved` (`RowRemovedEvent`), and keeps the row object of the panel up to date when the
+row is far outside of the loaded window. Without the option none of this is bundled, and a refresh says
+nothing about a row that it did not read.
+
+```tsx
+import { useEffect, useSyncExternalStore } from "react";
+import { interactionOf, trackOpenRow, type GridApi, type OpenRowModel } from "@bmesh/core";
+import { useGridApi, useGridSelector } from "@bmesh/react";
+
+const openRow: OpenRowModel = trackOpenRow();
+const api = useGridApi<Row>({ adapter, getRowId, openRow });
+
+const Panel = ({ api }: { api: GridApi<Row> }) => {
+  const id = useGridSelector(api, (s) => s.openRowId);
+  // Renders when the values of this row change, and not with the grid.
+  const row = useSyncExternalStore(
+    (listener) => (id === undefined ? () => {} : api.subscribeRow(id, listener)),
+    () => interactionOf(api).getOpenRowData(),
+  );
+  useEffect(
+    () =>
+      api.events.rowRemoved?.subscribe(({ rowIds }) => {
+        const host = interactionOf(api);
+        if (rowIds.includes(host.getOpenRow() ?? "")) host.setOpenRow(undefined);
+      }),
+    [api],
+  );
+  return row ? <Details row={row} /> : null;
+};
+```
+
+`rowRemoved` names every row that a live patch deletes, once the delete is applied: at once, or with
+`applyPending()`. The rows of one flush come in one event. For the open row it also fires in the cases below.
+
+| What happened                                                                                           | The open row was read again | It was not                                                   |
+| ------------------------------------------------------------------------------------------------------- | --------------------------- | ------------------------------------------------------------ |
+| `refresh()`, `invalidate()` of the app or the adapter, or an `applyPending()` that reads the rows again | nothing                     | one request; `rowRemoved` when the server does not return it |
+| A query change (filter, search, params, sort, groups, a view that is applied)                           | nothing                     | the same, with the new filter, search and params             |
+| A scroll, an expansion, a live patch, stop and start                                                    | nothing                     | nothing                                                      |
+| `setAdapter()`                                                                                          | nothing                     | nothing: the panel keeps the last known row                  |
+
+The request has the reason `aux: "resolve-row"`, goes out after the refresh has settled, and is never
+sent twice for the same cause. When it fails, the panel stays as it is; one that nobody answers is given up
+after 10 seconds when there is a new cause. With an adapter that cannot filter by id, a change of the filter, the
+search or the params fires `rowRemoved` when the row is not loaded. A sort, groups and a refresh do not: they
+cannot take a row away. The lines of a parent row and pinned rows are not rows of the query, so the grid never asks
+for them.
 
 ## Row state channel
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BMesh, useGridApi } from "@bmesh/react";
+import { BMesh, useGridApi, cellCopy } from "@bmesh/react";
 import "./styles";
 import {
   columns,
@@ -21,7 +21,9 @@ import { ExampleShell, GridFrame } from "./example-shell";
 export const StickyPinnedExample = () => {
   const [adapter] = useState(() => makeAdapter({ rows: largeRows, columns }));
   const rowsRef = useRef<readonly Row[]>(largeRows);
+  const [copier] = useState(() => cellCopy());
   const api = useGridApi<Row>({
+    copier,
     adapter,
     getRowId,
     pinnedTop: pinnedTopRows,
