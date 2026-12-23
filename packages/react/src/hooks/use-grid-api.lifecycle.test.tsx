@@ -3,7 +3,7 @@
 import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { Activity, StrictMode, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createRequestScheduler, type Adapter, type GridApi } from "@bmesh/core";
+import { createRequestScheduler, densityOf, type Adapter, type GridApi } from "@bmesh/core";
 import { BMesh } from "../components/bmesh";
 import { gridOptionsOf } from "./grid-options";
 import { stubViewportSize, type ViewportStub } from "./test-viewport";
@@ -270,7 +270,7 @@ describe("useGridApi option classes (§7.6)", () => {
       { initialProps: { enabled: false } },
     );
     const api = result.current;
-    const channel = gridOptionsOf(api);
+    const density = densityOf(api);
     const runSetters = (amount: number) => {
       expect(api.setSort([{ field: "amount", direction: "desc" }]).ok).toBe(true);
       expect(
@@ -280,9 +280,9 @@ describe("useGridApi option classes (§7.6)", () => {
         } as never).ok,
       ).toBe(true);
       expect(api.setColumnWidth("amount", 120 + amount).ok).toBe(true);
-      expect(channel.set("look", { banded: amount % 2 === 0 }).ok).toBe(true);
+      expect(density.setLook({ banded: amount % 2 === 0 }).ok).toBe(true);
       // Controlled-option precedence: the prop is the only writer.
-      const rejected = channel.set("density", { rowHeight: 40 });
+      const rejected = density.setDensity({ rowHeight: 40 });
       expect(rejected.ok).toBe(false);
       expect(!rejected.ok && rejected.error.kind).toBe("validation");
       expect(!rejected.ok && rejected.error.code).toBe("controlled-option");
@@ -308,7 +308,7 @@ describe("useGridApi option classes (§7.6)", () => {
       await settleReal();
     });
     expect(stats.requests).toBe(1);
-    expect(channel.get("density")).toEqual({ rowHeight: 28 });
+    expect(density.getDensity().rowHeight).toBe(28);
   });
 
   it("an uncontrolled option accepts the setter; a read-once change warns once", async () => {
@@ -325,8 +325,9 @@ describe("useGridApi option classes (§7.6)", () => {
       { initialProps: { cache: 100 } },
     );
     const channel = gridOptionsOf(result.current);
-    expect(channel.set("density", { rowHeight: 40 }).ok).toBe(true);
-    expect(channel.get("density")).toEqual({ rowHeight: 40 });
+    const density = densityOf(result.current);
+    expect(density.setDensity({ rowHeight: 40 }).ok).toBe(true);
+    expect(density.getDensity().rowHeight).toBe(40);
     rerender({ cache: 100 });
     expect(warn).not.toHaveBeenCalled();
     rerender({ cache: 200 });

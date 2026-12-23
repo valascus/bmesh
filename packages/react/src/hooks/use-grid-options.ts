@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from "react";
 import type { GridApi } from "@bmesh/core";
 import type { GridPart } from "../types/v2-contracts";
-import { gridOptionsOf, type GridOptionValues } from "./grid-options";
+import { gridOptionsOf } from "./grid-options";
 
 const useChannelValue = <TRow, T>(api: GridApi<TRow>, read: () => T): T =>
   useSyncExternalStore(gridOptionsOf(api).subscribe, read, read);
@@ -17,9 +17,3 @@ export const usePortalContainer = <TRow>(api: GridApi<TRow>): HTMLElement | null
 /** Resolved `getTestId(part)` (T-CP-08). */
 export const useTestId = <TRow>(api: GridApi<TRow>, part: GridPart): string | undefined =>
   useChannelValue(api, () => gridOptionsOf(api).testId(part));
-
-/** A controlled-by-value option (density, look, ...). */
-export const useGridOption = <TRow, K extends "density" | "look">(
-  api: GridApi<TRow>,
-  name: K,
-): GridOptionValues<TRow>[K] => useChannelValue(api, () => gridOptionsOf(api).get(name));
