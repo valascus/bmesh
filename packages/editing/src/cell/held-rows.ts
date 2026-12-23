@@ -375,6 +375,10 @@ const create = <TRow>(
   /** Not `isWhole`: a walk by cursor failed on its way, and what it read is newer than the rest. */
   const finish = (isWhole: boolean): void => {
     const { since, landed, keepsBusy, asked } = reading!;
+    // With those whose save was on its way meanwhile: the pages are from before it or after it.
+    const own = moved.get(query.rowKey()) ?? new Map<string, number>();
+    const ended = [...own].flatMap(([rowId, at]) => (at > since ? [rowId] : []));
+    const crossing = new Set([...going, ...saving(), ...ended]);
     unsure.clear();
     if (asked > 1) for (const rowId of saving()) unsure.add(rowId);
     reading = undefined;
@@ -382,12 +386,11 @@ const create = <TRow>(
     if (isWhole && !keepsBusy) apart.clear();
     for (const block of blocks()) {
       if (block.landed > landed) continue;
-      older.set(block, { landed: block.landed, by: byOf(block) + going.size });
+      older.set(block, { landed: block.landed, by: byOf(block) + crossing.size });
     }
     if (isWhole) {
       takeOut(new Set([...going].filter((rowId) => !apart.has(rowId))));
-      const own = moved.get(query.rowKey());
-      for (const [rowId, at] of own ?? []) if (at <= since) own!.delete(rowId);
+      for (const [rowId, at] of own) if (at <= since) own.delete(rowId);
     }
     version += 1;
     show(() => deps.projection().republish());
