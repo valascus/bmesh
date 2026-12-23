@@ -109,7 +109,8 @@ const readFacts = <TRow>(api: GridApi<TRow>): ColumnFacts => {
       alwaysShown:
         visible &&
         (shownForItems ||
-          visibleCount === 1 || (column.kind === "schema" && column.column.lockVisible === true)),
+          visibleCount === 1 ||
+          (column.kind === "schema" && column.column.lockVisible === true)),
       shownForItems,
       pinnedByDefinition: pin !== undefined,
     };

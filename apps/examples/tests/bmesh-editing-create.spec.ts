@@ -117,12 +117,10 @@ test("T-PX-16 paste from a sheet: rows and values, what is wrong, and 600 rows",
     void document.body.offsetHeight;
     return [handled, drawn, performance.now() - start];
   });
-  test
-    .info()
-    .annotations.push({
-      type: "600 rows: handled, drawn, laid out (ms)",
-      description: String(spent),
-    });
+  test.info().annotations.push({
+    type: "600 rows: handled, drawn, laid out (ms)",
+    description: String(spent),
+  });
   await expect(drafts(page)).toHaveCount(500);
   await expect(said(page)).toContainText("Only the first 500 rows were pasted");
   // The list still has its room, and the last item can be reached.
@@ -236,7 +234,8 @@ test("T-CR-03 a hidden required column shows with the items, and T-CR-15 above a
   await expect(field(page, 0, "payee")).toBeFocused();
   await page.keyboard.type("Acme");
   await button(page, "Create").click();
-  await expect(said(page)).toHaveText("1 item created. 1 is hidden by the search or filters");
+  await expect(said(page)).toHaveText("1 is hidden by the search or filters");
+  await expect(page.locator("output")).toHaveText("Created 1");
   await expect(page.getByRole("columnheader", { name: "Payee" })).toHaveCount(0);
   expect(await firstIds(page, 1)).toEqual(["INV-1001"]);
 });

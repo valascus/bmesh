@@ -212,6 +212,18 @@ describe("BMeshColumnMenu", () => {
     ).toBe("true");
   });
 
+  it("T-CR-03, E-160 says that a column shows while items are created", () => {
+    const api = makeApi();
+    api._setDrafts({ count: 1, forcedVisibleColumns: ["status"] });
+    const context = makeContext({ api, column: columnOf(api, "status"), label: "Status" });
+    render(<BMeshColumnMenu context={context} defaultOpen />);
+    expect(
+      screen
+        .getByRole("menuitem", { name: "Hide column (shown while you create items)" })
+        .getAttribute("aria-disabled"),
+    ).toBe("true");
+  });
+
   it("T-CP-28 a move is counted among the visible columns", async () => {
     const api = makeApi([
       { id: "note", field: "id", type: "string", header: "Note" },

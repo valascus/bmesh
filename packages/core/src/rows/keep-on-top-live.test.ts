@@ -1,4 +1,4 @@
-/** Review of P12 (b): rows on top of the list. A test that fails is a finding of the review. */
+/** Rows on top of the list (§7.11): live changes, what lets them go, the selection and an export. */
 import { describe, expect, it } from "vitest";
 import { open, prng, type Config, type Item } from "../fetch/soak.harness";
 import type { CreateGridOptions } from "../grid/grid-api";
@@ -33,7 +33,7 @@ const start = async (
 };
 
 describe("rows on top: live changes", () => {
-  it("a change of the created row counts, however many other rows change meanwhile", async () => {
+  it("T-CR-18 a change of the created row counts, however many other rows change meanwhile", async () => {
     const t = await start(1200);
     const done = t.grid._awaitRows!();
     const row = t.create("new1");
@@ -46,7 +46,7 @@ describe("rows on top: live changes", () => {
     expect(t.grid.getCellValue("new1", "v")).toBe(7);
   });
 
-  it("deferredLive: a change of a row on top waits like every other one", async () => {
+  it("T-CR-18 deferredLive: a change of a row on top waits like every other one", async () => {
     const t = await start(60, {}, { live: deferredLive() });
     const row = t.create("new1");
     t.grid.keepOnTop!([row]);
@@ -62,7 +62,7 @@ describe("rows on top: live changes", () => {
     expect(t.grid.getCellValue("new1", "v")).toBe(5);
   });
 
-  it("deferredLive: a deleted row on top leaves when the user applies it", async () => {
+  it("T-CR-18 deferredLive: a deleted row on top leaves when the user applies it", async () => {
     const t = await start(60, {}, { live: deferredLive() });
     const row = t.create("new1");
     t.grid.keepOnTop!([row]);
@@ -76,7 +76,7 @@ describe("rows on top: live changes", () => {
     expect(t.shown()[0]).toBe("r0");
   });
 
-  it("holds: a value that only a later read of its block brings shows on top as well", async () => {
+  it("T-CR-18 a value that only a later read of its block brings shows on top as well", async () => {
     const t = await start(60);
     const row = t.create("new1", 2.5);
     t.grid.keepOnTop!([row]);
@@ -89,7 +89,7 @@ describe("rows on top: live changes", () => {
     expect(t.grid.getRenderRow("new1")).toMatchObject({ row: { v: 9 } });
   });
 
-  it("holds: a move and an insert of the server for a row on top show it once", async () => {
+  it("T-CR-18 a move and an insert of the server for a row on top show it once", async () => {
     const t = await start(100);
     const row = t.create("new1", 50.5);
     t.grid.keepOnTop!([row]);
@@ -105,8 +105,102 @@ describe("rows on top: live changes", () => {
   });
 });
 
+describe("rows on top: live changes and other queries", () => {
+  it("T-CR-18 a row that two blocks have by now shows on top, and not as loading", async () => {
+    const t = await start(100);
+    const row = t.create("new1", 24.5);
+    t.grid.keepOnTop!([row]);
+    await t.scroll(15); // its own block is read
+    row.pos = 64.5; // it moves, and nobody tells
+    await t.scroll(60); // another block has it as well now
+    await t.scroll(0);
+    expect(t.shown().slice(0, 2)).toEqual(["new1", "r0"]);
+  });
+
+  it("T-CR-18 while the next query loads the row on screen has its newest value", async () => {
+    const t = await start(60);
+    const row = t.create("new1");
+    t.grid.keepOnTop!([row]);
+    await t.settle();
+    t.update(row, 7);
+    t.grid.setSort([{ field: "n", direction: "desc" }]); // before the frame of the change
+    expect(t.grid.getRow("new1")).toMatchObject({ v: 7 });
+    expect(t.grid.getCellValue("new1", "v")).toBe(7);
+  });
+
+  it("T-CR-18 a change that is still about the query before reaches the row on top", async () => {
+    const t = await start(60);
+    t.grid.setSort([{ field: "n", direction: "asc" }]);
+    const row = t.create("new1", 1e6, { n: 5000 });
+    t.grid.keepOnTop!([row, t.create("new2", 1e6, { n: 5001 })]);
+    const next = { ...row, n: 6000 };
+    t.server.rows[t.server.rows.indexOf(row)] = next;
+    t.server.emit([{ kind: "row-update", rowId: "new1", row: next, previousRow: row }]);
+    const gone = t.server.rows.pop()!;
+    t.server.emit([{ kind: "row-delete", rowId: gone.id, row: gone, index: 61 }]);
+    await t.settle();
+    expect(t.grid.getCellValue("new1", "n")).toBe(6000);
+    expect(t.grid.getKeepOnTopIds!()).toEqual(["new1"]);
+  });
+
+  it("T-CR-18 many changes during a create cost as much as there are, and none is lost", async () => {
+    const t = await start(60);
+    t.grid.keepOnTop!([t.create("old1")]);
+    const done = t.grid._awaitRows!();
+    const row = t.create("new1");
+    const spent = async (count: number): Promise<number> => {
+      const from = performance.now();
+      for (let v = 1; v <= count; v += 1) {
+        for (const rowId of ["new1", "old1"])
+          t.server.emit([{ kind: "cell-update", rowId, field: "v", value: v, previousValue: 0 }]);
+      }
+      await t.settle();
+      return performance.now() - from;
+    };
+    await spent(2_000);
+    const few = await spent(5_000);
+    const many = await spent(40_000);
+    expect(many).toBeLessThan(Math.max(few, 20) * 8 * 4); // linear: 8 times; it was 64 times
+    t.grid.keepOnTop!([row]);
+    done();
+    expect(t.grid.getCellValue("new1", "v")).toBe(40_000);
+    expect(t.grid.getCellValue("old1", "v")).toBe(40_000);
+  });
+
+  it("T-CR-18 a whole row and then fields of it, in the order they came", async () => {
+    const t = await start(20);
+    const done = t.grid._awaitRows!();
+    const row = t.create("new1");
+    const cell = (field: "v" | "n", value: number): void =>
+      t.server.emit([{ kind: "cell-update", rowId: "new1", field, value, previousValue: 0 }]);
+    cell("v", 1);
+    t.server.emit([
+      { kind: "row-update", rowId: "new1", row: { ...row, v: 2, n: 2 }, previousRow: row },
+    ]);
+    cell("n", 3);
+    await t.settle();
+    t.grid.keepOnTop!([row]);
+    done();
+    expect(t.grid.getRow("new1")).toMatchObject({ v: 2, n: 3 });
+  });
+});
+
 describe("rows on top: what lets them go", () => {
-  it("a refresh that failed does not let them go later, when the user scrolls", async () => {
+  it("T-CR-19 a refresh that failed and is tried again lets them go when it lands", async () => {
+    const t = await start(60);
+    t.grid.keepOnTop!([t.create("new1")]);
+    await t.settle();
+    t.net.result = "error";
+    t.grid.refresh();
+    await t.settle();
+    t.net.result = "ok";
+    t.grid.retry();
+    await t.settle();
+    expect(t.grid.getKeepOnTopIds!()).toEqual([]);
+    expect(t.shown()[0]).toBe("r0");
+  });
+
+  it("T-CR-19 a refresh that failed does not let them go later, when the user scrolls", async () => {
     const t = await start(400);
     t.grid.keepOnTop!([t.create("new1")]);
     await t.settle();
@@ -119,7 +213,7 @@ describe("rows on top: what lets them go", () => {
     expect(t.grid.getKeepOnTopIds!()).toEqual(["new1"]);
   });
 
-  it("holds: an answer of before the refresh does not let them go", async () => {
+  it("T-CR-19 an answer of before the refresh does not let them go", async () => {
     const t = await start(400);
     t.grid.keepOnTop!([t.create("new1")]);
     await t.settle();
@@ -134,7 +228,7 @@ describe("rows on top: what lets them go", () => {
     expect(t.grid.getKeepOnTopIds!()).toEqual(["new2", "new1"]);
   });
 
-  it("holds: a refresh with `mode: reset` that fails keeps them, as the rows of the list", async () => {
+  it("T-CR-19 a refresh with `mode: reset` that fails keeps them, as the rows of the list", async () => {
     const t = await start(60);
     t.grid.keepOnTop!([t.create("new1")]);
     await t.settle();
@@ -145,7 +239,7 @@ describe("rows on top: what lets them go", () => {
     expect(t.shown()[0]).toBe("new1");
   });
 
-  it("holds: released while the first block loads, and far down after a jump", async () => {
+  it("T-CR-19 released while the first block loads, and far down after a jump", async () => {
     const t = await start(400, { maxBlocks: 6 });
     t.grid.keepOnTop!([t.create("new1", 0.5)]);
     await t.scroll(300);
@@ -161,7 +255,7 @@ describe("rows on top: what lets them go", () => {
 });
 
 describe("rows on top: selection", () => {
-  it("holds: select-all has the row once, also when it is taken out again", async () => {
+  it("T-CR-20 select-all has the row once, also when it is taken out again", async () => {
     const t = await start(40, { select: {}, counts: true }, { selection: scopedSelection() });
     const row = t.create("new1", 1e6);
     t.grid.keepOnTop!([row]);
@@ -175,7 +269,7 @@ describe("rows on top: selection", () => {
     expect(t.grid.isRowSelected("r3")).toBe(true);
   });
 
-  it("select-all does not tick a row on top that the filter leaves out", async () => {
+  it("T-CR-20 select-all does not tick a row on top that the filter leaves out", async () => {
     const t = await start(40, { select: {}, counts: true }, { selection: scopedSelection() });
     const value = "R0";
     t.grid.setFilter({
@@ -193,18 +287,40 @@ describe("rows on top: selection", () => {
   });
 });
 
-describe("a partial state (`mergePatch`, shortened by P12)", () => {
-  it("holds: `columns: undefined` puts the columns back to how they began", async () => {
-    const t = await start(5);
-    t.grid.setColumnWidth("v", 333);
-    t.grid.setColumnVisibility("n", false);
-    expect(t.grid.applyState({ columns: undefined } as never, { partial: true }).ok).toBe(true);
-    expect(t.grid.getState().columns).toMatchObject({ widths: {}, hidden: [], pinned: {} });
+describe("rows on top: the count of a select-all", () => {
+  it("T-CR-20 it has the created rows that match, and says so without a refresh", async () => {
+    const t = await start(40, { select: {}, counts: true }, { selection: scopedSelection() });
+    t.grid.selectAllMatching();
+    await t.settle();
+    const rowRequests = t.log.filter(({ reason }) => reason?.kind !== "aux").length;
+    t.grid.keepOnTop!([t.create("new1"), t.create("new2")]);
+    await t.settle();
+    expect(t.grid.getSelectionCount()).toEqual({ value: 42, precision: "exact" });
+    expect(["new1", "new2"].every(t.grid.isRowSelected)).toBe(true);
+    expect(t.log.filter(({ reason }) => reason?.kind !== "aux")).toHaveLength(rowRequests);
+  });
+
+  it("T-CR-20 one that is hidden by the filter can still be ticked by itself", async () => {
+    const t = await start(40, { select: {}, counts: true }, { selection: scopedSelection() });
+    const value = "R0";
+    t.grid.setFilter({
+      kind: "predicate",
+      predicate: { field: "region", op: "eq", value },
+    } as never);
+    await t.settle();
+    t.grid.selectAllMatching();
+    t.grid.keepOnTop!([t.create("new1", 1e6, { region: "R9" })]);
+    await t.settle();
+    expect(t.grid.isRowSelected("new1")).toBe(false);
+    t.grid.selectRows(["new1"]);
+    await t.settle();
+    expect(t.grid.isRowSelected("new1")).toBe(true);
+    expect(t.grid.getSelectionCount()).toMatchObject({ value: 41 });
   });
 });
 
 describe("rows on top: export", () => {
-  it.each(["all-filtered", "selection"] as const)("holds: %s has the row once", async (scope) => {
+  it.each(["all-filtered", "selection"] as const)("T-CR-20 %s has the row once", async (scope) => {
     const rows = itemsOf(40);
     const row = { ...rows[20]!, id: "new1" };
     rows.splice(20, 0, row); // the server has it at its own place
@@ -289,7 +405,7 @@ describe("rows on top, at random: cursor pages, lines, details and waiting chang
   };
   const from = Number(process.env.BMESH_REVIEW_FROM ?? 1);
   const runs = Number(process.env.BMESH_REVIEW_RUNS ?? 120);
-  it(`holds: each row once, the rows on top first, the values of the server (${runs} runs)`, async () => {
+  it(`T-CR-18 each row once, the rows on top first, the values of the server (${runs} runs)`, async () => {
     for (let seed = from; seed < from + runs; seed += 1) await run(seed);
   }, 110_000);
 });

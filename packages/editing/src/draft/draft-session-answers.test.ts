@@ -1,4 +1,4 @@
-/** Review of P12 (b): the draft session. A test that fails is a finding of the review. */
+/** Creating items (§8.12): several grids on one store, and answers that are odd, late or slow. */
 import { describe, expect, it, vi } from "vitest";
 import { gridError } from "@bmesh/core";
 import { createDraftStore } from "../draft-store";
@@ -10,7 +10,7 @@ const newOnes = (t: Awaited<ReturnType<typeof mountDrafts>>): string[] => [
 ];
 
 describe("two grids on one store", () => {
-  it("the one that is left still shows what it creates", async () => {
+  it("T-CR-21 the one that is left still shows what it creates", async () => {
     const source = createDraftStore<Thing>({ empty: emptyThing });
     const a = await mountDrafts({ source });
     const b = await mountDrafts({ source });
@@ -26,7 +26,7 @@ describe("two grids on one store", () => {
     expect(a.events).toHaveLength(1);
   });
 
-  it("the grid that creates is the one that shows the rows", async () => {
+  it("T-CR-21 the grid that creates is the one that shows the rows", async () => {
     const source = createDraftStore<Thing>({ empty: emptyThing });
     const a = await mountDrafts({ source });
     const b = await mountDrafts({ source });
@@ -40,7 +40,7 @@ describe("two grids on one store", () => {
 });
 
 describe("two grids on one store, in the usual order", () => {
-  it("holds: the old grid leaves after the new one came: the new one shows the rows", async () => {
+  it("T-CR-21 the old grid leaves after the new one came: the new one shows the rows", async () => {
     const source = createDraftStore<Thing>({ empty: emptyThing });
     const a = await mountDrafts({ source });
     const b = await mountDrafts({ source });
@@ -52,7 +52,7 @@ describe("two grids on one store, in the usual order", () => {
     expect(newOnes(b)).toEqual(["new1"]);
   });
 
-  it("holds: a session that is destroyed does not abort the create of the other grid", async () => {
+  it("T-CR-21 a session that is destroyed does not abort the create of the other grid", async () => {
     const source = createDraftStore<Thing>({ empty: emptyThing });
     const a = await mountDrafts({ source });
     const b = await mountDrafts({ source });
@@ -65,8 +65,37 @@ describe("two grids on one store, in the usual order", () => {
   });
 });
 
+describe("a grid that comes back", () => {
+  it("T-CR-21 it shows what it created, also when another grid has said so meanwhile", async () => {
+    const source = createDraftStore<Thing>({ empty: emptyThing });
+    const a = await mountDrafts({ source });
+    const b = await mountDrafts({ source });
+    a.add({ name: "One" });
+    void a.session.create();
+    a.session.attach()(); // its band is gone for a moment
+    await a.creates[0]!.answer(a.creates[0]!.store());
+    expect(b.said).toContain("1 item created");
+    expect(newOnes(b)).toEqual([]); // the rows of another grid: it asks its server
+    await b.settle();
+    expect(b.requests).toHaveLength(1);
+    a.session.attach();
+    await a.settle();
+    expect(newOnes(a)).toEqual(["new1"]);
+    expect(a.said).not.toContain("1 item created");
+  });
+
+  it("T-CR-21 nothing is said by a session that is not on screen", async () => {
+    const t = await mountDrafts();
+    t.add({ name: "One" });
+    void t.session.create();
+    t.session.attach()();
+    await t.creates[0]!.answer(t.creates[0]!.store());
+    expect([t.said.at(-1), t.events]).toEqual(["Creating 1 item", []]);
+  });
+});
+
 describe("answers", () => {
-  it("says that the items were created without waiting for how many the filter hides", async () => {
+  it("T-CR-22 says that the items were created without waiting for how many the filter hides", async () => {
     const t = await mountDrafts({
       connect: (adapter) => ({ ...adapter, matches: () => new Promise(() => {}) }),
     });
@@ -84,7 +113,7 @@ describe("answers", () => {
     expect(t.said.at(-1)).toMatch(/created/);
   });
 
-  it("one row twice stands for one item: no draft may leave", async () => {
+  it("T-CR-22 one row twice stands for one item: no draft may leave", async () => {
     const t = await mountDrafts();
     const [one, two] = [t.add({ name: "One" }), t.add({ name: "Two" })];
     const outcome = t.session.create();
@@ -94,7 +123,7 @@ describe("answers", () => {
     expect(t.source.getRowIds()).toEqual([one, two]);
   });
 
-  it("holds: null, foreign ids, a row without an id: nothing leaves", async () => {
+  it("T-CR-22 null, foreign ids, a row without an id: nothing leaves", async () => {
     const answers = [null, { created: null }, { created: [null], errors: [] }, { errors: 5 }];
     for (const answer of answers) {
       const t = await mountDrafts();
@@ -107,7 +136,7 @@ describe("answers", () => {
     }
   });
 
-  it("a second request refuses what the first had created: no failed item is reported", async () => {
+  it("T-CR-22 a second request refuses what the first had created: no failed item is reported", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       const t = await mountDrafts({ createTimeout: 1000 });
@@ -125,13 +154,50 @@ describe("answers", () => {
       const outcome = await second;
       expect(t.source.getRowIds()).toEqual([]);
       // The item is there and no draft is left: an app must not say that one failed.
-      expect(outcome.status).not.toBe("error");
+      expect(outcome).toMatchObject({ status: "created", createdIds: ["new1"] });
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it("holds: the draft is removed during the wait, and the late answer still shows the item", async () => {
+  it("T-CR-22 the same when the second request fails altogether", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const t = await mountDrafts({ createTimeout: 1000 });
+      t.add({ name: "One" });
+      void t.session.create();
+      vi.advanceTimersByTime(1001);
+      await flush();
+      const before = t.said.length;
+      const second = t.session.create();
+      await t.creates[0]!.answer(t.creates[0]!.store());
+      await t.creates[1]!.fail(gridError("validation", "It exists already"));
+      expect(await second).toMatchObject({ status: "created", createdIds: ["new1"] });
+      expect(t.source.getRowIds()).toEqual([]);
+      expect(t.said.slice(before)).toEqual(["Creating 1 item", "1 item created"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("T-CR-22 an answer after ten minutes: its rows may be old, so the list is read again", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const t = await mountDrafts({ createTimeout: 0 });
+      t.add({ name: "One" });
+      void t.session.create();
+      vi.advanceTimersByTime(11 * 60_000);
+      await t.creates[0]!.answer(t.creates[0]!.store());
+      await t.settle();
+      expect(newOnes(t)).toEqual([]);
+      expect(t.requests).toHaveLength(1);
+      expect(t.source.getRowIds()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("T-CR-22 the draft is removed during the wait, and the late answer still shows the item", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       const t = await mountDrafts({ createTimeout: 1000 });
@@ -144,7 +210,7 @@ describe("answers", () => {
       await t.creates[0]!.answer(t.creates[0]!.store());
       expect(newOnes(t)).toEqual(["new1"]);
       expect(t.source.getRowIds()).toEqual([copy.ok ? copy.value : ""]);
-      expect(t.events).toEqual([{ ids: ["new1"], isLate: true }]);
+      expect(t.events).toEqual([{ ids: ["new1"], draftIds: [], isLate: true }]);
     } finally {
       vi.useRealTimers();
     }
@@ -152,7 +218,7 @@ describe("answers", () => {
 });
 
 describe("another grid", () => {
-  it("shows what was created after it had read its rows, once its band is there", async () => {
+  it("T-CR-21 shows what was created after it had read its rows, once its band is there", async () => {
     const source = createDraftStore<Thing>({ empty: emptyThing });
     const a = await mountDrafts({ source });
     a.add({ name: "One" });
@@ -169,7 +235,7 @@ describe("another grid", () => {
     expect(b.shown()).toContain("new1");
   });
 
-  it("holds: setAdapter with other columns in the middle: read again, nothing put on top", async () => {
+  it("T-CR-21 setAdapter with other columns in the middle: read again, nothing put on top", async () => {
     const t = await mountDrafts();
     t.add({ name: "One" });
     const outcome = t.session.create();
@@ -185,7 +251,7 @@ describe("another grid", () => {
     expect(t.source.getRowIds()).toEqual([]);
   });
 
-  it("holds: stopped in the middle of a create in groups, it is read again when it starts", async () => {
+  it("T-CR-21 stopped in the middle of a create in groups, it is read again when it starts", async () => {
     const t = await mountDrafts();
     t.api.setGroupBy([{ field: "status" }]);
     await t.settle();
@@ -205,7 +271,7 @@ describe("another grid", () => {
 });
 
 describe("columns", () => {
-  it("the last columns cannot be hidden because a new item forces one", async () => {
+  it("T-CR-03 the last columns cannot be hidden because a new item forces one", async () => {
     const t = await mountDrafts();
     expect(t.api.setColumnVisibility("name", false).ok).toBe(true);
     const id = t.add();
@@ -219,7 +285,7 @@ describe("columns", () => {
 describe("paste", () => {
   const dependencies = { title: (): Partial<Thing> => ({ status: "open" }) };
 
-  it("an error does not stay on a field that a dependency has filled in since", async () => {
+  it("T-CR-23 an error does not stay on a field that a dependency has filled in since", async () => {
     const t = await mountDrafts({ drafts: { dependencies } });
     const id = t.add();
     t.session.paste({ rowId: id, columnId: "status" }, "nonsense\t");
@@ -229,7 +295,15 @@ describe("paste", () => {
     expect(t.session.getCell(id, "status").error).toBeUndefined();
   });
 
-  it("holds: quotes, tabs in a copy, formulas and locales", async () => {
+  it("T-CR-23 nor when the same paste makes the dependency fill it in", async () => {
+    const t = await mountDrafts({ drafts: { dependencies } });
+    const id = t.add();
+    t.session.paste({ rowId: id, columnId: "name" }, "One\tmany\t\tnonsense");
+    expect(t.session.getCell(id, "status")).toMatchObject({ value: "open", error: undefined });
+    expect(t.session.getCell(id, "amount").error).toBe('"many" is not a valid number');
+  });
+
+  it("T-CR-23 quotes, tabs in a copy, formulas and locales", async () => {
     const t = await mountDrafts({ locale: "de-DE" });
     const id = t.add();
     const own = '"a\tb"\t1234.5\t\topen\n\'=1+1\t2\t\tmatched\n';
@@ -243,7 +317,7 @@ describe("paste", () => {
     expect(t.source.getRow(other)).toMatchObject({ amount: "1234.50", due: "2026-04-03" });
   });
 
-  it("holds: a refusal of all by kind keeps every text", async () => {
+  it("T-CR-23 a refusal of all by kind keeps every text", async () => {
     const t = await mountDrafts();
     const id = t.add({ name: "One", amount: "5" });
     const outcome = t.session.create();

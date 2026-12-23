@@ -84,9 +84,7 @@ const ColumnRow = ({
       </label>
       {item.alwaysShown ? (
         <small id={alwaysShownId}>
-          {format(
-            item.shownForItems ? "bmesh.columns.shownForItems" : "bmesh.columns.alwaysShown",
-          )}
+          {format(item.shownForItems ? "bmesh.columns.shownForItems" : "bmesh.columns.alwaysShown")}
         </small>
       ) : null}
       {item.linked ? <small>{format("bmesh.columns.linked")}</small> : null}

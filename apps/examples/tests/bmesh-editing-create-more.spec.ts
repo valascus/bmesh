@@ -1,4 +1,4 @@
-/** Review of P12 (b) in a real browser: `?example=create-items`. A test that fails is a finding of the review. */
+/** Creating items in a real browser (`?example=create-items`): scrolling, focus, right to left, colours. */
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const drafts = (page: Page): Locator => page.locator("[data-bmesh-draft-id]");
@@ -29,7 +29,7 @@ test.beforeEach(async ({ page }) => {
   await expect(rows(page).first()).toBeVisible();
 });
 
-test("a removed item leaves the list where the user was", async ({ page }) => {
+test("T-CR-24 a removed item leaves the list where the user was", async ({ page }) => {
   await button(page, "New item").click();
   await page.keyboard.type("Acme");
   await page.keyboard.press("Control+Enter");
@@ -50,7 +50,9 @@ test("a removed item leaves the list where the user was", async ({ page }) => {
   expect(Math.abs(now - at)).toBeLessThan(100);
 });
 
-test("Escape after a click beside the fields keeps what was typed before it", async ({ page }) => {
+test("T-CR-24 Escape after a click beside the fields keeps what was typed before it", async ({
+  page,
+}) => {
   await button(page, "New item").click();
   await field(page, 0, "note").click();
   await page.keyboard.type("first");
@@ -63,7 +65,7 @@ test("Escape after a click beside the fields keeps what was typed before it", as
   await expect(field(page, 0, "note")).toHaveValue("first");
 });
 
-test("holds: from right to left the fields stand under their headers, also when scrolled", async ({
+test("T-CR-24 from right to left the fields stand under their headers, also when scrolled", async ({
   page,
 }) => {
   await page.evaluate(() => (document.documentElement.dir = "rtl"));
@@ -76,7 +78,7 @@ test("holds: from right to left the fields stand under their headers, also when 
   await expect.poll(() => lined(page, "region", "Region")).toBeLessThan(2);
 });
 
-test("a field that gets the focus is not under a pinned column", async ({ page }) => {
+test("T-CR-24 a field that gets the focus is not under a pinned column", async ({ page }) => {
   await page.setViewportSize({ width: 520, height: 600 });
   await button(page, "New item").click();
   await field(page, 0, "region").focus();
@@ -92,7 +94,7 @@ test("a field that gets the focus is not under a pinned column", async ({ page }
   }
 });
 
-test("holds: forced colours show the focus and the error of a field", async ({ page }) => {
+test("T-CR-24 forced colours show the focus and the error of a field", async ({ page }) => {
   await page.emulateMedia({ forcedColors: "active" });
   await button(page, "New item").click();
   await field(page, 0, "amount").fill("many");
@@ -106,7 +108,7 @@ test("holds: forced colours show the focus and the error of a field", async ({ p
   expect(mark).not.toBe("rgba(0, 0, 0, 0)");
 });
 
-test("holds: no key of the drafts reaches the grid, and the focus never falls to the page", async ({
+test("T-CR-24 no key of the drafts reaches the grid, and the focus never falls to the page", async ({
   page,
 }) => {
   await rows(page).nth(2).getByText("Supplier").click();
@@ -125,7 +127,7 @@ test("holds: no key of the drafts reaches the grid, and the focus never falls to
   expect(await focused(page)).not.toBe("BODY");
 });
 
-test("holds: a create while the list is scrolled far down goes to the top, once", async ({
+test("T-CR-24 a create while the list is scrolled far down goes to the top, once", async ({
   page,
 }) => {
   await page.locator(".bmesh-viewport").evaluate((list) => (list.scrollTop = 9000));
