@@ -131,7 +131,7 @@ export const mountDrafts = async (options: ThingOptions = {}) => {
   const creates: PendingCreate[] = [];
   const said: string[] = [];
   const focused: string[] = [];
-  const events: { ids: string[]; isLate: boolean }[] = [];
+  const events: { ids: string[]; draftIds?: readonly string[]; isLate: boolean }[] = [];
 
   const memory = (): InMemoryAdapter<Thing> =>
     new InMemoryAdapter<Thing>({
@@ -232,7 +232,10 @@ export const mountDrafts = async (options: ThingOptions = {}) => {
       if (event.kind === "announce") said.push(event.message);
       else if (event.kind === "focus-draft")
         focused.push(`${event.draftId}.${event.columnId ?? ""}`);
-      else events.push({ ids: event.rows.map(({ id }) => id), isLate: event.isLate });
+      else {
+        const { rows: created, draftIds, isLate } = event;
+        events.push({ ids: created.map(({ id }) => id), draftIds, isLate });
+      }
     });
     return session;
   };

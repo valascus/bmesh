@@ -149,6 +149,24 @@ export function createDraftStore<TRow extends object = Record<string, unknown>>(
     return Object.keys(rest).length === 0 ? NO_ERRORS : Object.freeze(rest);
   };
 
+  /**
+   * The row that a write gave (`before`) and what the dependencies made of it. An error of a pasted cell is
+   * about the value that the paste left there: where they filled in another one it is over.
+   */
+  const settle = (
+    record: Record_<TRow>,
+    before: TRow,
+    written: Iterable<string>,
+    errors: Readonly<Record<string, string>>,
+  ): void => {
+    record.row = applyDependencies(before, written);
+    const [was, now] = [before, record.row] as Record<string, unknown>[];
+    const left = Object.entries(errors).filter(([field]) => Object.is(was![field], now![field]));
+    record.pasteErrors = left.length === 0 ? NO_ERRORS : Object.freeze(Object.fromEntries(left));
+    revalidate(record);
+    merge(record);
+  };
+
   const fieldKeys = (record: Record_<TRow>): Set<string> =>
     new Set([...Object.keys(record.row), ...Object.keys(makeEmpty())]);
 
@@ -219,10 +237,8 @@ export function createDraftStore<TRow extends object = Record<string, unknown>>(
       const record = records.get(draftId);
       if (!record) return;
       record.touched.add(columnId);
-      record.row = applyDependencies({ ...record.row, [columnId]: value }, [columnId]);
-      record.pasteErrors = without(record.pasteErrors, columnId);
-      revalidate(record);
-      merge(record);
+      const row = { ...record.row, [columnId]: value };
+      settle(record, row, [columnId], without(record.pasteErrors, columnId));
       commit([draftId]);
     },
     restoreRow: (draftId, snapshot) => {
@@ -320,10 +336,7 @@ export function createDraftStore<TRow extends object = Record<string, unknown>>(
         for (const error of errorsByRow.get(offset) ?? []) {
           if (error.columnId !== null) paste[error.columnId] = error.message;
         }
-        record.row = applyDependencies(next as TRow, written);
-        record.pasteErrors = Object.keys(paste).length === 0 ? NO_ERRORS : Object.freeze(paste);
-        revalidate(record);
-        merge(record);
+        settle(record, next as TRow, written, paste);
         (isNew ? createdIds : updatedIds).push(id);
         applied += 1;
       }

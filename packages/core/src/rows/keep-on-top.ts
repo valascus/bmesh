@@ -19,17 +19,14 @@ import {
 import type { KeepOnTopApi, KeepOnTopModel } from "./keep-on-top-model";
 
 const MAX_ROWS = 500;
-/** Rows that are followed while a create is on its way. */
-const MAX_MISSED = 1_000;
 const NO_IDS: readonly string[] = [];
 
 type Change<TRow> = (row: TRow) => TRow;
-/** The row after these changes. */
-const changed = <TRow>(row: TRow, changes: readonly Change<TRow>[] = []): TRow => {
-  let latest = row;
-  for (const change of changes) latest = change(latest);
-  return latest;
-};
+/** What was said of a row that is not here: its last whole row, and the fields that changed after it. */
+interface Said<TRow> {
+  readonly row?: TRow;
+  readonly fields: Record<string, unknown>;
+}
 
 const createKeepOnTop = <TRow>(
   deps: ChildRowsDeps<TRow>,
@@ -37,17 +34,20 @@ const createKeepOnTop = <TRow>(
 ): ChildRows<TRow> => {
   const { ctx, fetch, groupTree, query } = deps;
   /** In display order. */
-  let kept: ReadonlyMap<string, DataRenderRow<TRow>> = new Map();
+  let kept = new Map<string, DataRenderRow<TRow>>();
   let ids = NO_IDS;
   let version = 0;
   let touched = false;
   /** A refresh was asked for: its first rows let the rows go. */
   let isLeaving = false;
   let awaiting = 0;
-  /** What was said about rows that are not here, while some are being created. */
-  const missed = new Map<string, Change<TRow>[] | "gone">();
+  /**
+   * What was said about rows that are not here, while some are being created. One entry for each row,
+   * however often it changes: nothing is left out, and it grows with the rows and not with the patches.
+   */
+  const missed = new Map<string, Said<TRow> | "gone">();
 
-  const set = (next: ReadonlyMap<string, DataRenderRow<TRow>>): void => {
+  const set = (next: Map<string, DataRenderRow<TRow>>): void => {
     kept = next;
     ids = [...next.keys()];
     version += 1;
@@ -59,22 +59,15 @@ const createKeepOnTop = <TRow>(
     return true;
   };
   const write = (rowId: string, row: TRow): void => {
-    const next = new Map(kept);
-    next.set(rowId, { kind: "data", rowId, row });
-    set(next);
+    kept.set(rowId, { kind: "data", rowId, row });
+    version += 1;
   };
-  /** A live value: for a row on top, or one that may become one. */
   const patch = (rowId: string, change: Change<TRow>): TRow | undefined => {
     const row = kept.get(rowId)?.row;
-    if (row !== undefined) {
-      const next = change(row);
-      write(rowId, next);
-      return next;
-    }
-    const said = missed.get(rowId);
-    if (awaiting > 0 && said !== "gone" && (said || missed.size < MAX_MISSED))
-      missed.set(rowId, [...(said ?? []), change]);
-    return undefined;
+    if (row === undefined) return undefined;
+    const next = change(row);
+    write(rowId, next);
+    return next;
   };
   const publish = (): void => {
     deps.projection().republish();
@@ -110,8 +103,11 @@ const createKeepOnTop = <TRow>(
         const loaded = fetch.cache.row(rowId);
         const row = loaded ?? (typeof each === "string" ? kept.get(each)?.row : each);
         if (row === undefined) return refuse(`"${rowId}" is not loaded.`);
-        const latest = loaded === undefined ? changed(row, said) : row;
+        const latest = loaded || !said ? row : { ...(said.row ?? row), ...said.fields };
         next.set(rowId, { kind: "data", rowId, row: latest });
+        // The count that the grid has may be older than this row (INV-7).
+        if (loaded === undefined && !kept.has(rowId))
+          deps.news({ kind: "row-insert", rowId, row: latest, index: 0 });
       }
       if (next.size === 0) return ok(undefined);
       for (const [rowId, row] of kept) if (!next.has(rowId)) next.set(rowId, row);
@@ -192,6 +188,7 @@ const createKeepOnTop = <TRow>(
         lastVisibleIndex: offsetOf(range.lastVisibleIndex),
       };
     },
+    topIds: () => ids,
     retains: (rowId) => kept.size > 0 && firstBlock()?.ids[0] === rowId,
     patch,
     heard(patches) {
@@ -199,22 +196,29 @@ const createKeepOnTop = <TRow>(
         if (each.kind === "row-delete") {
           if (awaiting > 0) missed.set(each.rowId, "gone");
           if (!kept.has(each.rowId)) continue;
-          const next = new Map(kept);
-          next.delete(each.rowId);
-          set(next);
+          kept.delete(each.rowId);
+          set(kept);
         } else if (each.kind === "row-update" || each.kind === "cell-update") {
           const before = kept.get(each.rowId)?.row;
+          if (before === undefined) {
+            const said = missed.get(each.rowId);
+            if (awaiting === 0 || said === "gone") continue;
+            if (each.kind === "row-update") missed.set(each.rowId, { row: each.row, fields: {} });
+            else if (said) said.fields[each.field] = each.value;
+            else missed.set(each.rowId, { fields: { [each.field]: each.value } });
+            continue;
+          }
           const next = patch(each.rowId, (row) =>
             each.kind === "row-update" ? each.row : { ...row, [each.field]: each.value },
           );
-          if (before === undefined || next === undefined) continue;
-          deps.rowReplaced(each.rowId, before, next);
+          deps.rowReplaced(each.rowId, before, next!);
         } else continue;
         fetch.demand(); // the patch itself may never come to publish it
       }
     },
     landed(rows) {
-      if (isLeaving) release();
+      // Not while a part of the refresh has failed: then this may be another request, for a scroll.
+      if (isLeaving && !fetch.cache.blocks().some(({ state }) => state === "error")) release();
       for (const row of rows) {
         const rowId = ctx.getRowId(row);
         if (kept.has(rowId)) write(rowId, row);

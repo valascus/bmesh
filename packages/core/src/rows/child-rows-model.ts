@@ -72,6 +72,8 @@ export interface ChildRowsDeps<TRow> {
     republish(): void;
     expandedDetail(): readonly string[];
   };
+  /** A row that the grid did not know, and that nobody told it of: counts are in doubt (INV-7). */
+  news(patch: Extract<LivePatch<TRow>, { kind: "row-insert" }>): void;
   /** A row has other values than before: notifies the cells that changed. */
   rowReplaced(rowId: string, previous: TRow, next: TRow): void;
   isDestroyed(): boolean;
@@ -122,6 +124,8 @@ export interface ChildRows<TRow> {
 
   /** A row that shows above the first block, or the detail row or a line of one. */
   top?(rowId: string): { readonly index: number; readonly row: RenderRow<TRow> } | undefined;
+  /** Their ids, in display order. */
+  topIds?(): readonly string[];
   /** The block with this row stays loaded (INV-8). */
   retains?(rowId: string): boolean;
   /** A live value for a row on top; the changed row. */

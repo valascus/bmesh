@@ -19,19 +19,25 @@ export type FieldErrors = Readonly<Record<string, string>>;
 /** One request to create items. */
 export interface CreateFlight<TRow> {
   readonly rows: ReadonlyMap<string, TRow>;
-  /** The grid that it was sent from, and its adapter then. */
+  /** The adapter that its grid had then. */
   readonly from: object;
+  /** The session that sent it. */
+  readonly owner: DraftHost<TRow>;
   readonly controller: AbortController;
   /** Ends the wait for live changes of rows that the answer brings. */
   readonly stopWaiting: () => void;
+  /** They were not followed any more when the answer came: its rows may be old. */
+  isOld: boolean;
 }
 
-/** The session that is on screen: what it does with an answer. */
+/** A session on screen: what it does with an answer. */
 export interface DraftHost<TRow> {
+  /** Stands for the adapter that its grid has now. */
+  adapter(): object;
   /** Shows the created rows; resolves with how many of them the query hides. */
   show(rows: readonly TRow[], flight: CreateFlight<TRow>): Promise<number | undefined>;
   announce(message: string): void;
-  created(rows: readonly TRow[], isLate: boolean): void;
+  created(rows: readonly TRow[], draftIds: readonly string[], isLate: boolean): void;
 }
 
 export interface DraftDesk<TRow> {
@@ -43,15 +49,24 @@ export interface DraftDesk<TRow> {
   readonly refused: Map<string, FieldErrors>;
   /** What is to be said of a whole draft. */
   readonly messages: Map<string, string>;
-  /** Created by requests that were given up, and sent again since: as each of them sent it. */
-  readonly created: Map<string, TRow[]>;
+  /**
+   * Created by requests that were given up, and sent again since: as each of them sent it, and the id that
+   * the server gave it.
+   */
+  readonly created: Map<string, { readonly sent: TRow; readonly rowId: string }[]>;
   /** A key for each draft that does not change: a server can use it to create an item once. */
   readonly keys: Map<string, string>;
-  /** Created while no session was on screen. */
-  unshown: { readonly rows: readonly TRow[]; readonly flight: CreateFlight<TRow> } | undefined;
+  /** Created while the grid that asked was not on screen. */
+  unshown: {
+    readonly rows: readonly TRow[];
+    readonly flight: CreateFlight<TRow>;
+    /** Another grid has said so: only the one that asked still has to show them. */
+    readonly isTold: boolean;
+  }[];
   /** The create that the drafts wait for. */
   flight: CreateFlight<TRow> | undefined;
-  host: DraftHost<TRow> | undefined;
+  /** The sessions on screen, the newest last: several grids may show one store. */
+  readonly hosts: Set<DraftHost<TRow>>;
   /** Raised by whatever is not in the store: the sessions compare it. */
   readonly listeners: Set<(draftIds: Iterable<string>) => void>;
   changed(draftIds: Iterable<string>): void;
@@ -70,9 +85,9 @@ export const deskOf = <TRow>(store: DraftStore<TRow>): DraftDesk<TRow> => {
     messages: new Map(),
     created: new Map(),
     keys: new Map(),
-    unshown: undefined,
+    unshown: [],
     flight: undefined,
-    host: undefined,
+    hosts: new Set(),
     listeners: new Set(),
     changed(draftIds) {
       const ids = [...draftIds];

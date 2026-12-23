@@ -294,7 +294,7 @@ describe("create", () => {
     const outcome = t.session.create();
     await t.creates[0]!.answer(t.creates[0]!.store());
     expect(await outcome).toMatchObject({ status: "created", hiddenByQuery: 1 });
-    expect(t.said.at(-1)).toBe("2 items created. 1 is hidden by the search or filters");
+    expect(t.said.slice(-2)).toEqual(["2 items created", "1 is hidden by the search or filters"]);
   });
 
   it("T-CR-13, E-93 a second create is busy; the drafts of the first cannot be changed", async () => {
@@ -419,7 +419,7 @@ describe("a create without an answer", () => {
     await t.settle();
     expect(t.source.getRowIds()).toEqual([]);
     expect(t.shown()[0]).toBe("new1");
-    expect(t.events).toEqual([{ ids: ["new1"], isLate: true }]);
+    expect(t.events).toEqual([{ ids: ["new1"], draftIds: [t.a], isLate: true }]);
     expect(t.said.at(-1)).toBe("1 item created");
   });
 

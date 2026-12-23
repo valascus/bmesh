@@ -252,8 +252,8 @@ const DraftRows = <TRow,>({
   // After every commit that can have moved the focus, or brought the field that waits for it.
   useLayoutEffect(() => host.settle(), [host, draftIds, columns]);
 
-  /** Puts the focused field back to what it was when it got the focus. */
-  const back = useRef<{ readonly element: Element; undo(): boolean } | undefined>(undefined);
+  /** Puts the focused field back to what it was when it got the focus, or after a paste. */
+  const back = useRef<(() => boolean) | undefined>(undefined);
   const fieldAt = (target: EventTarget) => {
     const element = (target as Element).closest(`[${FIELD}]`);
     const draftId = element?.closest(`[${DRAFT}]`)?.getAttribute(DRAFT);
@@ -265,14 +265,7 @@ const DraftRows = <TRow,>({
     const field = fieldAt(event.target);
     const draftId = event.target.closest(`[${DRAFT}]`)?.getAttribute(DRAFT);
     if (draftId) host.focused(field ?? { draftId }); // a button of the draft too
-    if (field === undefined || back.current?.element === field.element) return;
-    back.current = {
-      element: field.element,
-      undo: session.remember(field.draftId, field.columnId),
-    };
-  };
-  const onBlur = (event: FocusEvent): void => {
-    if (event.relatedTarget !== null) back.current = undefined;
+    back.current = field && session.remember(field.draftId, field.columnId);
   };
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -295,7 +288,7 @@ const DraftRows = <TRow,>({
     const field = fieldAt(event.target);
     if (event.key === "Escape") {
       consume(); // a dialog around the grid stays open
-      if (field !== undefined && back.current?.undo() === true) return;
+      if (field !== undefined && back.current?.() === true) return;
       host.leave();
       return;
     }
@@ -312,12 +305,14 @@ const DraftRows = <TRow,>({
     if (field === undefined) return;
     const text = event.clipboardData.getData("text/plain");
     const copied = isCopiedCells(event.clipboardData);
-    const kind = columns.find(({ id }) => id === field.columnId)?.kind;
+    const { kind, multiline } = columns.find(({ id }) => id === field.columnId)!;
+    // Lines without a tab are a text of several lines there, and not the rows of a sheet.
+    if (multiline && !copied && !text.includes("\t")) return;
     // One amount of a grid has a point in every locale; a text goes in where the caret is.
     if (!isGridPaste(text) && !(copied && kind !== "text")) return;
     event.preventDefault();
     session.paste({ rowId: field.draftId, columnId: field.columnId }, text, { copied });
-    back.current = undefined;
+    back.current = session.remember(field.draftId, field.columnId);
   };
 
   return (
@@ -326,7 +321,6 @@ const DraftRows = <TRow,>({
       className="bmesh-draft-rows"
       style={{ minWidth: totalWidth }}
       onFocus={onFocus}
-      onBlur={onBlur}
       onKeyDown={onKeyDown}
       onPaste={onPaste}
     >
@@ -384,8 +378,10 @@ export const DraftBand = <TRow,>({
     );
     const offEvents = session.onEvent((event) => {
       if (event.kind === "focus-draft") own.focus(event);
-      else if (event.kind === "created") own.created(event.rows.map((row) => api.getRowId(row)));
-      else {
+      else if (event.kind === "created") {
+        const rowIds = event.rows.map((row) => api.getRowId(row));
+        own.created(rowIds, event.draftIds);
+      } else {
         // The same words twice are two announcements: the region has to change.
         const region = status.current!;
         region.textContent =

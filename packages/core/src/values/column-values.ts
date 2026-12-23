@@ -36,9 +36,6 @@ export const defaultColumnsState = <TRow>(
   pinned: {},
 });
 
-export const visibleColumnCount = <TRow>(layout: ColumnLayoutState<TRow>): number =>
-  layout.visibleStart.length + layout.visibleMain.length + layout.visibleEnd.length;
-
 export const readColumnValue = <TRow>(col: NormalizedColumn<TRow>, row: TRow): unknown => {
   if (col.kind === "schema") return getColumnValue(col.column, row);
   const valueGetter = col.overlay.valueGetter;
@@ -164,7 +161,8 @@ export const createColumnValues = <TRow>(
     state: ColumnsState<TRow>,
     columns: readonly NormalizedColumn<TRow>[] = normalized,
   ): AdapterResult<void> => {
-    if (visibleColumnCount(layoutOf(state, columns)) > 0) return ok(undefined);
+    // Not one that shows only while items are created: it goes with them.
+    if (columns.some(({ id }) => !state.hidden?.includes(id))) return ok(undefined);
     return err(gridError("validation", "At least one column must remain visible."));
   };
 

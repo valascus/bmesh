@@ -43,7 +43,13 @@ import { editingMessage } from "../messages";
 import { DEFAULT_MAX_CELL_CHARS } from "../normalise";
 import { parsePasteGrid } from "../paste";
 import type { PasteColumn, PasteError } from "../types";
-import { deskOf, type CreateFlight, type FieldErrors, type TypedText } from "./draft-desk";
+import {
+  deskOf,
+  type CreateFlight,
+  type DraftHost,
+  type FieldErrors,
+  type TypedText,
+} from "./draft-desk";
 
 export interface CreateRequest<TRow> {
   /** The drafts to create, in the order of the band. */
@@ -61,7 +67,10 @@ export interface CreateRequest<TRow> {
 }
 
 export interface CreateResult<TRow> {
-  /** The created items as the server has them. As many as there are drafts without an error. */
+  /**
+   * The created items as the server has them, in the order of the drafts. As many as there are drafts
+   * without an error; a row that comes twice is one.
+   */
   readonly created: readonly TRow[];
   /** Every draft that was not created; `field` is a field of the row or a column id. */
   readonly errors: readonly {
@@ -164,7 +173,13 @@ export type DraftSessionEvent<TRow = unknown> =
   /** The keyboard belongs in this field; without a column in the first one of the draft. */
   | { readonly kind: "focus-draft"; readonly draftId: string; readonly columnId?: string }
   /** Items were created. `isLate`: by a request that `create()` had given up. */
-  | { readonly kind: "created"; readonly rows: readonly TRow[]; readonly isLate: boolean };
+  | {
+      readonly kind: "created";
+      readonly rows: readonly TRow[];
+      /** The drafts that left because of it. */
+      readonly draftIds: readonly string[];
+      readonly isLate: boolean;
+    };
 
 export interface CreateDraftSessionOptions<TRow> {
   readonly api: GridApi<TRow>;
@@ -230,6 +245,8 @@ export interface DraftSession<TRow> {
 export const CREATED_CLASS = "bmesh-row-created";
 /** The hint about hidden items is not worth a longer wait. */
 const HIDDEN_TIMEOUT = 5_000;
+/** How long live changes are kept for a create that nobody answers. They cost memory. */
+const WAIT_FOR_ANSWER = 10 * 60_000;
 const NO_ERRORS: FieldErrors = {};
 const NOTHING_PASTED: PasteOutcome = {
   rows: 0,
@@ -668,18 +685,25 @@ export const createDraftSession = <TRow>(
   };
 
   /** The drafts of an earlier request that turned out to be created, after a later one refused them. */
-  const settleCreated = (flight: CreateFlight<TRow>): string[] => {
-    const gone: string[] = [];
-    for (const [id, sent] of desk.created) {
+  const settleCreated = (flight: CreateFlight<TRow>): Map<string, string> => {
+    const gone = new Map<string, string>();
+    for (const [id, copies] of desk.created) {
       if (!flight.rows.has(id)) continue;
       desk.created.delete(id);
-      if (sent.includes(source.get(id)!)) gone.push(id);
+      const own = copies.find(({ sent }) => sent === source.get(id));
+      if (own) gone.set(id, own.rowId);
       else say([id], text("editing.createdBefore"));
     }
     return gone;
   };
+  /** The grid that asked; when it is gone, the one that is on screen instead of it. */
+  const hostOf = ({ owner, from }: CreateFlight<TRow>): DraftHost<TRow> | undefined => {
+    if (desk.hosts.has(owner)) return owner;
+    const hosts = [...desk.hosts].reverse();
+    return hosts.find((each) => each.adapter() === from) ?? hosts[0];
+  };
 
-  const flightFailed = (flight: CreateFlight<TRow>, error: GridError): void => {
+  const flightFailed = (flight: CreateFlight<TRow>, error: GridError): CreateOutcome => {
     const isCurrent = endFlight(flight);
     const isRefusal = REFUSALS.has(error.kind);
     const ids = [...flight.rows.keys()].filter(
@@ -692,12 +716,17 @@ export const createDraftSession = <TRow>(
         ? text("editing.createFailed", { message: error.message })
         : text("editing.createUnsure", { message: error.message }),
     );
-    const gone = isCurrent ? settleCreated(flight) : [];
-    leave(gone);
+    const gone = isCurrent ? settleCreated(flight) : new Map<string, string>();
+    leave([...gone.keys()]);
     desk.changed(flight.rows.keys());
-    if (ids.length > gone.length) {
-      desk.host?.announce(text("editing.createFailed", { message: error.message }));
+    if (gone.size > 0 && gone.size === ids.length) {
+      // An earlier request had created them all, and has said so.
+      return { status: "created", createdIds: [...gone.values()], hiddenByQuery: undefined };
     }
+    if (ids.length > 0) {
+      hostOf(flight)?.announce(text("editing.createFailed", { message: error.message }));
+    }
+    return { status: "error", error };
   };
 
   const answered = async (
@@ -705,8 +734,10 @@ export const createDraftSession = <TRow>(
     result: CreateResult<TRow>,
   ): Promise<CreateOutcome> => {
     // Whatever is wrong with the answer throws here, before anything has changed.
-    const { created = [], errors = [] } = (result ?? {}) as Partial<CreateResult<TRow>>;
-    const createdIds = created.map((row) => api.getRowId(row));
+    const { created: answer = [], errors = [] } = (result ?? {}) as Partial<CreateResult<TRow>>;
+    const byId = new Map(answer.map((row) => [api.getRowId(row), row] as const));
+    const createdIds = [...byId.keys()];
+    const created = [...byId.values()];
     const refused = new Map<string, { fields: Record<string, string>; messages: string[] }>();
     /** About no draft of this request. */
     const strays: string[] = [];
@@ -724,39 +755,47 @@ export const createDraftSession = <TRow>(
     const accepted = [...flight.rows.keys()].filter((id) => !refused.has(id));
     const isShort = created.length < accepted.length;
     const gone: string[] = [];
-    for (const id of accepted) {
+    for (const [at, id] of accepted.entries()) {
       if (source.get(id) === undefined) continue;
       if (isShort) {
         if (isCurrent || (!isLocked(id) && isAsSent(id, flight)))
           say([id], text("editing.createUnsure", { message: text("editing.createUnclear") }));
       } else if (isLocked(id)) {
-        desk.created.set(id, [...(desk.created.get(id) ?? []), flight.rows.get(id)!]);
+        const own = { sent: flight.rows.get(id)!, rowId: createdIds[at]! };
+        desk.created.set(id, [...(desk.created.get(id) ?? []), own]);
       } else if (isAsSent(id, flight)) gone.push(id);
       else say([id], text("editing.createdBefore"));
     }
-    let failed = isShort ? accepted.length : 0;
     for (const [id, { fields, messages }] of refused) {
-      failed += 1;
       if (source.get(id) === undefined) continue;
       if (!isCurrent && (isLocked(id) || !isAsSent(id, flight))) continue; // old news
       desk.refused.set(id, fields);
       say([id], messages.length > 0 ? messages.join(". ") : undefined);
     }
-    if (isCurrent) for (const id of settleCreated(flight)) gone.push(id);
+    const earlier = isCurrent ? settleCreated(flight) : new Map<string, string>();
+    const failed =
+      (isShort ? accepted.length : 0) + [...refused.keys()].filter((id) => !earlier.has(id)).length;
+    for (const [id, rowId] of earlier) {
+      if (gone.includes(id)) continue; // this answer has a row for it as well
+      gone.push(id);
+      createdIds.push(rowId);
+    }
     leave(gone);
     desk.changed(flight.rows.keys());
 
-    const { host } = desk;
-    if (host === undefined && created.length > 0) {
-      desk.unshown = { rows: [...(desk.unshown?.rows ?? []), ...created], flight };
+    const host = hostOf(flight);
+    if (host !== flight.owner && created.length > 0) {
+      desk.unshown.push({ rows: created, flight, isTold: host !== undefined });
     }
-    if (created.length > 0) host?.created(created, !isCurrent);
-    const hiddenByQuery = await (created.length > 0 ? host?.show(created, flight) : 0);
+    if (created.length > 0) host?.created(created, gone, !isCurrent);
+    // At once: the answer about the filter can take a while, and the drafts are gone already.
     const parts: string[] = [];
     if (created.length > 0) parts.push(text("editing.created", {}, created.length));
-    if (hiddenByQuery) parts.push(text("editing.createdHidden", {}, hiddenByQuery));
     if (failed > 0) parts.push(text("editing.createRefused", {}, failed));
-    desk.host?.announce([...parts, ...strays].join(". "));
+    parts.push(...strays);
+    if (parts.length > 0) host?.announce(parts.join(". "));
+    const hiddenByQuery = await (created.length > 0 ? host?.show(created, flight) : 0);
+    if (hiddenByQuery) host?.announce(text("editing.createdHidden", {}, hiddenByQuery));
     if (failed > 0 || strays.length > 0) {
       if (createdIds.length === 0) {
         const message = [...strays, text("editing.createRefused", {}, failed)].join(". ");
@@ -808,11 +847,21 @@ export const createDraftSession = <TRow>(
     }
 
     const rows = new Map(ids.map((id) => [id, source.getRow(id)] as const));
+    const stopWaiting = api._awaitRows?.() ?? (() => {});
+    const waiting = setTimeout(() => {
+      flight.isOld = true;
+      stopWaiting();
+    }, WAIT_FOR_ANSWER);
     const flight: CreateFlight<TRow> = {
       rows,
       from: adapterOf(api),
+      owner: host,
       controller: new AbortController(),
-      stopWaiting: api._awaitRows?.() ?? (() => {}),
+      isOld: false,
+      stopWaiting() {
+        clearTimeout(waiting);
+        stopWaiting();
+      },
     };
     desk.flight = flight;
     say(ids, undefined);
@@ -827,8 +876,7 @@ export const createDraftSession = <TRow>(
     return new Promise<CreateOutcome>((resolve) => {
       const wait = options.createTimeout ?? SAVE_TIMEOUT;
       const fail = (error: GridError): void => {
-        flightFailed(flight, error);
-        resolve({ status: "error", error });
+        resolve(flightFailed(flight, error));
       };
       const timer =
         wait > 0 && Number.isFinite(wait)
@@ -863,6 +911,14 @@ export const createDraftSession = <TRow>(
 
   // ── What the grid does with created rows ──
 
+  /** This session, for the answers: the same object for as long as it lives. */
+  const host: DraftHost<TRow> = {
+    adapter: () => adapterOf(api),
+    show: (rows, flight) => show(rows, flight),
+    announce,
+    created: (rows, draftIds, isLate) => emit({ kind: "created", rows, draftIds, isLate }),
+  };
+
   const refresh = (): void => {
     needsRefresh = !api.refresh().ok;
   };
@@ -880,8 +936,9 @@ export const createDraftSession = <TRow>(
   ): Promise<number | undefined> => {
     if (api.status === "destroyed") return undefined;
     const ids = rows.map((row) => api.getRowId(row));
-    // Rows of another grid or adapter are not put into this list: it asks its own server.
-    const isOwn = flight.from === adapterOf(api);
+    // Rows of another grid or adapter are not put into this list, nor rows that may have changed since: it
+    // asks its own server.
+    const isOwn = flight.from === adapterOf(api) && !flight.isOld;
     if (isOwn && api.keepOnTop?.(rows).ok) {
       marked = [...ids, ...marked];
       api.highlight(ids, CREATED_CLASS);
@@ -916,13 +973,7 @@ export const createDraftSession = <TRow>(
     source,
     attach() {
       if (detach !== undefined) return detach;
-      const host = {
-        show,
-        announce,
-        created: (rows: readonly TRow[], isLate: boolean) =>
-          emit({ kind: "created", rows, isLate }),
-      };
-      desk.host = host;
+      desk.hosts.add(host);
       const onDesk = (ids: Iterable<string>): void => {
         for (const id of ids) draftChanged(id);
         if (view !== undefined && view.isCreating !== (desk.flight !== undefined)) viewChanged();
@@ -944,7 +995,7 @@ export const createDraftSession = <TRow>(
       const off = (): void => {
         if (detach !== off) return;
         detach = undefined;
-        if (desk.host === host) desk.host = undefined;
+        desk.hosts.delete(host);
         for (const stop of stops) stop();
         if (api.status !== "destroyed" && api.getSnapshot().drafts !== undefined) {
           api._setDrafts(undefined);
@@ -958,11 +1009,14 @@ export const createDraftSession = <TRow>(
       viewChanged();
       allChanged();
       const { unshown } = desk;
-      desk.unshown = undefined;
-      if (unshown !== undefined) {
-        announce(text("editing.created", {}, unshown.rows.length));
-        // Another grid has read its rows after these were created.
-        if (unshown.flight.from === adapterOf(api)) void show(unshown.rows, unshown.flight);
+      const isMine = ({ isTold, flight }: (typeof unshown)[number]): boolean =>
+        !isTold || flight.from === adapterOf(api);
+      desk.unshown = unshown.filter((each) => !isMine(each));
+      for (const { rows, flight, isTold } of unshown.filter(isMine)) {
+        if (!isTold) announce(text("editing.created", {}, rows.length));
+        // A grid that has not started yet reads them with its first rows. Another one may have read its
+        // rows before these were created: it reads them again (`show`).
+        if (api.status !== "created") void show(rows, flight);
       }
       return off;
     },
@@ -1188,7 +1242,7 @@ export const createDraftSession = <TRow>(
       if (isDestroyed) return;
       isDestroyed = true;
       detach?.();
-      if (desk.flight?.from === adapterOf(api)) desk.flight.controller.abort();
+      if (desk.flight?.owner === host) desk.flight.controller.abort();
       listeners.clear();
       eventListeners.clear();
     },

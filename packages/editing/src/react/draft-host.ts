@@ -19,8 +19,8 @@ export interface BandHost {
   /** Now, or once the field is drawn. */
   focus(target: FieldTarget): void;
   focused(target: FieldTarget): void;
-  /** These rows were created: the focus of a draft that leaves goes to the first of them. */
-  created(rowIds: readonly string[]): void;
+  /** These drafts became these rows: the focus of one of them goes to the first row. */
+  created(rowIds: readonly string[], draftIds: readonly string[]): void;
   /** Called after each commit of the rows. */
   settle(): void;
   /** Calls back once, when the row comes near to what is on screen; at once where nobody can tell. */
@@ -49,7 +49,9 @@ export const createBandHost = <TRow>(
   let wanted: FieldTarget | undefined;
   /** The field with the focus, and the place of its draft then. */
   let last: { readonly target: FieldTarget; readonly index: number } | undefined;
-  let rowIds: readonly string[] = [];
+  let born:
+    | { readonly rowIds: readonly string[]; readonly draftIds: readonly string[] }
+    | undefined;
 
   const rows = (): HTMLElement[] => [...element.querySelectorAll<HTMLElement>(`[${DRAFT}]`)];
   const fieldIn = (row: HTMLElement, columnId: string | undefined): HTMLElement | undefined => {
@@ -92,7 +94,8 @@ export const createBandHost = <TRow>(
       return;
     }
     leave(); // at once, so that no key is lost; then to the item itself, when it is there
-    const [first] = rowIds;
+    if (!born?.draftIds.includes(target.draftId)) return; // it was removed
+    const [first] = born.rowIds;
     const { visibleStart, visibleMain } = api.getSnapshot().columnLayout;
     const columnId = target.columnId ?? [...visibleStart, ...visibleMain][0]?.id;
     if (first !== undefined && api.getRow(first) !== undefined) api.focusCell(first, columnId);
@@ -141,6 +144,10 @@ export const createBandHost = <TRow>(
     if (list === null) return;
     const bar = list.offsetWidth - list.clientWidth;
     const own = element.offsetWidth - element.clientWidth;
+    // The pinned panes lie over the fields: one that gets the focus is scrolled out from under them.
+    const paneOf = (side: string): number =>
+      element.querySelector<HTMLElement>(`.bmesh-pane-${side}`)?.offsetWidth ?? 0;
+    element.style.scrollPaddingInline = `${paneOf("start")}px ${paneOf("end") + Math.max(0, bar - own)}px`;
     element.style.setProperty("--bmesh-draft-gutter", `${Math.max(0, bar - own)}px`);
     follow();
   };
@@ -165,6 +172,12 @@ export const createBandHost = <TRow>(
   };
   element.addEventListener("focusout", onLeave);
   doc.defaultView!.addEventListener("scroll", onFocus, true);
+  /** The user did something else: a field that is still to be drawn does not take the focus back. */
+  const onAct = (event: Event): void => {
+    // Other keys are for that field: they came before it was drawn.
+    if (event.type === "pointerdown" || (event as KeyboardEvent).key === "Tab") wanted = undefined;
+  };
+  for (const type of ["pointerdown", "keydown"]) doc.addEventListener(type, onAct, true);
   const waiting = new Map<Element, () => void>();
   const near =
     typeof IntersectionObserver === "undefined"
@@ -211,8 +224,8 @@ export const createBandHost = <TRow>(
       last = { target, index };
       wanted = undefined;
     },
-    created(ids) {
-      rowIds = ids;
+    created(rowIds, draftIds) {
+      born = { rowIds, draftIds };
     },
     settle() {
       fit();
@@ -233,6 +246,7 @@ export const createBandHost = <TRow>(
     },
     explain,
     dispose() {
+      for (const type of ["pointerdown", "keydown"]) doc.removeEventListener(type, onAct, true);
       doc.defaultView?.removeEventListener("scroll", onFocus, true);
       element.removeEventListener("focusin", onFocus);
       element.removeEventListener("focusout", onFocus);

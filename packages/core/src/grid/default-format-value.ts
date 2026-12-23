@@ -74,7 +74,8 @@ export const defaultFormatValue = <TRow>(
     case "number":
     case "currency": {
       const opts = overlay?.numberFormat ?? EMPTY_OPTIONS;
-      const currency = (schema as { currency?: string }).currency || undefined;
+      // Only of a currency column: what else an app writes into its columns says nothing here.
+      const currency = (schema.type === "currency" && schema.currency) || undefined;
       return cached(
         cache.numbers,
         opts,

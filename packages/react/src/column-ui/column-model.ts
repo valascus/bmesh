@@ -45,6 +45,11 @@ export interface ColumnEntry {
    * hidden (by the initial state or a view): it can be shown.
    */
   readonly alwaysShown: boolean;
+  /**
+   * It shows, and cannot be hidden, because the items that are being created need it (`@bmesh/editing`).
+   * Then `alwaysShown` is true as well.
+   */
+  readonly shownForItems: boolean;
   /** The column definition pins it, so it cannot be unpinned. */
   readonly pinnedByDefinition: boolean;
 }
@@ -90,9 +95,11 @@ const readFacts = <TRow>(api: GridApi<TRow>): ColumnFacts => {
     return column === undefined || isSystemColumn(column) ? [] : [column];
   });
   const hidden = new Set(state.hidden);
+  const needed = api.getSnapshot().drafts?.forcedVisibleColumns ?? [];
   const visibleCount = own.filter(({ id }) => !hidden.has(id)).length;
   const entries = own.map((column): ColumnEntry => {
-    const visible = !hidden.has(column.id);
+    const shownForItems = needed.includes(column.id);
+    const visible = shownForItems || !hidden.has(column.id);
     const pin = pinOfDefinition(column);
     return {
       id: column.id,
@@ -101,7 +108,9 @@ const readFacts = <TRow>(api: GridApi<TRow>): ColumnFacts => {
       visible,
       alwaysShown:
         visible &&
-        (visibleCount === 1 || (column.kind === "schema" && column.column.lockVisible === true)),
+        (shownForItems ||
+          visibleCount === 1 || (column.kind === "schema" && column.column.lockVisible === true)),
+      shownForItems,
       pinnedByDefinition: pin !== undefined,
     };
   });
@@ -131,6 +140,10 @@ export const columnFacts = <TRow>(
 export const listColumns = <TRow>(api: GridApi<TRow>): readonly ColumnEntry[] =>
   columnFacts(api).entries;
 
+/** The words beside the checkbox of a column that cannot be hidden. */
+export const whyShown = ({ shownForItems }: Pick<ColumnEntry, "shownForItems">) =>
+  shownForItems ? "bmesh.columns.shownForItems" : "bmesh.columns.alwaysShown";
+
 /** Shows or hides a column. The focused cell moves to a neighbour; the DOM focus stays. */
 export const showColumn = <TRow>(
   api: GridApi<TRow>,
@@ -140,9 +153,10 @@ export const showColumn = <TRow>(
   const visibleEntries = listColumns(api).filter((entry) => entry.visible);
   const at = visibleEntries.findIndex((entry) => entry.id === columnId);
   if (visible === at >= 0) return ok(undefined);
-  if (visibleEntries[at]?.alwaysShown) {
+  const entry = visibleEntries[at];
+  if (entry?.alwaysShown) {
     // "Name (always shown)", as the chooser has it beside the checkbox.
-    const words = `${visibleEntries[at].label} ${wordsOf(api, "bmesh.columns.alwaysShown")}`;
+    const words = `${entry.label} ${wordsOf(api, whyShown(entry))}`;
     return err(gridError("validation", words));
   }
   const focused = api.getSnapshot().focusedCell;

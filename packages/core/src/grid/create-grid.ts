@@ -307,6 +307,10 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     groupTree,
     projection: () => projection,
     rowReplaced,
+    news(patch) {
+      fetch.announced(patch);
+      selection.notePatch(patch);
+    },
     isDestroyed,
   });
 
@@ -358,6 +362,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     fetch,
     groupTree,
     projection,
+    topIds: childRows?.topIds,
     tasks: selectionTasks,
     guard: (operation) => ensureNotDestroyed() ?? ensureRunning(operation),
     scopeError: () => surface?.scopeError(query.desired()),

@@ -171,6 +171,7 @@ const uiMessages = {
   "bmesh.columnMenu.hide": "Hide column",
   "bmesh.columnMenu.autosize": "Autosize column",
   "bmesh.columnMenu.alwaysShown": "Hide column (always shown)",
+  "bmesh.columnMenu.shownForItems": "Hide column (shown while you create items)",
   "bmesh.columnMenu.unpinFixed": "Unpin (always pinned)",
   "bmesh.columnMenu.moved": "{label} moved to position {position} of {count} visible columns",
   "bmesh.columnMenu.narrower": "Narrower",
@@ -189,6 +190,7 @@ const uiMessages = {
   "bmesh.columns.zoneMain": "Not pinned",
   "bmesh.columns.zoneEnd": "Pinned to the end",
   "bmesh.columns.alwaysShown": "(always shown)",
+  "bmesh.columns.shownForItems": "(shown while you create items)",
   "bmesh.columns.otherZone":
     "A column moves among those pinned as it is. Pin or unpin it to move it elsewhere.",
   "bmesh.columns.notHidden": "{label} is not hidden",
