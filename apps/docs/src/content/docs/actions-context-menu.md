@@ -45,8 +45,10 @@ const api = useGridApi<Row>({
 ```
 
 - `unlessRowLocked(action, reason)` returns the action, disabled for a locked row. Its own `disabled` and
-  `disabledReason` hold as before. It asks again when the action runs: when the row was locked meanwhile, for example
-  while a confirm dialog was open, the action does not run and the grid emits the warning `action-failed`.
+  `disabledReason` hold as before. It asks again when the action runs. When the row was locked meanwhile,
+  behind an open menu or a confirm dialog, the action does not run: the reason stands at the row until the next key
+  or press, is announced (or goes to your `announcer`), and the grid emits the warning `action-failed` with the
+  `reason` `"row-locked"` and your text as its `message`.
 - `disabledReason: (row, ctx) => string | undefined` of a `RowAction` says why it is disabled, for any other cause too.
 - `renderRowActions` as `renderCell` of the column draws the same buttons and row menu, and says the reason as the
   tooltip and the description of the button. That one is `aria-disabled`, so it can be focused. Enter on the cell goes

@@ -126,6 +126,9 @@ describe("BMeshContextMenu", () => {
     isLocked = true;
     screen.getByRole("menuitem", { name: "Split" }).click();
     await vi.waitFor(() => expect(warned).toHaveBeenCalledTimes(1));
+    expect(warned).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: "row-locked", message: "A closed item cannot be split" }),
+    );
     expect(onSplit).not.toHaveBeenCalled();
   });
 

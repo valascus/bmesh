@@ -1,5 +1,6 @@
 import type { GridApi, RowAction } from "@bmesh/core";
 import { gridOptionsOf } from "../hooks/grid-options";
+import { sayRefusal } from "./say-refusal";
 
 /** What `interaction.isRowLocked` of this grid says now. False without the option. */
 export const isRowLocked = <TRow>(api: GridApi<TRow>, row: TRow): boolean =>
@@ -18,10 +19,11 @@ export const unlessRowLocked = <TRow>(
   disabledReason: (row, ctx) =>
     isRowLocked(ctx.gridApi, row) ? reason : action.disabledReason?.(row, ctx),
   onClick(row, ctx) {
-    // It may have been locked since it was drawn, or while a confirm dialog was open.
+    // It may have been locked since it was drawn, behind an open menu or a confirm dialog.
     const { gridApi } = ctx;
-    if (isRowLocked(gridApi, gridApi.getRow(gridApi.getRowId(row)) ?? row)) {
-      throw new Error(reason); // the runner reports `action-failed`
+    const rowId = gridApi.getRowId(row);
+    if (isRowLocked(gridApi, gridApi.getRow(rowId) ?? row)) {
+      return sayRefusal(gridApi, action.id, rowId, reason);
     }
     return action.onClick(row, ctx);
   },

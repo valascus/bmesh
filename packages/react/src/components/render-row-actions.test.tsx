@@ -38,7 +38,9 @@ const mount = async ({
   displayMax = 2,
   split = {},
   requestConfirm,
+  announcer,
 }: {
+  announcer?: false | ((message: string) => void);
   displayMax?: number;
   split?: Partial<RowAction<Row>>;
   requestConfirm?: RequestConfirm<Row>;
@@ -74,6 +76,7 @@ const mount = async ({
       getRowId,
       columns: overlays,
       deferUntilSized: false,
+      announcer,
       interaction: { isRowLocked: lock, rowName: ({ id }) => `Item ${id}` },
     });
     return (
@@ -164,6 +167,35 @@ describe("a locked row", () => {
     expect(h.onSplit).not.toHaveBeenCalled();
     expect(said).toHaveLength(1);
     expect(said[0]).toContain(REASON);
+  });
+
+  it("shows and announces the reason of an act that it refuses late, until the next key", async () => {
+    const h = await mount();
+    const shown = () => document.querySelector(".bmesh-root > .bmesh-refusal");
+    h.again(() => true);
+    await act(async () => void fireEvent.click(button("Split: Item a")));
+    expect(shown()!.textContent).toBe(REASON);
+    await settle();
+    expect(document.querySelector(".bmesh-status")!.textContent).toBe(REASON);
+    // A second one replaces the first.
+    await act(async () => void fireEvent.click(button("Split: Item b")));
+    expect(document.querySelectorAll(".bmesh-refusal")).toHaveLength(1);
+    fireEvent.keyDown(button("Split: Item a"), { key: "ArrowLeft" });
+    expect(shown()).toBeNull();
+  });
+
+  it("gives the reason to the `announcer` of the app, and says nothing with `false`", async () => {
+    for (const announcer of [vi.fn(), false as const]) {
+      const h = await mount({ announcer });
+      h.again(() => true);
+      await act(async () => void fireEvent.click(button("Split: Item a")));
+      await settle();
+      expect(document.querySelector(".bmesh-refusal")!.textContent).toBe(REASON);
+      expect(document.querySelector(".bmesh-status")!.textContent).toBe("");
+      if (announcer) expect(announcer).toHaveBeenCalledWith(REASON, "action");
+      cleanup();
+      expect(document.querySelector(".bmesh-refusal")).toBeNull();
+    }
   });
 
   it("runs the act when the option unlocked the row: the answer of the last render does not count", async () => {
