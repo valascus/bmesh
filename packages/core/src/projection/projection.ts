@@ -256,7 +256,8 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     for (const row of cached?.renderRows ?? []) if (row.kind === "data") known.set(row.row, row);
     const bodyRows = block.rows.map((row, i): RenderRow<TRow> => {
       const same = known.get(row);
-      return same ?? { kind: "data", rowId: block.ids[i]!, row };
+      // An app can write a new id into the row that it has.
+      return same?.rowId === block.ids[i] ? same! : { kind: "data", rowId: block.ids[i]!, row };
     });
     const renderRows = detailRowsEnabled
       ? insertDetailRows(bodyRows, new Set(expandedDetail))

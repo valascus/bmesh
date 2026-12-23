@@ -308,7 +308,12 @@ describe("createBlockCache", () => {
     expect(cache.get(k(0))?.rows[3]).toEqual({ id: "r3", v: 9 });
     expect(cache.locate("r3").map((l) => l.block.version)).toEqual(before.map((v) => v + 1));
     expect(cache.writeRow("nope", { id: "nope", v: 1 })).toBe(false);
-    expect(cache.writeRow("r3", { id: "other", v: 1 })).toBe(false);
+    // Another row has the new id. A free one takes the place, in every copy.
+    expect(cache.writeRow("r3", { id: "r4", v: 1 })).toBe(false);
+    expect(cache.writeRow("r3", { id: "other", v: 1 })).toBe(true);
+    expect(cache.locate("r3")).toEqual([]);
+    expect(cache.locate("other").map((l) => l.block.ids[l.index])).toEqual(["other", "other"]);
+    expect(cache.writeRow("other", { id: "r3", v: 9 })).toBe(true);
 
     // Maintained on resolve (revalidation replaces rows), evict and clear.
     cache.markAllStale("q1");

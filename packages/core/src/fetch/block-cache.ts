@@ -355,8 +355,9 @@ export interface BlockCache<TRow> {
   /** The row itself, from the copy that landed last. The hot path of every cell read. */
   row(rowId: string): TRow | undefined;
   /**
-   * Replaces the row in place at every location and bumps those blocks' versions. Returns false
-   * when the row is not resident or `getRowId(row) !== rowId`.
+   * Replaces the row in place at every location, also by one with a new id, and bumps those blocks'
+   * versions. Returns false when the row is not resident, or when another one has the new id: one of
+   * the two would never show.
    */
   writeRow(rowId: string, row: TRow): boolean;
   /**
@@ -734,11 +735,14 @@ export const createBlockCacheCore = <TRow>(
 
     writeRow(rowId, row) {
       const locs = patchMap.get(rowId);
-      // A row whose id changed is a structural change, not an in-place write.
-      if (!locs || opts.getRowId(row) !== rowId) return false;
-      for (const l of locs) {
-        l.block.rows[l.index] = row;
-        l.block.version += 1;
+      const id = opts.getRowId(row);
+      if (!locs || (id !== rowId && patchMap.has(id))) return false;
+      patchMap.delete(rowId);
+      patchMap.set(id, locs);
+      for (const { block, index: at } of locs) {
+        block.rows[at] = row;
+        block.ids[at] = id;
+        block.version += 1;
       }
       return true;
     },

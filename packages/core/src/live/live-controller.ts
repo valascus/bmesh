@@ -148,36 +148,36 @@ export const createLiveController = <TRow>(
       deps.demand({ kind: "invalidate", source: "row", detail: patch.kind });
       return;
     }
+    const isGrouped = query.isGrouped();
+    let reason = isGrouped && ctx.named(patch); // before the row has the new value
+    const row = isValue ? applyValue(patch) : undefined;
+    // It is another row now, in the place of the one that it was.
+    const isRenamed = row !== undefined && ctx.getRowId(row) !== patch.rowId;
     // The group tree and the aggregations are the adapter's (ADR-0003): a live patch that may change them
     // has the view read again. Until that answer, a changed value shows in the rows on screen.
-    if (query.isGrouped()) {
-      let reason = ctx.named(patch); // before the row has the new value
-      if (isValue) {
-        const row = applyValue(patch);
-        // It is another row now, and has its place by the id that it had.
-        if (row !== undefined && ctx.getRowId(row) !== patch.rowId) reason ??= "row id";
-      }
+    if (isGrouped) {
+      if (isRenamed) reason ||= "row id";
       if (positionsLost) return;
       // The user's own save does not wait for the reads of a stream.
       if (reason) deps.invalidate(reason, "grouped-row-move", !isSaved(patch));
       else ctx.diagnostics.noteSkippedRead();
       return;
     }
+    let news: LivePatch<TRow> = patch;
     if (isValue) {
-      applyValue(patch);
-      return;
+      if (!isRenamed) return;
+      // Nothing moved, so nothing is read: only the row with the old id is gone.
+      news = { kind: "row-delete", rowId: patch.rowId, row, index: 0 };
+    } else {
+      for (const rangeKey of fetch.applyStructural(patch).invalidatedRangeKeys) {
+        ctx.events.diagnostic.emit({
+          kind: "structural-patch-invalidated-range",
+          details: { viewKey: query.rowKey(), rangeKey, patchKind: patch.kind },
+        });
+      }
     }
-
-    // Structural patches.
-    const result = fetch.applyStructural(patch);
-    deps.notePatch(patch);
-    if (patch.kind === "row-delete") forgetRow(patch.rowId);
-    for (const rangeKey of result.invalidatedRangeKeys) {
-      ctx.events.diagnostic.emit({
-        kind: "structural-patch-invalidated-range",
-        details: { viewKey: query.rowKey(), rangeKey, patchKind: patch.kind },
-      });
-    }
+    deps.notePatch(news);
+    if (news.kind === "row-delete") forgetRow(news.rowId);
     store.notifyRow(patch.rowId);
     // Structural changes affect row identity and visible window — emit a snapshot update.
     projection.republish();
