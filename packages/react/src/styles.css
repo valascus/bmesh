@@ -137,8 +137,8 @@
    fit the strip of each row between the panes of the rows before it: about half of what a pinned column
    added to a scroll frame (docs/benchmarks/pinned-columns.md).
    A theme can make a row box taller than its place (`min-block-size`). The next row covers what is too
-   much, but not of a pane, which therefore has the height of the place inline; and the spacer contains
-   the last row. */
+   much, but not of a pane, which therefore is at most as high as the place, inline: at most, because a
+   line at the bottom of the row box is not to be covered. And the spacer contains the last row. */
 .bmesh-row-positioner {
   position: absolute;
   inset-inline-start: 0;

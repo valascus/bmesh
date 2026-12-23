@@ -200,7 +200,7 @@ const VirtualRowImpl = ({
         className={tree === "line" ? "bmesh-row bmesh-child-row" : "bmesh-row"}
       >
         {/* A pane that changes kind gets a new element: React and the writer never share one. */}
-        <PinnedColumnPane key={`s${textPanes.start}`} side="start" style={{ height }}>
+        <PinnedColumnPane key={`s${textPanes.start}`} side="start" style={{ maxHeight: height }}>
           {textPanes.start
             ? null
             : renderPaneCells(ctx, rowId, "start", layoutColumns.start, 0, tree)}
@@ -210,7 +210,7 @@ const VirtualRowImpl = ({
             {renderPaneCells(ctx, rowId, "main", mainColumns, mainFirst, tree)}
           </div>
         </div>
-        <PinnedColumnPane key={`e${textPanes.end}`} side="end" style={{ height }}>
+        <PinnedColumnPane key={`e${textPanes.end}`} side="end" style={{ maxHeight: height }}>
           {textPanes.end ? null : renderPaneCells(ctx, rowId, "end", layoutColumns.end, 0, tree)}
         </PinnedColumnPane>
       </div>

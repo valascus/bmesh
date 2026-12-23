@@ -106,3 +106,18 @@ test("a data row makes no stacking context, and the last one does not make the g
   expect(styles).toEqual({ transform: "none", contain: "none", zIndex: "auto" });
   expect(tooFar).toBeLessThanOrEqual(0);
 });
+
+test("T-RN-22 a pinned pane leaves the line at the bottom of its row free", async ({ page }) => {
+  await page.goto("/?example=close-summary");
+  await expect(page.locator("[data-bmesh-row-id]").first()).toBeVisible();
+  const rows = await page.locator(".bmesh-row").evaluateAll((all) =>
+    all.map((row) => {
+      const line = parseFloat(getComputedStyle(row).borderBottomWidth);
+      const pane = row.querySelector(".bmesh-pane-start")!.getBoundingClientRect();
+      const { top, bottom } = row.getBoundingClientRect();
+      return { line, above: pane.top - top, below: bottom - pane.bottom };
+    }),
+  );
+  expect(rows.length).toBeGreaterThan(10);
+  for (const row of rows) expect(row).toEqual({ line: 1, above: 0, below: 1 });
+});

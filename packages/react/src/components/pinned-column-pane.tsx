@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 
 export interface PinnedColumnPaneProps {
   side: "start" | "end";
-  /** The height of the row, for a data row: see .bmesh-row-positioner in styles.css. */
+  /** At most the height of the row's place, for a data row: see .bmesh-row-positioner in styles.css. */
   style?: CSSProperties;
   children: ReactNode;
 }
