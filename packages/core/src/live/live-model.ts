@@ -104,10 +104,10 @@ export interface DeferredLiveDeps<TRow> {
     | "cache"
     | "demand"
     | "dropPaced"
+    | "expansionChanged"
     | "hasData"
     | "outdateViews"
     | "refresh"
-    | "shifted"
     | "totals"
   >;
   readonly live: Pick<

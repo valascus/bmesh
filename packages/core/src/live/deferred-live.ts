@@ -111,7 +111,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   /** The api without the option, from {@link DeferredLive.extend} on. */
   let base: Pick<
     GridApi<TRow>,
-    "clearHighlight" | "getLoadedRows" | "getRow" | "getScroll" | "highlight" | "setCellRanges"
+    "clearHighlight" | "getLoadedRows" | "getRow" | "highlight" | "setCellRanges"
   >;
   const { getRowId } = ctx;
   const { changedHighlight = DEFAULT_HIGHLIGHT, maxPending = 5_000 } = options;
@@ -132,12 +132,12 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   /** The rows are being read as a newer list, because the user scrolled past the loaded ones. */
   let newer = false;
   /**
-   * Where the view was when the grid last did that by itself. An adapter can give up the same page
-   * every time, and that tells nothing new: it is done once for each place that the user scrolls to.
-   * An insert, a delete or a move that comes since, and an apply or a refresh, make it another list. An
-   * invalidate does not: with it an adapter also says that it gives a page up.
+   * The grid did that by itself already. An adapter can give up the same page every time, and neither
+   * that nor its answer is a new reason. What the user does is one (a scroll, another size, a group that
+   * opens or closes), and so is another list: an insert, a delete or a move that comes since, an apply,
+   * a refresh. An invalidate is none: with it an adapter also says that it gives a page up.
    */
-  let newerAt = NaN;
+  let hasReadNewer = false;
   let failed = false;
   /** An apply moved blocks, and their pages are read again: a row that one gives up is in another. */
   let confirming = false;
@@ -244,7 +244,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   // ─── What waits ──────────────────────────────────────────────────────────────
   const wait = (patch: LivePatch<TRow>, issued = stamp(), to = waiting): void => {
     if (isPositional(patch)) {
-      newerAt = NaN;
+      hasReadNewer = false;
       if (to === waiting && !taken && !query.isGrouped() && !follows(patch)) certain = false;
       if (patch.kind === "row-delete") to.gone.add(patch.rowId);
       if (patch.kind === "row-insert") to.gone.delete(patch.rowId);
@@ -340,7 +340,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     told = [];
     cap = undefined;
     hidden = 0;
-    newerAt = NaN;
+    hasReadNewer = false;
     return taken;
   };
   /** What was being read did not come: it waits again, and the next try reads all of it. */
@@ -727,18 +727,20 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   };
   const readNewer = (): void => {
     take();
-    newer = true;
-    newerAt = base.getScroll().top;
+    newer = hasReadNewer = true;
     reread({ kind: "invalidate", source: "row", detail: "newer-list" });
   };
   const readNewerOnce = (): void => {
-    if (!(Math.abs(base.getScroll().top - newerAt) < 1)) readNewer();
+    if (!hasReadNewer) readNewer();
   };
-  // A view that follows its first row has not been scrolled by the user.
-  const { shifted } = fetch;
-  fetch.shifted = (delta) => {
-    newerAt += delta;
-    shifted(delta);
+  const { demand, expansionChanged } = fetch;
+  fetch.demand = (reason, isAct) => {
+    if (isAct) hasReadNewer = false;
+    demand(reason, isAct);
+  };
+  fetch.expansionChanged = (kind) => {
+    hasReadNewer = false;
+    expansionChanged(kind);
   };
 
   // ─── Applying ────────────────────────────────────────────────────────────────
