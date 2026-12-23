@@ -79,8 +79,9 @@ export default defineConfig(
     platform: "neutral",
     deps: {
       neverBundle: [
-        "@bmesh/core",
-        "@bmesh/react",
+        // The packages of this repo, with their subpaths: when the build starts, the one that is
+        // imported may not be built yet, and the bundler would warn that it cannot find it.
+        /^@bmesh\//,
         // Externalize the whole BaseUI scope (every `@base-ui/react/*` subpath
         // plus its internals such as `@base-ui/utils`) so its transitive
         // CJS-only dep `use-sync-external-store` is never bundled into our ESM
