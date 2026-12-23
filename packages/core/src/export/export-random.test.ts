@@ -73,7 +73,7 @@ const FIELDS = ["id", "payee", "amount", "ccy", "status", "booked"] as const;
 const guarded = (field: string, value: string): string =>
   field !== "amount" && /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
 
-/** Changes the server, and mostly says so. */
+/** Changes the server, and mostly says so; false when it does not. */
 const change = (
   server: ReturnType<typeof exportServer>,
   { below, next, pick }: Random,
@@ -114,7 +114,9 @@ const change = (
     } as Patch<Item>);
   }
   // A value that nobody tells cannot be noticed; a place can.
-  if (kind <= 2 || next() < 0.7) server.tell(patches);
+  const isTold = kind <= 2 || next() < 0.7;
+  if (isTold) server.tell(patches);
+  return isTold;
 };
 
 const scenario = async (seed: number) => {
@@ -131,7 +133,9 @@ const scenario = async (seed: number) => {
       afterRead() {
         if (busy > 0 && next() < 0.5) {
           busy -= 1;
-          change(server, random, (count += 1));
+          // Nobody can tell that a row that was read has gone since without a word (ADR-0024): what
+          // changes after that would be mixed with it, so nothing does.
+          if (!change(server, random, (count += 1))) busy = 0;
           states.push(server.rows());
         }
       },

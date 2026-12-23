@@ -262,6 +262,20 @@ describe("T-EX-07 nothing is cut in silence", () => {
     expect(await errorOf(broken.grid)).toBe("network: The server is gone.");
   });
 
+  it("gives no file when the server counts more rows than it sends", async () => {
+    const { server } = await setup(150);
+    const { grid } = await gridOn({
+      adapter: {
+        ...server.adapter,
+        async getRows(query, ctx) {
+          const answer = await server.adapter.getRows(query, ctx);
+          return answer.ok ? { ...answer, value: { ...answer.value, totalCount: 151 } } : answer;
+        },
+      },
+    });
+    expect(await errorOf(grid)).toBe("adapter: The rows changed meanwhile.");
+  });
+
   it("says so when the rows do not come to rest", async () => {
     const { grid, server } = await setup(300, {
       afterRead: (n) => server.set([{ ...server.rows()[0]!, id: `new${n}` }, ...server.rows()]),
@@ -407,6 +421,8 @@ describe("T-EX-07 a selection: the rows that an action would get", () => {
     server.set(server.rows().filter(({ id }) => id !== "r1"));
     const file = await fileOf(grid, { scope: "selection" });
     expect([idsOf(file.table), file.missingRowIds]).toEqual([["r2"], ["r1"]]);
+    // As after an action (E-57).
+    expect([...grid.getSelection().include.keys()]).toEqual(["r2"]);
   });
 });
 

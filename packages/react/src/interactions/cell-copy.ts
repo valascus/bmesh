@@ -35,7 +35,8 @@ const write = async (text: string | Promise<string>): Promise<boolean> => {
     }
   }
   try {
-    const ready = await text;
+    // Within the key press when the text is there: a browser may refuse it later.
+    const ready = typeof text === "string" ? text : await text;
     if (!clipboard?.writeText) return false;
     await clipboard.writeText(ready);
     return true;
