@@ -361,5 +361,29 @@ describe("BMeshColumnFilterControl", () => {
       expect(field("Amount start").value + field("Amount end").value).toBe("");
       expect(screen.queryByRole("alert")).toBeNull();
     });
+
+    it.each([
+      ["0.0000001", 1e-7],
+      ["1000000000000000000000", 1e21],
+    ])("sends %s as the number that it is, for a server that takes no text", (text, value) => {
+      const { setModel, fill } = range(amountColumn);
+      fill(text, "");
+      expect(setModel).toHaveBeenLastCalledWith({ op: "gte", value });
+    });
+
+    it("says so when a saved range that is in force is the wrong way round", () => {
+      render(
+        <BMeshColumnFilterControl
+          context={makeContext(undefined, {
+            column: amountColumn,
+            label: "Amount",
+            operators: ["between", "gte", "lte"],
+            model: { op: "between", value: [20, 10] },
+          })}
+          defaultOpen
+        />,
+      );
+      expect(screen.queryByRole("alert")?.textContent).toMatch(/start is after the end/);
+    });
   });
 });

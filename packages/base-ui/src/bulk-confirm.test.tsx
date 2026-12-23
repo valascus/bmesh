@@ -11,6 +11,8 @@ import {
 } from "@bmesh/core";
 import {
   BMeshToolbar,
+  createActionRunner,
+  runBulkActionWithConfirm,
   useConfirmDialogState,
   useGridApi,
   type BMeshToolbarProps,
@@ -31,6 +33,7 @@ const mount = async (
   options: {
     messages?: BMeshMessages;
     requestConfirm?: BMeshToolbarProps<Row>["requestConfirm"];
+    disabled?: BulkAction<Row>["disabled"];
   } = {},
 ) => {
   const onClick = vi.fn();
@@ -43,6 +46,7 @@ const mount = async (
     tone: "danger",
     requiresConfirm: true,
     onClick,
+    ...(options.disabled ? { disabled: options.disabled } : {}),
   };
   const adapter = new InMemoryAdapter<Row>({
     rows: Array.from({ length: 1200 }, (_, index) => ({ id: `r${index}`, amount: index })),
@@ -193,5 +197,79 @@ describe("a bulk action with requiresConfirm", () => {
     await act(async () => void api.clearSelection());
     expect(count).not.toHaveBeenCalled();
     expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it("does not run on rows for which the action is disabled by the time of the yes", async () => {
+    const { api, onClick, press } = await mount({
+      disabled: (selection) => selection.include.has("r9"),
+    });
+    act(() => void api.setSelection(Sel.fromIds(["r1"])));
+    await press("Delete");
+    act(() => void api.setSelection(Sel.fromIds(["r1", "r9"])));
+    if (dialog()) await press("Confirm");
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it("takes a dialog that rejects for a no, and can be asked again", async () => {
+    const { api } = await mount();
+    act(() => void api.setSelection(Sel.fromIds(["r1"])));
+    const onClick = vi.fn();
+    const confirming = new Set<string>();
+    const ask = (requestConfirm: () => Promise<boolean>) =>
+      runBulkActionWithConfirm<Row>({
+        api,
+        runner: createActionRunner<Row>({ api, onPendingChange: () => {} }),
+        action: { id: "delete", label: "Delete", scope: "bulk", requiresConfirm: true, onClick },
+        requestConfirm,
+        confirming,
+      }).catch(() => "rejected");
+    const first = await ask(() => Promise.reject(new Error("the dialog could not be loaded")));
+    expect(onClick).not.toHaveBeenCalled();
+    expect(await ask(() => Promise.resolve(true))).toBe(true);
+    // The toolbar has no `catch`: this would be an unhandled rejection of the page.
+    expect(first).toBe(false);
+  });
+
+  it("names every row but those that were unticked, and runs on just those", async () => {
+    const { api, onClick, press } = await mount();
+    act(() => {
+      api.selectAllMatching();
+      api.deselectRows(["r3", "r4"]);
+    });
+    await press("Delete");
+    expect(dialog()?.textContent).toContain("1198 rows selected");
+    act(() => void api.deselectRows(["r5"]));
+    expect(dialog()?.textContent).toContain("1197 rows selected");
+    await press("Confirm");
+    expect([...onClick.mock.calls[0]![0].exclude.keys()].sort()).toEqual(["r3", "r4", "r5"]);
+  });
+
+  it("never runs with a selection of before a filter that came while it asked", async () => {
+    const { api, onClick, press } = await mount();
+    act(() => void api.selectAllMatching());
+    await press("Delete");
+    await act(async () => {
+      api.setFilter({ kind: "predicate", predicate: { field: "amount", op: "lt", value: 10 } });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    if (dialog()) {
+      expect(dialog()!.textContent).toContain("10 rows selected");
+      await press("Confirm");
+      expect(onClick.mock.calls[0]![0]).toBe(api.getSnapshot().selection);
+    } else {
+      expect(onClick).not.toHaveBeenCalled();
+    }
+  });
+
+  it("runs once for a yes that is pressed twice", async () => {
+    const { api, onClick, press } = await mount();
+    act(() => void api.setSelection(Sel.fromIds(["r1"])));
+    await press("Delete");
+    const yes = screen.getByRole("button", { name: "Confirm" });
+    await act(async () => {
+      yes.click();
+      yes.click();
+    });
+    expect(onClick).toHaveBeenCalledTimes(1);
   });
 });
