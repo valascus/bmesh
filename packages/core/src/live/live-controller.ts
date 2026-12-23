@@ -69,15 +69,18 @@ export interface LiveControllerDeps<TRow> {
 }
 
 type Fields = Record<string, unknown>;
-type ValuePatch<TRow> = Extract<LivePatch<TRow>, { kind: "cell-update" | "row-update" }>;
+export type ValuePatch<TRow> = Extract<LivePatch<TRow>, { kind: "cell-update" | "row-update" }>;
 const isValuePatch = <TRow>(patch: LivePatch<TRow>): patch is ValuePatch<TRow> =>
   patch.kind === "cell-update" || patch.kind === "row-update";
+
+/** The user's own save: it says nothing about places. */
+export const isSaved = <TRow>(patch: LivePatch<TRow>): patch is ValuePatch<TRow> =>
+  "origin" in patch && patch.origin !== undefined;
 
 export const createLiveController = <TRow>(
   deps: LiveControllerDeps<TRow>,
 ): LiveController<TRow> => {
   const { ctx, fetch, projection, query, store } = deps;
-  const queueOptions = deps.patchQueue ?? {};
 
   // Transient per-(rowId, field) live-update delta ledger. Never serialized.
   const lastChangeByCell = new Map<string, LastChange>();
@@ -167,6 +170,7 @@ export const createLiveController = <TRow>(
   };
 
   const patchQueue = createPatchQueue<TRow>({
+    ...deps.patchQueue,
     scheduler: ctx.scheduler,
     onFlush: (patches) => {
       if (deps.isDestroyed()) return;
@@ -197,19 +201,9 @@ export const createLiveController = <TRow>(
     onDiagnostic: (event) => {
       ctx.events.diagnostic.emit(event);
       if (event.kind === "patch-queue-overwhelmed") {
-        ctx.events.liveBackpressure.emit({
-          reason: "patch-queue-overwhelmed",
-          rawCount: event.details.rawCount,
-          coalescedCount: event.details.coalescedCount,
-          structuralCount: event.details.structuralCount,
-        });
+        ctx.events.liveBackpressure.emit({ reason: event.kind, ...event.details });
       }
     },
-    ...(queueOptions.maxQueueSize !== undefined ? { maxQueueSize: queueOptions.maxQueueSize } : {}),
-    ...(queueOptions.maxQueueAge !== undefined ? { maxQueueAge: queueOptions.maxQueueAge } : {}),
-    ...(queueOptions.maxStructuralPerTick !== undefined
-      ? { maxStructuralPerTick: queueOptions.maxStructuralPerTick }
-      : {}),
   });
 
   let adapterUnsubscribe: (() => void) | undefined;
@@ -222,6 +216,12 @@ export const createLiveController = <TRow>(
         onPatches: (patches) => {
           for (const p of patches) {
             deps.announced(p);
+            // The user's own save does not wait for the frame: an invalidate would drop it there.
+            if (isSaved(p)) {
+              patchQueue.flushNow();
+              applyPatchToCache(p);
+              continue;
+            }
             // At once, and again from the queue (an older answer may land before): an invalidate or a
             // stop drops the queue, and the rows kept outside the view may not be read again.
             if (isValuePatch(p)) deps.notePatch(p);
@@ -242,7 +242,8 @@ export const createLiveController = <TRow>(
           const isOther = query.shows?.(of ?? fetch.askedFor?.()) === false;
           if (
             isOther &&
-            (patches.length === 0 || patches.some((patch) => namesField(patch, query.rowKey())))
+            (patches.length === 0 ||
+              patches.some((patch) => !isSaved(patch) && namesField(patch, query.rowKey())))
           ) {
             target.onInvalidate!();
           } else target.onPatches!(patches);
@@ -263,6 +264,7 @@ export const createLiveController = <TRow>(
       deps.announced(patch);
       applyPatchToCache(patch);
     },
+    applyValue,
     forgetRow,
     notePatch: deps.notePatch,
     queryChanged() {

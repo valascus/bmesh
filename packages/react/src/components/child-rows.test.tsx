@@ -12,7 +12,7 @@ import {
   type Adapter,
   type ColumnOverlay,
 } from "@bmesh/core";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLatencyAdapter } from "../../../adapter-kit/src/latency-adapter";
 import { BMesh } from "./bmesh";
 
@@ -25,9 +25,19 @@ interface Row {
 /** The row id of a line of row "a". */
 const line = (id: string): string => getChildRowId("a", id);
 afterEach(cleanup);
+/**
+ * Until the DOM is at rest for 60 ms. A fixed wait was too short now and then, also on an idle machine:
+ * an answer takes 5 ms here, and rows are drawn over several frames (T-TR-20).
+ */
 const settle = (): Promise<void> =>
   act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    for (let changes = 1; changes > 0; ) {
+      changes = 0;
+      const observer = new MutationObserver((records) => void (changes += records.length));
+      observer.observe(document.body, { childList: true, subtree: true });
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      observer.disconnect();
+    }
   });
 
 const setup = async (latency: boolean) => {
@@ -61,6 +71,7 @@ const setup = async (latency: boolean) => {
   const view = render(<BMesh api={api} />);
   await settle();
   const $ = (selector: string) => view.container.querySelector<HTMLElement>(selector);
+  await vi.waitFor(() => expect($('[data-bmesh-row-id="a"]')).not.toBeNull(), { timeout: 10_000 });
   const row = (id: string) => $(`[data-bmesh-row-id="${id}"]`)!;
   const cell = (id: string) => row(id).querySelector<HTMLElement>('[role="gridcell"]')!;
   const press = async (key: string) => {

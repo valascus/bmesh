@@ -54,6 +54,18 @@ Requests and patches share one numbering (phase plan D-P3-23). A request is numb
 12. A read of an apply or a refresh is answered when a page of it has landed. If a scroll drops all of them it goes on for the rows that are on screen then.
 13. A patch that cannot be a step from the list on screen (another row is at that place, the row is there already, or the place is past the end) makes the next apply read the rows again.
 
+## The user's own saves
+
+A save of cell editing is an act of the user, so its answer does not wait. It reaches the grid as a value patch with `origin: "save"`:
+
+- It is in the list at once, in both modes, before the next frame. An invalidate in the same frame does not drop it.
+- A value of the same field that waits from before it is over. Every other change goes on waiting, also one of the same row.
+- The echo of the save is not a change: it does not wait and is not counted.
+- In a grouped view the row stays in its group while other changes wait: reading the groups again would show those. The list is marked, and the apply reads them.
+- When a cell is in doubt, editing reads its row. A value in it that also waits goes on waiting. One that nothing has told yet shows at once: this one row can then be newer than the rows around it, until the apply.
+
+A deleted row, a move and a lock wait like everything else, also for a row whose editor is open.
+
 ## Selection
 
 The selection is about the list on screen. A change that waits is heard only by what is being read (a Shift-range, an action). The rest hears it when it is applied, or when the rows are read again:

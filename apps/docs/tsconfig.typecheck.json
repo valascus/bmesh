@@ -7,6 +7,7 @@
       "@examples/*": ["../examples/src/*"],
       "@bmesh/core/testing": ["../../packages/core/src/testing/index.ts"],
       "@bmesh/adapter-kit/testing": ["../../packages/adapter-kit/src/testing/index.ts"],
+      "@bmesh/editing/react": ["../../packages/editing/src/react/index.ts"],
       "@bmesh/*": ["../../packages/*/src/index.ts"]
     }
   }

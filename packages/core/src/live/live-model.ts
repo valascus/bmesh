@@ -103,7 +103,7 @@ export interface DeferredLiveDeps<TRow> {
   >;
   readonly live: Pick<
     LiveController<TRow>,
-    "apply" | "flushNow" | "forgetRow" | "notePatch" | "reset"
+    "apply" | "applyValue" | "flushNow" | "forgetRow" | "notePatch" | "reset"
   >;
   readonly selection: {
     announced(patch: LivePatch<TRow> | undefined, waits: true): void;

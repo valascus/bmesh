@@ -22,8 +22,10 @@ if (packageNames.length === 0) {
 
 const entriesFor = (name: string): string[] => {
   const entries = [fromRoot("packages", name, "src", "index.ts")];
-  const testing = fromRoot("packages", name, "src", "testing", "index.ts");
-  if (existsSync(testing)) entries.push(testing);
+  for (const subpath of ["testing", "react"]) {
+    const entry = fromRoot("packages", name, "src", subpath, "index.ts");
+    if (existsSync(entry)) entries.push(entry);
+  }
   return entries;
 };
 
@@ -61,9 +63,9 @@ const afterBuild = (name: string): (() => Promise<void>) | undefined => {
       await copyPackageStyles("react");
     };
   }
-  if (name === "themes") {
+  if (name === "themes" || name === "editing") {
     return async () => {
-      await copyPackageStyles("themes");
+      await copyPackageStyles(name);
     };
   }
   return undefined;

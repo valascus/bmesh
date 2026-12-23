@@ -97,6 +97,9 @@ came, went or moved while they were read, twice in a row: let the user try again
 is a `validation` error, and so is an export of the selection. An adapter without `capabilities.maxPageSize` answers with
 one page, which always fits.
 
+These are the rows as they are saved. A value of [cell editing](../editing/) that is not saved yet is not in
+them, and a bulk action works without it: check `session.getEditing()` first.
+
 ### Shift-range
 
 ```ts

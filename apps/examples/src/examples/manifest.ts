@@ -6,6 +6,7 @@ import { ChildRowsExample } from "./child-rows";
 import { ColumnUiExample } from "./column-ui";
 import { ConditionalExample } from "./conditional";
 import { DetailExample } from "./detail";
+import { EditingExample } from "./editing";
 import { ExportExample } from "./export";
 import { FilteringExample } from "./filtering";
 import { GroupingExample } from "./grouping";
@@ -102,6 +103,13 @@ export const examples: ExampleManifest = [
     summary: "Header select-all across the filtered, virtualized result set.",
     usesBatteries: true,
     component: SelectAllExample,
+  },
+  {
+    id: "editing",
+    title: "Cell editing",
+    summary: "Edit a cell in place and save it to a slow server that sometimes refuses.",
+    usesBatteries: true,
+    component: EditingExample,
   },
   {
     id: "live",

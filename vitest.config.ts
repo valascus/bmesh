@@ -32,6 +32,7 @@ const workspaceAlias = {
     "packages/adapter-devextreme-datasource-loader/src/index.ts",
   ),
   "@bmesh/finance": resolve("packages/finance/src/index.ts"),
+  "@bmesh/editing/react": resolve("packages/editing/src/react/index.ts"),
   "@bmesh/editing": resolve("packages/editing/src/index.ts"),
   "@bmesh/multi-grid": resolve("packages/multi-grid/src/index.ts"),
   "@bmesh/i18n-i18next": resolve("packages/i18n-i18next/src/index.ts"),

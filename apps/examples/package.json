@@ -14,6 +14,7 @@
     "@bmesh/adapter-kit": "workspace:*",
     "@bmesh/base-ui": "workspace:*",
     "@bmesh/core": "workspace:*",
+    "@bmesh/editing": "workspace:*",
     "@bmesh/multi-grid": "workspace:*",
     "@bmesh/react": "workspace:*",
     "@bmesh/finance": "workspace:*",

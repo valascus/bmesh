@@ -39,6 +39,7 @@
         "@base-ui/react": "^1.4.1",
         "@bmesh/base-ui": "workspace:*",
         "@bmesh/core": "workspace:*",
+        "@bmesh/editing": "workspace:*",
         "@bmesh/examples": "workspace:*",
         "@bmesh/multi-grid": "workspace:*",
         "@bmesh/react": "workspace:*",
@@ -63,6 +64,7 @@
         "@bmesh/adapter-kit": "workspace:*",
         "@bmesh/base-ui": "workspace:*",
         "@bmesh/core": "workspace:*",
+        "@bmesh/editing": "workspace:*",
         "@bmesh/multi-grid": "workspace:*",
         "@bmesh/react": "workspace:*",
         "@bmesh/finance": "workspace:*",
@@ -147,6 +149,19 @@
       "dependencies": {
         "@bmesh/core": "workspace:*",
       },
+      "devDependencies": {
+        "@bmesh/react": "workspace:*",
+      },
+      "peerDependencies": {
+        "@bmesh/react": "*",
+        "react": "^19.0.0",
+        "react-dom": "^19.0.0",
+      },
+      "optionalPeers": [
+        "@bmesh/react",
+        "react",
+        "react-dom",
+      ],
     },
     "packages/export-excel": {
       "name": "@bmesh/export-excel",

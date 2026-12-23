@@ -3,6 +3,13 @@ import type { Query } from "../adapter/query";
 import type { Field } from "../columns/column-def";
 
 /**
+ * `save`: the answer of a save that the user of this grid made, or of a read that confirms one. It is
+ * about the row, whatever query is on screen, and it is shown at once also when live changes wait: it is
+ * the user's own act. Values of the same fields that wait from before it are dropped.
+ */
+export type PatchOrigin = "save";
+
+/**
  * One live change. The patches of an adapter are successive steps: each index refers to the list as it
  * is after all patches before it, in the same push and in earlier ones. A row that only shifts because
  * of another change is not a move; a move takes the row out at `fromIndex` and puts it in at
@@ -18,12 +25,14 @@ export type Patch<TRow> =
       field: Field<TRow>;
       value: unknown;
       previousValue: unknown;
+      origin?: PatchOrigin;
     }
   | {
       kind: "row-update";
       rowId: string;
       row: TRow;
       previousRow: TRow;
+      origin?: PatchOrigin;
     }
   | {
       kind: "row-insert";

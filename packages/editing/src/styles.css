@@ -1,0 +1,218 @@
+/* Structure of the cell editor and of cells that are not saved yet. Colours come from the theme
+   tokens, with system colours as the fallback. */
+
+/* The cell keeps its box; what it shows is covered, not removed: the grid still writes it. */
+.bmesh-cell[data-bmesh-edit] {
+  overflow: hidden;
+  contain: content;
+  color: transparent;
+}
+
+.bmesh-cell[data-bmesh-edit] > :not(.bmesh-edit-host, .bmesh-edit-mark) {
+  visibility: hidden;
+}
+
+.bmesh-edit-host,
+.bmesh-edit-mark {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  color: var(--bmesh-color-text, CanvasText);
+}
+
+/* Its row is still to be drawn: it takes the keys, and is not seen. */
+.bmesh-edit-host[data-bmesh-edit-parked] {
+  inset: 0 auto auto 0;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  opacity: 0;
+}
+
+.bmesh-edit-form {
+  display: flex;
+  block-size: 100%;
+}
+
+.bmesh-edit-form > * {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+.bmesh-edit-input {
+  box-sizing: border-box;
+  margin: 0;
+  padding-block: 0;
+  padding-inline: var(--bmesh-cell-padding-inline, 8px);
+  border: 0;
+  border-radius: 0;
+  outline: 2px solid var(--bmesh-color-accent, Highlight);
+  outline-offset: -2px;
+  background: var(--bmesh-color-surface, Canvas);
+  color: inherit;
+  font: inherit;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.bmesh-edit-number {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.bmesh-edit-input[aria-invalid="true"] {
+  outline-color: var(--bmesh-tone-danger-border, CanvasText);
+}
+
+/* The same box as the text of a cell: the value does not jump when it is saved. */
+.bmesh-edit-mark {
+  display: flex;
+  gap: 4px;
+  padding-block: var(--bmesh-row-padding-block, 0);
+  padding-inline: var(--bmesh-cell-padding-inline, 8px);
+}
+
+.bmesh-edit-mark > :first-child {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bmesh-edit-icon {
+  flex: none;
+  align-self: center;
+  box-sizing: border-box;
+  inline-size: 12px;
+  block-size: 12px;
+  border-radius: 50%;
+}
+
+[data-bmesh-edit="saving"] .bmesh-edit-icon {
+  border: 2px solid currentColor;
+  border-block-start-color: transparent;
+  animation: bmesh-edit-spin 0.8s linear infinite;
+}
+
+.bmesh-cell[data-bmesh-edit="error"] {
+  box-shadow: inset 0 0 0 1px var(--bmesh-tone-danger-border, CanvasText);
+}
+
+[data-bmesh-edit="error"] > .bmesh-edit-mark {
+  background: var(--bmesh-tone-danger-bg, Canvas);
+  color: var(--bmesh-tone-danger-fg, CanvasText);
+}
+
+/* A value that is kept and was never sent. */
+.bmesh-cell[data-bmesh-edit="draft"] {
+  box-shadow: inset 0 0 0 1px var(--bmesh-color-accent, Highlight);
+}
+
+[data-bmesh-edit="saved"] .bmesh-edit-icon {
+  display: none;
+}
+
+[data-bmesh-edit="draft"] .bmesh-edit-icon::before {
+  content: "\2022";
+}
+
+/* Saved; the row does not match the filter any more and leaves with the next query. */
+[data-bmesh-edit="outside"] .bmesh-edit-icon::before {
+  content: "\21B7";
+}
+
+[data-bmesh-edit="unknown"] .bmesh-edit-icon::before {
+  content: "?";
+}
+
+[data-bmesh-edit="error"] .bmesh-edit-icon::before {
+  content: "!";
+}
+
+.bmesh-edit-icon::before {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 12px;
+  text-align: center;
+}
+
+@keyframes bmesh-edit-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-bmesh-edit="saving"] .bmesh-edit-icon {
+    animation: none;
+  }
+}
+
+/* A forced text colour would show the covered value next to the new one. */
+@media (forced-colors: active) {
+  .bmesh-edit-mark {
+    background: Canvas;
+  }
+}
+
+.bmesh-edit-message {
+  position: fixed;
+  inset: auto;
+  z-index: 10;
+  box-sizing: border-box;
+  max-inline-size: min(320px, 100vw);
+  margin: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--bmesh-tone-danger-border, CanvasText);
+  border-radius: 4px;
+  background: var(--bmesh-tone-danger-bg, Canvas);
+  color: var(--bmesh-tone-danger-fg, CanvasText);
+  font-family: var(--bmesh-font-family, inherit);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.bmesh-edit-message:not([data-visible]) {
+  display: none;
+}
+
+.bmesh-edit-notice {
+  position: fixed;
+  inset: auto;
+  z-index: 10;
+  margin: 0;
+  box-sizing: border-box;
+  display: grid;
+  gap: 4px;
+  max-inline-size: min(480px, 90vw);
+  max-block-size: 40vh;
+  padding: 8px 12px;
+  overflow: auto;
+  border: 1px solid var(--bmesh-color-border, CanvasText);
+  border-radius: 4px;
+  background: var(--bmesh-color-surface-raised, Canvas);
+  color: var(--bmesh-color-text, CanvasText);
+  font-family: var(--bmesh-font-family, inherit);
+  font-size: 12px;
+}
+
+.bmesh-edit-notice-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.bmesh-edit-status {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
