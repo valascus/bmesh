@@ -29,6 +29,7 @@ const moveFocus = (event: KeyboardEvent<HTMLElement>): void => {
 };
 
 const ActionsWithReasons = <TRow,>({ row, rowId, column, ctx }: CellRendererProps<TRow>) => {
+  "use no memo"; // `ctx` is new on each render of the cell: what the compiler keeps would never be used
   const { gridApi, messages, locale } = ctx;
   const body = useContext(BodyContext) as BodyContextValue<TRow> | null;
   const [open, setOpen] = useState(false);

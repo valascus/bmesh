@@ -388,6 +388,52 @@ test("T-PX-10 R-PRO-10: the open row menu of a matched item: right to left, one 
   }
 });
 
+test("T-PX-10 R-PRO-10: a lock that comes behind the open menu: the reason stands there and is said, in Firefox too", async ({
+  page,
+}) => {
+  await open(page);
+  const all = await items(page);
+  const free = (await drawnIds(page, 15)).find((id) => {
+    const item = all.find((i) => i.id === id)!;
+    return item.status === "outstanding" && item.childCount === 0;
+  })!;
+  const reason = page.locator(".bmesh-refusal");
+  await cell(page, free, "reference").click();
+  await page.keyboard.press("Shift+F10");
+  const split = page.locator("[data-bmesh-context-menu]").getByRole("menuitem", { name: "Split" });
+  await expect(split).not.toHaveAttribute("aria-disabled", "true");
+  await page.evaluate((id) => {
+    // What the live region says goes away after a second.
+    const said: string[] = [];
+    Object.assign(window, { said });
+    for (const region of document.querySelectorAll(".bmesh-status")) {
+      new MutationObserver(() => said.push(region.textContent!)).observe(region, {
+        childList: true,
+      });
+    }
+    // Somebody else matched it: the grid has the new row, and the menu was drawn before.
+    const { standard } = (
+      window as unknown as {
+        itemsWorkbench: { apis: { standard: { getRow(id: string): object | undefined } } };
+      }
+    ).itemsWorkbench.apis;
+    const { getRow } = standard;
+    standard.getRow = (other) =>
+      other === id ? { ...getRow(other), locked: true } : getRow(other);
+  }, free);
+  await split.press("Enter");
+  await expect(reason).toHaveText("A matched item cannot be split");
+  await expect(reason).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { said: string[] }).said))
+    .toContain("A matched item cannot be split");
+  expect(await items(page)).toHaveLength(all.length);
+  const { violations } = await new AxeBuilder({ page }).include(".bmesh-refusal").analyze();
+  expect(violations.map(({ id }) => id)).toEqual([]);
+  await cell(page, free, "reference").click();
+  await expect(reason).toHaveCount(0);
+});
+
 for (const theme of ["light", "dark"]) {
   test(`T-PX-10 R-PRO-10: the open row menu can be read, theme ${theme}`, async ({ page }) => {
     await open(page);
