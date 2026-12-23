@@ -587,8 +587,11 @@ const create = <TRow>(
       firstVisibleIndex: firstIndex,
       lastVisibleIndex: lastIndex,
     });
-    const { known = Infinity } = fetch.totals();
-    return [Math.max(offset, first), Math.min(offset + limit, last + 1, known)];
+    const { known } = fetch.totals();
+    // Without a count the list ends with what was read: at its end the place behind it is wanted as well, or
+    // the user could not scroll on.
+    const end = known === undefined ? last + 2 : Math.min(last + 1, known);
+    return [Math.max(offset, first), Math.min(offset + limit, end)];
   };
   /** A place on screen has no row, and this page has it. Else the grid reads ahead, or once more. */
   const isNeeded = (range: Query<TRow>["range"]): boolean => {
