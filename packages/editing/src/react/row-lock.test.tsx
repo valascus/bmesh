@@ -90,7 +90,8 @@ const mount = async (grid: Lock | undefined, own?: Lock, wrap = (app: ReactEleme
     save,
     api: api!,
     session: [...seen.sessions][0]!,
-    again: (next: Lock | undefined, nextOwn = own) => rerender(wrap(<App grid={next} own={nextOwn} />)),
+    again: (next: Lock | undefined, nextOwn = own) =>
+      rerender(wrap(<App grid={next} own={nextOwn} />)),
     lock: async (rowId: string) => {
       const previousRow = items.find(({ id }) => id === rowId)!;
       const row = { ...previousRow, locked: true };
