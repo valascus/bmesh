@@ -459,6 +459,12 @@ const create = <TRow>(
     const own = viewNow().moved;
     const ended = [...own].flatMap(([rowId, at]) => (at > since ? [rowId] : []));
     const crossing = new Set([...going, ...saving(), ...ended]);
+    // A neighbour that was saved later went too: what is drawn beside it does not follow.
+    for (const own of apart.values()) {
+      own.beside = own.beside.map((each) =>
+        crossing.has(each.rowId) ? { ...each, isMoving: true } : each,
+      );
+    }
     unsure.clear();
     if (asked > 1) for (const rowId of saving()) unsure.add(rowId);
     reading = undefined;
