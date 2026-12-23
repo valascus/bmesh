@@ -47,7 +47,7 @@ const install = (name) => {
     if (name === "__perfItems") shown = await api.mount(0, mark);
     else {
       mark();
-      shown = await api.mount();
+      await api.mount({ scenario: "flat", rows: 100_000 });
     }
     if (step >= 0) performance.mark("step:-1");
     await settle(5);

@@ -243,17 +243,17 @@ const Root = <TRow,>({ api, className, children }: BMeshRootProps<TRow>): ReactE
     );
     const notify = coalescePerFrame<void>(host.notifyLayout);
     const schedule = (): void => {
-      if (host.listenerCount()) notify();
+      if (host.listenerCount() > 0) notify();
     };
     const root = rootRef.current;
-    const resize = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(schedule);
+    const resize =
+      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(() => schedule());
     if (root !== null) {
       resize?.observe(root);
       root.addEventListener("scroll", schedule, { capture: true, passive: true });
     }
     const unsubscribe = api.subscribe(schedule);
-    // Not at once: the rows are not here yet, and the browser would lay out the whole page for it.
-    notify();
+    host.notifyLayout();
     return () => {
       notify.cancel();
       resize?.disconnect();

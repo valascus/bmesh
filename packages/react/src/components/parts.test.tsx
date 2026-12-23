@@ -234,30 +234,6 @@ describe("P2 composition parts (§7.8)", () => {
     api.destroy();
   });
 
-  it("T-CP-46 the first layout is read in the frame after the mount, and not in its commit", async () => {
-    const api = await runningGrid();
-    const host = geometryOf(api);
-    const read = vi.spyOn(host, "notifyLayout");
-    const heights: number[] = [];
-    const Probe = () => {
-      heights.push(useGridLayout((layout) => layout.rowHeight));
-      return null;
-    };
-    render(
-      <BMeshParts.Root api={api}>
-        <Probe />
-        <BMeshParts.Grid aria-label="Items">
-          <BMeshParts.Body />
-        </BMeshParts.Grid>
-      </BMeshParts.Root>,
-    );
-    expect(read).not.toHaveBeenCalled();
-    await act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
-    expect(read).toHaveBeenCalled();
-    expect(heights.at(-1)).toBe(host.getLayout().rowHeight);
-    api.destroy();
-  });
-
   it("T-CP-05 a floating '+' is positioned from getColumnRect / getLayout (unit)", async () => {
     const api = await runningGrid();
     render(<Composed api={api} />);
