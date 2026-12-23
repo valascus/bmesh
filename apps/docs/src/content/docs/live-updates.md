@@ -8,10 +8,31 @@ order: 13
 An adapter with `subscribe` can push changes. By default the grid applies them in the next frame and
 the changed cells flash. `docs/guides/live-updates.md` describes that path.
 
+## What a change costs
+
+In a flat list a new value costs no request. Inserts, deletes and moves have the pages they shift read again.
+
+A grouped view asks the server only when it has to, because counts, sums and groups are the server's:
+
+| Change                                                         | Requests                                                                                 |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| A value of a field that the view does not use                  | None. The new value shows.                                                               |
+| A value of a field in the filter, groups, sort, sums or totals | The groups are read at once, then at most once a second, and once after the last change. |
+| Any value, with a search, `params` or computed columns         | The same: the grid cannot see which fields those read.                                   |
+| An insert, a delete, a move                                    | The same.                                                                                |
+| The user's own save of a field that the view uses              | Read at once.                                                                            |
+| `refresh()`, `onInvalidate()`                                  | Read at once.                                                                            |
+| `group-update`                                                 | None. The group row shows it.                                                            |
+
+New values on screen never wait for a read. `diagnostics` says why each read was made: `reason.detail` is for instance
+`amount (aggregations)`, and `getCounters().groupReadsSkipped` counts the values that cost nothing.
+
+## Let them wait
+
 In a list that people work in, rows that move on their own are a problem. The deferred mode keeps every
 row where it is until the app says so.
 
-## Let changes wait
+### Turn it on
 
 ```tsx
 import { deferredLive } from "@bmesh/core";
@@ -103,6 +124,10 @@ as they are. An empty list says that rows changed that the query does not show. 
 places, call `onInvalidate()`. In development the grid warns with `contradicting-patches` when the
 indices cannot be steps; `refresh()` puts the list right. `InMemoryAdapter.setData()` sends patches this
 way.
+
+In a grouped view the grid does not ask again for a value that its query does not name. If a group row shows
+anything else that changed with it, such as "last changed at" or a sum of the server's own, send a `group-update`
+for that group, or `onInvalidate()`. `adapterContract(name, createAdapter, { changeRow })` checks it.
 
 With cursor pages, a cursor is a place between two rows, and the next page starts there: also when rows
 before it came or went, and when the row before it was deleted or moved. If you cannot tell where the

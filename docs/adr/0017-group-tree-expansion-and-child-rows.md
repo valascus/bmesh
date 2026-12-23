@@ -20,7 +20,7 @@ The first grid kept its open groups as a list of ids, dropped from that list wha
 
 ### What the grid does not do itself
 
-- Order, membership and sums of groups are the adapter's. A live value is shown in the rows on screen at once and the groups are read again; an adapter that knows better sends a `group-update`.
+- Order, membership and sums of groups are the adapter's. A live value is shown in the rows on screen at once. The groups are read again when the view names the field, at most once a second (ADR-0003); an adapter that knows better sends a `group-update`.
 - `Adapter.getGroupChildren` is optional. Without it the grid asks `getRows` with a scoped query, so a wrapper that only forwards `getRows` keeps working.
 
 ### Lines under a row are not groups
