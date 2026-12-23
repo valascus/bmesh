@@ -119,6 +119,32 @@ describe("rows on top: what lets them go", () => {
     expect(t.grid.getKeepOnTopIds!()).toEqual(["new1"]);
   });
 
+  it("holds: an answer of before the refresh does not let them go", async () => {
+    const t = await start(400);
+    t.grid.keepOnTop!([t.create("new1")]);
+    await t.settle();
+    t.net.ms = 400;
+    t.grid.refresh();
+    await t.clock.run(200);
+    t.net.ms = 1000;
+    t.net.result = "error"; // the second refresh, which waits for the first one, will fail
+    t.grid.keepOnTop!([t.create("new2")]);
+    t.grid.refresh();
+    await t.clock.run(300); // the first one has landed
+    expect(t.grid.getKeepOnTopIds!()).toEqual(["new2", "new1"]);
+  });
+
+  it("holds: a refresh with `mode: reset` that fails keeps them, as the rows of the list", async () => {
+    const t = await start(60);
+    t.grid.keepOnTop!([t.create("new1")]);
+    await t.settle();
+    t.net.result = "error";
+    t.grid.refresh({ mode: "reset" });
+    await t.settle();
+    expect(t.shown()).toContain("r0"); // the list is still on screen
+    expect(t.shown()[0]).toBe("new1");
+  });
+
   it("holds: released while the first block loads, and far down after a jump", async () => {
     const t = await start(400, { maxBlocks: 6 });
     t.grid.keepOnTop!([t.create("new1", 0.5)]);
