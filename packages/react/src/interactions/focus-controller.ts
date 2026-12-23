@@ -77,12 +77,12 @@ export const GROUP_TOGGLE = "[data-bmesh-group-toggle]";
 
 /** The cell of a column in THIS row (not of a grid nested in it), else the row's label cell. */
 export const cellIn = (row: HTMLElement, columnId: string): HTMLElement | null => {
-  for (const cell of row.querySelectorAll<HTMLElement>(
-    `[data-bmesh-column-id="${cssEscape(columnId)}"]`,
-  )) {
-    if (cell.closest("[data-bmesh-row-id]") === row) return cell;
-  }
-  return groupCellOf(row);
+  const selector = `[data-bmesh-column-id="${cssEscape(columnId)}"]`;
+  const isOwn = (cell: Element): boolean => cell.closest("[data-bmesh-row-id]") === row;
+  // The first match is the one, unless a grid nested in an earlier cell has the same column.
+  const first = row.querySelector<HTMLElement>(selector);
+  if (first === null || isOwn(first)) return first ?? groupCellOf(row);
+  return [...row.querySelectorAll<HTMLElement>(selector)].find(isOwn) ?? groupCellOf(row);
 };
 
 /** Test DOMs may lack the method. */
@@ -139,6 +139,8 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
   let lastRowIndex = 0;
   let lastColumnId: string | undefined;
   let widget = false;
+  /** The cell of a running move: `current` and `stop` already say so when its focusin comes. */
+  let moving: HTMLElement | undefined;
   /** Tasks of the listeners of a running `focus()` call. */
   let held: (() => void)[] | undefined;
 
@@ -228,10 +230,12 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
       // the order of the events.
       const isOuter = held === undefined;
       const tasks = (held ??= []);
+      moving = element;
       element.focus({ preventScroll: true });
       if (isOuter) {
         held = undefined;
         for (const task of tasks) task();
+        moving = undefined;
       }
     } else setStop(element);
     if (target.kind === "cell" && targetsEqual(current, target)) {
@@ -302,6 +306,7 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
     moveTo,
     elementOf,
     adopt(element) {
+      if (element === moving && element === stop) return current;
       const resolved = targetOfElement(element);
       if (resolved === undefined) return undefined;
       // Focus landed on a nested control: widget mode inside that cell.

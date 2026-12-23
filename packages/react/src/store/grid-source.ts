@@ -88,7 +88,6 @@ export interface GridSource<TRow> {
   subscribeCell(rowId: string, columnId: string, cb: () => void): () => void;
   getSelectorState(): GridSelectorState<TRow>;
   subscribeChrome(cb: () => void): () => void;
-  subscribeGroup(pathKey: string, cb: () => void): () => void;
   /** Every publication, except one that only moves the focused cell. */
   subscribeSnapshot(cb: () => void): () => void;
   getScroll(): { readonly top: number; readonly left: number };

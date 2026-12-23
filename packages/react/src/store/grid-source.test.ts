@@ -43,7 +43,7 @@ describe("gridSourceOf (snapshot adapter)", () => {
       source.subscribeRowState("1", () => {}),
       source.subscribeRowState("2", () => {}),
       source.subscribeScroll(() => {}),
-      source.subscribeGroup("g", () => {}),
+      source.subscribeSnapshot(() => {}),
     ];
     expect(spy).toHaveBeenCalledTimes(1);
     for (const off of offs) off();

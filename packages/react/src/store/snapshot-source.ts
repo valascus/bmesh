@@ -6,7 +6,7 @@
  * - row state: a hub that recomputes the key of each subscribed (mounted) row and notifies only the
  *   rows whose key changed;
  * - chrome: a `GridSelectorState` derived once per snapshot (selectors filter with `isEqual`);
- * - groups: notified when the group render row for a path key changes identity;
+ * - snapshot: every publication that does more than move the focused cell;
  * - scroll: notified when `viewport.scrollTop/scrollLeft` change.
  *
  * Facets that land in later phases report documented defaults:
@@ -146,6 +146,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
         expandedDetail: state.expandedDetail,
       }),
       effectiveFilter: stable("filter", state.filter),
+      density: stable("density", { rowHeight: api.getSnapshot().viewport.rowHeight }),
     };
   };
   let facets: ReturnType<typeof facetsOf> | undefined;
@@ -175,7 +176,6 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       get filterSlots() {
         return api.getFilterSlots();
       },
-      density: stable("density", { rowHeight: snapshot.viewport.rowHeight }),
       look: DEFAULT_LOOK,
       totals: undefined,
       live: snapshot.live ?? NOT_DEFERRED,
@@ -186,12 +186,6 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
     return selectorState;
   };
   let notifiedSelector: GridSelectorState<TRow> | undefined;
-
-  // ── groups ──
-  const groupListeners = new Map<string, Set<() => void>>();
-  const groupSeen = new Map<string, RenderRow<TRow> | undefined>();
-  const groupRowOf = (snapshot: Snap, pathKey: string): RenderRow<TRow> | undefined =>
-    snapshot.rows.find((row) => row.kind === "group" && row.rowId === pathKey);
 
   // ── scroll ──
   let scroll: { readonly top: number; readonly left: number } = { top: 0, left: 0 };
@@ -242,13 +236,6 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
           pending.push(...chromeListeners);
         }
       }
-      for (const [pathKey, listeners] of groupListeners) {
-        const row = groupRowOf(seen, pathKey);
-        if (row !== groupSeen.get(pathKey)) {
-          groupSeen.set(pathKey, row);
-          pending.push(...listeners);
-        }
-      }
     }
     if (scrollListeners.size > 0) {
       const next = getScroll();
@@ -279,18 +266,21 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       unsubscribeOpenRow = undefined;
     }
   };
-  const addTo = (set: Set<() => void>, cb: () => void, onEmpty?: () => void): (() => void) => {
-    const listener = () => cb();
-    set.add(listener);
+  /** Holds the api subscription until the listener leaves (`off`). */
+  const hold = (off: () => void): (() => void) => {
     retain();
     let active = true;
     return () => {
       if (!active) return;
       active = false;
-      set.delete(listener);
-      if (set.size === 0) onEmpty?.();
+      off();
       release();
     };
+  };
+  const addTo = (set: Set<() => void>, cb: () => void): (() => void) => {
+    const listener = () => cb();
+    set.add(listener);
+    return hold(() => set.delete(listener));
   };
 
   return {
@@ -300,34 +290,12 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       return addTo(structureListeners, cb);
     },
     getRowState: rowState.getRowState,
-    subscribeRowState(rowId, cb) {
-      const off = rowState.subscribeRowState(rowId, cb);
-      retain();
-      let active = true;
-      return () => {
-        if (!active) return;
-        active = false;
-        off();
-        release();
-      };
-    },
+    subscribeRowState: (rowId, cb) => hold(rowState.subscribeRowState(rowId, cb)),
     subscribeCell: (rowId, columnId, cb) => api.subscribeCell(rowId, columnId, cb),
     getSelectorState,
     subscribeChrome(cb) {
       notifiedSelector ??= getSelectorState();
       return addTo(chromeListeners, cb);
-    },
-    subscribeGroup(pathKey, cb) {
-      let set = groupListeners.get(pathKey);
-      if (set === undefined) {
-        set = new Set();
-        groupListeners.set(pathKey, set);
-        groupSeen.set(pathKey, groupRowOf(api.getSnapshot(), pathKey));
-      }
-      return addTo(set, cb, () => {
-        groupListeners.delete(pathKey);
-        groupSeen.delete(pathKey);
-      });
     },
     subscribeSnapshot: (cb) => addTo(snapshotListeners, cb),
     getScroll,

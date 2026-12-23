@@ -50,6 +50,8 @@ export const attachTruncationTooltip = <TRow>(
   const graceMs = options.graceMs ?? TOOLTIP_GRACE_MS;
   const doc = grid.ownerDocument;
   let restTimer: ReturnType<typeof setTimeout> | undefined;
+  /** When the rest of the armed cell is over. A held arrow key moves this, not the timer. */
+  let restEnd = 0;
   let graceTimer: ReturnType<typeof setTimeout> | undefined;
   let tooltip: HTMLElement | undefined;
   let armedCell: HTMLElement | undefined;
@@ -63,8 +65,7 @@ export const attachTruncationTooltip = <TRow>(
     if (graceTimer !== undefined) clearTimeout(graceTimer);
     graceTimer = undefined;
   };
-  const close = (): void => {
-    clearRest();
+  const hide = (): void => {
     clearGrace();
     tooltipHovered = false;
     armedCell = undefined;
@@ -72,6 +73,10 @@ export const attachTruncationTooltip = <TRow>(
       tooltip.remove();
       tooltip = undefined;
     }
+  };
+  const close = (): void => {
+    clearRest();
+    hide();
   };
 
   const textOf = (cell: HTMLElement): string => {
@@ -111,15 +116,18 @@ export const attachTruncationTooltip = <TRow>(
     tooltip = element;
   };
 
+  const rest = (): void => {
+    const left = restEnd - performance.now();
+    restTimer = left > 0 ? setTimeout(rest, left) : undefined;
+    if (restTimer === undefined && armedCell !== undefined) open(armedCell);
+  };
   const arm = (cell: HTMLElement): void => {
     clearGrace();
     if (armedCell === cell && (restTimer !== undefined || tooltip !== undefined)) return;
-    close();
+    hide();
     armedCell = cell;
-    restTimer = setTimeout(() => {
-      restTimer = undefined;
-      open(cell);
-    }, delayMs);
+    restEnd = performance.now() + delayMs;
+    restTimer ??= setTimeout(rest, delayMs);
   };
 
   const onOver = (event: Event): void => {
@@ -143,7 +151,14 @@ export const attachTruncationTooltip = <TRow>(
       if (!tooltipHovered) close();
     }, graceMs);
   };
-  const onFocusOut = (): void => {
+  const onFocusIn = (event: Event): void => {
+    const cell = cellOf(event.target, grid);
+    if (cell !== undefined) arm(cell);
+    else if (tooltip === undefined) close(); // what `onFocusOut` left to this event
+  };
+  const onFocusOut = (event: Event): void => {
+    const to = (event as FocusEvent).relatedTarget;
+    if (tooltip === undefined && to instanceof Node && grid.contains(to)) return;
     if (!tooltipHovered) close();
   };
   const onKeyDown = (event: Event): void => {
@@ -156,7 +171,7 @@ export const attachTruncationTooltip = <TRow>(
 
   const stopListening = listen(grid, [
     ["pointerover", onOver],
-    ["focusin", onOver],
+    ["focusin", onFocusIn],
     ["pointerout", onPointerOut],
     ["focusout", onFocusOut],
     ["keydown", onKeyDown, true],

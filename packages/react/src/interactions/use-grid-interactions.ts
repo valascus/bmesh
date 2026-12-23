@@ -134,9 +134,12 @@ interface BodyModel<TRow> {
 
 const bodyModelOf = <TRow>(api: GridApi<TRow>, snapshot: GridSnapshot<TRow>): BodyModel<TRow> => {
   const rows = api._displayRows();
+  let count: number | undefined;
   return {
     rows,
-    count: rows.size(),
+    get count() {
+      return (count ??= rows.size());
+    },
     indexOf: (rowId) => rows.indexOf(rowId) ?? -1,
     idAt(index) {
       const row = rows.rowAt(index);
@@ -348,10 +351,12 @@ export const createGridInteractions = <TRow>(
     return active;
   };
 
-  const rowKindOf = (target: FocusTarget): FocusRowKind => {
+  const rowKindOf = (
+    target: FocusTarget,
+    row = target.kind === "cell" ? api.getRenderRow(target.rowId) : undefined,
+  ): FocusRowKind => {
     if (target.kind === "header") return "header";
     if (target.kind === "control-row") return "control";
-    const row = api.getRenderRow(target.rowId);
     if (row?.kind === "group") return "group";
     // A child-rows status row is a one-cell control row: Enter runs "Try again".
     if (row?.kind === "child") return row.status === undefined ? "child" : "control";
@@ -676,7 +681,8 @@ export const createGridInteractions = <TRow>(
     const model = bodyModelOf(api, snapshot);
     const columnIds = getVisibleColumnIds(snapshot);
     const controls = controlKeys();
-    const rowKind = rowKindOf(target);
+    const renderRow = target.kind === "cell" ? api.getRenderRow(target.rowId) : undefined;
+    const rowKind = rowKindOf(target, renderRow);
     const cellElement = focus.elementOf(target);
     const columnId = target.kind === "control-row" ? undefined : target.columnId;
     const at = target.kind === "cell" ? (waitingIndex ?? model.indexOf(target.rowId)) : -1;
@@ -687,7 +693,6 @@ export const createGridInteractions = <TRow>(
           ? Math.max(0, controls.indexOf(target.rowKey))
           : controls.length + at;
     if (target.kind === "cell" && at < 0) return;
-    const renderRow = target.kind === "cell" ? api.getRenderRow(target.rowId) : undefined;
     // An editing package creates these: a grid without one does not bundle their runtime.
     const edit = attachedEditSeamsOf(api);
     const editState =
