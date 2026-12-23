@@ -113,24 +113,20 @@ export const createSubscriptionsStore = <TSnapshot>(
       // Identity-preserving in-place mutation: no grid-listener notification, no useSyncExternalStore tear.
       mutator(snapshot);
     },
+    // Nobody listens after `destroy()`: the listeners are gone and no new ones are taken.
     notifyCell(rowId, columnId) {
-      if (destroyed) return;
       cellListeners.notify(cellKey(rowId, columnId));
     },
     notifyRow(rowId, field) {
-      if (destroyed) return;
       rowListeners.notify(rowId, field);
     },
     notifyViewport() {
-      if (destroyed) return;
       viewportListeners.notify();
     },
     notifyAllCells() {
-      if (destroyed) return;
       cellListeners.notifyAll();
     },
     notifyAllRows() {
-      if (destroyed) return;
       rowListeners.notifyAll();
     },
     destroy() {
