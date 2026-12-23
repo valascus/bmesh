@@ -34,8 +34,8 @@ export default defineConfig({
     {
       name: "firefox",
       testMatch:
-        /(render-gates\.perf|keyboard|bmesh-columns|bmesh-editing.*|bmesh-grouped-live|bmesh-selection-column.*|close-summary.*|bmesh-range-drag.*|bmesh-row-menu|bmesh-url-state|bmesh-filtering|items-workbench[\\/].*)\.spec\.ts/,
-      grep: /T-PF-08|in Firefox|bmesh-editing|bmesh-grouped-live|bmesh-url-state/,
+        /(render-gates\.perf|keyboard|bmesh-columns|bmesh-editing.*|bmesh-grouped-live|bmesh-selection-column.*|close-summary.*|bmesh-range-drag.*|bmesh-row-menu|bmesh-url-state|bmesh-filtering|bmesh-flat-anchor|items-workbench[\\/].*)\.spec\.ts/,
+      grep: /T-PF-08|in Firefox|bmesh-editing|bmesh-grouped-live|bmesh-url-state|bmesh-flat-anchor/,
       use: {
         ...devices["Desktop Firefox"],
       },
