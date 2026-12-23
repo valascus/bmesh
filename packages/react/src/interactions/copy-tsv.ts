@@ -17,7 +17,6 @@ export type CopyTsvResult =
   | {
       ok: false;
       reason: "missing-column";
-      columnId: string;
     };
 
 export interface BuildTsvForRangeInput<TRow> {
@@ -37,11 +36,7 @@ export const buildTsvForRange = <TRow>({
   const anchorColumnIndex = columns.findIndex((column) => column.id === range.anchor.columnId);
   const focusColumnIndex = columns.findIndex((column) => column.id === range.focus.columnId);
   if (anchorColumnIndex === -1 || focusColumnIndex === -1) {
-    return {
-      ok: false,
-      reason: "missing-column",
-      columnId: anchorColumnIndex === -1 ? range.anchor.columnId : range.focus.columnId,
-    };
+    return { ok: false, reason: "missing-column" };
   }
 
   const anchorRowOffset = snapshot.rowIdByIndex.indexOf(range.anchor.rowId);

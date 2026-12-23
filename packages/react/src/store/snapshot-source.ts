@@ -251,7 +251,8 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
   };
 
   let unsubscribeOpenRow: (() => void) | undefined;
-  const retain = (): void => {
+  /** Holds the api subscription until the listener leaves (`off`). */
+  const hold = (off: () => void): (() => void) => {
     listenerCount += 1;
     if (unsubscribeApi === undefined) {
       seen = undefined; // publications went by unheard
@@ -259,25 +260,16 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       // An open-row change re-publishes row state (only the old and new open rows re-render).
       unsubscribeOpenRow = interactionOf(api).subscribeOpenRow(onSnapshot);
     }
-  };
-  const release = (): void => {
-    listenerCount -= 1;
-    if (listenerCount === 0 && unsubscribeApi !== undefined) {
-      unsubscribeApi();
-      unsubscribeApi = undefined;
-      unsubscribeOpenRow?.();
-      unsubscribeOpenRow = undefined;
-    }
-  };
-  /** Holds the api subscription until the listener leaves (`off`). */
-  const hold = (off: () => void): (() => void) => {
-    retain();
     let active = true;
     return () => {
       if (!active) return;
       active = false;
       off();
-      release();
+      listenerCount -= 1;
+      if (listenerCount > 0) return;
+      unsubscribeApi?.();
+      unsubscribeOpenRow?.();
+      unsubscribeApi = undefined;
     };
   };
   const addTo = (set: Set<() => void>, cb: () => void): (() => void) => {
