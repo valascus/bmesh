@@ -44,7 +44,7 @@ export const acceptRun = (
 
 /** The plan of a refresh or an invalidate: another one waits for its answers (D-P3-12). */
 export const isRestart = (reason: FetchReason): boolean =>
-  reason.kind === "refresh" || reason.kind === "invalidate";
+  ["refresh", "invalidate", "apply-pending"].includes(reason.kind);
 
 /** Missing or stale; a failed block only by an explicit retry (D-P3-4). */
 export const isRequestable = (state: BlockState, retry: boolean): boolean =>
@@ -117,6 +117,8 @@ export interface Flight {
   landing?: Set<Flight> | undefined;
   /** The answer, held until the rest of `landing` has answered. */
   apply?: () => void;
+  /** Its blocks fail, by themselves or because another page of `landing` did. */
+  readonly fail: (error: GridError) => void;
   /** Live patches moved these blocks after a restart: land, then fetch them again. */
   dirty?: { from: number; to: number };
 }
@@ -147,7 +149,7 @@ export interface FlightPlan<TRow> extends Pick<Flight, "cache" | "scope" | "land
 export const MAX_ASKS = 4;
 
 export interface FlightsDeps<TRow> {
-  readonly ctx: Pick<GridContext<TRow>, "diagnostics">;
+  readonly ctx: Pick<GridContext<TRow>, "diagnostics" | "deferred">;
   readonly query: { rowKey(): string };
   readonly request: FetchScheduler<TRow>["request"];
   blockSize(): number;
@@ -260,12 +262,13 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>, maxAsks = MAX_ASKS)
         epoch,
         restart: isRestart(plan.planReason ?? reason),
         landed,
+        fail: (error) => plan.fail(flight, error),
       };
       all.add(flight);
       const replaces = blocksOf(flight).filter((b) => cache.get(keyOf(flight, b))!.rows.length > 0);
       for (const b of replaces) deps.noteRefetchable(viewKey, scope, b);
       // Only a request that replaces rows on screen waits for the others: a blank block never does.
-      if (plan.landing && replaces.length === flight.count) {
+      if (plan.landing && (replaces.length === flight.count || deps.ctx.deferred?.whole())) {
         flight.landing = plan.landing;
         plan.landing.add(flight);
       }
@@ -305,9 +308,15 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>, maxAsks = MAX_ASKS)
           return;
         }
         const group = remove(flight);
-        if (answer.ok) plan.fail(flight, gridError("validation", problem as string));
-        else if (answer.error.kind === "aborted") unload(flight);
-        else plan.fail(flight, answer.error);
+        const error = answer.ok ? gridError("validation", problem as string) : answer.error;
+        // The pages of a refresh show one state of the server: all of them, or none. They fail together:
+        // rows stay, and a blank place shows a retry.
+        const rest = deps.ctx.deferred?.whole() ? [...(group ?? [])] : [];
+        for (const f of [flight, ...rest]) {
+          if (error.kind === "aborted") unload(f);
+          else f.fail(error);
+        }
+        drop(rest);
         if (!land(group)) deps.idle();
       });
     },

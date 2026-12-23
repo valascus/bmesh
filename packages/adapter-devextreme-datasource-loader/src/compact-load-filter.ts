@@ -116,7 +116,7 @@ const compact = (filter: unknown): LoadFilter | undefined => {
     if (!isLeaf(child) && !isUnary(child)) {
       const inner = parseGroup(child);
       if (uniformOp(inner.ops) === op) {
-        flat.push(...inner.operands);
+        for (const own of inner.operands) flat.push(own);
         continue;
       }
     }

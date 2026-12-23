@@ -24,14 +24,16 @@ import type {
   SortClause,
 } from "../adapter/query";
 import type { ColumnDef } from "../columns/column-def";
+import type { FetchReason } from "../diagnostics/fetch-reason";
 import { evaluateFilter, validateFilter } from "../filtering/evaluate-filter";
 import type { SelectionFilter, SelectionSummary } from "../adapter/selection-filter";
 import { aggregateRows } from "../grouping/aggregate";
 import { aggregateByDimension } from "../grouping/aggregate-by-dimension";
 import { groupKeyId, groupRows, type GroupChildren, type GroupRow } from "../grouping/group-rows";
 import type { Patch, PatchObserver } from "../live/patch";
-import { decodeCursor, encodeCursor } from "./cursor";
-import { diffRows } from "./diff-rows";
+import { decodeCursor, encodeCursor, type CursorPayload } from "./cursor";
+import { structuralSteps } from "../live/structural-steps";
+import { changedCells } from "./diff-rows";
 import { exportCsv } from "./export-csv";
 import { validateAggregations, validateGroupBy } from "../grid/group-validation";
 import { canonicalQueryKey } from "../query/canonical-key";
@@ -81,8 +83,6 @@ interface MaterializedRows<TRow> {
   groupedRows: readonly GroupRow<TRow>[];
   /** Top-level aggregates over the full match (master plan §7.10, D-20). */
   aggregates?: Readonly<Record<string, AggregateValue>>;
-  /** Row ids of `rows`, computed lazily once per materialised view. */
-  ids?: readonly string[];
 }
 
 interface MaterializedCacheEntry<TRow> {
@@ -99,6 +99,9 @@ interface PaginatedRows<TItem> {
   nextCursor?: string;
   prevCursor?: string;
 }
+
+/** Changes that are kept for the cursors of the current view. */
+const MAX_STEPS = 10_000;
 
 const supportedExportFormats = /* @__PURE__ */ new Set<ExportFormat>(["csv"]);
 
@@ -136,7 +139,8 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   #rows: readonly TRow[];
   readonly #computer: ColumnComputer<TRow> | undefined;
   #lastQuery: Query<TRow> | undefined;
-  #lastViewIds: readonly string[] | undefined;
+  /** The view of `#lastQuery`, and what came, went and moved in it: a cursor follows these steps. */
+  #view = { key: "", first: 0, steps: [] as Patch<TRow>[] };
   /** Bumped on every change to `#rows`; cached views are only valid for their own version. */
   #dataVersion = 0;
   /** Most recently used first. */
@@ -178,7 +182,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
 
   async getRows(
     query: Query<TRow>,
-    ctx: { signal?: AbortSignal } = {},
+    ctx: { signal?: AbortSignal; reason?: FetchReason } = {},
   ): Promise<AdapterResult<GetRowsResponse<TRow>>> {
     if (ctx.signal?.aborted) {
       return err(gridError("aborted", "The query was aborted."));
@@ -192,6 +196,15 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     const materialized = this.#materialize(query);
     if (!materialized.ok) {
       return materialized;
+    }
+
+    // What the grid reads next to its view, such as ticked rows by id, does not change the view that
+    // live changes are about.
+    const isView = ctx.reason?.kind !== "aux";
+    if (isView) {
+      this.#lastQuery = query;
+      const key = this.#materializeKey(query) ?? "";
+      if (key !== this.#view.key) this.#newView(key);
     }
 
     const base: GetRowsResponseBase<TRow> = {
@@ -218,13 +231,10 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
         ...page,
         groups,
       };
-      this.#lastQuery = query;
-      // Grouped views are represented by an invalidate on setData, not row-level view patches.
-      this.#lastViewIds = undefined;
       return ok(response);
     }
 
-    const paginated = this.#paginate(materialized.value.rows, query);
+    const paginated = this.#paginate(materialized.value.rows, query, isView);
     if (!paginated.ok) {
       return paginated;
     }
@@ -233,10 +243,6 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     }
     if (materialized.value.aggregates) base.aggregates = materialized.value.aggregates;
 
-    this.#lastQuery = query;
-    this.#lastViewIds = this.#queryShapesRows(query)
-      ? this.#viewIds(materialized.value)
-      : undefined;
     return ok({ kind: "flat", ...base, ...paginated.value });
   }
 
@@ -256,7 +262,6 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     const materialized = this.#materialize(query);
     if (!materialized.ok) return materialized;
     this.#lastQuery = query;
-    this.#lastViewIds = undefined;
 
     let children: GroupChildren<TRow> = {
       kind: "groups",
@@ -313,45 +318,33 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       last && this.#computer
         ? this.#computer.live(this.#values, last, this.#observers.size > 1)
         : last;
-    const previousRows = this.#sourceOf(query).rows;
+    // Grouped views are not patched row by row.
+    const isFlat = !last || (query !== undefined && !query.groupBy?.length);
+    const previous = isFlat ? this.#rowsOf(query) : [];
+    const previousById = new Map(previous.map((row) => [this.#getRowId(row), row]));
     this.#rows = [...nextRows];
     this.#dataVersion++;
     this.#materializeCache = [];
-    const next = this.#sourceOf(query);
-    const dataPatches = [...diffRows(previousRows, next.rows, next.columns, this.#getRowId)];
-    let patches: Patch<TRow>[] = dataPatches;
-
-    if (last) {
-      if (!query || query.groupBy?.length) {
-        for (const observer of this.#observers) {
-          observer.onInvalidate?.("Grouped query changed.");
-        }
-        this.#lastViewIds = [];
-        return [];
-      } else if (this.#queryShapesRows(query)) {
-        const view = this.#materialize(query);
-        if (view.ok) {
-          const nextViewRows = view.value.rows;
-          const nextViewIds = this.#viewIds(view.value);
-          const previousViewIds = this.#lastViewIds ?? previousRows.map(this.#getRowId);
-          patches = this.#mergeActiveViewPatches(
-            dataPatches,
-            previousRows,
-            previousViewIds,
-            nextViewRows,
-          );
-          this.#lastViewIds = nextViewIds;
-        }
-      } else {
-        this.#lastViewIds = undefined;
-      }
+    const next = isFlat ? this.#rowsOf(query) : [];
+    // An id that is there twice has no place of its own.
+    const steps =
+      isFlat && previousById.size === previous.length
+        ? structuralSteps(previousById, next, this.#getRowId)
+        : undefined;
+    // Or most rows went to another place: the view is read again.
+    if (!steps) {
+      this.#newView();
+      for (const observer of this.#observers) observer.onInvalidate?.();
+      return [];
     }
+    // Also so that they fit in the arguments of a call.
+    if (this.#view.steps.length + steps.length > MAX_STEPS) this.#newView();
+    else this.#view.steps.push(...steps);
+    const { columns } = this.#sourceOf(query);
+    const patches = [...changedCells(previousById, next, columns, this.#getRowId), ...steps];
 
-    if (patches.length > 0) {
-      for (const observer of this.#observers) {
-        observer.onPatches?.(patches);
-      }
-    }
+    // Also without a patch: a grid that shows another view by now has to know that rows changed.
+    for (const observer of this.#observers) observer.onPatches?.(patches, last);
 
     return patches;
   }
@@ -600,11 +593,6 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     return createSearchPredicate(active.text, fields);
   }
 
-  #viewIds(view: MaterializedRows<TRow>): readonly string[] {
-    view.ids ??= view.rows.map(this.#getRowId);
-    return view.ids;
-  }
-
   /**
    * Sorts by each clause's resolved `sortValue` (master plan §7.15), keys precomputed once per
    * (rows, sort) (RK-16); nulls per `SortClause.nulls`, default last in both directions; ties by
@@ -638,35 +626,70 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     );
   }
 
+  /** The rows of a flat view, in its order. */
+  #rowsOf(query: Query<TRow> | undefined): readonly TRow[] {
+    const view = query && this.#materialize(query);
+    return view?.ok ? view.value.rows : this.#sourceOf(query).rows;
+  }
+
+  /** From here on the steps are about another view: no cursor of before can follow them. */
+  #newView(key = this.#view.key): void {
+    const { first, steps } = this.#view;
+    this.#view = { key, first: first + steps.length + 1, steps: [] };
+  }
+
+  /** Where the place of a cursor is now; `undefined` when nothing tells. */
+  #placeOf({ offset, version, step }: CursorPayload): number | undefined {
+    if (version === this.#dataVersion) return offset;
+    const { first, steps } = this.#view;
+    if (step < first) return undefined;
+    let place = offset;
+    for (const patch of steps.slice(step - first)) {
+      if (patch.kind === "row-delete" && patch.index < place) place -= 1;
+      if (patch.kind === "row-insert" && patch.index < place) place += 1;
+      if (patch.kind === "row-move") {
+        if (patch.fromIndex < place) place -= 1;
+        if (patch.toIndex < place) place += 1;
+      }
+    }
+    return place;
+  }
+
+  /** `isView`: a cursor follows the changes of the view, which are about these rows. */
   #paginate<TItem>(
     rows: readonly TItem[],
-    query: Query<TRow>,
+    { range }: Query<TRow>,
+    isView = true,
   ): AdapterResult<PaginatedRows<TItem>> {
-    if (query.range.kind === "offset") {
-      return ok({ rows: rows.slice(query.range.offset, query.range.offset + query.range.limit) });
+    if (range.kind === "offset") {
+      return ok({ rows: rows.slice(range.offset, range.offset + range.limit) });
     }
 
-    const cursorOffset = query.range.cursor ? decodeCursor(query.range.cursor) : ok(0);
-    if (!cursorOffset.ok) {
-      return cursorOffset;
+    let position = 0;
+    if (range.cursor) {
+      const cursor = decodeCursor(range.cursor);
+      const place = cursor && this.#placeOf(cursor);
+      if (place === undefined) {
+        // Rows would be skipped or come twice: the grid starts again, and nobody waits for this page.
+        const restarts = cursor !== undefined && isView;
+        if (restarts) for (const o of this.#observers) o.onInvalidate?.();
+        return err(gridError(restarts ? "aborted" : "adapter", "Malformed or outdated cursor."));
+      }
+      position = place;
     }
-
-    const start =
-      query.range.direction === "next"
-        ? cursorOffset.value
-        : Math.max(0, cursorOffset.value - query.range.limit);
-    const end = Math.min(rows.length, start + query.range.limit);
-
-    const response: PaginatedRows<TItem> = {
+    const start = range.direction === "next" ? position : Math.max(0, position - range.limit);
+    const end = Math.min(rows.length, start + range.limit);
+    const cursorAt = (offset: number): string =>
+      encodeCursor({
+        offset,
+        version: this.#dataVersion,
+        step: isView ? this.#view.first + this.#view.steps.length : -1,
+      });
+    return ok({
       rows: rows.slice(start, end),
-    };
-    if (end < rows.length) {
-      response.nextCursor = encodeCursor(end);
-    }
-    if (start > 0) {
-      response.prevCursor = encodeCursor(start);
-    }
-    return ok(response);
+      ...(end < rows.length && { nextCursor: cursorAt(end) }),
+      ...(start > 0 && { prevCursor: cursorAt(start) }),
+    });
   }
 
   #validateQuery(query: Query<TRow>, { columns, values }: RowSource<TRow>): AdapterResult<void> {
@@ -761,48 +784,6 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     }
 
     return ok(undefined);
-  }
-
-  #mergeActiveViewPatches(
-    dataPatches: readonly Patch<TRow>[],
-    previousRows: readonly TRow[],
-    previousViewIds: readonly string[],
-    nextViewRows: readonly TRow[],
-  ): Patch<TRow>[] {
-    const previousViewSet = new Set(previousViewIds);
-    const nextViewIds = nextViewRows.map(this.#getRowId);
-    const nextViewSet = new Set(nextViewIds);
-    const previousById = new Map(previousRows.map((row) => [this.#getRowId(row), row]));
-    const previousIndexById = new Map(previousViewIds.map((rowId, index) => [rowId, index]));
-
-    const patches = dataPatches.filter((patch) => {
-      if (patch.kind === "cell-update" || patch.kind === "row-update") {
-        return previousViewSet.has(patch.rowId) && nextViewSet.has(patch.rowId);
-      }
-      return false;
-    });
-
-    for (const [index, rowId] of previousViewIds.entries()) {
-      if (!nextViewSet.has(rowId)) {
-        patches.push({ kind: "row-delete", rowId, row: previousById.get(rowId) as TRow, index });
-      }
-    }
-
-    for (const [index, row] of nextViewRows.entries()) {
-      const rowId = this.#getRowId(row);
-      if (!previousViewSet.has(rowId)) {
-        patches.push({ kind: "row-insert", rowId, row, index });
-      }
-    }
-
-    for (const [toIndex, rowId] of nextViewIds.entries()) {
-      const fromIndex = previousIndexById.get(rowId) ?? -1;
-      if (fromIndex !== -1 && fromIndex !== toIndex) {
-        patches.push({ kind: "row-move", rowId, fromIndex, toIndex });
-      }
-    }
-
-    return patches;
   }
 }
 

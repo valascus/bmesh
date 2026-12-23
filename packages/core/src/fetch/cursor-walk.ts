@@ -43,13 +43,17 @@ export const walkCursors = (
   };
 };
 
-/** One request at a time: the first run whose cursor is known. */
+/** One request at a time: the first run, from its first block whose cursor is known. */
 export const firstStartable = (
   runs: readonly BlockRun[],
   canStart: (block: number) => boolean,
 ): readonly BlockRun[] =>
   runs
-    .filter((run) => canStart(run.first))
+    .flatMap((run) => {
+      let { first, count } = run;
+      for (; count > 0 && !canStart(first); count -= 1) first += 1;
+      return count > 0 ? [{ ...run, first, count }] : [];
+    })
     .sort((a, b) => a.first - b.first)
     .slice(0, 1);
 

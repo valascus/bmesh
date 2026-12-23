@@ -4,11 +4,15 @@
  * through a narrow dependency: the loaded rows (`fetch`), the projection (`projection`), the rows
  * kept outside the cache (`notePatch`) and the store notifications (`store`).
  */
+import type { Query } from "../adapter/query";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { FetchScheduler, GridContext, LiveController } from "../grid/internal/seams";
 import { mergeLastChange } from "../grid/last-change";
 import type { LastChange, LivePatch, PatchObserver } from "./patch";
+import { reportContradictions } from "./patch-check";
 import { createPatchQueue } from "./patch-queue";
+
+declare const process: { readonly env: Record<string, string | undefined> };
 
 export interface LivePatchQueueOptions {
   maxQueueSize?: number;
@@ -34,8 +38,11 @@ export interface LiveControllerDeps<TRow> {
   readonly query: {
     isGrouped(): boolean;
     rowKey(): string;
+    /** The query is the one on screen; true for none. */
+    shows?(of: Omit<Query<TRow>, "range"> | undefined): boolean;
   };
-  readonly fetch: Pick<FetchScheduler<TRow>, "patchRow" | "applyStructural" | "outdateViews">;
+  readonly fetch: Pick<FetchScheduler<TRow>, "patchRow" | "applyStructural" | "outdateViews"> &
+    Partial<Pick<FetchScheduler<TRow>, "askedFor" | "cache">>;
   readonly projection: LiveProjection<TRow>;
   /** Rows kept outside the cache (selected ids, the open row): every patch reaches them. */
   notePatch(patch: LivePatch<TRow>): void;
@@ -167,6 +174,10 @@ export const createLiveController = <TRow>(
       // ledger before applying so getLastChange only ever reflects this flush's patches
       // and never a delta spanning earlier flush windows. (Per-(rowId,field) coalescing
       // that preserves the earliest previousValue lives in the patch queue, not here.)
+      if (typeof process !== "undefined") {
+        // An `if` of its own: a bundler drops the check with it.
+        if (process.env.NODE_ENV !== "production") reportContradictions(deps, patches);
+      }
       lastChangeByCell.clear();
       for (const patch of patches) applyPatchToCache(patch);
     },
@@ -221,7 +232,15 @@ export const createLiveController = <TRow>(
           patchQueue.enqueueInvalidate(reason ?? "adapter-invalidate");
         },
       };
-      adapterUnsubscribe = currentAdapter.subscribe(observer);
+      const target = ctx.deferred?.observe(observer) ?? observer;
+      adapterUnsubscribe = currentAdapter.subscribe({
+        onPatches(patches, of) {
+          // About another query it only says that something changed.
+          if (query.shows?.(of ?? fetch.askedFor?.()) === false) target.onInvalidate!();
+          else target.onPatches!(patches);
+        },
+        onInvalidate: target.onInvalidate!,
+      });
     },
     detach() {
       adapterUnsubscribe?.();
@@ -232,6 +251,12 @@ export const createLiveController = <TRow>(
     lastChange: (rowId, col) =>
       lastChangeByCell.size === 0 ? undefined : lastChangeByCell.get(lastChangeKey(rowId, col)),
     flushNow: () => patchQueue.flushNow(),
+    apply(patch) {
+      deps.announced(patch);
+      applyPatchToCache(patch);
+    },
+    forgetRow,
+    notePatch: deps.notePatch,
     queryChanged() {
       positionsLost = true;
       patchQueue.flushNow();

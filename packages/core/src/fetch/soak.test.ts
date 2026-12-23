@@ -110,6 +110,45 @@ const counted: Record<string, Config> = Object.fromEntries(
   }).map(([name, config]) => [`counted: ${name}`, { ...config, extended: true, counted: true }]),
 );
 
+/** Live changes wait until the app shows them (P8, D-21). */
+const deferred: Record<string, Config> = Object.fromEntries(
+  Object.entries({
+    "flat offset": { ...base, maxPage: 20 },
+    "flat offset, one block per request, shared": { ...base, maxPage: 10, shared: true },
+    "flat offset, no count": { ...base, count: "none" as const, rows: 150, maxPage: 20 },
+    "flat offset, approximate count": { ...base, count: "approximate" as const, maxPage: 20 },
+    "flat offset, detail rows": { ...base, maxPage: 20, detail: true },
+    "flat offset, child rows": { ...base, maxPage: 20, lines: true },
+    "flat cursor": { ...base, pagination: "cursor" as const, rows: 150, maxPage: 20 },
+    "one level": { ...base, groupBy: ["region"], regions: 8 },
+    "two levels": { ...base, groupBy: ["region", "account"] },
+    "one level, inline children": { ...base, groupBy: ["region"], inline: true },
+    "grouped cursor": {
+      ...base,
+      groupBy: ["region"],
+      pagination: "cursor" as const,
+      native: false,
+    },
+    "told: flat offset": { ...base, maxPage: 20, told: true, faults: false },
+    "told: flat offset, capped page": { ...base, cap: 13, told: true, faults: false },
+    "told: flat offset, no count": {
+      ...base,
+      count: "none" as const,
+      maxPage: 20,
+      told: true,
+      faults: false,
+    },
+    "told: flat cursor": {
+      ...base,
+      pagination: "cursor" as const,
+      maxPage: 20,
+      told: true,
+      faults: false,
+    },
+    "told: one level": { ...base, groupBy: ["region"], regions: 8, told: true, faults: false },
+  }).map(([name, config]) => [`deferred: ${name}`, { ...config, extended: true, deferred: true }]),
+);
+
 /** Ids that clash, a groupBy that is refused or ignored, sorts and failed refreshes (third review). */
 const odd: Record<string, Config> = Object.fromEntries(
   Object.entries({
@@ -146,6 +185,7 @@ export const configs: Record<string, Config> = {
   ...reviewed,
   ...lines,
   ...counted,
+  ...deferred,
   ...odd,
   ...Object.fromEntries(
     Object.entries({
@@ -172,18 +212,21 @@ describe("Soak", () => {
     it(`${name}: seeds ${from}-${to}, ${steps} steps each`, async () => {
       const failures: string[] = [];
       let requests = 0;
+      let compared = 0;
       for (let seed = from; seed <= to; seed += 1) {
-        const out = await soak(config, seed, steps);
+        const out = await soak({ ...config, more: true }, seed, steps);
         requests += out.requests;
+        compared += out.compared;
         if (out.failure !== undefined)
           failures.push(
-            `seed ${seed} step ${out.steps}: ${out.failure}${env.SOAK_TRACE ? `\n    ${out.trace.join("\n    ")}` : ""}`,
+            `${name}: seed ${seed} step ${out.steps}: ${out.failure}${env.SOAK_TRACE ? `\n    ${out.trace.join("\n    ")}` : ""}`,
           );
       }
       console.log(
         `${name}: ${to - from + 1} seeds, ${requests} requests, ${failures.length} failed`,
       );
       expect(failures.join("\n")).toBe("");
+      if (config.deferred) expect(compared / (to - from + 1)).toBeGreaterThan(steps);
     }, 120_000);
   }
 
@@ -208,10 +251,47 @@ describe("Soak", () => {
     ["counted: flat offset, approximate count, one block per request", 254],
     ["counted: flat offset, approximate count, one block per request", 977],
     ["counted: one level, no count", 40129],
+    // The deferred live mode: a repeated page that was kept; an old error taken for the one of the
+    // apply (twice); a refresh whose pages were from before and after a change.
+    ["deferred: flat offset, detail rows", 16],
+    ["deferred: one level", 115],
+    ["deferred: two levels", 115],
+    ["deferred: told: one level", 36],
+    // A page read again for its cursor showed new values; detail rows hid a gap on screen.
+    ["deferred: grouped cursor", 11045],
+    ["deferred: flat offset, detail rows", 10052],
+    ["deferred: flat offset, one block per request, shared", 41],
+    ["deferred: told: flat offset, no count", 14014],
+    ["deferred: flat offset, no count", 14016],
+    // A page of a newer list failed: the blank ones next to it loaded for ever.
+    ["deferred: grouped cursor", 15023],
+    ["deferred: one level, inline children", 15018],
+    // The last row of the list was in the block before the one of its number: taken for a blank place.
+    ["deferred: flat offset", 17010],
+    // A page asked for a second time, for a change that crossed it, was cut short: rows were missing.
+    ["deferred: flat cursor", 18060],
+    // One page after an apply landed and gave up the last row, and the one that had it did not fit.
+    ["deferred: flat offset, detail rows", 19049],
   ];
   for (const [name, seed] of env.SOAK_SEEDS === undefined ? found : []) {
     it(`${name}: seed ${seed} stays fixed`, async () => {
       expect((await soak(configs[name]!, seed, 100)).failure).toBeUndefined();
+    });
+  }
+  // With the steps that came later. A page of a grouped refresh took a change for told that another
+  // page of it had been answered before.
+  const foundLater: typeof found = [
+    ["deferred: told: flat offset, capped page", 30004],
+    // A row came between the two parts of a page that the server cut short: it was there twice.
+    ["deferred: told: flat offset, capped page", 60050],
+    // An apply took the last loaded row away, and one that nobody had told of was left.
+    ["deferred: flat offset, no count", 60125],
+    // Scrolling up in a cursor view: no piece of what was missing started at a known cursor.
+    ["deferred: told: flat cursor", 100031],
+  ];
+  for (const [name, seed] of env.SOAK_SEEDS === undefined ? foundLater : []) {
+    it(`${name}: seed ${seed} stays fixed`, async () => {
+      expect((await soak({ ...configs[name]!, more: true }, seed, 100)).failure).toBeUndefined();
     });
   }
 });

@@ -4,7 +4,7 @@
  * the option bundles only this file.
  */
 import type { Adapter } from "../adapter/adapter";
-import { err, gridError, type AdapterResult, type GridError } from "../adapter/errors";
+import type { AdapterResult, GridError } from "../adapter/errors";
 import type {
   ComputedColumnRequest,
   FilterExpr,
@@ -16,6 +16,7 @@ import type { ColumnDef } from "../columns/column-def";
 import type { QueryFacet } from "../diagnostics/fetch-reason";
 import type { FilterChangeOptions, GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
+import { refuses } from "../grid/internal/missing-option";
 import type { GridContext, QueryController, ViewQuery } from "../grid/internal/seams";
 import type { ColumnValuesModule } from "../values/column-values";
 
@@ -146,8 +147,7 @@ export interface QuerySurfaceModel<TRow> {
   ): QuerySurface<TRow>;
 }
 
-const refused = (): AdapterResult<void> =>
-  err(gridError("validation", "Pass `querySurface: querySurface()` to createGrid for this."));
+const refused = /* @__PURE__ */ refuses("querySurface");
 const none = (): undefined => undefined;
 const NO_SLOTS = {};
 

@@ -203,6 +203,78 @@ describe("InMemoryAdapter", () => {
     ]);
   });
 
+  describe("T-LV-38 a cursor is a place, and follows every change", () => {
+    const rowOf = (id: string) => ({ id });
+    const cursorAdapter = (ids: string) =>
+      new InMemoryAdapter<{ id: string }>({
+        rows: [...ids].map(rowOf),
+        columns: [{ id: "id", header: "Id", type: "string", field: "id" }],
+        getRowId: (row) => row.id,
+        pagination: "cursor",
+      });
+    const ask = async (
+      adapter: ReturnType<typeof cursorAdapter>,
+      cursor?: string,
+      more: object = {},
+    ) => {
+      const result = await adapter.getRows({
+        range: { kind: "cursor", ...(cursor && { cursor }), direction: "next", limit: 3 },
+        ...more,
+      });
+      if (!result.ok || result.value.kind !== "flat") return { ids: "error", next: undefined };
+      return {
+        ids: result.value.rows.map((row) => row.id).join(""),
+        next: result.value.nextCursor,
+      };
+    };
+
+    it.each([
+      ["a row came before it", "xabcdefg", "def"],
+      ["a row before it went", "bcdefg", "def"],
+      ["its own row went", "abdefg", "def"],
+      ["its own row and the one before went", "adefg", "def"],
+      ["its own row moved away", "abdefgc", "def"],
+      ["a row came right behind it", "abcxdefg", "xde"],
+      ["the row behind it went", "abcefg", "efg"],
+      ["a row from behind it moved to the front", "fabcdeg", "deg"],
+      ["everything before it went", "defg", "def"],
+    ])("%s", async (_, after, page) => {
+      const adapter = cursorAdapter("abcdefg");
+      const { next } = await ask(adapter);
+      adapter.setData([...after].map(rowOf));
+      expect((await ask(adapter, next)).ids).toBe(page);
+    });
+
+    it("through several changes, and after a read next to the view", async () => {
+      const adapter = cursorAdapter("abcdefg");
+      const { next } = await ask(adapter);
+      adapter.setData([..."abdefg"].map(rowOf));
+      await adapter.getRows(
+        {
+          range: { kind: "cursor", direction: "next", limit: 3 },
+          filter: { kind: "id-in", ids: ["a"] },
+        },
+        { reason: { kind: "aux", op: "materialise" } },
+      );
+      const patches = adapter.setData([..."xabdefg"].map(rowOf));
+      expect(patches).toMatchObject([{ kind: "row-insert", rowId: "x", index: 0 }]);
+      expect((await ask(adapter, next)).ids).toBe("def");
+    });
+
+    it("says so when nothing tells where it is, and the grid starts again", async () => {
+      const adapter = cursorAdapter("abcdefg");
+      const said: unknown[] = [];
+      adapter.subscribe({ onInvalidate: (reason) => said.push(reason) });
+      const { next } = await ask(adapter);
+      await ask(adapter, undefined, { sort: [{ field: "id", direction: "desc" }] });
+      expect((await ask(adapter, next)).ids).toBe("def"); // no row changed: it still holds
+      await ask(adapter, undefined, { sort: [{ field: "id", direction: "desc" }] });
+      adapter.setData([..."bcdefg"].map(rowOf));
+      expect((await ask(adapter, next)).ids).toBe("error");
+      expect(said).toHaveLength(1);
+    });
+  });
+
   it("validates malformed cursors and mismatched pagination modes", async () => {
     const cursorAdapter = createAdapter({ pagination: "cursor" });
     const malformed = await cursorAdapter.getRows({
@@ -415,13 +487,12 @@ describe("InMemoryAdapter", () => {
     expect(patches).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ kind: "row-delete", rowId: "b" }),
-        expect.objectContaining({ kind: "row-move", rowId: "c" }),
+        expect.objectContaining({ kind: "row-move" }), // of "a" and "c" one passes the other
         expect.objectContaining({ kind: "cell-update", rowId: "a" }),
-        expect.objectContaining({ kind: "row-move", rowId: "a" }),
         expect.objectContaining({ kind: "row-insert", rowId: "d" }),
       ]),
     );
-    expect(patches).toHaveLength(5);
+    expect(patches).toHaveLength(4);
     expect(patches).toContainEqual({
       kind: "cell-update",
       rowId: "a",
@@ -429,7 +500,7 @@ describe("InMemoryAdapter", () => {
       value: 25,
       previousValue: 20,
     });
-    expect(onPatches).toHaveBeenCalledWith(patches);
+    expect(onPatches).toHaveBeenCalledWith(patches, undefined);
   });
 
   it("emits one cell patch for one changed field and no patches for unchanged stable rows", () => {
@@ -509,7 +580,9 @@ describe("InMemoryAdapter", () => {
       rows[2]!,
     ]);
 
-    expect(patches).toContainEqual({ kind: "row-move", rowId: "a", fromIndex: 1, toIndex: 0 });
+    expect(patches.filter(({ kind }) => kind === "row-move")).toEqual([
+      { kind: "row-move", rowId: "a", fromIndex: 1, toIndex: 0 },
+    ]);
   });
 
   it("emits active-view insert and delete patches when filter membership changes", async () => {
@@ -536,7 +609,7 @@ describe("InMemoryAdapter", () => {
       row: { id: "b", status: "break", amount: 5, note: "empty" },
       index: 0,
     });
-    expect(patches).toContainEqual({ kind: "row-move", rowId: "c", fromIndex: 0, toIndex: 1 });
+    expect(patches.some(({ kind }) => kind === "row-move")).toBe(false); // "c" only made room
   });
 
   it("filters structural raw patches out of active-view patch streams", async () => {
@@ -545,13 +618,7 @@ describe("InMemoryAdapter", () => {
 
     const patches = adapter.setData([rows[2]!, rows[0]!, rows[1]!]);
 
-    expect(patches).toEqual(
-      expect.arrayContaining([
-        { kind: "row-move", rowId: "c", fromIndex: 2, toIndex: 0 },
-        { kind: "row-move", rowId: "a", fromIndex: 0, toIndex: 1 },
-        { kind: "row-move", rowId: "b", fromIndex: 1, toIndex: 2 },
-      ]),
-    );
+    expect(patches).toEqual([{ kind: "row-move", rowId: "c", fromIndex: 2, toIndex: 0 }]);
   });
 
   // D-24 replaced the old "field values only" rule: the value model (sortValue, filterValue,
@@ -793,9 +860,29 @@ describe("InMemoryAdapter", () => {
     adapter.setData([{ ...rows[0]!, amount: 26 }, rows[1]!, rows[2]!]);
 
     expect(onInvalidate).toHaveBeenCalledTimes(1);
-    expect(onInvalidate).toHaveBeenCalledWith("Grouped query changed.");
     expect(onPatches).not.toHaveBeenCalled();
     expect(patches).toEqual([]);
+  });
+
+  it("T-LV-28 invalidates when most rows of a large list went to another place", async () => {
+    const ids = Array.from({ length: 12_000 }, (_, i) => `r${i}`);
+    const adapter = new InMemoryAdapter<{ id: string }>({
+      rows: ids.map((id) => ({ id })),
+      columns: [{ id: "id", header: "Id", type: "string", field: "id" }],
+      getRowId: (row) => row.id,
+    });
+    const onInvalidate = vi.fn();
+    const onPatches = vi.fn();
+    adapter.subscribe({ onInvalidate, onPatches });
+    await adapter.getRows({ range: { kind: "offset", offset: 0, limit: 10 } });
+    expect(adapter.setData([...ids].reverse().map((id) => ({ id })))).toEqual([]);
+    expect(onInvalidate).toHaveBeenCalledTimes(1);
+    expect(onPatches).not.toHaveBeenCalled();
+    // The next change is told from there.
+    const next = [...ids].reverse().slice(1);
+    expect(adapter.setData(next.map((id) => ({ id })))).toMatchObject([
+      { kind: "row-delete", rowId: "r11999", index: 0 },
+    ]);
   });
 
   it("validates unsupported grouping and aggregation capabilities", async () => {
@@ -890,12 +977,8 @@ describe("InMemoryAdapter", () => {
 
       const patches = adapter.setData([{ ...rows[0]!, amount: 5 }, rows[1]!, rows[2]!]);
 
-      expect(patches.map((patch) => patch.kind).sort()).toEqual([
-        "cell-update",
-        "row-move",
-        "row-move",
-      ]);
-      expect(onPatches).toHaveBeenCalledWith(patches);
+      expect(patches.map((patch) => patch.kind).sort()).toEqual(["cell-update", "row-move"]);
+      expect(onPatches).toHaveBeenCalledWith(patches, expect.anything());
       const after = await adapter.getRows(page(0, 10));
       expect(idsOf(after)).toEqual(["a", "c", "b"]);
     });

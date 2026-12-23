@@ -151,31 +151,27 @@ const flattenGroups = <TRow>(
   expanded: ReadonlySet<string>,
   getRowId: (row: TRow) => string,
 ): RenderRow<TRow>[] => {
-  const renderRows: RenderRow<TRow>[] = [];
-
-  for (const group of groups) {
+  return groups.flatMap((group): RenderRow<TRow>[] => {
     const isExpanded = expanded.has(group.id);
-    renderRows.push({ kind: "group", rowId: group.id, group, expanded: isExpanded });
-    if (!isExpanded || !group.children) continue;
-    if (group.children.kind === "groups") {
-      renderRows.push(...flattenGroups(group.children.groups, expanded, getRowId));
-    } else {
-      const leafCount = group.children.rows.length;
-      renderRows.push(
-        ...group.children.rows.map((row, index) => ({
-          kind: "data" as const,
-          rowId: getRowId(row),
-          row,
-          level: group.level + 1,
-          posInSet: index + 1,
-          // group.rowCount is the authoritative total; fall back to the loaded leaf count.
-          setSize: group.rowCount ?? leafCount,
-        })),
-      );
+    const own: RenderRow<TRow> = { kind: "group", rowId: group.id, group, expanded: isExpanded };
+    const { children } = group;
+    if (!isExpanded || !children) return [own];
+    if (children.kind === "groups") {
+      return [own, ...flattenGroups(children.groups, expanded, getRowId)];
     }
-  }
-
-  return renderRows;
+    return [
+      own,
+      ...children.rows.map((row, index) => ({
+        kind: "data" as const,
+        rowId: getRowId(row),
+        row,
+        level: group.level + 1,
+        posInSet: index + 1,
+        // group.rowCount is the authoritative total; fall back to the loaded leaf count.
+        setSize: group.rowCount ?? children.rows.length,
+      })),
+    ];
+  });
 };
 
 export const flattenRenderRows = <TRow>({

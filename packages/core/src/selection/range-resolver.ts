@@ -14,9 +14,11 @@ import type { GridApi } from "../grid/grid-api";
 import { scopedGroupQuery } from "../grid/group-scope";
 import type { GroupRow } from "../grouping/group-rows";
 import { ROOT_PATH_KEY, type PathKey } from "../group-tree/path-key";
+import type { OffsetRange } from "../adapter/query";
+import type { ReadIds } from "../live/live-model";
 import type { SelectionIdRef } from "./sel";
 import {
-  NO_SELECTION,
+  noSelectionError,
   peekSelectionHost,
   rowsChanged,
   selectionHostOf,
@@ -250,37 +252,45 @@ const readGaps = async <TRow>(
       const again = items.length > 0 && maxPageSize > 1 ? 1 : 0;
       const at = offset + items.length - again;
       const size = Math.min(count - items.length + again, maxPageSize);
-      const range = { kind: "offset", offset: at, limit: size } as const;
       const answer = await fetch.aux(
         "resolve-range",
         "interactive",
         run.signal,
         async (signal, reason): Promise<AdapterResult<readonly unknown[]>> => {
           const since = host.now();
-          const { group } = gap;
-          if (idsOnly) return adapter.getRowIds!({ query: query.toQuery(range), range, signal });
-          const native = group && adapter.getGroupChildren;
-          const child = group && !native ? scopedGroupQuery(query, group, range) : undefined;
-          if (child && !child.ok) return child;
-          const rowQuery = child?.value ?? query.toQuery(range);
-          const got = await (native
-            ? adapter.getGroupChildren!({
-                query: rowQuery,
-                path: group.path,
-                range,
-                signal,
-                reason,
-              })
-            : adapter.getRows(rowQuery, { signal, reason }));
-          if (!got.ok) return got;
-          const response = got.value;
-          if ((response.kind === "grouped") !== gap.groups) {
-            return err(gridError("validation", `Adapter returned a ${response.kind} response.`));
-          }
-          done = totalCount === "exact" && at + itemsOf(response).length >= countOf(response)!;
-          if (response.kind === "grouped") return ok(response.groups);
-          run.rows.push([response.rows, since]);
-          return ok(response.rows.map(ctx.getRowId));
+          const read = async (range: OffsetRange): Promise<AdapterResult<readonly unknown[]>> => {
+            const { group } = gap;
+            if (idsOnly) return adapter.getRowIds!({ query: query.toQuery(range), range, signal });
+            const native = group && adapter.getGroupChildren;
+            const child = group && !native ? scopedGroupQuery(query, group, range) : undefined;
+            if (child && !child.ok) return child;
+            const rowQuery = child?.value ?? query.toQuery(range);
+            const got = await (native
+              ? adapter.getGroupChildren!({
+                  query: rowQuery,
+                  path: group.path,
+                  range,
+                  signal,
+                  reason,
+                })
+              : adapter.getRows(rowQuery, { signal, reason }));
+            if (!got.ok) return got;
+            const response = got.value;
+            if ((response.kind === "grouped") !== gap.groups) {
+              return err(gridError("validation", `Adapter returned a ${response.kind} response.`));
+            }
+            done =
+              totalCount === "exact" &&
+              range.offset + itemsOf(response).length >= countOf(response)!;
+            if (response.kind === "grouped") return ok(response.groups);
+            run.rows.push([response.rows, since]);
+            return ok(response.rows.map(ctx.getRowId));
+          };
+          // While inserts, deletes and moves wait, the server has the rows somewhere else.
+          return (
+            ctx.deferred?.readIds(at, size, maxPageSize, read as ReadIds) ??
+            read({ kind: "offset", offset: at, limit: size })
+          );
         },
       );
       if (!answer.ok) {
@@ -295,7 +305,7 @@ const readGaps = async <TRow>(
         usable = false;
         break;
       }
-      items.push(...got.slice(again));
+      for (const item of got.slice(again)) items.push(item);
       done ||= got.length <= again;
     }
     return items;
@@ -474,7 +484,7 @@ export const selectRange = async <TRow>(
   const host = peekSelectionHost(api);
   if (!host) {
     api.selectRows([rowId]); // says once that there is no selection
-    return failed(gridError("validation", NO_SELECTION));
+    return failed(noSelectionError());
   }
   const toggles = api.getSelectionPolicy().rangeMode === "toggle-to-target";
   const on = !toggles || !api.isRowSelected(rowId);

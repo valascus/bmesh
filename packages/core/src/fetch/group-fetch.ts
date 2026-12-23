@@ -43,7 +43,7 @@ import { countOf, isCutShort, itemsOf } from "./short-page";
 export interface GroupFetchDeps<TRow> {
   readonly ctx: Pick<
     GridContext<TRow>,
-    "adapter" | "capabilities" | "diagnostics" | "events" | "scheduler" | "getRowId"
+    "adapter" | "capabilities" | "diagnostics" | "events" | "scheduler" | "getRowId" | "deferred"
   >;
   readonly query: Pick<QueryController<TRow>, "rowKey" | "toQuery" | "committed">;
   readonly groups: GroupTreeController<TRow>;
@@ -404,6 +404,8 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
         blockId(pathOf(b.scope), b.blockIndex),
       ),
     );
+
+    if (ctx.deferred?.stops(w)) return "settled";
 
     // The answer of a group list brings the children that came inline: those of the groups in a
     // list that this plan (or a request on its way) reads again are not asked for until then.

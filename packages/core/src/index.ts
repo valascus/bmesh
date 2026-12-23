@@ -582,5 +582,14 @@ export type {
   QuerySurfaceModel,
 } from "./query/query-surface-model";
 export { childRows } from "./rows/child-rows";
+/** Live changes that wait until the app shows them, for `createGrid({ live: deferredLive() })`. */
+export { deferredLive } from "./live/deferred-live";
+export type {
+  HighlightOptions,
+  LiveApi,
+  LiveModel,
+  LiveOptions,
+  LiveState,
+} from "./live/live-model";
 export type { ChildRowsOptions } from "./rows/child-rows";
 export type { ChildRowsApi, ChildRowsModel, ChildRowsState } from "./rows/child-rows-model";

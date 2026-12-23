@@ -19,7 +19,7 @@ import { changesMatch, namesField } from "../live/names-field";
 import type { GetRowsResponse, GetRowsResult } from "../adapter/adapter";
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import { err, gridError, type AdapterResult, type GridError } from "../adapter/errors";
-import type { Range } from "../adapter/query";
+import type { Query, Range } from "../adapter/query";
 import { trackedRequest } from "../diagnostics/diagnostics";
 import type { FetchOutcome, FetchReason } from "../diagnostics/fetch-reason";
 import type { GridSnapshot } from "../grid/grid-snapshot";
@@ -240,7 +240,9 @@ export interface GridFetchScheduler<TRow> extends FetchScheduler<TRow> {
    * its rows; the window is refetched first, off-window blocks on re-entry (`stale-revalidate`).
    * `reset`: clears the current key's blocks.
    */
-  refresh(mode?: "revalidate" | "reset"): void;
+  refresh(mode?: "revalidate" | "reset", reason?: FetchReason): void;
+  /** Drops what is on its way; the next plan asks for what is still missing. */
+  askAgain(): void;
   /** `api.retry()` (INV-15): re-requests the errored blocks of the window on the next plan. */
   retry(): void;
   /** stop / destroy / adapter swap: cancels frames, aborts requests, drops `loading` blocks. */
@@ -520,6 +522,7 @@ export const createFetchScheduler = <TRow>(
   const exactCount = (response: GetRowsResponse<TRow>, expected?: number): number | undefined =>
     ctx.capabilities().totalCount === "exact" ? (countOf(response) ?? expected) : undefined;
 
+  let askedFor: Query<TRow> | undefined;
   /** Requests rows or groups; a page that a server cut short inside a block is completed. */
   const request: FetchScheduler<TRow>["request"] = (init, rowQuery, signal, opts) => {
     const { reason } = init;
@@ -536,21 +539,27 @@ export const createFetchScheduler = <TRow>(
       return result;
     };
     // A page that a server cut short inside a block: one more request brings the rest of it.
-    const complete = (answer: GetRowsResult<TRow>) => {
+    const whole = (answer: GetRowsResult<TRow>, of: Range = range) => {
       if (blockSize === undefined || !answer.ok) return answer;
       const count = exactCount(answer.value, expectedCount);
-      if (!isCutShort(answer.value, range, count)) return answer;
-      return completePage(answer.value, range, blockSize, count, askRest);
+      if (!isCutShort(answer.value, of, count)) return answer;
+      return completePage(answer.value, of, blockSize, count, askRest);
     };
+    // While live changes wait, the list on screen is not the one of the server.
+    const list =
+      blockSize && ctx.deferred?.page(init, range, blockSize, opts!, whole, askRest, signal);
     const send = (s: AbortSignal): Promise<GetRowsResult<TRow>> => {
       opts?.onStart?.();
       if (opts?.send) return opts.send(s);
       const adapter = ctx.adapter();
-      return path && range.kind === "offset" && adapter.getGroupChildren
-        ? adapter.getGroupChildren({ query: rowQuery, path, range, signal: s, reason })
-        : adapter.getRows(rowQuery, { signal: s, reason });
+      const of = list ? list.start() : range;
+      const ranged = { ...rowQuery, range: of };
+      if (init.scope === "root") askedFor = ranged; // the query of a group is not the one of the view
+      return path && of.kind === "offset" && adapter.getGroupChildren
+        ? adapter.getGroupChildren({ query: ranged, path, range: of, signal: s, reason })
+        : adapter.getRows(ranged, { signal: s, reason });
     };
-    return track(init, send, signal, complete);
+    return track(init, send, signal, list ? list.finish : whole);
   };
 
   /**
@@ -645,10 +654,17 @@ export const createFetchScheduler = <TRow>(
   /** Runs what arrived during the last refresh or invalidate, once that one is done. */
   const runQueuedRestart = (): boolean => {
     const run = queuedRestart;
-    if (!run || restarting()) return false;
+    if (!run || restarting()) {
+      checkSettled();
+      return false;
+    }
     queuedRestart = undefined;
     run();
     return true;
+  };
+
+  const checkSettled = (): void => {
+    if (!pendingPlanReason && !cancelGroupedPublish && !restarting()) ctx.deferred?.settled();
   };
 
   /** After blocks landed: evict, project, publish, and plan again when the total changed. */
@@ -1013,6 +1029,7 @@ export const createFetchScheduler = <TRow>(
 
     // Fling: nothing is fetched until the velocity settles.
     if (flinging) return false;
+    if (ctx.deferred?.stops(w, scrollDelta !== 0)) return false;
     syncWindowError(viewKey);
 
     // A retry covers every block that failed in the same request as a block of the window.
@@ -1131,6 +1148,7 @@ export const createFetchScheduler = <TRow>(
     if (error !== undefined && !showsLastGood()) {
       noteFailure(viewKey, error);
       viewport.publishPending();
+      checkSettled();
       return;
     }
     const hasRoot = deps.groups().hasRoot();
@@ -1144,6 +1162,7 @@ export const createFetchScheduler = <TRow>(
       focusLandedRow();
       publishRows(projection.republish);
     } else viewport.publishPending();
+    checkSettled();
   };
   /**
    * Publishes now, or within a frame when rows on screen are still loading: an answer that comes
@@ -1264,6 +1283,7 @@ export const createFetchScheduler = <TRow>(
     pendingPlanCancel = tasks.frame(() => {
       pendingPlanCancel = undefined;
       planAndFetch();
+      checkSettled();
     });
   };
   const cancelPlan = (): void => {
@@ -1405,6 +1425,11 @@ export const createFetchScheduler = <TRow>(
     patchRow,
     applyStructural,
     outdateViews: () => outdateViews(),
+    askedFor: () => askedFor,
+    askAgain() {
+      flights.drop([...flights.all]);
+      schedulePlan();
+    },
     announced(patch) {
       const viewKey = query.rowKey();
       const view = views.get(viewKey);
@@ -1436,10 +1461,10 @@ export const createFetchScheduler = <TRow>(
         schedulePlan();
       });
     },
-    refresh(mode = "reset") {
+    refresh(mode = "reset", reason = { kind: "refresh", mode, source: "api" }) {
       const run = (): void => {
         diagnostics.bumpEpoch();
-        noteReason({ kind: "refresh", mode, source: "api" });
+        noteReason(reason);
         retryPending = false;
         if (mode === "revalidate") revalidate();
         else deps.resetForRefetch("refresh");
@@ -1491,6 +1516,7 @@ export const createFetchScheduler = <TRow>(
     },
     swapAdapter(capabilities) {
       firstFetchReason = { kind: "adapter-swap" };
+      pendingPlanReason = undefined; // it was about the rows of the other adapter
       geometry = geometryFor(capabilities);
       blockCache.clear();
     },

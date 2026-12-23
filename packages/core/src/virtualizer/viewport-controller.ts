@@ -60,8 +60,11 @@ export interface ViewportControllerDeps<TRow> {
     indexOf(rowId: string): number | undefined;
     /** Rows the scroll extent covers and the height overrides, for the live snapshot. */
     geometry(snap: GridSnapshot<TRow>): { count: number; overrides: ReadonlyMap<number, number> };
-    /** Rows can move or appear above the viewport (grouped views): keep the anchor row by id. */
-    anchorsByRow?(): boolean;
+    /**
+     * Rows can move or appear above the viewport (grouped views): keep the anchor row by id. False for
+     * a row that goes to another place on its own: the view does not follow it.
+     */
+    anchorsByRow?(rowId?: string): boolean;
     /** The rows on screen are of an earlier query: where they went says nothing. */
     isNewView?(): boolean;
     /** The server offsets of an index range, when child rows sit between the rows. */
@@ -232,7 +235,7 @@ export const createViewportController = <TRow>(
       for (; index === undefined && old - rowsStartIndex < rowIdByIndex.length; old += 1) {
         const id = rowIdByIndex[old - rowsStartIndex];
         if (id === undefined) break; // the window is behind the scroll position
-        index = deps.projection().indexOf(id);
+        if (deps.projection().anchorsByRow!(id)) index = deps.projection().indexOf(id);
       }
       old -= 1;
       if (index !== undefined && index < count && index !== old) {

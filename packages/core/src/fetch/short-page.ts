@@ -33,7 +33,9 @@ const endingHere = <TRow>(response: GetRowsResponse<TRow>, end: number): GetRows
 
 /**
  * Completes the last block of a page that was cut short. `ask` sends one more request, once: when
- * it brings nothing the data ends there; when it still stops short the answer is an error.
+ * it brings nothing the data ends there; when it still stops short the answer is an error. When the
+ * server counts otherwise by then, a row at the seam may be missing or there twice, and that one would
+ * never load: the page is asked for again, at most `tries` times.
  */
 export const completePage = async <TRow>(
   response: GetRowsResponse<TRow>,
@@ -41,6 +43,7 @@ export const completePage = async <TRow>(
   blockSize: number,
   count: number | undefined,
   ask: (rest: Range) => Promise<GetRowsResult<TRow>>,
+  tries = 3,
 ): Promise<GetRowsResult<TRow>> => {
   const got = itemsOf(response).length;
   const start = range.kind === "offset" ? range.offset : 0;
@@ -56,6 +59,11 @@ export const completePage = async <TRow>(
   const answer = await ask(rest);
   if (!answer.ok) return answer;
   const more = answer.value;
+  if (tries > 0 && count !== undefined && (countOf(more) ?? count) !== count) {
+    const again = await ask(range);
+    if (!again.ok) return again;
+    return completePage(again.value, range, blockSize, countOf(again.value), ask, tries - 1);
+  }
   if (itemsOf(more).length === 0 && range.kind === "offset") {
     return ok(endingHere(response, start + got));
   }

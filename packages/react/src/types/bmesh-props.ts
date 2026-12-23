@@ -12,6 +12,7 @@ import type {
   GroupTreeNodeStatus,
   FormatContext,
   LastChange,
+  LiveState,
   NormalizedColumn,
   Selection,
   SortClause,
@@ -21,7 +22,6 @@ import type {
 import type { ReactNode } from "react";
 import type { CustomRendererRegistry } from "./react-column-overlay";
 import type { UseGridApiOptions } from "../hooks/use-grid-api";
-import type { LiveState } from "./v2-contracts";
 import type { RequestConfirm } from "../interactions/run-row-action";
 
 export interface RenderContext<TRow> extends FormatContext {

@@ -51,7 +51,10 @@ import {
 } from "./path-key";
 
 export interface GroupTreeControllerDeps<TRow> {
-  readonly ctx: Pick<GridContext<TRow>, "adapter" | "events" | "diagnostics" | "getRowId">;
+  readonly ctx: Pick<
+    GridContext<TRow>,
+    "adapter" | "events" | "diagnostics" | "getRowId" | "deferred"
+  >;
   readonly query: Pick<QueryController<TRow>, "rowKey" | "committed" | "isGrouped">;
   /** Block geometry of the current adapter. */
   blockSize(): number;

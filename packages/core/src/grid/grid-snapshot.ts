@@ -1,5 +1,6 @@
 import type { FocusedCell, RangeSelection } from "../selection/selection";
 import type { Selection } from "../selection/sel";
+import type { LiveState } from "../live/live-model";
 import type { BMeshMessages } from "../i18n/messages";
 import type { ColumnFiltersState } from "../filtering/column-filter-model";
 import type { ColumnLayoutState } from "./column-layout";
@@ -50,6 +51,8 @@ export interface GridSnapshot<TRow> {
   pendingScrollRequest?: PendingScrollRequest;
   pendingFocusRequest?: PendingFocusRequest | undefined;
   selection: Selection<TRow>;
+  /** Whether live changes wait and how many; present with the `live` option. */
+  live?: LiveState;
   /** Row id a Shift-range starts from: the last row toggled by a user or `selectRows`. */
   selectionAnchorId?: string | undefined;
   /**

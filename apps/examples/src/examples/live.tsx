@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { deferredLive } from "@bmesh/core";
 import { BMesh, useGridApi } from "@bmesh/react";
 import "./styles";
 import {
@@ -17,11 +18,20 @@ import { ExampleShell, GridFrame } from "./example-shell";
  * re-publishes via `adapter.setData`, producing direction-aware cell flashes. A "Catching up…"
  * indicator reflects the core `events.liveBackpressure` signal. DEV globals (incl. `patchRow`)
  * are exposed for bmesh-live-flash.spec.
+ *
+ * "Hold updates" is the deferred live mode: rows stay as they are, the banner row says how many
+ * changes wait, and its button shows them. The rows that changed are marked for 8 seconds.
  */
 export const LiveExample = () => {
   const [adapter] = useState(() => makeAdapter({ rows: sampleRows, columns }));
   const rowsRef = useRef<readonly Row[]>(sampleRows);
-  const api = useGridApi<Row>({ adapter, getRowId });
+  const [held, setHeld] = useState(false);
+  const [notice, setNotice] = useState("");
+  const api = useGridApi<Row>({
+    adapter,
+    getRowId,
+    live: deferredLive({ mode: held ? "defer" : "apply" }),
+  });
   const [ticking, setTicking] = useState(false);
   const [catchingUp, setCatchingUp] = useState(false);
 
@@ -73,11 +83,37 @@ export const LiveExample = () => {
     adapter.setData(next);
   };
 
+  const insertOnTop = () => {
+    const [first] = rowsRef.current;
+    if (!first) return;
+    const next = [{ ...first, id: `new-${rowsRef.current.length}` }, ...rowsRef.current];
+    rowsRef.current = next;
+    adapter.setData(next);
+  };
+
+  const showPending = async () => {
+    const result = await api.applyPending();
+    if (!result.ok) return;
+    const { length } = result.value.changedRowIds;
+    setNotice(length === 0 ? "Updated. Nothing changed." : `Updated. ${length} rows changed.`);
+  };
+
   return (
     <ExampleShell
       title="bmesh — live updates"
       toolbarExtras={
         <>
+          <label>
+            <input
+              type="checkbox"
+              checked={held}
+              onChange={(event) => setHeld(event.target.checked)}
+            />
+            Hold updates
+          </label>
+          <button type="button" onClick={insertOnTop}>
+            Insert row on top
+          </button>
           <button type="button" onClick={patchRandomCell}>
             Patch random cell
           </button>
@@ -87,11 +123,26 @@ export const LiveExample = () => {
           <span aria-live="polite" data-testid="catching-up">
             {catchingUp ? "Catching up…" : ""}
           </span>
+          <span aria-live="polite" data-testid="live-notice">
+            {notice}
+          </span>
         </>
       }
     >
       <GridFrame>
-        <BMesh api={api} />
+        <BMesh
+          api={api}
+          renderBanner={({ live }) =>
+            live.stale ? (
+              <span role="status">
+                Updates are available for this list ({live.pendingCount}).{" "}
+                <button type="button" onClick={() => void showPending()}>
+                  Refresh
+                </button>
+              </span>
+            ) : null
+          }
+        />
       </GridFrame>
     </ExampleShell>
   );

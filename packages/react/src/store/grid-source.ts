@@ -13,6 +13,7 @@ import type {
   GridApi,
   GridQueryState,
   GroupClause,
+  LiveState,
   Precision,
   RenderRow,
   RowState,
@@ -21,7 +22,7 @@ import type {
   SortClause,
   TotalCountPrecision,
 } from "@bmesh/core";
-import type { Density, LiveState, LookOptions, TotalsState } from "../types/v2-contracts";
+import type { Density, LookOptions, TotalsState } from "../types/v2-contracts";
 import { createSnapshotSource } from "./snapshot-source";
 
 /** Per-row render state (plan §3). The composer writes it to the row element without a render. */

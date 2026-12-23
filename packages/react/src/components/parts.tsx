@@ -39,6 +39,7 @@ import { gridOptionsOf } from "../hooks/grid-options";
 import { BMeshProvider, useGridApiContext } from "../hooks/use-grid-api-context";
 import { useTestId } from "../hooks/use-grid-options";
 import { shallowEqual, useSnapshotSelector as useGridSelector } from "../hooks/use-grid-selector";
+import { NOT_DEFERRED } from "../store/snapshot-source";
 import { readMessage } from "../i18n/read-message";
 import { createLiveRegion } from "../interactions/announcer";
 import {
@@ -61,7 +62,6 @@ import type {
   BMeshSlots,
   CustomRendererRegistry,
   FooterRenderContext,
-  GridBannerRenderContext,
 } from "../types/bmesh-props";
 import type { AnnouncementKind } from "../types/v2-contracts";
 import { Header as HeaderRow } from "./header";
@@ -621,7 +621,28 @@ const selectFilterState = <TRow,>(snapshot: GridSnapshot<TRow>) => ({
   viewQueryKey: (snapshot.queryState as { viewQueryKey?: string }).viewQueryKey,
 });
 
-const PLACEHOLDER_LIVE: GridBannerRenderContext["live"] = { mode: "auto", pending: 0 };
+/** On its own: the count of what waits changes often, and only this row shows it. */
+const BannerRow = <TRow,>({
+  render,
+  colCount,
+}: {
+  readonly render: NonNullable<BMeshBodyProps<TRow>["renderBanner"]>;
+  readonly colCount: number;
+}): ReactElement | null => {
+  // It renders when its content changes, and hardly ever otherwise: nothing to keep.
+  "use no memo";
+  const api = useGridApiContext<TRow>();
+  const live = useGridSelector(api, (snapshot: GridSnapshot<TRow>) => snapshot.live);
+  const banner = render({
+    live: live ?? NOT_DEFERRED,
+    applyPending: () => void (live ? api.applyPending() : api.refresh()),
+  });
+  return (banner ?? false) === false ? null : (
+    <StateRow kind="banner" colCount={colCount}>
+      {banner}
+    </StateRow>
+  );
+};
 
 const Body = <TRow,>(props: BMeshBodyProps<TRow>): ReactElement => {
   // Reads `api.getState()` in render: compiled, the empty state would keep the first filter for ever.
@@ -652,10 +673,6 @@ const Body = <TRow,>(props: BMeshBodyProps<TRow>): ReactElement => {
       },
     },
   });
-  const banner = props.renderBanner?.({
-    live: PLACEHOLDER_LIVE,
-    applyPending: () => void api.refresh(),
-  });
   const customRenderers =
     props.customRenderers ?? (EMPTY_CUSTOM_RENDERERS as unknown as CustomRendererRegistry<TRow>);
   const context = useMemo(() => ({ api, customRenderers }), [api, customRenderers]);
@@ -663,10 +680,8 @@ const Body = <TRow,>(props: BMeshBodyProps<TRow>): ReactElement => {
 
   return (
     <BMeshProvider value={context as never}>
-      {banner !== undefined && banner !== null && banner !== false ? (
-        <StateRow kind="banner" colCount={colCount}>
-          {banner}
-        </StateRow>
+      {props.renderBanner ? (
+        <BannerRow<TRow> render={props.renderBanner} colCount={colCount} />
       ) : null}
       {chrome.pinnedTopCount > 0 ? (
         <ConnectedPinnedRowPanel api={api} position="top" prefetchColumns={bodyPrefetch} />
