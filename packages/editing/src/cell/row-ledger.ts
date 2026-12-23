@@ -295,8 +295,10 @@ export const createRowLedger = <TRow>(
         const isOlder = next !== undefined && next.at < startedAt;
         if (isOlder && (next.wasShown || !isSame(field, next.value, value))) queued.delete(field);
       }
+      // The grid keeps what it has there: what was said since can itself be from before that.
+      const kept = [...ignored].map(([field, value]) => [field, known ? known[field] : value]);
       return {
-        row: { ...read, ...Object.fromEntries(ignored) },
+        row: { ...read, ...Object.fromEntries(kept) },
         disputed: ignored,
         isOpen: [...ignored.keys()].some((field) => told.has(field)),
       };
