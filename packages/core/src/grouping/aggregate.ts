@@ -10,75 +10,40 @@ export type AggregationValue = number | string | boolean | Date | null;
  */
 export type AggregationResult = Record<string, AggregationValue | readonly DimensionedAggregate[]>;
 
-const numeric = (value: unknown): number | undefined =>
-  typeof value === "number" && Number.isFinite(value) ? value : undefined;
-
-const comparable = (value: unknown): number | string | boolean | undefined => {
-  if (value instanceof Date) {
-    return value.getTime();
-  }
-  if (typeof value === "number" || typeof value === "string" || typeof value === "boolean") {
-    return value;
-  }
-  return undefined;
-};
+/** What `min` and `max` compare; undefined for a value without an order. */
+const comparable = (value: unknown): number | string | boolean | undefined =>
+  value instanceof Date
+    ? value.getTime()
+    : ["number", "string", "boolean"].includes(typeof value)
+      ? (value as number)
+      : undefined;
 
 export const aggregateRows = <TRow>(
   rows: readonly TRow[],
   aggregations: readonly AggregationClause<TRow>[] = [],
   columns: readonly ColumnDef<TRow>[] = [],
 ): AggregationResult => {
-  const byField = new Map(
-    columns.filter(isFieldBackedColumn).map((column) => [column.field, column]),
-  );
   const result: AggregationResult = {};
-
   for (const aggregation of aggregations) {
-    if (aggregation.by !== undefined) {
-      result[aggregation.as] = aggregateByDimension(rows, aggregation, columns);
-      continue;
-    }
-    if (aggregation.function === "count") {
-      result[aggregation.as] = rows.length;
-      continue;
-    }
-
-    const column = aggregation.field ? byField.get(aggregation.field) : undefined;
-    if (!column) {
-      result[aggregation.as] = null;
-      continue;
-    }
-
-    const values: unknown[] = rows
-      .map((row) => getColumnValue(column, row))
-      .filter((value) => value != null);
-
-    if (aggregation.function === "sum" || aggregation.function === "avg") {
-      const numbers = values.map(numeric).filter((value): value is number => value !== undefined);
-      const sum = numbers.reduce((acc, value) => acc + value, 0);
-      result[aggregation.as] =
-        numbers.length === 0 ? null : aggregation.function === "sum" ? sum : sum / numbers.length;
-      continue;
-    }
-
-    let selected: { original: unknown; comparable: number | string | boolean } | undefined;
-    for (const value of values) {
-      const comparableCandidate = comparable(value);
-      if (comparableCandidate === undefined) {
-        continue;
+    const { as, by, field, function: fn } = aggregation;
+    const column = columns.find((own) => isFieldBackedColumn(own) && own.field === field);
+    if (by !== undefined) result[as] = aggregateByDimension(rows, aggregation, columns);
+    else if (fn === "count") result[as] = rows.length;
+    else if (!column) result[as] = null;
+    else if (fn === "sum" || fn === "avg") {
+      // One amount for all rows; as a list of one when it is not known.
+      const own = aggregateByDimension(rows, { ...aggregation, by: [] }, columns);
+      result[as] = own[0]?.unknown ? own : (own[0]?.value ?? null);
+    } else {
+      let best: unknown = null;
+      for (const row of rows) {
+        const value = getColumnValue(column, row);
+        const [own, other] = [comparable(value), comparable(best)];
+        if (own === undefined) continue;
+        if (other === undefined || (fn === "min" ? own < other : own > other)) best = value;
       }
-      if (
-        !selected ||
-        (aggregation.function === "min"
-          ? comparableCandidate < selected.comparable
-          : comparableCandidate > selected.comparable)
-      ) {
-        selected = { original: value, comparable: comparableCandidate };
-      }
+      result[as] = best as AggregationValue;
     }
-
-    result[aggregation.as] = selected ? (selected.original as AggregationValue) : null;
   }
-
   return result;
 };

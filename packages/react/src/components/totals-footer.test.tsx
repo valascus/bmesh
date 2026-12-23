@@ -172,7 +172,7 @@ describe("<TotalsFooter>", () => {
     const cells = [...page.container.querySelectorAll(".bmesh-group-aggregation")];
     expect(cells.map((cell) => cell.textContent)).toEqual([
       "GBP 1,234.50, JPY \u22121,200",
-      "0.10",
+      "EUR 0.10",
     ]);
     expect(page.lines("amount")).toHaveLength(3);
   });
@@ -216,6 +216,28 @@ describe("<TotalsFooter>", () => {
     expect(await text("approximate")).toEqual(["About 3 rows", null]);
     expect(await text("none")).toEqual([undefined, undefined]);
     expect(await text("exact", [])).toEqual([undefined, undefined]);
+  });
+
+  it("T-AG-13 one amount that cannot be read: its currency is not known, in words, and the others stay", async () => {
+    const page = await open({
+      adapter: serve([...items, { ...items[0]!, id: "x", amount: "?" }]).adapter,
+    });
+    expect(page.lines("amount")).toEqual(["EUR 0.10", "GBP not known", "JPY \u22121,200"]);
+    expect(page.cell("amount")!.querySelector(".bmesh-status")!.textContent).toBe(
+      "An amount could not be read, so this total is not known.",
+    );
+  });
+
+  it("T-AG-14 an estimate that is too low is raised to the rows that are here", async () => {
+    const server = serve(items, { totalCount: "approximate" });
+    const { getRows } = server.adapter;
+    server.adapter.getRows = async (query, ctx) => {
+      const answer = await getRows(query, ctx);
+      if (answer.ok) answer.value.totalCount = 1;
+      return answer;
+    };
+    const page = await open({ adapter: server.adapter });
+    expect(page.label()).toBe("Total, about 3 items");
   });
 
   it("T-AG-08 an adapter that cannot sum per currency: the count, and no request", async () => {
@@ -266,17 +288,17 @@ describe("<TotalsFooter>", () => {
     expect(page.footer()!.contains(document.activeElement)).toBe(true);
     expect(page.grid().querySelectorAll('[tabindex="0"]')).toHaveLength(1);
     fireEvent.keyDown(document.activeElement!, { key: "Enter" });
-    await settle();
+    await settle(700);
     expect(page.lines("amount")).toHaveLength(3);
     expect(server.rowsAsked).toBe(0);
     expect(page.grid().contains(document.activeElement)).toBe(true);
 
     server.fails = true;
     act(() => void api.refresh());
-    await settle();
+    await settle(700); // twice within 500 ms is once
     server.fails = false;
     fireEvent.click(page.footer()!.querySelector("button")!);
-    await settle();
+    await settle(700);
     expect(page.lines("amount")).toHaveLength(3);
   });
 

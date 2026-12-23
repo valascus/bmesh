@@ -117,6 +117,8 @@
   },
   "totals.labelApproximate": "Total, about {count} items",
   "totals.labelUncounted": "Total",
+  "totals.unknown": "not known",
+  "totals.unknownWhy": "An amount could not be read, so this total is not known.",
   "totals.failed": "The totals could not be loaded.",
   "bmesh.action.failed": "Action \"{actionId}\" failed.",
   "bmesh.action.confirmDismissed": "Action \"{actionId}\" was dismissed because its target row was removed.",

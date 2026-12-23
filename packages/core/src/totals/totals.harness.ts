@@ -43,6 +43,7 @@ export interface Sent {
   readonly query: Query<Payment>;
   readonly reason: FetchReason | undefined;
   readonly signal: AbortSignal | undefined;
+  at?: number;
 }
 export const isTotals = ({ reason }: Sent): boolean =>
   reason?.kind === "aux" && reason.op === "totals";
@@ -61,6 +62,7 @@ export class PaymentServer {
   ignoresAbort = false;
   /** Leaves the sums out. */
   isSilent = false;
+  private isMuted = false;
   private readonly inner: InMemoryAdapter<Payment>;
   private readonly observers = new Set<PatchObserver<Payment>>();
   constructor(
@@ -84,7 +86,7 @@ export class PaymentServer {
       request: Sent,
       early: ReturnType<Adapter<Payment>["getRows"]>,
     ): ReturnType<Adapter<Payment>["getRows"]> => {
-      this.sent.push(request);
+      this.sent.push(Object.assign(request, { at: this.clock.t }));
       const mine = isTotals(request);
       return new Promise((resolve) => {
         const cancel = this.clock.scheduleAfter(mine ? this.totalsMs : this.rowsMs, () => {
@@ -117,7 +119,10 @@ export class PaymentServer {
       ...(this.isLive && {
         subscribe: (observer: PatchObserver<Payment>) => {
           this.observers.add(observer);
-          const off = inner.subscribe(observer);
+          const off = inner.subscribe({
+            onPatches: (...push) => void (this.isMuted || observer.onPatches?.(...push)),
+            onInvalidate: (why) => void (this.isMuted || observer.onInvalidate?.(why)),
+          });
           return () => {
             this.observers.delete(observer);
             off();
@@ -129,6 +134,19 @@ export class PaymentServer {
 
   invalidate(): void {
     for (const observer of this.observers) observer.onInvalidate?.();
+  }
+  /** Rows changed that the view does not show. */
+  pushNothing(): void {
+    for (const observer of this.observers) observer.onPatches?.([]);
+  }
+  /** The user's own save: the grid hears it from the editor, and the server sends no echo. */
+  save(rowId: string, value: string): void {
+    const previousValue = this.rows.find((row) => row.id === rowId)!.amount;
+    this.isMuted = true;
+    this.set(rowId, { amount: value });
+    this.isMuted = false;
+    const patch = { kind: "cell-update", rowId, field: "amount", value, previousValue } as const;
+    for (const observer of this.observers) observer.onPatches?.([{ ...patch, origin: "save" }]);
   }
   private write(rows: readonly Payment[]): void {
     this.rows = rows;

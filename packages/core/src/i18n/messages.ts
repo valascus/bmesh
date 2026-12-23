@@ -96,6 +96,8 @@ export const totalsMessages = {
   "totals.label": { one: "Total, {count} item", other: "Total, {count} items" },
   "totals.labelApproximate": "Total, about {count} items",
   "totals.labelUncounted": "Total",
+  "totals.unknown": "not known",
+  "totals.unknownWhy": "An amount could not be read, so this total is not known.",
   "totals.failed": "The totals could not be loaded.",
 } as const satisfies Record<string, BMeshMessageValue>;
 

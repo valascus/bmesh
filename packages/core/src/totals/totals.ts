@@ -2,17 +2,22 @@
  * Totals of the rows that match (master plan §7.10, §8.6, D-20).
  *
  * One request of its own (`aux: "totals"`) per query, without the order and the groups: a page of one
- * row with the aggregations. Sorting, paging and hiding a column ask for nothing. The values on screen
- * always belong to a query that is named (`queryKey`) and never to another one than the rows without
- * being marked: an answer waits until the rows of its query are there (E-120).
+ * row with the aggregations.
  *
- * With deferred live changes the totals are those of the list on screen. The server adds what waits, so
- * an answer that may contain such a change is not shown; the apply asks again.
+ * **The rule** (`judge`). Totals are `ready` only when they and all rows on screen were asked for after
+ * the last thing that may have changed the data, and nothing waits that one of them has and the other
+ * does not. A push may have, whatever it says and whatever query it names; so may a save, a refresh, a
+ * start, and a query that was left and came back. A push that the list takes in place counts as read.
+ * Otherwise they are `loading`, and asked for again when that can help.
+ *
+ * Without pushes nobody tells that the data moved between two answers. The exact counts of the rows and
+ * of the totals are compared then; a change that leaves the count alone is not noticed until a refresh.
  */
 import type { AdapterResult } from "../adapter/errors";
 import { err, gridError, ok } from "../adapter/errors";
 import type { AggregationClause, ComputedColumnRequest, Query, Range } from "../adapter/query";
-import type { GetRowsResponse } from "../adapter/adapter";
+import type { FetchReason } from "../diagnostics/fetch-reason";
+import { encodePathKey } from "../group-tree/path-key";
 import type { AggregateValue } from "../aggregates/aggregates";
 import { isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
 import { validateAggregations } from "../grid/group-validation";
@@ -20,28 +25,34 @@ import { valueOrThrow } from "../grid/grid-config-error";
 import { definedProps } from "../grid/internal/defined-props";
 import { createTaskScope } from "../grid/internal/task-scope";
 import { deepValueEquals } from "../grid/state-codec";
-import { namesField } from "../live/names-field";
+import { formatGridMessage, formatTotalsMessage } from "../i18n/resolve-message";
 import { canonicalQueryKey } from "../query/canonical-key";
 import { programmaticFilterFieldIds } from "../query/state-refs";
 import { formatTotal } from "./format-total";
 import type { TotalsDeps, TotalsModel, TotalsSpec, TotalsState } from "./totals-model";
 
-/** Live changes are summed at most this often, however fast they come. */
-export const LIVE_TOTALS_MS = 500;
+/** One query is summed at most this often, whatever happens. */
+export const TOTALS_INTERVAL_MS = 500;
 
-interface Flight {
-  readonly controller: AbortController;
-  /** Something changed since it was sent: its answer may lack that. */
-  again?: boolean;
-  /** Live changes wait that its answer may have. */
-  mixed?: boolean;
+/** An answer. `asked` and `landed` are moments of the clock below. */
+interface Totals extends Pick<TotalsState, "values" | "count" | "queryKey" | "error"> {
+  readonly asked: number;
+  readonly landed: number;
 }
+
+/** Requests that bring more of the list on screen. Any other reads the list again. */
+const PAGING = new Set<FetchReason["kind"]>([
+  "window",
+  "group-window",
+  "group-expand",
+  "row-children",
+]);
 
 const list = (value: string | readonly string[] | undefined): readonly string[] =>
   value === undefined ? [] : typeof value === "string" ? [value] : value;
 
 const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefined): void => {
-  const { api, ctx, store, fetch, query, selection } = deps;
+  const { api, ctx, store, fetch, groupTree, query, selection } = deps;
   const tasks = createTaskScope(ctx.scheduler);
 
   let spec: TotalsSpec | undefined;
@@ -61,15 +72,39 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
   let rowKey: string | undefined;
   /** What the totals of the committed query are asked with; undefined when they cannot be. */
   let wanted: { readonly key: string; readonly query: Omit<Query<TRow>, "range"> } | undefined;
-  /** `state.values` are the sums of this query, and nothing changed since. */
-  let current: string | undefined;
-  let flight: Flight | undefined;
+  /** The last answer; also of the query before this one, which may come back. */
+  let last: Totals | undefined;
+  let flight: AbortController | undefined;
   let cancelAsk: (() => void) | undefined;
-  /** An answer that waits for the rows of its query. */
-  let held: (() => void) | undefined;
-  /** A change waits that the next list has and these totals do not. */
-  let owed = false;
+  /** The last request, by the scheduler. */
+  let sent = { key: "", at: 0 };
+  /** The number of rows for which the totals were asked again because they counted others. */
+  let doubted: number | undefined;
+
+  // ─── The clock: what happened before what ───────────────────────────────────
+  let clock = 0;
+  const tick = (): number => (clock += 1);
+  /** The last change that the list has: a push it took, a save, a refresh. */
+  let changed = 0;
+  let pushed = 0;
+  /** The first push that may still wait (deferred live changes). */
+  let waiting = Infinity;
+  /** The list was last read again. */
+  let read = 0;
+  /** The last push for the list as it is, and the last of them that it has taken. */
+  let told = 0;
+  let taken = 0;
+  let isDirty = true;
   let wasStale = false;
+  const push = (): void => {
+    pushed = tick();
+    waiting = Math.min(waiting, pushed);
+    isDirty = true;
+  };
+  const change = (): void => {
+    changed = tick();
+    isDirty = true;
+  };
 
   // ─── State ──────────────────────────────────────────────────────────────────
   const publish = (next: Partial<TotalsState>, isOwed = false): void => {
@@ -81,19 +116,11 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
     // The rows of the new query may come in this task: one render for both.
     if (isOwed) tasks.frame(store.flushOwed);
   };
-  /** Without values: there is nothing left to come back to either. */
-  const clear = (
-    next: Pick<TotalsState, "status"> & Partial<TotalsState>,
-    isOwed = false,
-  ): void => {
-    current = undefined;
+  const clear = (next: Pick<TotalsState, "status"> & Partial<TotalsState>, isOwed = false): void =>
     publish(
       { ...next, values: {}, count: undefined, countPrecision: "none", queryKey: "" },
       isOwed,
     );
-  };
-  const isStale = (): boolean => store.getSnapshot().live?.stale === true;
-  const isDeferred = (): boolean => store.getSnapshot().live?.mode === "defer";
 
   // ─── The query ──────────────────────────────────────────────────────────────
   const clausesOf = (
@@ -157,95 +184,133 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
     return key.ok ? { key: key.value, query: of } : undefined;
   };
 
+  // ─── The rule ───────────────────────────────────────────────────────────────
+  /** Every row on screen was read, or patched, since the last refresh. */
+  const isSettled = (): boolean => {
+    const { queryState, rows } = store.getSnapshot();
+    if (queryState.kind !== "success" || fetch.isOutdated() || taken < told) return false;
+    const tree = query.isGrouped() ? groupTree.tree() : undefined;
+    const { locate } = tree?.cache ?? fetch.blockCache;
+    return rows.every((row) => {
+      if (row.kind === "data") return locate(row.rowId).at(-1)?.block.state === "ready";
+      if (row.kind !== "group") return true;
+      const path = row.group.path.map(({ field, key }) => ({ field, value: key }));
+      return tree?.listOf(encodePathKey(path))?.state === "ready";
+    });
+  };
+  const judge = (isOwed = false): void => {
+    if (!wanted || !ctx.isLive()) return;
+    isDirty = false;
+    const { live, totalCount } = store.getSnapshot();
+    const isStale = live?.stale === true;
+    // Nothing waits: the list has all that was told.
+    if (!isStale) {
+      changed = Math.max(changed, pushed);
+      waiting = Infinity;
+    }
+    const own = last?.queryKey === wanted.key ? last : undefined;
+    const isSure = isSettled();
+    let asks = !own || own.asked < changed;
+    if (own && !own.error && !asks && isSure && waiting > Math.max(own.landed, read)) {
+      const isExact = ctx.capabilities().totalCount === "exact";
+      if (isExact && own.count !== undefined && own.count !== (totalCount ?? 0)) {
+        asks = doubted !== totalCount;
+        doubted = totalCount;
+      } else if (Object.keys(own.values).length > 0) {
+        doubted = undefined;
+        publish({ status: "ready", ...shownOf(own) }, isOwed);
+        return;
+      }
+    }
+    if (flight) asks = false;
+    else if (own?.error && !asks) {
+      clear({ status: "error", error: own.error });
+      return;
+    } else if (isSure && (isStale || !asks)) {
+      // The server adds what waits, and counts what it counts: another answer is no better.
+      clear({ status: "unavailable" }, isOwed);
+      return;
+    }
+    // Not the sums of a list that is not here, or that has what waits.
+    const isHere =
+      own && !own.error && !isStale && store.getSnapshot().queryState.kind === "success";
+    publish({ status: "loading", ...(isHere && shownOf(own)) }, isOwed);
+    if (asks) ask();
+  };
+  const shownOf = ({ values, count, queryKey }: Totals): Partial<TotalsState> => ({
+    values,
+    count,
+    queryKey,
+    countPrecision: count === undefined ? "none" : ctx.capabilities().totalCount,
+  });
+  let isSoon = false;
+  /** After what is happening now: a refresh marks its rows next. */
+  const judgeSoon = (): void => {
+    if (isSoon) return;
+    isSoon = true;
+    tasks.microtask(() => {
+      isSoon = false;
+      judge();
+    });
+  };
+
   // ─── Requests ───────────────────────────────────────────────────────────────
   const drop = (): void => {
-    flight?.controller.abort();
-    flight = held = undefined;
+    flight?.abort();
+    flight = undefined;
     cancelAsk?.();
     cancelAsk = undefined;
   };
-  /** Asks within a frame, once for everything that changed in it, or `wait` ms after the first change. */
-  const ask = (wait = 0): void => {
-    if (!ctx.isLive() || !wanted) return;
-    if (wait > 0 && cancelAsk) return;
-    cancelAsk?.();
-    cancelAsk = wait > 0 ? tasks.after(wait, send) : tasks.frame(send);
-  };
-  /** The values are not those of the rows any more. */
-  const outdate = (wait = 0): void => {
-    current = undefined;
-    if (!wanted) return;
-    if (!ctx.isLive()) return;
-    publish({ status: "loading" });
-    ask(wait);
-  };
-  /** Live changes wait and nothing is being read: an answer now would have them. */
-  const wait = (): void => {
-    drop();
-    owed = true;
-    clear({ status: "unavailable" });
-  };
-  /** Rows of the query are on screen, and none that the server has yet are kept from it. */
-  const isShown = (): boolean => store.getSnapshot().queryState.kind === "success" && !isStale();
-  const land = (key: string, response: GetRowsResponse<TRow>, isLast: boolean): void => {
-    const { aggregates = {}, totalCount } = response;
-    const given = clauses.filter(({ as }) => aggregates[as] !== undefined);
-    if (given.length === 0) {
-      clear({ status: "unavailable" });
-      return;
-    }
-    if (isLast) current = key;
-    publish({
-      status: isLast ? "ready" : "loading",
-      values: Object.fromEntries(
-        given.map(({ as }) => [as, aggregates[as]] as [string, AggregateValue]),
-      ),
-      count: totalCount,
-      countPrecision: totalCount === undefined ? "none" : ctx.capabilities().totalCount,
-      queryKey: key,
-    });
+  /** Within a frame, once for everything that happens in it. */
+  const ask = (): void => {
+    const isAgain = sent.key === wanted?.key;
+    const wait = isAgain ? sent.at + TOTALS_INTERVAL_MS - ctx.scheduler.now() : 0;
+    cancelAsk ??= wait > 0 ? tasks.after(wait, send) : tasks.frame(send);
   };
   const send = (): void => {
     cancelAsk = undefined;
     if (!ctx.isLive() || !wanted) return;
-    if (flight) {
-      flight.again = true;
-      return;
-    }
     const { key, query: of } = wanted;
-    const own: Flight = { controller: new AbortController() };
+    const asked = tick();
+    const own = new AbortController();
     flight = own;
-    held = undefined;
-    // What waits until now is in this answer; the rows that are being read have it too.
-    owed = false;
+    sent = { key, at: ctx.scheduler.now() };
     const range: Range =
       ctx.capabilities().pagination === "cursor"
         ? { kind: "cursor", direction: "next", limit: 1 }
         : { kind: "offset", offset: 0, limit: 1 };
     void fetch
-      .aux("totals", "group-expand", own.controller.signal, (signal, reason) =>
+      .aux("totals", "group-expand", own.signal, (signal, reason) =>
         ctx.adapter().getRows({ range, ...of }, { signal, reason }),
       )
       .then((answer) => {
         if (flight !== own) return; // another query, a stop or another adapter
         flight = undefined;
-        // When they do not wait any more, the totals are being asked for again (`settle`).
-        if (own.mixed && isStale()) wait();
-        else if (answer.ok) {
-          held = () => land(key, answer.value, !own.again && !cancelAsk);
-          settle();
-        } else if (!own.again) {
-          clear({ status: "error", error: answer.error });
+        const { aggregates = {}, totalCount = undefined } = answer.ok ? answer.value : {};
+        const values: Record<string, AggregateValue> = {};
+        for (const { as } of clauses) {
+          const value = aggregates[as];
+          if (value !== undefined) values[as] = value;
         }
-        if (own.again) ask();
+        const error = answer.ok ? undefined : answer.error;
+        last = { queryKey: key, asked, landed: tick(), values, count: totalCount, error };
+        judge();
       });
   };
 
   // ─── What the grid hears ────────────────────────────────────────────────────
   /** After each publication: another query or adapter, rows that landed, changes that were applied. */
+  let counted: number | undefined;
   const settle = (): void => {
     const isOther = adapter !== ctx.adapter();
     const columns = ctx.schema();
+    const { live, totalCount } = store.getSnapshot();
+    const isStale = live?.stale === true;
+    // The app or the grid says so, and no push did.
+    if (isStale && !wasStale && waiting === Infinity) push();
+    isDirty ||= isStale !== wasStale || counted !== totalCount;
+    wasStale = isStale;
+    counted = totalCount;
     if (isOther || schema !== columns || rowKey !== query.rowKey()) {
       // A computed column may be another one now, or gone, also while no row has it.
       if (schema !== columns) {
@@ -256,68 +321,84 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
       schema = columns;
       rowKey = query.rowKey();
       renew(isOther);
-    }
-    const stale = isStale();
-    const applied = wasStale && !stale;
-    wasStale = stale;
-    if (applied && owed) {
-      owed = false;
-      outdate();
-    }
-    if (held && isShown()) {
-      const show = held;
-      held = undefined;
-      show();
-    }
+    } else if (isDirty || state.status !== "ready") judge();
   };
   /** The query, the columns or the adapter changed: other totals, unless they are the same after all. */
   const renew = (isOther = false): void => {
     const before = wanted?.key;
     wanted = readQuery();
-    if (isOther) current = undefined;
-    else if (before !== undefined && wanted?.key === before) return;
-    drop();
-    owed = false;
     const columns = spec?.columns ?? [];
-    if (!wanted) {
-      clear({ status: columns.length > 0 ? "unavailable" : "idle", columns });
-    } else if (current === wanted.key) publish({ status: "ready", columns }, true);
+    if (isOther) last = undefined;
+    else if (before !== undefined && wanted?.key === before) {
+      judge();
+      return;
+    }
+    drop();
+    doubted = undefined;
+    if (!wanted) clear({ status: columns.length > 0 ? "unavailable" : "idle", columns });
     else {
-      (isOther ? clear : publish)({ status: "loading", columns }, true);
-      ask();
+      if (isOther || !ctx.isLive()) (isOther ? clear : publish)({ status: "loading", columns });
+      else state = { ...state, columns };
+      judge(true);
     }
   };
 
+  ctx.diagnostics.api.subscribe((event) => {
+    if (!("phase" in event) || event.reason.kind === "aux") return;
+    const hasLanded = event.phase === "end" && event.outcome === "ok";
+    if (hasLanded && !PAGING.has(event.reason.kind)) read = tick();
+    // Rows of another query were asked for. What an adapter tells is about that one now (D-P3-35);
+    // without pushes the rows of before stay as they were until others are here.
+    const isLeft = ctx.adapter().subscribe ? event.phase === "start" : hasLanded;
+    if (isLeft && last && last.queryKey !== wanted?.key) last = undefined;
+    judgeSoon();
+  });
+
   const { announced, countsStale, start, halt } = selection;
+  const { shows } = query;
+  // Asked with every push before anything is done with it. A reset asks it too, of the query before.
+  query.shows = (of) => {
+    if (rowKey === query.rowKey()) {
+      push();
+      judgeSoon();
+    }
+    return shows(of);
+  };
   Object.assign(selection, {
     announced(patch, waits) {
       announced(patch, waits);
-      // The order of the rows is no matter, and neither is a field that no sum or filter reads.
-      if (!wanted || (patch && (patch.kind === "row-move" || !namesField(patch, wanted.key)))) {
-        return;
-      }
-      if (waits) {
-        owed = true;
-        if (flight) flight.mixed = true;
-        return;
-      }
-      const isSaved = patch && "origin" in patch && patch.origin !== undefined;
-      outdate(!patch || isSaved || isDeferred() ? 0 : LIVE_TOTALS_MS);
+      // The list has the user's own save at once, also while other changes wait.
+      if (patch && "origin" in patch && patch.origin !== undefined) change();
+      else push();
+      if (waits) return;
+      judge();
+      // The list takes it with the next frame, and that may still be to come in this one.
+      const own = (told = clock);
+      tasks.frame(() =>
+        tasks.frame(() => {
+          taken = Math.max(taken, own);
+          judge();
+        }),
+      );
     },
     countsStale(heard) {
       countsStale(heard);
-      if (!heard) outdate();
+      if (heard) return;
+      change();
+      judgeSoon();
     },
     start() {
       start();
       // No change was heard while the grid did not run.
-      if (ctx.adapter().subscribe) current = undefined;
-      if (wanted && current !== wanted.key) outdate();
+      if (ctx.adapter().subscribe) change();
+      judge();
     },
     halt() {
       halt();
       drop();
       tasks.cancelAll();
+      isSoon = false;
+      taken = told;
       store.flushOwed();
     },
   } satisfies TotalsDeps<TRow>["selection"]);
@@ -352,18 +433,29 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
       renew();
       // The groups bring their sums with them.
       if (showsSubtotals) return api.refresh();
-      if (isStale() && wanted && current !== wanted.key) wait();
       return ok(undefined);
     },
     retry() {
       const result = retry();
       if (result.ok && state.status === "error") {
-        if (isStale()) wait();
-        else outdate();
+        change();
+        judge();
       }
       return result;
     },
-    _totalText: (value) => formatTotal(value, { locale: store.getSnapshot().locale }).join(", "),
+    _totalText(columnId, value) {
+      // The app's own aggregation of the column has its place in the group rows.
+      const others = query.committed().aggregations ?? [];
+      const isOwn = ({ as }: AggregationClause<TRow>): boolean => as === columnId;
+      if (!clauses.some(isOwn) || others.some(isOwn)) return undefined;
+      const { locale = "en-US", messages } = store.getSnapshot();
+      return formatTotal(value, {
+        locale,
+        emptyLabel: formatGridMessage(messages, "bmesh.group.empty", locale),
+        unknownLabel: formatTotalsMessage(messages, "totals.unknown", locale),
+        showCode: true,
+      }).join(", ");
+    },
   } satisfies Partial<TotalsDeps<TRow>["api"]>);
 
   clauses = valueOrThrow(clausesOf(initial, ctx.schema()));

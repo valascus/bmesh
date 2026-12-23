@@ -1,4 +1,4 @@
-/** Independent review of P7-c/d: each test states what should happen; a red one is a finding. */
+/** When totals are `ready`, and what is added up (review of P7-c/d; the rule is in `totals.ts`). */
 import { describe, expect, it } from "vitest";
 import type { FilterExpr } from "../adapter/query";
 import type { ColumnDef } from "../columns/column-def";
@@ -34,7 +34,7 @@ const sumShown = (own: readonly Payment[]): string => {
 };
 const centsOf = (text: string): string => text.replaceAll(".", "");
 
-describe("ready totals are those of the rows on screen", () => {
+describe("T-AG-11 ready totals are those of the rows on screen", () => {
   for (const mode of ["apply", "defer"] as const) {
     for (const at of [20, 60, 120, 150, 190]) {
       it(`${mode}: a row changes a field only the OLD filter names, then the query is undone (${at} ms)`, async () => {
@@ -147,18 +147,21 @@ describe("ready totals are those of the rows on screen", () => {
     h.grid.destroy();
   });
 
-  it("a sort reads other rows from a server without live changes", async () => {
+  it("the limit: without pushes, a sort can bring a change that leaves the count alone; a refresh tells", async () => {
     const h = await openPayments(rows, { isLive: false });
     h.server.set("a", { amount: "20.00" });
     h.grid.setSort([{ field: "amount", direction: "desc" }]);
     await h.settle(20_000);
-    if (h.state().status === "ready")
-      expect(centsOf(h.sums())).toBe(sumShown(h.grid.getLoadedRows()));
+    expect(`${h.state().status} ${h.sums()}`).toBe("ready GBP 16.00");
+    expect(sumShown(h.grid.getLoadedRows())).toBe("GBP 2600");
+    h.grid.refresh();
+    await h.settle(20_000);
+    expect(`${h.state().status} ${h.sums()}`).toBe("ready GBP 26.00");
     h.grid.destroy();
   });
 });
 
-describe("two currencies in one sum", () => {
+describe("T-AG-12 two currencies in one sum", () => {
   const mixed = [
     payment("a", { amount: "10.00", currency: "GBP" }),
     payment("b", { amount: "1000", currency: "JPY" }),
@@ -200,7 +203,7 @@ describe("two currencies in one sum", () => {
   });
 });
 
-describe("money", () => {
+describe("T-AG-13 money", () => {
   const sumOf = async (
     amounts: readonly unknown[],
     by: string | undefined = "currency",
@@ -228,6 +231,18 @@ describe("money", () => {
     h.grid.destroy();
     expect(`${status} ${String(values.amount)}`).not.toBe("ready 5");
   });
+  it.each(["abc", "(5.00)", "1,000.00", Number.NaN])(
+    "with an amount that cannot be read (%s) the total is not known: no –, and no sum of the others",
+    async (bad) => {
+      expect(await sumOf(["10.00", bad, "5.00"])).toBe("ready not known");
+      expect(await sumOf(["10.00", bad, "5.00"], "")).toBe("ready not known");
+    },
+  );
+  it("exponents, a plus, U+2212, blanks and numbers are read exactly", async () => {
+    expect(await sumOf(["1e3", "+5.00", "\u22120.5", " ", 0.1, 0.2, 1e-7])).toBe(
+      "ready 1,004.8000001",
+    );
+  });
   it("30 digits are exact", async () => {
     expect(await sumOf(["123456789012345678901234567890.12", "0.01"])).toBe(
       "ready 123,456,789,012,345,678,901,234,567,890.13",
@@ -245,7 +260,8 @@ describe("money", () => {
   it("numbers: a sum of floats is exact to the cent", async () => {
     // 2^53 is 90,071,992,547,409.92 in cents.
     expect(await sumOf([90071992547409.93, 0.01, 0.01, 0.01, 0.01, 0.01])).toBe(
-      "ready 90,071,992,547,409.98",
+      // The literal is stored as a number whose shortest text ends in .94.
+      "ready 90,071,992,547,409.99",
     );
   });
   it.each([
@@ -267,7 +283,7 @@ describe("money", () => {
   });
 });
 
-describe("count", () => {
+describe("T-AG-14 count", () => {
   it("another moment: totals of 3 rows next to a list of 4 are not `ready`", async () => {
     const h = await openPayments(rows, { isLive: false });
     h.server.insert(payment("n", { amount: "100.00" }));
@@ -279,7 +295,7 @@ describe("count", () => {
   });
 });
 
-describe("the user's own save", () => {
+describe("T-AG-15 the user's own save", () => {
   const save = (h: Awaited<ReturnType<typeof openPayments>>, rowId: string, value: string) => {
     const previousValue = h.server.rows.find((row) => row.id === rowId)!.amount;
     const { observers } = h.server as unknown as {
@@ -311,6 +327,21 @@ describe("the user's own save", () => {
       h.grid.destroy();
     },
   );
+  it("a save is asked about at once, and a second one within 500 ms after those", async () => {
+    const h = await openPayments(rows);
+    h.asked();
+    const start = h.clock.t;
+    h.server.save("a", "50.00");
+    await h.settle(20);
+    expect(h.asked()).toBe(1);
+    h.server.save("a", "60.00");
+    await h.settle(480);
+    expect(h.asked()).toBe(0);
+    await h.settle(600);
+    expect(h.server.sent.map(({ at }) => at! - start)).toEqual([expect.closeTo(508, -1.5)]);
+    expect(h.sums()).toBe("GBP 66.00");
+    h.grid.destroy();
+  });
   it("ten saves in one task are one request", async () => {
     const h = await openPayments(rows);
     h.asked();
@@ -321,7 +352,7 @@ describe("the user's own save", () => {
   });
 });
 
-describe("requests", () => {
+describe("T-AG-16 requests", () => {
   it("a search that is typed is one request; hide, group, focus, select none", async () => {
     const h = await openPayments(rows, { grid: { querySurface: undefined as never } });
     h.grid.destroy();

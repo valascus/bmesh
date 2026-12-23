@@ -95,6 +95,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     }),
   );
   const scheduler = options.scheduler ?? createDefaultScheduler();
+  const now = (): number => (options.clock ?? Date).now();
   const initialState = options.initialState ? migrateGridState(options.initialState) : undefined;
 
   // ─── Lifecycle state (INV-2) ──────────────────────────────────────────────────
@@ -147,7 +148,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       initialStateRefs: extractStateRefs(initialState),
       locale: options.locale ?? "en-US",
       messages: options.messages ?? {},
-      clock: options.clock,
+      now,
       store: {
         update: (updater) => store.update(updater),
         mutate: (mutator) => store.mutate(mutator),
@@ -515,6 +516,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     ...applyState.api,
     ...(viewStateApi ?? noViewStateApi),
     ...noTotalsApi,
+    _now: now,
     ...selection.api,
     get status() {
       return lifecycle.status;
@@ -690,7 +692,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     gridKey: diagnostics.gridId,
   });
 
-  options.totals?.create({ api, ctx, fetch, query, selection, store });
+  options.totals?.create({ api, ctx, fetch, groupTree, query, selection, store });
   options.viewState?.open(api);
   if (enabled) api.start();
   ctx.deferred?.extend(api);

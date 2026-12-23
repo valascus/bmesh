@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import type { NormalizedColumn } from "@bmesh/core";
 import { cellEditorOf } from "./cell-values";
 
-it("a value that is not saved yet is formatted with the clock it is given", () => {
+it("T-ST-09 a value that is not saved yet is formatted with the clock it is given", () => {
   const own = {
     id: "due",
     field: "due",

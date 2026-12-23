@@ -464,8 +464,9 @@ export interface GridApi<TRow>
   _displayRows(): DisplayRows<TRow>;
   /** @internal The id of the group a loaded group or row sits in. */
   _parentGroupId(rowId: string): string | undefined;
-  /** @internal With the `totals` option: a subtotal as text, in the locale of the grid. */
-  _totalText?(value: AggregateValue): string;
+  /** @internal What `FormatContext.now()` returns. */ _now(): number;
+  /** @internal With the `totals` option: the subtotal of a column it sums, as text. */
+  _totalText?(columnId: string, value: AggregateValue): string | undefined;
   /** @internal */ _emitWarning(event: GridWarningEvent): void;
   /** @internal */ _ackScrollRequest(id: number): void;
   /** @internal */ _ackFocusRequest(id: number): void;

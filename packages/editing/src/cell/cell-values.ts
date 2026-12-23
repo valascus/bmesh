@@ -60,6 +60,8 @@ export interface CellEditorSpec<TRow> {
 }
 
 export interface TextContext {
+  /** The clock of the grid. */
+  readonly now: () => number;
   readonly locale: string;
   readonly messages: BMeshMessages;
 }
@@ -285,10 +287,7 @@ export const cellEditorOf = <TRow>(
       const next = field === undefined ? row : ({ ...row, [field]: value } as TRow);
       try {
         // A custom column without `formatValue` has no text of its own: the user still has to see it.
-        return (
-          defaultFormatValue(value, next, column, { ...ctx, now: () => Date.now() }) ||
-          String(value)
-        );
+        return defaultFormatValue(value, next, column, ctx) || String(value);
       } catch {
         return String(value); // a formatter that only knows the values it was given so far
       }

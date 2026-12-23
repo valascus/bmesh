@@ -5,12 +5,9 @@
 import type { TotalCountPrecision } from "../adapter/capabilities";
 import type { AdapterResult, GridError } from "../adapter/errors";
 import type { AggregateValue } from "../aggregates/aggregates";
-import type {
-  FetchScheduler,
-  GridContext,
-  GridStore,
-  QueryController,
-} from "../grid/internal/seams";
+import type { GridFetchScheduler } from "../fetch/fetch-scheduler";
+import type { GridContext, GridStore, QueryController } from "../grid/internal/seams";
+import type { GroupTreeController } from "../group-tree/group-tree-controller";
 import type { GridApi } from "../grid/grid-api";
 import { refuses } from "../grid/internal/missing-option";
 import type { LivePatch } from "../live/patch";
@@ -30,9 +27,10 @@ export interface TotalsSpec {
 /** `GridSnapshot.totals`. */
 export interface TotalsState {
   /**
-   * `loading`: `values` are the last ones, of `queryKey`; show them dimmed. `unavailable`: there are no
-   * totals of the list on screen (the adapter cannot sum these columns, or live changes wait that its
-   * answer may contain). `idle`: none are asked for.
+   * `ready`: `values` are the sums of the rows on screen, as far as the grid can know. `loading`: they
+   * may not be; show them dimmed. `unavailable`: there are no totals of the list on screen (the adapter
+   * cannot sum these columns, live changes wait that its answer may contain, or it counts other rows).
+   * `idle`: none are asked for.
    */
   readonly status: "idle" | "loading" | "ready" | "unavailable" | "error";
   /** The columns that are summed. */
@@ -67,10 +65,13 @@ export interface TotalsDeps<TRow> {
   readonly api: GridApi<TRow>;
   readonly ctx: GridContext<TRow>;
   readonly store: GridStore<TRow>;
-  readonly fetch: Pick<FetchScheduler<TRow>, "aux">;
+  readonly fetch: Pick<GridFetchScheduler<TRow>, "aux" | "blockCache" | "isOutdated">;
+  readonly groupTree: Pick<GroupTreeController<TRow>, "tree">;
   readonly query: Pick<QueryController<TRow>, "committed" | "isGrouped" | "rowKey"> & {
     /** Gets the subtotals of a grouped view. */
     toQuery: QueryController<TRow>["toQuery"];
+    /** Asked with every push, an empty one too. */
+    shows: QueryController<TRow>["shows"];
   };
   /** What the selection hears is what may change a sum. */
   readonly selection: {

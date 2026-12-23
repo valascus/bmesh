@@ -43,8 +43,6 @@
   --bmesh-cell-flash-duration: 600ms;
   /* P2 stream (d) tokens. `auto` keeps the header sized by its content until a density is set. */
   --bmesh-header-height: auto;
-  /* Opacity of rows shown stale while a refresh is in flight (applied by the refreshing state). */
-  --bmesh-stale-opacity: 0.6;
   --bmesh-row-changed-accent: Highlight;
   --bmesh-editing-pending-color: GrayText;
   --bmesh-editing-error-color: CanvasText;

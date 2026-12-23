@@ -108,7 +108,9 @@ const TotalsRow = <TRow,>({ renderTotal }: TotalsFooterProps): ReactElement | nu
   const { count, countPrecision, status, values } = totals!;
   const isLoading = status === "loading";
   const isExact = countPrecision === "exact";
-  const items = isExact || isLoading ? count : count && Math.max(count, view.seen ?? 0);
+  // No estimate is less than the rows that are here.
+  const items =
+    isExact || isLoading || count === undefined ? count : Math.max(count, view.seen ?? 0);
   const label = formatTotalsMessage(
     messages,
     items === undefined
@@ -128,6 +130,7 @@ const TotalsRow = <TRow,>({ renderTotal }: TotalsFooterProps): ReactElement | nu
     const lines = formatTotal(value, {
       locale,
       emptyLabel: formatGridMessage(messages, "bmesh.group.empty", locale),
+      unknownLabel: formatTotalsMessage(messages, "totals.unknown", locale),
     });
     return (
       <div
@@ -141,6 +144,11 @@ const TotalsRow = <TRow,>({ renderTotal }: TotalsFooterProps): ReactElement | nu
       >
         {renderTotal?.({ columnId: id, value, lines }) ??
           lines.map((line) => <div key={line}>{line}</div>)}
+        {Array.isArray(value) && value.some(({ unknown }) => unknown) ? (
+          <span className="bmesh-status">
+            {formatTotalsMessage(messages, "totals.unknownWhy", locale)}
+          </span>
+        ) : null}
       </div>
     );
   };

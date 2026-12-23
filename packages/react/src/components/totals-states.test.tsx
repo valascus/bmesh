@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-/** Independent review of P7-c/d (react): a red test is a finding. */
+/** Footer, group rows and empty states in the corners (review of P7-c/d). */
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -96,7 +96,7 @@ const open = async (
   };
 };
 
-describe("grouped view", () => {
+describe("T-AG-17 grouped view", () => {
   it.each([true, false])(
     "the app's own min of a date in the group rows, with the totals option: %s",
     async (hasTotals) => {
@@ -128,7 +128,7 @@ describe("grouped view", () => {
   });
 });
 
-describe("counts", () => {
+describe("T-AG-14 counts", () => {
   const approximate =
     (count: number) =>
     (inner: InMemoryAdapter<Item>): Partial<Adapter<Item>> => ({
@@ -157,7 +157,7 @@ describe("counts", () => {
   });
 });
 
-describe("rows of the footer", () => {
+describe("T-AG-14 rows of the footer", () => {
   it("aria-rowcount counts a footer row only while there is one", async () => {
     const page = await open([]);
     expect(page.footer()).toBeNull();
@@ -176,7 +176,7 @@ describe("rows of the footer", () => {
   });
 });
 
-describe("empty states", () => {
+describe("T-ST-08 empty states", () => {
   const text = (page: { container: HTMLElement }) =>
     page.container.querySelector(".bmesh-empty-state")?.textContent ?? "no empty state";
   const by = (field: string, value: string) =>

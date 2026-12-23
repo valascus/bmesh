@@ -5,24 +5,18 @@ import {
   compareDimensions,
   DecimalAccumulator,
   formatDecimal,
-  MAX_DECIMAL_SCALE,
-  parseDecimal,
+  readAmount,
   rescaleMinor,
   type DecimalParts,
 } from "../values/money";
 
-const findColumn = <TRow>(
-  columns: readonly ColumnDef<TRow>[],
-  key: string,
-): ColumnDef<TRow> | undefined =>
-  columns.find((column) => column.id === key) ??
-  columns.find((column) => isFieldBackedColumn(column) && column.field === key);
-
+/** Reads a column by its id or its field, or else the field itself. */
 const accessor = <TRow>(columns: readonly ColumnDef<TRow>[], key: string) => {
-  const column = findColumn(columns, key);
-  return column
-    ? (row: TRow): unknown => getColumnValue(column, row)
-    : (row: TRow): unknown => (row as Record<string, unknown>)[key];
+  const column =
+    columns.find(({ id }) => id === key) ??
+    columns.find((own) => isFieldBackedColumn(own) && own.field === key);
+  return (row: TRow): unknown =>
+    column ? getColumnValue(column, row) : (row as Record<string, unknown>)[key];
 };
 
 const dimensionOf = (value: unknown): string | null =>
@@ -32,93 +26,61 @@ const dimensionOf = (value: unknown): string | null =>
       ? value.toISOString()
       : String(value);
 
-/** Plain decimal string of a finite JS number, or undefined (exponent forms are not exact text). */
-const numberAsDecimal = (value: number): string | undefined => {
-  if (!Number.isFinite(value)) return undefined;
-  const text = String(value);
-  return /e/i.test(text) ? undefined : text;
+/** There are amounts, but one of them cannot be read: no sum is right. */
+const UNKNOWN = { value: null, unknown: true } as const;
+
+/** What `a` is more than `b`, in the smaller unit of the two. */
+const difference = (a: DecimalParts, b: DecimalParts): bigint => {
+  const scale = Math.max(a.scale, b.scale);
+  return rescaleMinor(a.minor, a.scale, scale) - rescaleMinor(b.minor, b.scale, scale);
 };
 
-type Contribution = { kind: "number"; value: number } | { kind: "decimal"; value: DecimalParts };
-
-const aggregateBucket = (
+/**
+ * `sum`, `avg`, `min` or `max` of at least one amount, exact: numbers count by their shortest text. A
+ * decimal string, or a number when all are numbers and the result is one too.
+ */
+const aggregateAmounts = (
   fn: AggregationClause<unknown>["function"],
   values: readonly unknown[],
-): DecimalString | number | null | undefined => {
-  const present = values.filter((value) => value != null && value !== "");
-  if (present.length === 0) return undefined;
-  const decimal = present.some((value) => typeof value === "string");
-  const contributions: Contribution[] = [];
-  for (const value of present) {
-    if (decimal) {
-      const text = typeof value === "number" ? numberAsDecimal(value) : value;
-      const parsed = parseDecimal(text);
-      // A value that is not an exact decimal poisons the money aggregate: null, never a guess.
-      if (!parsed.ok) return null;
-      contributions.push({ kind: "decimal", value: parsed.value });
-    } else if (typeof value === "number" && Number.isFinite(value)) {
-      contributions.push({ kind: "number", value });
-    }
-  }
-  if (contributions.length === 0) return undefined;
-
-  if (!decimal) {
-    const numbers = contributions.map((entry) => entry.value as number);
-    switch (fn) {
-      case "sum":
-        return numbers.reduce((acc, value) => acc + value, 0);
-      case "avg":
-        return numbers.reduce((acc, value) => acc + value, 0) / numbers.length;
-      case "min":
-        return numbers.reduce((a, b) => Math.min(a, b));
-      case "max":
-        return numbers.reduce((a, b) => Math.max(a, b));
-      default:
-        return numbers.length;
-    }
-  }
-
-  const parts = contributions.map((entry) => entry.value as DecimalParts);
-  if (fn === "min" || fn === "max") {
-    let best = parts[0] as DecimalParts;
-    let bestKey = rescaleMinor(best.minor, best.scale, MAX_DECIMAL_SCALE);
-    for (const candidate of parts) {
-      const key = rescaleMinor(candidate.minor, candidate.scale, MAX_DECIMAL_SCALE);
-      if (fn === "min" ? key < bestKey : key > bestKey) {
-        best = candidate;
-        bestKey = key;
-      }
-    }
-    return formatDecimal(best.minor, best.scale);
-  }
+): { readonly value: DecimalString | number } | typeof UNKNOWN => {
   const accumulator = new DecimalAccumulator();
-  for (const entry of parts) accumulator.add(entry);
-  if (fn === "sum") return accumulator.value();
-  // avg: exact quotient rounded half away from zero at the sum's scale.
-  const { minor, scale } = accumulator.parts;
-  const count = BigInt(accumulator.count);
-  let quotient = minor / count;
-  const remainder = minor % count;
-  if ((remainder < 0n ? -remainder : remainder) * 2n >= count) {
-    quotient += minor < 0n ? -1n : 1n;
+  const isNumeric = values.every((value) => typeof value === "number");
+  let best: DecimalParts | undefined;
+  for (const value of values) {
+    const own = readAmount(value);
+    if (!own) return UNKNOWN;
+    accumulator.add(own);
+    if (!best || (fn === "min" ? difference(best, own) : difference(own, best)) > 0n) best = own;
   }
-  return formatDecimal(quotient, scale);
+  let result = fn === "min" || fn === "max" ? best! : accumulator.parts;
+  if (fn === "avg") {
+    if (isNumeric) return { value: Number(accumulator.value()) / values.length };
+    // Rounded half away from zero at the scale of the sum.
+    const { minor, scale } = result;
+    const count = BigInt(values.length);
+    result = { minor: (minor * 2n + (minor < 0n ? -count : count)) / (count * 2n), scale };
+  }
+  const text = formatDecimal(result.minor, result.scale);
+  const number = isNumeric ? readAmount(Number(text)) : undefined;
+  return { value: number && !difference(number, result) ? Number(text) : text };
 };
 
 /**
  * One aggregation clause with `by`, evaluated per dimension combination (master plan §7.10, D-20).
- * Money values (decimal strings) aggregate exactly with BigInt (INV-10); all-number columns use
- * number arithmetic. Rows without a value do not contribute; a dimension with no contributing row
- * is omitted (except for `count`). Results are sorted by dimension, null last.
+ * Amounts add up exactly (`aggregateAmounts`, INV-10). Rows without a value do not contribute; a
+ * dimension with no contributing row is omitted (except for `count`). An amount that cannot be read makes
+ * its dimension `unknown`. Results are sorted by dimension, null last.
  */
 export function aggregateByDimension<TRow>(
   rows: readonly TRow[],
   clause: AggregationClause<TRow>,
   columns: readonly ColumnDef<TRow>[],
 ): readonly DimensionedAggregate[] {
-  const byKeys = typeof clause.by === "string" ? [clause.by] : [...(clause.by ?? [])];
-  const multi = Array.isArray(clause.by);
-  const dimensionAccessors = byKeys.map((key) => accessor(columns, key));
+  const { by = [] } = clause;
+  const multi = typeof by !== "string" && by.length > 0;
+  const dimensionAccessors = (typeof by === "string" ? [by] : by).map((key) =>
+    accessor(columns, key),
+  );
   const valueAccessor = clause.field !== undefined ? accessor(columns, clause.field) : undefined;
 
   const buckets = new Map<string, { dims: (string | null)[]; rows: TRow[] }>();
@@ -142,11 +104,13 @@ export function aggregateByDimension<TRow>(
       result.push({ ...base, value: bucketRows.length, count: bucketRows.length });
       continue;
     }
-    const values = bucketRows.map(valueAccessor);
-    const value = aggregateBucket(clause.function, values);
-    if (value === undefined) continue;
-    const count = values.filter((entry) => entry != null && entry !== "").length;
-    result.push({ ...base, value, count });
+    const values = bucketRows
+      .map(valueAccessor)
+      .filter((value) => value != null && String(value).trim() !== "");
+    if (values.length > 0) {
+      const own = aggregateAmounts(clause.function, values);
+      result.push({ ...base, ...own, count: values.length });
+    }
   }
   return result;
 }
