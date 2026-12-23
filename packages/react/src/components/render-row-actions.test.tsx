@@ -152,6 +152,52 @@ describe("a locked row", () => {
     expect(h.onSplit).not.toHaveBeenCalled();
     expect(failed).toEqual(["action-failed"]); // not in silence
   });
+
+  it("tells the app the reason when it refuses the act itself: no button showed it", async () => {
+    const h = await mount();
+    const said: string[] = [];
+    h.api.events.warning.subscribe((event) => {
+      if (event.kind === "action-failed") said.push(event.message);
+    });
+    h.again(() => true);
+    await act(async () => void fireEvent.click(button("Split: Item a")));
+    expect(h.onSplit).not.toHaveBeenCalled();
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain(REASON);
+  });
+
+  it("runs the act when the option unlocked the row: the answer of the last render does not count", async () => {
+    const h = await mount();
+    h.again(() => false);
+    await settle();
+    fireEvent.click(button("Split: Item b"));
+    expect(h.onSplit).toHaveBeenCalledTimes(1);
+  });
+
+  it("is available again when a live value unlocks the row", async () => {
+    const h = await mount();
+    act(() => void h.adapter.setData(["a", "b"].map((id) => ({ id, locked: false }))));
+    await settle();
+    expect(button("Split: Item b").title).toBe("");
+    expect(button("Split: Item b").hasAttribute("aria-disabled")).toBe(false);
+    fireEvent.click(button("Split: Item b"));
+    expect(h.onSplit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the arrow keys on an action", () => {
+  it("move the focus, and leave the shortcuts of the browser alone", async () => {
+    await mount();
+    const open = button("Open: Item b");
+    open.focus();
+    expect(fireEvent.keyDown(open, { key: "ArrowRight" })).toBe(false);
+    expect(document.activeElement).toBe(button("Split: Item b"));
+    open.focus();
+    // Alt+Left is "back" on Windows and Linux, Cmd+Left on a Mac.
+    expect(fireEvent.keyDown(open, { key: "ArrowLeft", altKey: true })).toBe(true);
+    expect(fireEvent.keyDown(open, { key: "ArrowLeft", metaKey: true })).toBe(true);
+    expect(document.activeElement).toBe(open);
+  });
 });
 
 describe("what the action says of itself", () => {
