@@ -4,14 +4,21 @@ import type { NormalizedColumn } from "@bmesh/core";
 import { cellEditorOf } from "./cell-values";
 
 it("a value that is not saved yet is formatted with the clock it is given", () => {
-  const column = {
+  const own = {
     id: "due",
     field: "due",
     type: "string",
-    kind: "schema",
     formatValue: (_value: unknown, _row: unknown, _column: unknown, ctx: { now(): number }) =>
       String(ctx.now()),
-  } as unknown as NormalizedColumn<{ due: string }>;
+  };
+  const column = {
+    id: "due",
+    kind: "schema",
+    column: own,
+    overlay: own,
+  } as unknown as NormalizedColumn<{
+    due: string;
+  }>;
   const rules = cellEditorOf(column, {} as never) as unknown as {
     format(value: unknown, row: unknown, ctx: unknown): string;
   };
