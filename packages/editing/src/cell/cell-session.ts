@@ -374,6 +374,17 @@ export const MAX_TIMEOUT = 2 ** 31 - 1;
 /** The longest pause between two reads of a row that changes all the time. */
 const MAX_PAUSE = 30_000;
 
+/** A cell without an edit. */
+const NOTHING = {
+  draft: undefined,
+  next: undefined,
+  flying: undefined,
+  failed: undefined,
+  saved: undefined,
+  doubt: undefined,
+  pending: 0,
+  isUnsure: false,
+};
 const keyOf = (rowId: string, columnId: string): string => `${rowId}\u0000${columnId}`;
 
 const isPromise = <T>(value: T | Promise<T>): value is Promise<T> =>
@@ -459,6 +470,10 @@ export const createEditSession = <TRow>(
     return say("editing.saveFailed", { message });
   };
 
+  /** The editor, when it is open on this cell. */
+  const editorOn = ({ rowId, columnId }: Pick<CellMark, "rowId" | "columnId">) =>
+    open?.rowId === rowId && open.columnId === columnId ? open : undefined;
+
   // ── What is on display ──
 
   /** The columns on display, from the first one to the last one. */
@@ -530,7 +545,7 @@ export const createEditSession = <TRow>(
     const cell = cells.get(keyOf(rowId, columnId));
     const layer = cell && topOf(cell);
     const top = layer?.phase === "outside" ? undefined : layer;
-    const editing = open?.rowId === rowId && open.columnId === columnId ? open : undefined;
+    const editing = editorOn({ rowId, columnId });
     const error = editing ? editing.error : top?.message;
     seams.setCellEditState(
       rowId,
@@ -588,17 +603,10 @@ export const createEditSession = <TRow>(
         label,
         row,
         release,
-        draft: undefined,
-        next: undefined,
-        flying: undefined,
-        failed: undefined,
-        saved: undefined,
-        doubt: undefined,
+        ...NOTHING,
         out: new Set(),
-        pending: 0,
         quietSince: 0,
         mine: [],
-        isUnsure: false,
       };
       cells.set(key, cell);
     }
@@ -883,8 +891,8 @@ export const createEditSession = <TRow>(
   const startFrom = (cell: Cell<TRow>, to: Origin, was?: { readonly value: unknown }): void => {
     const isFrom = (value: unknown): boolean =>
       was === undefined || cell.rules.same(value, was.value);
-    const { rowId, columnId, draft } = cell;
-    const editor = open?.rowId === rowId && open.columnId === columnId ? open : undefined;
+    const { draft } = cell;
+    const editor = editorOn(cell);
     for (const each of [was && cell.next, draft?.checked, editor]) {
       if (each && isFrom(each.previous)) each.previous = to.previous;
     }
@@ -897,7 +905,7 @@ export const createEditSession = <TRow>(
   /** Says what became of a save, when the user can see it. */
   const announceSaved = (cell: Cell<TRow>, value: unknown, isKept: boolean): void => {
     const { rowId, columnId } = cell;
-    if (!isShown(rowId, columnId) || (open?.rowId === rowId && open.columnId === columnId)) return;
+    if (!isShown(rowId, columnId) || editorOn(cell)) return;
     const said = isKept ? "editing.saved" : "editing.serverHas";
     const message = say(said, { value: formatted(cell, value) });
     const row = ledger.latest(rowId);
@@ -1457,7 +1465,7 @@ export const createEditSession = <TRow>(
       ) {
         return false;
       }
-      if (open?.rowId === rowId && open.columnId === columnId) return true;
+      if (editorOn({ rowId, columnId })) return true;
       // One editor at a time; it always closes. The app does not commit for the user.
       if (trigger === "api") park();
       else void commit("blur");
@@ -1542,16 +1550,7 @@ export const createEditSession = <TRow>(
         lost.set(entry.id, entry);
         isLoss = true;
       }
-      Object.assign(cell, {
-        draft: undefined,
-        next: undefined,
-        flying: undefined,
-        failed: undefined,
-        saved: undefined,
-        doubt: undefined,
-        isUnsure: false,
-        pending: 0,
-      });
+      Object.assign(cell, NOTHING);
       cell.out.clear();
       changed(cell.rowId, cell.columnId);
     }
@@ -1659,6 +1658,12 @@ export const createEditSession = <TRow>(
 
   // ── What the user sees ──
 
+  /** The cells with a mark of their own. */
+  const marked = (): { readonly cell: Cell<TRow>; readonly top: Layer }[] =>
+    [...cells.values()].flatMap((cell) => {
+      const top = editorOn(cell) ? undefined : topOf(cell);
+      return top ? [{ cell, top }] : [];
+    });
   const hiddenOf = (): HiddenEdit[] => {
     const hidden: HiddenEdit[] = [];
     if (open?.typed === true && !isShown(open.rowId, open.columnId)) {
@@ -1674,12 +1679,9 @@ export const createEditSession = <TRow>(
         canDiscard: true,
       });
     }
-    for (const cell of cells.values()) {
+    for (const { cell, top } of marked()) {
       const { rowId, columnId, key, label } = cell;
-      const top = topOf(cell);
-      if (top === undefined || isSettled(top)) continue;
-      if (open !== undefined && keyOf(open.rowId, open.columnId) === key) continue;
-      if (isShown(rowId, columnId)) continue;
+      if (isSettled(top) || isShown(rowId, columnId)) continue;
       const { message } = top;
       const canDiscard = top.phase !== "saving" || (cell.draft ?? cell.next) !== undefined;
       const text = textOf(cell, top);
@@ -1753,24 +1755,20 @@ export const createEditSession = <TRow>(
   };
 
   const buildView = (): CellEditView<TRow> => {
-    const marks: CellMark[] = [];
-    for (const cell of cells.values()) {
+    const marks = marked().map(({ cell, top }): CellMark => {
       const { rowId, columnId } = cell;
-      if (open?.rowId === rowId && open.columnId === columnId) continue;
-      const top = topOf(cell);
-      if (top === undefined) continue;
       const { phase, message } = top;
       const text = textOf(cell, top);
       const state = phaseText(phase, message);
-      marks.push({
+      return {
         rowId,
         columnId,
         phase,
         text,
         message: phase === "saving" ? undefined : state,
         label: state === undefined ? text : `${text}, ${state}`,
-      });
-    }
+      };
+    });
     const hidden = hiddenOf().map((edit) => ({
       ...edit,
       message: phaseText(edit.phase, edit.message),
@@ -1885,11 +1883,9 @@ export const createEditSession = <TRow>(
         const { rowId, columnId, error } = open;
         found.push({ rowId, columnId, phase: "editing", ...(error ? { error } : {}) });
       }
-      for (const cell of cells.values()) {
+      for (const { cell, top } of marked()) {
+        if (isSettled(top)) continue;
         const { rowId, columnId } = cell;
-        if (open?.rowId === rowId && open.columnId === columnId) continue;
-        const top = topOf(cell);
-        if (top === undefined || isSettled(top)) continue;
         const { message } = top;
         const phase = top.phase as CellPhase;
         found.push({ rowId, columnId, phase, ...(message ? { error: message } : {}) });
