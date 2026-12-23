@@ -229,6 +229,32 @@ describe("T-EX-12 one moment", () => {
     expect(splitCopied(result.text)[1_499]![2]).toBe("2.00");
   });
 
+  it("copy: fails when a value does not stop changing, or a row of it is deleted", async () => {
+    for (const change of ["update", "delete"] as const) {
+      let n = 0;
+      const server = exportServer(itemsOf(3_000), {
+        afterRead(_, op) {
+          if (op !== "export") return;
+          n += 1;
+          if (change === "update") return server.update("r1500", "amount", `${n}.00`);
+          const [row] = server.rows().splice(1_500 - n, 1);
+          server.tell([{ kind: "row-delete", rowId: row!.id, row: row!, index: 1_500 - n }]);
+        },
+      });
+      const { grid, drain } = await gridOn(server);
+      grid.setViewport({ scrollTop: 32 * 2_800 });
+      await drain();
+      const result = await readCells(grid, {
+        anchor: { rowId: "r1", columnId: "id" },
+        focus: { rowId: grid.getLoadedRowIds().at(-1)!, columnId: "amount" },
+      });
+      expect(result, change).toMatchObject({
+        status: "error",
+        error: { message: "The rows changed meanwhile." },
+      });
+    }
+  });
+
   it("copy: rows of before the waiting changes are not mixed with rows of after them", async () => {
     const server = exportServer(itemsOf(3_000));
     const { grid, drain } = await gridOn(server, { live: deferredLive() });
