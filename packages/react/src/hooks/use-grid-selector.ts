@@ -63,7 +63,7 @@ const isApi = (value: unknown): value is GridApi<unknown> =>
   typeof value === "object" && value !== null && "getSnapshot" in value;
 
 /**
- * Subscribes to a slice of {@link GridSelectorState} (master plan §7.7). Re-renders only when
+ * Subscribes to a slice of `GridSelectorState` (master plan §7.7). Re-renders only when
  * `!isEqual(prev, next)` (default `Object.is`). Scroll position is not selectable. `api` may be
  * omitted inside `<BMesh>`.
  */

@@ -3,7 +3,7 @@
 > A framework-agnostic, headless TypeScript data grid for large datasets and account
 > workflows. Required neutral packages: @bmesh/core (pure logic) and @bmesh/react (structural
 > CSS-only React shell). Optional batteries: @bmesh/themes, @bmesh/base-ui, @bmesh/finance,
-> @bmesh/adapter-kit, @bmesh/adapter-rest, @bmesh/adapter-devextreme-datasource-loader,
+> @bmesh/editing, @bmesh/adapter-kit, @bmesh/adapter-rest, @bmesh/adapter-devextreme-datasource-loader,
 > @bmesh/export-excel, @bmesh/i18n-i18next, @bmesh/multi-grid.
 
 ## Docs
