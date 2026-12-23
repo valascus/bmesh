@@ -482,12 +482,18 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
   },
   {
     id: "PF-BUNDLE-OPT-IN",
-    metric: "Gzip size of each part that a page may add, over the product page",
+    metric: "Minified size of each part that a page may add, over the product page",
     budget:
       "each at most 3% over its recorded size (council r9, Y3); the page with everything is reported, and the owner is told",
     unit: "bytes",
-    // Recorded on 2026-12-23: 4,132, 5,012, 1,279 and 1,373 B.
-    limits: { "block-export": 4_255, "cell-copy": 5_162, "open-row": 1_317, "keep-on-top": 1_414 },
+    // Minified and not gzip: the gzip of a small part moves by 60 to 180 B with the rest of the page, which is
+    // more than 3% of it. Recorded on 2026-12-23: 10,440, 12,694, 3,776 and 3,916 B; gzip 4.1, 5.1, 1.3 and 1.4 KB.
+    limits: {
+      "block-export": 10_753,
+      "cell-copy": 13_074,
+      "open-row": 3_889,
+      "keep-on-top": 4_033,
+    },
     reported: ["everythingGzipBytes"],
     regressionKey: null,
     measuredBy: ["T-BN-07"],

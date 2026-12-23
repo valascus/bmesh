@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { Sel, createGrid, interactionOf, scopedSelection, type GridApi } from "@bmesh/core";
+import {
+  Sel,
+  createGrid,
+  densityOf,
+  interactionOf,
+  scopedSelection,
+  type GridApi,
+} from "@bmesh/core";
 import { createManualScheduler, type ManualScheduler } from "@bmesh/core/testing";
 import { makeCountingAdapter, testGetRowId, type TestRow } from "../hooks/test-adapters";
 import { gridSourceOf } from "./grid-source";
@@ -301,5 +308,43 @@ describe("gridSourceOf (snapshot adapter)", () => {
     expect(unsubscribe).not.toHaveBeenCalled();
     b();
     expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("T-CP-44 what a selector reads is what the grid has", () => {
+  it("the look: the one that was set, and its listeners hear of it", async () => {
+    const { api } = await startedGrid();
+    const source = gridSourceOf(api);
+    densityOf(api).setLook({ banded: false });
+    expect(source.getSelectorState().look).toEqual({ banded: false, lines: "all" });
+    const heard = vi.fn();
+    const off = source.subscribeChrome(heard);
+    densityOf(api).setLook({ lines: "none" });
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(source.getSelectorState().look).toEqual({ banded: false, lines: "none" });
+    const state = source.getSelectorState();
+    densityOf(api).setLook({ lines: "none" });
+    expect(source.getSelectorState()).toBe(state);
+    off();
+    densityOf(api).setLook({ lines: "all" });
+    expect(heard).toHaveBeenCalledTimes(1);
+    api.destroy();
+  });
+
+  it.each(["exact", "approximate"] as const)("a count that is %s says so", async (totalCount) => {
+    const scheduler = createManualScheduler();
+    const { adapter } = makeCountingAdapter();
+    const api = createGrid<TestRow>({
+      adapter: { ...adapter, capabilities: { ...adapter.capabilities, totalCount } },
+      getRowId: testGetRowId,
+      scheduler,
+    });
+    api.start();
+    expect(gridSourceOf(api).getSelectorState().totalCountPrecision).toBe("none");
+    await drain(scheduler);
+    const { totalCount: total, totalCountPrecision } = gridSourceOf(api).getSelectorState();
+    expect(total).toBeGreaterThan(0);
+    expect(totalCountPrecision).toBe(totalCount);
+    api.destroy();
   });
 });

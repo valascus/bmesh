@@ -3,7 +3,6 @@ import type { ColumnFilterModel, ColumnFilterValue, ScalarColumnFilterOperator }
 import type { ColumnFilterSlotContext } from "@bmesh/react";
 import { useEffect, useRef, useState } from "react";
 import { catalogText } from "./catalog-text";
-import { defaultFilterMessages } from "./filter-messages";
 
 export interface BMeshColumnFilterControlProps<TRow> {
   context: ColumnFilterSlotContext<TRow>;
@@ -21,11 +20,6 @@ const scalarOperators = new Set<ColumnFilterModel["op"]>([
   "startsWith",
   "endsWith",
 ]);
-
-const read = <TRow,>(
-  context: ColumnFilterSlotContext<TRow>,
-  key: keyof typeof defaultFilterMessages,
-): string => context.messages(key, defaultFilterMessages[key]);
 
 const columnType = <TRow,>(context: ColumnFilterSlotContext<TRow>): string =>
   context.column.kind === "schema" ? context.column.column.type : "custom";
@@ -239,14 +233,18 @@ export const BMeshColumnFilterControl = <TRow,>({
             })}
             type={inputType}
             value={value}
-            placeholder={type === "date" ? read(context, "filter.placeholder.date") : undefined}
+            placeholder={
+              type === "date" ? catalogText(context.messages, "filter.placeholder.date") : undefined
+            }
             onChange={(event) => setValue(event.currentTarget.value)}
           />
           <input
             aria-label={catalogText(context.messages, "filter.rangeEnd", { label: context.label })}
             type={inputType}
             value={endValue}
-            placeholder={type === "date" ? read(context, "filter.placeholder.date") : undefined}
+            placeholder={
+              type === "date" ? catalogText(context.messages, "filter.placeholder.date") : undefined
+            }
             onChange={(event) => setEndValue(event.currentTarget.value)}
           />
         </>
@@ -256,10 +254,10 @@ export const BMeshColumnFilterControl = <TRow,>({
       type === "date" ? "date" : type === "number" || type === "currency" ? "number" : "text";
     const placeholder =
       type === "date"
-        ? read(context, "filter.placeholder.date")
+        ? catalogText(context.messages, "filter.placeholder.date")
         : type === "number" || type === "currency"
-          ? read(context, "filter.placeholder.number")
-          : read(context, "filter.placeholder.text");
+          ? catalogText(context.messages, "filter.placeholder.number")
+          : catalogText(context.messages, "filter.placeholder.text");
     return (
       <input
         aria-label={context.label}
@@ -306,19 +304,14 @@ export const BMeshColumnFilterControl = <TRow,>({
               >
                 {operators.map((operator) => (
                   <option key={operator} value={operator}>
-                    {context.messages(
-                      `filter.op.${operator}`,
-                      defaultFilterMessages[
-                        `filter.op.${operator}` as keyof typeof defaultFilterMessages
-                      ],
-                    )}
+                    {catalogText(context.messages, `filter.op.${operator}`)}
                   </option>
                 ))}
               </select>
             </div>
             {renderValueControl()}
             <button type="button" onClick={() => commitModel(null)}>
-              {read(context, "filter.clearAll")}
+              {catalogText(context.messages, "filter.clearAll")}
             </button>
           </Popover.Popup>
         </Popover.Positioner>

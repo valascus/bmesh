@@ -214,6 +214,9 @@ const Toolbar = ({ api }) => {
   request each, so the Filters part, the chips and saved views know it. The button says "Status: Open", or
   "Status: 2" for more. `label` is the header of the column unless you give one.
 - `BMeshToolbarClearFilters` is "Clear filters" alone, for a toolbar without the Filters part, which has its own.
+- `useFocusToGrid(api)` is for a bar or panel of your own that goes away with an act inside it, such as Close. Give
+  the ref that it returns to its element: when the focus was in there, the active cell of the grid gets it, and the
+  tab stop of the grid when the row of that cell is gone. All the parts here do the same.
   It is there while a filter or a search is active; after the click the focus is in the grid.
 - `BMeshToolbarPopover` is the button with its dialog that the parts use, for a chip of your own. Its props
   (`BMeshToolbarPopoverProps`) are `api`, `label` (the button), `title` (the name of the dialog) and `children`.

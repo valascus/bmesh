@@ -54,7 +54,8 @@ density.getLook(); // { banded, lines }
 ```
 
 `banded` stripes alternate rows (by absolute row index, so the stripe is stable while scrolling).
-`lines` is `"all"` (row borders and column dividers), `"horizontal"` (row borders only) or `"none"`.
+`lines` is `"all"` (row borders and column dividers), `"horizontal"` (row borders only) or `"none"`. In the
+last two the pinned columns keep a line at their edge, because the text of other columns goes on under them.
 The default is `{ banded: true, lines: "all" }`, the look of the themes as they are; `setLook` changes only
 what it names. Root carries `data-look-banded` and `data-look-lines` from the first frame on; the themes style them
 (`--bmesh-row-banded-bg`, `--bmesh-row-border-color`, `--bmesh-column-divider-color`). Look options

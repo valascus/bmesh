@@ -26,6 +26,16 @@ is asks for nothing: setting an equal value again keeps the objects that the get
 no one, so an effect may set a slot with every render. An immediate change takes a search that still
 waits along in its request, and so does `refresh()`: one request, with the new search.
 
+## The scroll position
+
+Another query starts at its top: after a change of the sort, the filters, the search, the groups or the
+params, by the user, the api or a view, the grid scrolls to 0 when it asks for the first rows. Until they
+are there, the rows of the query before stay where they are on screen. To leave the scroll position
+alone, pass `scrollOnQueryChange: "keep"` (default `"top"`) to `createGrid` or `useGridApi`.
+
+Either way the place is kept by a refresh, by `applyPending()`, by the first query of a grid, by other
+aggregations or computed columns of the same rows, and by a change that is undone in the same task.
+
 ## Search
 
 ```tsx

@@ -1,5 +1,5 @@
 import { createGrid, InMemoryAdapter, type ColumnDef, type GridApi } from "@bmesh/core";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BMesh, listColumns, type ColumnHeaderSlotContext } from "@bmesh/react";
 import { BMeshColumnInsert } from "./column-insert";
@@ -289,4 +289,16 @@ describe("BMeshColumnInsert", () => {
       hidden: [],
     });
   });
+});
+
+it("T-QS-23 the button of a filtered column says so (R-PRO-36)", async () => {
+  const api = makeApi();
+  render(<BMeshColumnMenu context={makeContext({ api, column: columnOf(api, "status") })} />);
+  const name = (): string | null => screen.getByRole("button").getAttribute("aria-label");
+  const before = name();
+  expect(before).not.toContain("filtered");
+  act(() => void api.setColumnFilter("status", { op: "contains", value: "open" }));
+  await waitFor(() => expect(name()).toBe(`${before}, filtered`));
+  act(() => void api.setColumnFilter("status", null));
+  await waitFor(() => expect(name()).toBe(before));
 });

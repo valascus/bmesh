@@ -52,6 +52,8 @@ export interface ViewportControllerDeps<TRow> {
     notifyViewport(): void;
     nextIntentId(): number;
   };
+  /** For a state that new rows may follow in the same task: renderers hear of it with the next frame. */
+  updateOwed(updater: (prev: GridSnapshot<TRow>) => GridSnapshot<TRow>): void;
   readonly events: Pick<GridEventChannels<TRow>, "scroll">;
   readonly tasks: TaskScope;
   /** Late-bound: the projection is created after the controller. */
@@ -97,6 +99,11 @@ export interface ViewportController<TRow> {
   live(snap: GridSnapshot<TRow>): ViewportState;
   withLive(snap: GridSnapshot<TRow>): GridSnapshot<TRow>;
   clearPending(): void;
+  /**
+   * Scrolls to the top for a query that is about to be asked. The rows of the query before stay
+   * where they are seen until its rows land.
+   */
+  toTop(): void;
   /** Publishes pending scroll offsets alone (rows for the new window are in flight). */
   publishPending(): void;
   /**
@@ -356,6 +363,12 @@ export const createViewportController = <TRow>(
     });
   };
 
+  const scrolled = (): void => {
+    store.notifyViewport();
+    checkScroll();
+    scheduleScrollEmit();
+  };
+
   const publishPending = (): void => {
     if (!pendingViewport) return;
     const viewport = pendingViewport;
@@ -401,15 +414,8 @@ export const createViewportController = <TRow>(
       if (guard) return guard;
       const base = live(store.getSnapshot());
       const next: ViewportState = { ...base, ...viewport };
-      if (
-        next.scrollTop === base.scrollTop &&
-        next.scrollLeft === base.scrollLeft &&
-        next.containerHeight === base.containerHeight &&
-        next.containerWidth === base.containerWidth &&
-        next.rowHeight === base.rowHeight
-      ) {
-        return ok(undefined);
-      }
+      const given = Object.keys(viewport) as (keyof ViewportState)[];
+      if (given.every((key) => next[key] === base[key])) return ok(undefined);
       if (next.rowHeight !== base.rowHeight) {
         if (!Number.isFinite(next.rowHeight) || next.rowHeight <= 0) {
           return invalid("setViewport: rowHeight must be finite and > 0.");
@@ -429,9 +435,7 @@ export const createViewportController = <TRow>(
         // Scroll offsets: published by this frame's projection (≤ 1 publication per frame).
         pendingViewport = next;
       }
-      store.notifyViewport();
-      checkScroll();
-      scheduleScrollEmit();
+      scrolled();
       if (pendingViewport !== next || next.scrollTop !== base.scrollTop || !deps.isLive()) {
         deps.fetch().demand(undefined, true);
       } else {
@@ -470,9 +474,7 @@ export const createViewportController = <TRow>(
       const scrolledViewport: ViewportState = { ...base, scrollTop };
       pendingViewport = undefined;
       store.update((s) => ({ ...s, viewport: scrolledViewport, pendingScrollRequest: request }));
-      store.notifyViewport();
-      checkScroll();
-      scheduleScrollEmit();
+      scrolled();
       deps.fetch().demand();
       return ok(undefined);
     },
@@ -486,6 +488,17 @@ export const createViewportController = <TRow>(
     withLive,
     clearPending: () => {
       pendingViewport = undefined;
+    },
+    toTop() {
+      const { scrollTop } = live(store.getSnapshot());
+      if (scrollTop === 0) return;
+      deps.updateOwed((s) => ({
+        ...s,
+        viewport: { ...live(s), scrollTop: 0 },
+        rowsStartOffset: (s.rowsStartOffset ?? 0) - scrollTop,
+      }));
+      pendingViewport = undefined;
+      scrolled();
     },
     publishPending,
     frame,

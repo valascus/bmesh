@@ -144,10 +144,44 @@
   transition: opacity 120ms ease;
 }
 
+/* While they are hidden the title has their place, and the header its height with them. Not beside a filter
+   control, which always shows and has that place. */
+:where(.bmesh-header-cell-controls:not(:has(+ .bmesh-header-cell-filter-control))) {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: calc(
+    var(--bmesh-cell-padding-inline) + var(--bmesh-column-resize-handle-width, 8px)
+  );
+}
+
 :where(.bmesh-header-cell:hover) :where(.bmesh-header-cell-controls),
 :where(.bmesh-header-cell:focus-within) :where(.bmesh-header-cell-controls),
-:where(.bmesh-header-cell-controls):has([data-popup-open]) {
+:where(.bmesh-header-cell-controls):has([data-popup-open], [data-bmesh-filtered]) {
+  position: static;
   opacity: 1;
+}
+
+:where(.bmesh-header-cell:has(> .bmesh-header-cell-controls)) {
+  min-block-size: calc(22px + 2 * var(--bmesh-row-padding-block));
+}
+
+/* In a row of a height that was set the text stands in the middle, as a checkbox does. */
+:where([data-density] :is(.bmesh-row, .bmesh-pinned-row) :is(.bmesh-cell, .bmesh-tree-content)) {
+  align-content: safe center;
+}
+
+/* The edge of the pinned columns in a look without lines between the columns: what scrolls under them ends
+   there, and not where its own column does (R-PRO-20). */
+:is([data-look-lines="horizontal"], [data-look-lines="none"]) {
+  & .bmesh-pane-start > :last-child {
+    --bmesh-column-divider-color: var(--bmesh-color-border);
+  }
+  & .bmesh-pane-end {
+    box-shadow: -1px 0 0 0 var(--bmesh-color-border);
+  }
+  & .bmesh-pane-end:dir(rtl) {
+    box-shadow: 1px 0 0 0 var(--bmesh-color-border);
+  }
 }
 
 :where(.bmesh-row) {
@@ -177,6 +211,11 @@
   transition:
     background-color 120ms ease,
     color 120ms ease;
+}
+
+/* A filter is on this column (R-PRO-36). */
+:where([data-bmesh-column-menu-trigger][data-bmesh-filtered]) {
+  color: var(--bmesh-color-accent);
 }
 
 :where([data-bmesh-column-menu-trigger])::after {
@@ -273,6 +312,7 @@
 /* A finger cannot hover: the controls of a header are always there, and large enough. */
 @media (hover: none) {
   :where(.bmesh-header-cell-controls) {
+    position: static;
     opacity: 1;
   }
 

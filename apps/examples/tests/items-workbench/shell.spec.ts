@@ -38,7 +38,7 @@ const focused = (page: Page) =>
 test("T-PX-18 R-PRO-18: the whole list by keyboard, in Firefox too", async ({ page }) => {
   await open(page);
   const ids = await Promise.all([0, 1].map((i) => idAt(page, i)));
-  await toolbar(page).getByRole("button", { name: "Export view as CSV" }).focus();
+  await toolbar(page).getByRole("button", { name: "New item" }).focus();
   await page.keyboard.press("Tab");
   await expect.poll(() => focused(page)).toEqual(["header", SELECTION]);
   await page.keyboard.press("ArrowRight");
@@ -86,7 +86,8 @@ test("T-PX-24 R-PRO-24: click and Enter open the panel; Escape gives the focus b
   const [a, b] = [await idAt(page, 1), await idAt(page, 2)];
   const all = await items(page);
   const of = (id: string) => all.find((i) => i.id === id)!;
-  await cell(page, a, "description").click();
+  // A cell that cannot be edited: there Enter opens the item.
+  await cell(page, a, "account").click();
   await expect(panel(page).getByRole("heading")).toHaveText(of(a).reference);
   await expect(panel(page)).toContainText(`${sum([of(a).amount])} ${of(a).currency}`);
   await expect(row(page, a)).toHaveAttribute("aria-current", "true");
@@ -104,6 +105,31 @@ test("T-PX-24 R-PRO-24: click and Enter open the panel; Escape gives the focus b
   await cell(page, a, "description").click({ modifiers: ["Shift"] });
   await cell(page, a, SELECTION).click();
   await expect(panel(page)).toHaveCount(0);
+});
+
+test("T-PX-24 R-PRO-24: the panel closes when somebody removes the item, and the list has the focus, in Firefox too", async ({
+  page,
+}) => {
+  await open(page);
+  const id = await idAt(page, 1);
+  await cell(page, id, "account").click();
+  await expect(panel(page)).toBeVisible();
+  // Its delete waits with the other changes until the user refreshes the list.
+  await page.getByRole("button", { name: "Somebody removes the open item" }).click();
+  const refresh = page.locator(".iw-banner").getByRole("button", { name: "Refresh" });
+  await expect(refresh).toBeVisible();
+  await expect(panel(page)).toBeVisible();
+  await panel(page).getByRole("button", { name: "Close" }).focus();
+  // By a key of the page, so that the focus is in the panel when it goes.
+  await refresh.evaluate((button: HTMLElement) => button.click());
+  await expect(row(page, id)).toHaveCount(0);
+  await expect(panel(page)).toHaveCount(0);
+  await expect(page.locator(".iw-toast")).toHaveText(
+    "Updated. The open item is not in the list any more",
+  );
+  await expect
+    .poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="treegrid"]')))
+    .toBe(true);
 });
 
 test("T-PX-24 R-PRO-24: the open item follows its own changes, also when it is scrolled away", async ({
@@ -224,7 +250,11 @@ test("T-PX-49 R-PRO-49: another page closes the panel, and the look goes along",
   expect(await page.evaluate(() => localStorage.getItem("bmesh-reference-look"))).toBe(
     '{"density":"compact","banded":true,"lines":"horizontal"}',
   );
-  await page.getByRole("link", { name: "Items", exact: true }).click();
+  await page
+    .locator(".examples-nav, nav")
+    .getByRole("link", { name: "Items", exact: true })
+    .first()
+    .click();
   await expect(rows(page, "bank").first()).toBeVisible();
   await expect(panel(page)).toHaveCount(0);
   await expect.poll(async () => (await rows(page, "bank").first().boundingBox())!.height).toBe(28);
@@ -297,7 +327,7 @@ for (const theme of ["Light", "Dark"] as const) {
   test(`T-PX-50 R-NFR-02: axe finds nothing in the ${theme.toLowerCase()} theme`, async ({
     page,
   }) => {
-    test.slow(); // five analyses
+    test.slow(); // seven analyses
     await open(page);
     await page.getByLabel("Theme").selectOption({ label: theme });
     const check = async (state: string): Promise<void> => {
@@ -313,6 +343,11 @@ for (const theme of ["Light", "Dark"] as const) {
     };
     await check("list");
     await cell(page, await idAt(page, 1), "description").click();
+    await page.keyboard.press("F2");
+    await expect(page.getByRole("textbox", { name: /^Description of / })).toBeFocused();
+    await check("an open editor");
+    await page.keyboard.press("Escape");
+    await cell(page, await idAt(page, 1), "description").click();
     await cell(page, await idAt(page, 2), SELECTION).click();
     await page.getByRole("button", { name: "Somebody matches items" }).click();
     await expect(page.locator(".iw-banner")).toBeVisible();
@@ -326,6 +361,14 @@ for (const theme of ["Light", "Dark"] as const) {
     );
     await openLayout(page, "Split");
     await check("two lists");
+    await toolbar(page, "bank").getByRole("button", { name: "New item" }).click();
+    await expect(page.getByRole("region", { name: "New bank items" })).toBeVisible();
+    await check("new items");
+    await page.keyboard.press("Tab");
+    await page
+      .getByRole("region", { name: "New bank items" })
+      .getByRole("button", { name: "Discard" })
+      .click();
     await page.getByRole("button", { name: "Share view" }).click();
     await expect(dialog(page)).toBeVisible();
     await check("share dialog");

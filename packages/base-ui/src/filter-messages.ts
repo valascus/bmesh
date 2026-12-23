@@ -29,8 +29,9 @@ const FILTER_MESSAGE_KEYS = [
 
 type FilterMessageKey = (typeof FILTER_MESSAGE_KEYS)[number];
 
-export const defaultFilterMessages = Object.fromEntries(
-  FILTER_MESSAGE_KEYS.map((key) => {
+/** For an app that reads the messages itself. */
+export const defaultFilterMessages = /* @__PURE__ */ Object.fromEntries(
+  /* @__PURE__ */ FILTER_MESSAGE_KEYS.map((key) => {
     const value = defaultMessages[key];
     if (typeof value !== "string") throw new Error(`Expected string message for ${key}`);
     return [key, value] as const;

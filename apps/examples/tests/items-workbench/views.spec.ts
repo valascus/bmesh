@@ -89,6 +89,24 @@ test("T-PX-38 R-PRO-38: a view is saved, marked when it changes, applied, overwr
   );
 });
 
+test("T-PX-38 R-PRO-38: another layout changes nothing of the default view, but a saved view has its own", async ({
+  page,
+}) => {
+  await open(page);
+  await expect(views(page)).toHaveText("View: Default view");
+  for (const layout of ["Split", "Stack"] as const) {
+    await openLayout(page, layout);
+    await settle(page);
+    await expect(views(page)).toHaveText("View: Default view");
+  }
+  await sortBy(page, "reference", { pane: "ledger" });
+  await expect(views(page)).toHaveText("View: Default view *");
+  await saveAs(page, "Two lists");
+  await expect(views(page)).toHaveText("View: Two lists");
+  await page.getByRole("radio", { name: "Standard" }).check();
+  await expect(views(page)).toHaveText("View: Two lists *");
+});
+
 test("T-PX-38 R-PRO-38: a change that is taken back is no change", async ({ page }) => {
   await open(page);
   await choose(page, "Notes", "Move right");

@@ -23,7 +23,7 @@ export const Popup = ({
     <Popover.Root open={open} onOpenChange={setOpen} modal="trap-focus">
       <Popover.Trigger data-bmesh-toolbar-trigger="">{label}</Popover.Trigger>
       <Popover.Portal container={container}>
-        <Popover.Positioner side="bottom" align="start" sideOffset={4} className="iw-popup">
+        <Popover.Positioner side="bottom" align="start" sideOffset={4}>
           <Popover.Popup data-bmesh-toolbar-popover="">
             <header>
               <Popover.Title>{title}</Popover.Title>

@@ -20,6 +20,7 @@ export {
 export { BMeshToolbarPopover } from "./toolbar-popover";
 export { DefaultBMeshToolbar } from "./grid-toolbar";
 export { BMeshSelectAllBanner } from "./select-all-banner";
+export { useFocusToGrid } from "./focus-grid";
 export { BMeshExportMenu, exportMenuMessageFallbacks } from "./exports/export-menu";
 export type { BMeshColumnHeaderControlsProps } from "./column-header-controls";
 export type { BMeshColumnFilterControlProps } from "./column-filter-control";
