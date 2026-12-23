@@ -335,8 +335,7 @@ describe("T-AG-13 money", () => {
   });
   it("numbers: a sum of floats is exact to the cent", async () => {
     // 2^53 is 90,071,992,547,409.92 in cents.
-    expect(await sumOf([90071992547409.93, 0.01, 0.01, 0.01, 0.01, 0.01])).toBe(
-      // The literal is stored as a number whose shortest text ends in .94.
+    expect(await sumOf([90071992547409.94, 0.01, 0.01, 0.01, 0.01, 0.01])).toBe(
       "ready 90,071,992,547,409.99",
     );
   });

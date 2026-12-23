@@ -21,10 +21,10 @@ const sumOf = (rows: readonly Payment[]): string => {
     .join(",");
 };
 
-const ACTS = [
-  ...["amount", "amount", "account", "account", "insert", "remove", "filter", "filter", "filter"],
-  ...["sort", "refresh", "stop", "retry", "apply", "invalidate", "search", "nothing", "save"],
-] as const;
+const ACTS = (
+  "amount amount account account insert remove filter filter filter " +
+  "sort refresh stop retry apply invalidate search nothing save"
+).split(" ");
 const SEEDS = 200;
 
 it.each([
