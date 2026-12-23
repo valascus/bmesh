@@ -78,7 +78,8 @@ const summary: SelectionSummary = {
 ## Export
 
 A server-side export resolves to an `AdapterExportResult` (`download` with `data`, or a queued
-`job`). `api.exportData` resolves to the richer `ExportDataResult`, adding `format` and `rowCount`.
+`job`). `Adapter.exportRows` may also return the bare file, as before. `api.exportData` resolves to the
+richer `ExportDataResult`, adding `format` and `rowCount`; a job has no `content` yet.
 
 ```ts
 const result: AdapterExportResult = { kind: "job", status: "queued", jobId: "exp-7" };

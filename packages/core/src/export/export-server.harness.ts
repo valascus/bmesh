@@ -79,7 +79,7 @@ export const exportServer = (rows: readonly Item[], options: ServerOptions = {})
     },
   };
   const tell = (patches: readonly Patch<Item>[]) => {
-    for (const observer of [...observers]) observer.onPatches?.(patches);
+    for (const observer of observers) observer.onPatches?.(patches);
   };
   const set = (next: Item[]) => {
     current = next;

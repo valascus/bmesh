@@ -16,6 +16,6 @@ We picked a split surface (string formatter in core, ReactNode renderer in shell
 ## Consequences
 
 - Finance cell renderers (`StatusBadge`, `Confidence`, `Delta`) ship as React components in `@bmesh/finance` (Phase 18); consumers register them via `customRenderers`.
-- Copy-as-TSV (Phase 4) uses `formatValue`; CSV export (Phase 15) does not. Excel export (Phase 15) may opt into `formatValue` via a per-export setting.
+- Copy-as-TSV (Phase 4) uses `formatValue`; CSV export (Phase 15) does not. **Amended (v2, D-29, INV-21):** with `cellCopy()` a copy has raw values (`copyValue`, else `exportValue`, else the label of a status, else the value). Without that option it still has the text on screen (DV-08-55). Excel export (Phase 15) may opt into `formatValue` via a per-export setting.
 - ARIA labels initially reuse the `formatValue` string; richer ARIA (e.g. "$1,234.56" announced as "one thousand two hundred…") is a Phase 4 addition without breaking compatibility.
 - The `currency` column type keeps `currency` as a required schema field; locale variants are layered through `numberFormat` overlay.
