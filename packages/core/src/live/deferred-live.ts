@@ -106,7 +106,10 @@ const countIn = ({ values, log, reread }: Pick<Waiting<unknown>, "reread"> & Siz
 const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): DeferredLive<TRow> => {
   const { ctx, fetch, groupTree, live, query, selection, store } = deps;
   /** The api without the option, from {@link DeferredLive.extend} on. */
-  let base: Pick<GridApi<TRow>, "clearHighlight" | "getLoadedRows" | "highlight" | "setCellRanges">;
+  let base: Pick<
+    GridApi<TRow>,
+    "clearHighlight" | "getLoadedRows" | "getScroll" | "highlight" | "setCellRanges"
+  >;
   const { getRowId } = ctx;
   const { changedHighlight = DEFAULT_HIGHLIGHT, maxPending = 5_000 } = options;
   const tasks = createTaskScope(ctx.scheduler);
@@ -125,6 +128,13 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   let frame = 0;
   /** The rows are being read as a newer list, because the user scrolled past the loaded ones. */
   let newer = false;
+  /**
+   * Where the view was when the grid last did that by itself. An adapter can give up the same page
+   * every time, and that tells nothing new: it is done once for each place that the user scrolls to.
+   * An insert, a delete or a move that comes since, and an apply or a refresh, make it another list. An
+   * invalidate does not: with it an adapter also says that it gives a page up.
+   */
+  let newerAt = NaN;
   let failed = false;
   /** An apply moved blocks, and their pages are read again: a row that one gives up is in another. */
   let confirming = false;
@@ -230,6 +240,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   // ─── What waits ──────────────────────────────────────────────────────────────
   const wait = (patch: LivePatch<TRow>, issued = stamp(), to = waiting): void => {
     if (isPositional(patch)) {
+      newerAt = NaN;
       if (to === waiting && !taken && !query.isGrouped() && !follows(patch)) certain = false;
       if (patch.kind === "row-delete") to.gone.add(patch.rowId);
       if (patch.kind === "row-insert") to.gone.delete(patch.rowId);
@@ -323,6 +334,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     told = [];
     cap = undefined;
     hidden = 0;
+    newerAt = NaN;
     return taken;
   };
   /** What was being read did not come: it waits again, and the next try reads all of it. */
@@ -674,7 +686,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
         ? isBlank(w.firstIndex, w.lastIndex)
         : isBlank(w.firstVisibleIndex, w.lastVisibleIndex)
     ) {
-      readNewer();
+      readNewerOnce();
     }
     return true;
   };
@@ -710,7 +722,17 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   const readNewer = (): void => {
     take();
     newer = true;
+    newerAt = base.getScroll().top;
     reread({ kind: "invalidate", source: "row", detail: "newer-list" });
+  };
+  const readNewerOnce = (): void => {
+    if (!(Math.abs(base.getScroll().top - newerAt) < 1)) readNewer();
+  };
+  // A view that follows its first row has not been scrolled by the user.
+  const { shifted } = fetch;
+  fetch.shifted = (delta) => {
+    newerAt += delta;
+    shifted(delta);
   };
 
   // ─── Applying ────────────────────────────────────────────────────────────────
@@ -836,14 +858,21 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
 
   /** How often in a row a refresh was read again because its pages were of different moments. */
   let mended = 0;
-  /** The row is here only as a refresh left it behind: that is the row of an older list. */
-  const isLeftBehind = (rowId: string): boolean => {
-    const cache = blocksNow();
-    const copies = cache
+  /**
+   * The row at `index` of a flat view is there only as a refresh left it behind: it is of an older list.
+   * What stands between the rows only moves them down, so a row above its own place is one that is kept
+   * on top.
+   */
+  const isLeftBehind = (rowId: string, index: number): boolean => {
+    const copies = fetch.blockCache
       .locate(rowId)
-      .filter(({ block }) => block.key.queryKey === cache.currentKey());
+      .filter(({ block }) => block.key.queryKey === fetch.blockCache.currentKey());
     return (
-      copies.length > 0 && copies.every(({ block }) => block.state === "stale" && !isOwn(block))
+      copies.length > 0 &&
+      copies.every(
+        ({ block, index: at }) =>
+          block.state === "stale" && !isOwn(block) && block.start + at <= index,
+      )
     );
   };
   /**
@@ -856,15 +885,20 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     const { rows, rowsStartIndex, viewport } = store.getSnapshot();
     const first = Math.floor(viewport.scrollTop / viewport.rowHeight) - rowsStartIndex;
     const last = first + Math.ceil(viewport.containerHeight / viewport.rowHeight);
-    const onScreen = rows.slice(Math.max(0, first), last);
+    const from = Math.max(0, first);
+    const onScreen = rows.slice(from, last);
+    const grouped = query.isGrouped();
     // Nothing at all, although the list has rows: the page was given up (an outdated cursor).
-    const size = query.isGrouped() ? sizeOf("root") : fetch.totals().known;
+    const size = grouped ? sizeOf("root") : fetch.totals().known;
     const hasGap =
       (onScreen.length === 0 && size !== 0) ||
-      onScreen.some((row) =>
-        row.kind === "placeholder" ? row.state === "loading" : isLeftBehind(row.rowId),
-      );
-    if (hasGap) readNewer();
+      onScreen.some((row, i) =>
+        row.kind === "placeholder"
+          ? row.state === "loading"
+          : !grouped && isLeftBehind(row.rowId, rowsStartIndex + from + i),
+      ) ||
+      (grouped && isBlank(rowsStartIndex + from, rowsStartIndex + from + onScreen.length - 1));
+    if (hasGap) readNewerOnce();
   };
   const settled = (): void => {
     if (!isAsking()) confirming = false;

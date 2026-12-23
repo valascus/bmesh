@@ -107,6 +107,7 @@ export interface DeferredLiveDeps<TRow> {
     | "hasData"
     | "outdateViews"
     | "refresh"
+    | "shifted"
     | "totals"
   >;
   readonly live: Pick<

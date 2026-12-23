@@ -208,6 +208,41 @@ describe("rows that a refresh did not read", () => {
     g.grid.destroy();
   });
 
+  // The same without a refresh before it: the rows were never loaded.
+  for (const pagination of ["cursor", "offset"] as const) {
+    for (const groupBy of [[], [{ field: "g" as const }]]) {
+      const view = `${pagination}, ${groupBy.length ? "grouped" : "flat"}`;
+      it(`${view}: rows that never came are asked for once for each place that the user scrolls to`, async () => {
+        const g = await openGrid(300, { live: deferredLive() }, pagination);
+        if (groupBy.length > 0) {
+          g.grid.setGroupBy(groupBy);
+          g.grid.expandAllGroups();
+          await g.clock.run(1_000);
+        }
+        const readsOf = async (act: () => unknown): Promise<number> => {
+          g.reasons.length = 0;
+          await act();
+          await g.clock.run(10_000);
+          const newer = g.reasons.length;
+          await g.clock.run(10_000);
+          expect(g.reasons).toHaveLength(newer); // at rest
+          return newer;
+        };
+        g.giveUpFrom(100);
+        const first = await readsOf(() => g.scroll(120));
+        expect(first).toBeGreaterThan(0);
+        expect(first).toBeLessThanOrEqual(12);
+        expect(g.grid.getSnapshot().live!.stale).toBe(true);
+        // A place of its own, and the app, are new reasons.
+        expect(await readsOf(() => g.scroll(130))).toBeGreaterThan(0);
+        g.giveUpFrom(Infinity);
+        expect(await readsOf(() => g.grid.retry())).toBeGreaterThan(0);
+        expect(g.screen()).not.toContain("placeholder");
+        g.grid.destroy();
+      });
+    }
+  }
+
   it("closed groups: none of them stays on screen", async () => {
     const name = (i: number): string => `g${String(i).padStart(3, "0")}`;
     const g = await openGrid(300, { live: deferredLive() }, "cursor", name);
