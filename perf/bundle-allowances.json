@@ -6,7 +6,7 @@
     "bCoreOnlyGzipBytes": 61440,
     "aTypicalGzipBytes": 112640,
     "productPageGzipBytes": 139264,
-    "productColumnsGzipBytes": 152368,
+    "columnPartsGzipBytes": 14626,
     "canaryReactGzipBytes": 3584,
     "canaryCoreGzipBytes": 512
   },

@@ -54,8 +54,11 @@ import { DueCell, msUntilNextMidnight, resolveDue } from "@bmesh/finance";
 const clock = { now: () => Date.now(), timeZone: "Europe/London" }; // injected, never read at module load
 <DueCell due="2026-12-15" clock={clock} />; // "Overdue · 15/12/2026", warning tone
 resolveDue({ due: "2026-12-15", clock }).sortValue; // "2026-12-15"
-setTimeout(refresh, msUntilNextMidnight(clock)); // re-render Due cells when the day rolls over
 ```
+
+Give the same `clock` to `useGridApi` and declare the column with [`usesClock: true`](../columns/#what-a-column-says):
+then the grid writes its cells again when the day changes. Outside a grid,
+`setTimeout(refresh, msUntilNextMidnight(clock))` does it.
 
 "Today" is the calendar date of `clock.now()` in `clock.timeZone`; a server `overdue` flag, when present,
 wins. `nextMidnight(clock)` and `msUntilNextMidnight(clock)` follow DST days of 23 or 25 hours. Value roles:

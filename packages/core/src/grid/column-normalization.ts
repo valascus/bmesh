@@ -1,17 +1,19 @@
 import { isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
 import type { AdapterResult } from "../adapter/errors";
-import { err, gridError, ok } from "../adapter/errors";
+import { invalid, ok } from "../adapter/errors";
 import type { ColumnOverlay, NormalizedColumn } from "./column-overlay";
 
 export interface NormalizeColumnsOptions<TRow> {
   schema: readonly ColumnDef<TRow>[];
   overlays: readonly ColumnOverlay<TRow>[];
-  stateRefs?: {
-    sortIds: readonly string[];
-    filterIds: readonly string[];
-    groupIds: readonly string[];
-    aggIds: readonly string[];
-  };
+  stateRefs?:
+    | {
+        sortIds: readonly string[];
+        filterIds: readonly string[];
+        groupIds: readonly string[];
+        aggIds: readonly string[];
+      }
+    | undefined;
 }
 
 export const normalizeColumns = <TRow>(
@@ -23,7 +25,7 @@ export const normalizeColumns = <TRow>(
   const schemaIds = new Set<string>();
   for (const col of schema) {
     if (schemaIds.has(col.id)) {
-      return err(gridError("validation", `Duplicate schema column id: ${col.id}`));
+      return invalid(`Duplicate schema column id: ${col.id}`);
     }
     schemaIds.add(col.id);
   }
@@ -32,7 +34,7 @@ export const normalizeColumns = <TRow>(
   const overlayById = new Map<string, ColumnOverlay<TRow>>();
   for (const ov of overlays) {
     if (overlayById.has(ov.id)) {
-      return err(gridError("validation", `Duplicate overlay column id: ${ov.id}`));
+      return invalid(`Duplicate overlay column id: ${ov.id}`);
     }
     overlayById.set(ov.id, ov);
   }
@@ -46,48 +48,27 @@ export const normalizeColumns = <TRow>(
     if (schemaIds.has(ov.id)) {
       // Overlay matches a schema column.
       if ((ov as { field?: unknown }).field !== undefined) {
-        return err(
-          gridError(
-            "validation",
-            `Overlay "${ov.id}" cannot redeclare field; field belongs to schema.`,
-          ),
-        );
+        return invalid(`Overlay "${ov.id}" cannot redeclare field; field belongs to schema.`);
       }
       if (ov.type !== undefined) {
-        return err(gridError("validation", `Overlay "${ov.id}" cannot override schema type.`));
+        return invalid(`Overlay "${ov.id}" cannot override schema type.`);
       }
       if ((ov as { filterOperators?: unknown }).filterOperators !== undefined) {
-        return err(
-          gridError("validation", `Overlay "${ov.id}" cannot override schema filterOperators.`),
-        );
+        return invalid(`Overlay "${ov.id}" cannot override schema filterOperators.`);
       }
     } else {
       // View-only entry.
       if (ov.type !== "actions" && ov.type !== "custom" && ov.type !== "selection") {
-        return err(
-          gridError(
-            "validation",
-            `View-only column "${ov.id}" must declare type: "actions" or "custom".`,
-          ),
-        );
+        return invalid(`View-only column "${ov.id}" must declare type: "actions" or "custom".`);
       }
       if ((ov as { field?: unknown }).field !== undefined) {
-        return err(
-          gridError("validation", `View-only column "${ov.id}" cannot reference a field.`),
-        );
+        return invalid(`View-only column "${ov.id}" cannot reference a field.`);
       }
       if (ov.type === "actions" && !ov.actions) {
-        return err(
-          gridError(
-            "validation",
-            `View-only actions column "${ov.id}" must declare an actions array.`,
-          ),
-        );
+        return invalid(`View-only actions column "${ov.id}" must declare an actions array.`);
       }
       if (ov.type === "custom" && !ov.valueGetter) {
-        return err(
-          gridError("validation", `View-only custom column "${ov.id}" must declare a valueGetter.`),
-        );
+        return invalid(`View-only custom column "${ov.id}" must declare a valueGetter.`);
       }
       viewOnly.push({
         kind: "view-only",
@@ -113,20 +94,9 @@ export const normalizeColumns = <TRow>(
 
   // 5. State reference validation: view-only columns cannot be referenced by query semantics.
   if (stateRefs) {
-    const referenced = [
-      ...stateRefs.sortIds,
-      ...stateRefs.filterIds,
-      ...stateRefs.groupIds,
-      ...stateRefs.aggIds,
-    ];
-    for (const id of referenced) {
+    for (const id of Object.values(stateRefs).flat()) {
       if (viewOnlyIds.has(id)) {
-        return err(
-          gridError(
-            "validation",
-            `Saved state references view-only column "${id}" in a query position.`,
-          ),
-        );
+        return invalid(`Saved state references view-only column "${id}" in a query position.`);
       }
     }
   }

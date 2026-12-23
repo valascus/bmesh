@@ -46,8 +46,6 @@ export interface DensityHost {
   subscribeDensity(listener: (density: ResolvedDensity) => void): () => void;
   setLook(look: Partial<LookValue>): AdapterResult<void>;
   getLook(): LookValue;
-  /** True once a look was set (by the prop or the setter); until then the theme's own look applies. */
-  isLookExplicit(): boolean;
   subscribeLook(listener: (look: LookValue) => void): () => void;
   /**
    * Installs the controlled-option guard (the shell's options channel). While `isControlled(name)`
@@ -60,9 +58,10 @@ export interface DensityHost {
   applyLook(look: Partial<LookValue>): AdapterResult<void>;
 }
 
+/** What the themes draw when nobody says anything else: stripes, and all lines. */
 export const DEFAULT_LOOK: LookValue = /* @__PURE__ */ Object.freeze({
-  banded: false,
-  lines: "horizontal",
+  banded: true,
+  lines: "all",
 });
 
 const LINES: readonly LookLines[] = ["horizontal", "all", "none"];
@@ -80,17 +79,16 @@ const controlledError = (name: DensityOption): AdapterResult<void> =>
     message: `"${name}" is controlled by the useGridApi option; the prop is the only writer. Leave it undefined to drive it from the API.`,
   });
 
+const HEIGHTS = ["rowHeight", "headerHeight", "groupRowHeight"] as const;
+
 const validateDensity = (density: DensityValue): AdapterResult<void> | undefined => {
-  if (!isPositiveFinite(density.rowHeight)) {
-    return err(gridError("validation", "density.rowHeight must be a positive finite number."));
-  }
-  if (density.headerHeight !== undefined && !isPositiveFinite(density.headerHeight)) {
-    return err(gridError("validation", "density.headerHeight must be a positive finite number."));
-  }
-  if (density.groupRowHeight !== undefined && !isPositiveFinite(density.groupRowHeight)) {
-    return err(gridError("validation", "density.groupRowHeight must be a positive finite number."));
-  }
-  return undefined;
+  const wrong = HEIGHTS.find(
+    (name) =>
+      (name === "rowHeight" || density[name] !== undefined) && !isPositiveFinite(density[name]),
+  );
+  return (
+    wrong && err(gridError("validation", `density.${wrong} must be a positive finite number.`))
+  );
 };
 
 const validateLook = (look: Partial<LookValue>): AdapterResult<void> | undefined => {
@@ -107,7 +105,6 @@ export const createDensityHost = <TRow>(api: GridApi<TRow>): DensityHost => {
   let explicit: DensityValue | undefined;
   let resolved: ResolvedDensity | undefined;
   let look: LookValue = DEFAULT_LOOK;
-  let lookExplicit = false;
   let guard: ((name: DensityOption) => boolean) | undefined;
   const densityListeners = new Set<(density: ResolvedDensity) => void>();
   const lookListeners = new Set<(look: LookValue) => void>();
@@ -132,11 +129,7 @@ export const createDensityHost = <TRow>(api: GridApi<TRow>): DensityHost => {
     // Through the Virtualizer: one recompute, anchor kept (INV-24), 0 fetches (INV-11).
     const applied = api.setViewport({ rowHeight: density.rowHeight });
     if (!applied.ok) return applied;
-    explicit = {
-      rowHeight: density.rowHeight,
-      ...(density.headerHeight !== undefined ? { headerHeight: density.headerHeight } : {}),
-      ...(density.groupRowHeight !== undefined ? { groupRowHeight: density.groupRowHeight } : {}),
-    };
+    explicit = { ...density };
     const before = resolved;
     const next = resolve();
     if (next !== before) for (const listener of densityListeners) listener(next);
@@ -150,11 +143,7 @@ export const createDensityHost = <TRow>(api: GridApi<TRow>): DensityHost => {
       banded: patch.banded ?? look.banded,
       lines: patch.lines ?? look.lines,
     };
-    const wasExplicit = lookExplicit;
-    lookExplicit = true;
-    if (next.banded === look.banded && next.lines === look.lines && wasExplicit) {
-      return ok(undefined);
-    }
+    if (deepValueEquals(next, look)) return ok(undefined);
     look = Object.freeze(next);
     for (const listener of lookListeners) listener(look);
     return ok(undefined);
@@ -175,7 +164,6 @@ export const createDensityHost = <TRow>(api: GridApi<TRow>): DensityHost => {
     },
     setLook: (patch) => (isControlled("look") ? controlledError("look") : applyLook(patch)),
     getLook: () => look,
-    isLookExplicit: () => lookExplicit,
     subscribeLook(listener) {
       lookListeners.add(listener);
       return () => {

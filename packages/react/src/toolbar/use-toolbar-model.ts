@@ -24,7 +24,7 @@ import {
   ungroupColumn,
 } from "../column-ui/column-actions";
 import { isSystemColumn, refusal } from "../column-ui/column-model";
-import { columnHeaderOf, columnTypeOf, visibleColumnsOf } from "../columns/column-facts";
+import { columnHeaderOf, columnTypeOf, fieldOf, visibleColumnsOf } from "../columns/column-facts";
 import { formatChipLabel } from "../filtering/format-chip-label";
 import { shallowEqual, useGridSelector, useSnapshotSelector } from "../hooks/use-grid-selector";
 import { readMessage } from "../i18n/read-message";
@@ -132,9 +132,6 @@ const canGroupBy = <TRow>(column: NormalizedColumn<TRow>): boolean =>
   !isSystemColumn(column) &&
   (column.column.groupable ?? !["currency", "custom"].includes(columnTypeOf(column)));
 
-const fieldOf = <TRow>(column: NormalizedColumn<TRow>): string | undefined =>
-  column.kind === "schema" && "field" in column.column ? column.column.field : undefined;
-
 /** The grids that write a file now: one at a time, whoever asks. */
 const exporting = new WeakSet<object>();
 
@@ -210,7 +207,9 @@ export const useToolbarModel = <TRow>(
     api.setFilterSlot(slot as FilterSlotName, undefined);
   /** A sort can name the column instead of its field. */
   const sortFieldOf = (columnId: string): Field<TRow> =>
-    api.getState().sort?.find(({ field }) => field === columnId)?.field ?? levelField(columnId);
+    api.getState().sort?.find(({ field }) => field === columnId)?.field ??
+    api._sortField(columnId) ??
+    levelField(columnId);
   const acts = {
     clearAll: () => {
       setDraft(undefined);
@@ -290,6 +289,7 @@ export const useToolbarModel = <TRow>(
   const byField = (field: string): ToolbarGroupColumn => {
     const column =
       columns.find((candidate) => fieldOf(candidate) === field) ??
+      columns.find(({ id }) => api._sortField(id) === field) ??
       columns.find(({ id }) => id === field);
     return column ? named(column) : { columnId: field, label: field };
   };

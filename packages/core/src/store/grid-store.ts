@@ -10,8 +10,8 @@
  * `createGridStoreApi` holds the store-owned `GridApi` fragment: the `subscribe*` methods,
  * `focusCell`, `highlight`/`clearHighlight` and the `_notify*`/`_ack*` internals.
  */
-import { err, gridError, ok } from "../adapter/errors";
-import type { NormalizedColumn } from "../grid/column-overlay";
+import { err, gridError, invalid, ok } from "../adapter/errors";
+import type { ColumnLayoutState } from "../grid/column-layout";
 import type { GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import { reduceQueryState, type LastGoodSnapshot } from "../grid/grid-state-machine";
@@ -21,6 +21,7 @@ import type { GridEventChannels } from "../grid/internal/events";
 import type { ApiFragment, GridStore } from "../grid/internal/seams";
 import type { Scheduler } from "../grid/scheduler";
 import { createListeners, createSubscriptionsStore } from "../grid/subscriptions";
+import { visibleColumnIdsOf } from "./row-state";
 
 export interface CreateGridStoreOptions<TRow> {
   readonly initial: GridSnapshot<TRow>;
@@ -166,7 +167,7 @@ export interface GridStoreApiDeps<TRow> {
   isDestroyed(): boolean;
   /** Whether `rowId` is a data row, loaded or still loading (focusCell's precondition). */
   hasRow(rowId: string): boolean;
-  visibleColumns(): readonly NormalizedColumn<TRow>[];
+  columnLayout(): ColumnLayoutState<TRow>;
 }
 
 export const createGridStoreApi = <TRow>(
@@ -194,17 +195,12 @@ export const createGridStoreApi = <TRow>(
     focusCell(rowId, columnId, hasFocus) {
       if (isDestroyed()) return err(gridError("lifecycle", "Grid has been destroyed."));
       if (!deps.hasRow(rowId)) {
-        return err(
-          gridError("validation", `focusCell: row "${rowId}" is not in the loaded window.`),
-        );
+        return invalid(`focusCell: row "${rowId}" is not in the loaded window.`);
       }
-      const visibleColumns = deps.visibleColumns();
-      let resolvedColumnId = columnId;
-      if (!resolvedColumnId) resolvedColumnId = visibleColumns[0]?.id;
-      if (!resolvedColumnId || !visibleColumns.some((column) => column.id === resolvedColumnId)) {
-        return err(
-          gridError("validation", `focusCell: column "${resolvedColumnId ?? ""}" is not visible.`),
-        );
+      const visible = visibleColumnIdsOf(deps.columnLayout());
+      const resolvedColumnId = columnId || visible[0];
+      if (!resolvedColumnId || !visible.includes(resolvedColumnId)) {
+        return invalid(`focusCell: column "${resolvedColumnId ?? ""}" is not visible.`);
       }
       const focusedCell = { rowId, columnId: resolvedColumnId };
       store.update((s) => ({

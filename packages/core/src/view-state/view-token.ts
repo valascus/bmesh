@@ -209,6 +209,8 @@ export interface ViewTokenContext {
   readonly lockVisible: ReadonlySet<string>;
   /** Minimum column width in px: a narrower width in a token is ignored. */
   readonly minWidth: number;
+  /** Columns whose definition says `hidden`: a token that does not name one leaves it hidden. */
+  readonly hidden?: readonly string[];
 }
 
 const malformed = (message: string): AdapterResult<never> =>
@@ -355,7 +357,9 @@ const decodeToken = (
   // Hidden: a lockVisible column is never hidden by a token.
   const hiddenIds = decodeIds(items("h"));
   if (!hiddenIds) return malformed("bad hidden segment.");
-  const hidden: string[] = [];
+  const hidden = (ctx.hidden ?? []).filter(
+    (id) => known.has(id) && !orderIds.includes(id) && !hiddenIds.includes(id),
+  );
   for (const id of hiddenIds) {
     if (!isKnown("hidden", id) || hidden.includes(id)) continue;
     if (ctx.lockVisible.has(id)) dropped.push({ facet: "hidden", ref: id, widensResult: false });

@@ -53,8 +53,11 @@ export default defineConfig(async () => ({
           [
             "babel-plugin-react-compiler",
             {
+              // What the published dist compiles, and the reference page as the examples app does.
               sources: (file: string) =>
-                file.replaceAll("\\", "/").includes("/packages/react/src/"),
+                /\/(packages\/react\/src|examples\/items-workbench)\//.test(
+                  file.replaceAll("\\", "/"),
+                ),
             },
           ],
         ],
@@ -73,6 +76,9 @@ export default defineConfig(async () => ({
       { find: /^react\/jsx-runtime$/, replacement: here("./node_modules/react/jsx-runtime.js") },
       { find: /^react-dom$/, replacement: here("./node_modules/react-dom/index.js") },
       { find: "@bmesh/adapter-kit", replacement: fromRoot("packages/adapter-kit/src/index.ts") },
+      { find: "@bmesh/base-ui", replacement: fromRoot("packages/base-ui/src/index.ts") },
+      { find: "@bmesh/multi-grid", replacement: fromRoot("packages/multi-grid/src/index.ts") },
+      { find: "@bmesh/finance", replacement: fromRoot("packages/finance/src/index.ts") },
       { find: "@bmesh/react/styles.css", replacement: fromRoot("packages/react/src/styles.css") },
       { find: "@bmesh/react", replacement: fromRoot("packages/react/src/index.ts") },
       { find: "@bmesh/core/testing", replacement: fromRoot("packages/core/src/testing/index.ts") },
@@ -94,6 +100,7 @@ export default defineConfig(async () => ({
       input: {
         bmesh: here("./perf/bmesh.html"),
         "finance-split": here("./perf/finance-split.html"),
+        "items-prototype": here("./perf/items-prototype.html"),
         ...(hasOtherGrid && !profiling ? { othergrid: here("./perf/othergrid.html") } : {}),
       },
     },

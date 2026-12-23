@@ -128,10 +128,13 @@ describe("toolbar parts", () => {
 
     fireEvent.click(button("Customise"));
     fireEvent.click(await screen.findByRole("radio", { name: "Comfortable" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Banded rows" }));
+    // T-CP-38: checked from the start, as the rows are striped, so the first click changes something.
+    const banded = screen.getByRole<HTMLInputElement>("checkbox", { name: "Banded rows" });
+    expect(banded.checked).toBe(true);
+    fireEvent.click(banded);
     await settle();
     expect(api.getSnapshot().viewport.rowHeight).toBe(40);
-    expect(document.querySelector(".bmesh-root")?.getAttribute("data-look-banded")).toBe("true");
+    expect(document.querySelector(".bmesh-root")?.getAttribute("data-look-banded")).toBe("false");
   });
 
   it("T-CP-20 the sort is shown, turned round and taken away, also of a hidden column", async () => {

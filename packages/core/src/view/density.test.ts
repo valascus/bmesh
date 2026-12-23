@@ -129,13 +129,15 @@ describe("densityOf (P2 stream d)", () => {
     const off = density.subscribeLook(() => {
       calls += 1;
     });
-    expect(density.isLookExplicit()).toBe(false);
-    density.setLook({ banded: true });
-    density.setLook({ banded: true });
-    density.setLook({ lines: "horizontal" });
+    // What the themes draw: saying it changes nothing.
+    expect(density.getLook()).toEqual({ banded: true, lines: "all" });
+    density.setLook({ banded: true, lines: "all" });
+    expect(calls).toBe(0);
+    density.setLook({ banded: false });
+    density.setLook({ banded: false });
+    density.setLook({ lines: "all" });
     off();
     expect(calls).toBe(1);
-    expect(density.isLookExplicit()).toBe(true);
     h.destroy();
   });
 });

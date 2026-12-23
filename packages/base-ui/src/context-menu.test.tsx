@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GridApi, RowAction } from "@bmesh/core";
-import type { OpenContextMenu } from "@bmesh/react";
+import { InMemoryAdapter, type GridApi, type RowAction } from "@bmesh/core";
+import { useGridApi, type OpenContextMenu } from "@bmesh/react";
 import { BMeshContextMenu } from "./context-menu";
 
 interface Row {
@@ -28,6 +28,52 @@ describe("BMeshContextMenu", () => {
     );
     screen.getByRole("menuitem", { name: "Open" }).click();
     expect(onClick).toHaveBeenCalled();
+  });
+
+  it("leaves out what is not for the row, and does not run what the row refuses", () => {
+    const onClick = vi.fn();
+    const action = { scope: "row" as const, onClick };
+    const actions: RowAction<Row>[] = [
+      { ...action, id: "split", label: "Split", disabled: (row) => row.id === "a" },
+      { ...action, id: "merge", label: "Merge", visible: (row) => row.id !== "a" },
+    ];
+    const show = (resolve: () => readonly RowAction<Row>[]) =>
+      render(
+        <BMeshContextMenu api={api} menu={menu} close={vi.fn()} resolveRowActions={resolve} />,
+      );
+    show(() => actions);
+    const split = screen.getByRole("menuitem", { name: "Split" });
+    expect(split.getAttribute("aria-disabled")).toBe("true");
+    split.click();
+    expect(onClick).not.toHaveBeenCalled();
+    expect(screen.queryByRole("menuitem", { name: "Merge" })).toBeNull();
+    cleanup();
+    // A row without actions gets no empty menu.
+    show(() => []);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("opens in the container of the grid's popups, where its theme is", () => {
+    const container = document.body.appendChild(document.createElement("div"));
+    const adapter = new InMemoryAdapter<Row>({
+      rows: [],
+      columns: [{ id: "id", field: "id", type: "string" }],
+      getRowId: (r) => r.id,
+    });
+    const { result } = renderHook(() =>
+      useGridApi<Row>({ adapter, getRowId: (r) => r.id, portalContainer: container }),
+    );
+    vi.spyOn(result.current, "getRow").mockReturnValue({ id: "a" });
+    render(
+      <BMeshContextMenu
+        api={result.current}
+        menu={menu}
+        close={vi.fn()}
+        resolveRowActions={() => [{ id: "a", label: "A", scope: "row", onClick: vi.fn() }]}
+      />,
+    );
+    expect(container.contains(screen.getByRole("menu"))).toBe(true);
+    container.remove();
   });
 
   it("gates a requiresConfirm action on requestConfirm before running it", async () => {

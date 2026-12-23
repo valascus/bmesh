@@ -96,7 +96,9 @@ export const BMeshToolbar = <TRow,>({
     // Until a Shift-range is known, an action would run on the rows from before it.
     resolveBulkAction: (action) => {
       const state = resolveBulkActionState(action, snapshot.selection, ctxRow);
-      return snapshot.resolving ? { ...state, disabled: true } : state;
+      return snapshot.resolving && !state.disabled
+        ? { visible: state.visible, disabled: true }
+        : state;
     },
     isBulkActionPending: (actionId) => runner.isPending(actionId),
   };

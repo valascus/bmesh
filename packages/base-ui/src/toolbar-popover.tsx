@@ -5,7 +5,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { keepFocus } from "./keep-focus";
 import { directionOf, type Direction } from "./use-header-menu";
 
-interface ToolbarPopoverProps<TRow> {
+export interface BMeshToolbarPopoverProps<TRow> {
   api: GridApi<TRow>;
   /** Content of the button. */
   label: ReactNode;
@@ -16,16 +16,15 @@ interface ToolbarPopoverProps<TRow> {
 }
 
 /**
- * A button and its dialog: focus trapped inside, also when an act takes the focused control away, and
- * back on the button afterwards. Open or closed is
- * its own state, so nothing of the grid renders with it (T-RN-08).
+ * A button and its dialog, as every part of the toolbar has them, for one of the app: focus trapped inside, also when an act takes the focused control away, and
+ * back on the button afterwards. Open or closed is its own state, so nothing of the grid renders with it (T-RN-08).
  */
-export const ToolbarPopover = <TRow,>({
+export const BMeshToolbarPopover = <TRow,>({
   api,
   label,
   title,
   children,
-}: ToolbarPopoverProps<TRow>) => {
+}: BMeshToolbarPopoverProps<TRow>) => {
   const format = useGridMessages(api);
   const portalContainer = usePortalContainer(api);
   const triggerRef = useRef<HTMLButtonElement | null>(null);

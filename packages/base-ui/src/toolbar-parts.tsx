@@ -1,8 +1,9 @@
-import type { GridApi, LookValue } from "@bmesh/core";
-import { useGridMessages, type ToolbarModel } from "@bmesh/react";
+import type { ColumnFilterValue, GridApi, LookValue } from "@bmesh/core";
+import { listColumns, useGridMessages, useGridSelector, type ToolbarModel } from "@bmesh/react";
 import { useId } from "react";
+import { useFocusToGrid } from "./focus-grid";
 import { keepFocus } from "./keep-focus";
-import { ToolbarPopover } from "./toolbar-popover";
+import { BMeshToolbarPopover } from "./toolbar-popover";
 
 /** The parts share one `useToolbarModel(api)`, so the app composes them in any order (D-14). */
 export interface BMeshToolbarPartProps<TRow> {
@@ -35,6 +36,17 @@ const RemoveButton = ({ name, onRemove }: { name: string; onRemove: () => void }
   </button>
 );
 
+/** "Clear filters" on its own: there while any filter or a search is active. The grid gets the focus. */
+export const BMeshToolbarClearFilters = <TRow,>({ api, model }: BMeshToolbarPartProps<TRow>) => {
+  const format = useGridMessages(api);
+  const ref = useFocusToGrid(api);
+  return model.filters.isActive ? (
+    <button ref={ref} type="button" data-bmesh-toolbar-clear="" onClick={model.filters.clearAll}>
+      {format("toolbar.clear")}
+    </button>
+  ) : null;
+};
+
 /** How many filters there are; its dialog takes them away one by one. */
 export const BMeshToolbarFilters = <TRow,>({ api, model }: BMeshToolbarPartProps<TRow>) => {
   const format = useGridMessages(api);
@@ -45,7 +57,7 @@ export const BMeshToolbarFilters = <TRow,>({ api, model }: BMeshToolbarPartProps
       : format("toolbar.filters", { count: filters.count }, filters.count);
   return (
     <span ref={keepFocus} data-bmesh-toolbar-filters="" style={{ display: "contents" }}>
-      <ToolbarPopover api={api} label={label} title={label}>
+      <BMeshToolbarPopover api={api} label={label} title={label}>
         <ul role="list">
           {filters.items.map(({ id, label: name, clear }) => (
             <li key={id}>
@@ -57,7 +69,7 @@ export const BMeshToolbarFilters = <TRow,>({ api, model }: BMeshToolbarPartProps
             </li>
           ))}
         </ul>
-      </ToolbarPopover>
+      </BMeshToolbarPopover>
       {filters.isActive ? (
         <button type="button" onClick={filters.clearAll}>
           {format("toolbar.clear")}
@@ -73,7 +85,7 @@ export const BMeshToolbarSort = <TRow,>({ api, model }: BMeshToolbarPartProps<TR
   const { levels, setDirection, remove } = model.sorting;
   const title = format("toolbar.sort");
   return (
-    <ToolbarPopover
+    <BMeshToolbarPopover
       api={api}
       label={levels.length === 0 ? title : `${title}: ${levels.map((l) => l.label).join(", ")}`}
       title={title}
@@ -104,7 +116,7 @@ export const BMeshToolbarSort = <TRow,>({ api, model }: BMeshToolbarPartProps<TR
         })}
       </ol>
       {levels.length === 0 ? <p>{format("toolbar.noSort")}</p> : null}
-    </ToolbarPopover>
+    </BMeshToolbarPopover>
   );
 };
 
@@ -114,7 +126,7 @@ export const BMeshToolbarGroups = <TRow,>({ api, model }: BMeshToolbarPartProps<
   const { levels, available, add, remove } = model.grouping;
   const title = format("toolbar.addGroup");
   return (
-    <ToolbarPopover
+    <BMeshToolbarPopover
       api={api}
       label={levels.length === 0 ? title : `${title}: ${levels.map((l) => l.label).join(", ")}`}
       title={title}
@@ -136,7 +148,7 @@ export const BMeshToolbarGroups = <TRow,>({ api, model }: BMeshToolbarPartProps<
         ))}
       </ul>
       {levels.length + available.length === 0 ? <p>{format("toolbar.noGroups")}</p> : null}
-    </ToolbarPopover>
+    </BMeshToolbarPopover>
   );
 };
 
@@ -159,7 +171,7 @@ export const BMeshToolbarCustomise = <TRow,>({
   const { look } = model;
   const title = format("toolbar.customise");
   return (
-    <ToolbarPopover api={api} label={title} title={title}>
+    <BMeshToolbarPopover api={api} label={title} title={title}>
       <fieldset disabled={look.isDensityControlled}>
         <legend>{format("toolbar.density")}</legend>
         {(["compact", "normal", "comfortable"] as const).map((name) => (
@@ -196,6 +208,63 @@ export const BMeshToolbarCustomise = <TRow,>({
           {format("toolbar.banded")}
         </label>
       </fieldset>
-    </ToolbarPopover>
+    </BMeshToolbarPopover>
+  );
+};
+
+export interface BMeshToolbarColumnFilterProps<TRow> {
+  api: GridApi<TRow>;
+  columnId: string;
+  /** What can be ticked, in this order. */
+  values: readonly { readonly value: ColumnFilterValue; readonly label: string }[];
+  /** Default: the header of the column. */
+  label?: string;
+}
+
+/**
+ * A chip for the values of one column, such as a status: ticks write its column filter (`in`), so the
+ * chips, the Filters part and saved views know it too. "Status: Open", or "Status: 2" for more.
+ */
+export const BMeshToolbarColumnFilter = <TRow,>({
+  api,
+  columnId,
+  values,
+  label = listColumns(api).find(({ id }) => id === columnId)?.label ?? columnId,
+}: BMeshToolbarColumnFilterProps<TRow>) => {
+  const format = useGridMessages(api);
+  const filter = useGridSelector(api, () => api.getState().columnFilters?.[columnId]);
+  const chosen: readonly ColumnFilterValue[] =
+    filter?.op === "in" ? filter.values : filter?.op === "eq" ? [filter.value] : [];
+  const toggle = (value: ColumnFilterValue): void => {
+    const all = [...values.map((option) => option.value), ...chosen];
+    // In the order of the list; a value that a view brought and the list lacks stays.
+    const next = [...new Set(all)].filter((one) => chosen.includes(one) !== (one === value));
+    api.setColumnFilter(columnId, next.length === 0 ? null : { op: "in", values: next });
+  };
+  const [only] = chosen;
+  const value =
+    chosen.length === 1
+      ? (values.find((option) => option.value === only)?.label ?? String(only))
+      : chosen.length;
+  return (
+    <BMeshToolbarPopover
+      api={api}
+      label={chosen.length === 0 ? label : format("toolbar.columnFilter", { label, value })}
+      title={label}
+    >
+      <fieldset>
+        <legend className="bmesh-visually-hidden">{label}</legend>
+        {values.map((option) => (
+          <label key={String(option.value)}>
+            <input
+              type="checkbox"
+              checked={chosen.includes(option.value)}
+              onChange={() => toggle(option.value)}
+            />
+            {option.label}
+          </label>
+        ))}
+      </fieldset>
+    </BMeshToolbarPopover>
   );
 };

@@ -20,7 +20,7 @@
  *   the fetch scheduler merges every reason of a frame into one plan (E-8, T-FD-09).
  */
 import { viewFacets } from "./view-facets";
-import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
+import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type {
   AggregationClause,
   FilterExpr,
@@ -38,7 +38,7 @@ import {
 } from "../filtering/column-filter-model";
 import { processColumnFilters, type ColumnFilterWarning } from "../filtering/column-filter-process";
 import type { NormalizedColumn } from "../grid/column-overlay";
-import { GridConfigError, valueOrThrow } from "../grid/grid-config-error";
+import { valueOrThrow } from "../grid/grid-config-error";
 import type { FilterChangeOptions, GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import type { SavedGridState } from "../grid/grid-state";
@@ -160,7 +160,7 @@ export interface QueryControllerDeps<TRow> {
   readonly ctx: GridContext<TRow>;
   readonly columns: Pick<
     ColumnValuesModule<TRow>,
-    "columns" | "byId" | "knownIds" | "columnsState" | "normalizeFor"
+    "columns" | "byId" | "columnsState" | "normalizeFor"
   >;
   readonly surface?: QuerySurface<TRow> | undefined;
   /** The query region's frames and timers (the debounce). */
@@ -216,12 +216,9 @@ export const createQueryController = <TRow>(
   // whole restore (no sub-predicate surgery) rather than dropping it — dropping a predicate
   // silently broadens a financial dataset. (Live column-schema drift after load still drops.)
   if (initialState?.columnFilters !== undefined) {
-    const knownInitialIds = columns.knownIds();
-    const unknown = Object.keys(initialState.columnFilters).find((id) => !knownInitialIds.has(id));
+    const unknown = Object.keys(initialState.columnFilters).find((id) => !columns.byId(id));
     if (unknown !== undefined) {
-      throw new GridConfigError(
-        gridError("validation", `Saved state references unknown column "${unknown}".`),
-      );
+      valueOrThrow(invalid(`Saved state references unknown column "${unknown}".`));
     }
   }
   const { surface } = deps;
@@ -352,7 +349,7 @@ export const createQueryController = <TRow>(
       selection: EMPTY_SELECTION_STATE,
     });
     const verify = columns.normalizeFor(ctx.schema(), refs);
-    if (!verify.ok) return err(verify.error);
+    if (!verify.ok) return verify;
     return ok(undefined);
   };
 
@@ -445,14 +442,11 @@ export const createQueryController = <TRow>(
         const normalizedModel = normalizeColumnFilterModel(model);
         if (normalizedModel) {
           const column = columns.byId(columnId);
-          if (!column) return err(gridError("validation", `Column "${columnId}" does not exist.`));
+          if (!column) return invalid(`Column "${columnId}" does not exist.`);
           const operators = getColumnFilterOperators({ column, capabilities: ctx.capabilities() });
           if (!operators.includes(normalizedModel.op)) {
-            return err(
-              gridError(
-                "validation",
-                `Column filter operator "${normalizedModel.op}" is not supported for column "${columnId}".`,
-              ),
+            return invalid(
+              `Column filter operator "${normalizedModel.op}" is not supported for column "${columnId}".`,
             );
           }
           nextFilters[columnId] = normalizedModel;

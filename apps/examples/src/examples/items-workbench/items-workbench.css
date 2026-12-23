@@ -1,0 +1,203 @@
+/* The reference page "Items". Colors are the tokens of the theme. */
+.iw-page {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) 48px auto;
+  /* The list of the examples stands above it. */
+  block-size: max(calc(100vh - 212px), 560px);
+  overflow: hidden;
+  background: var(--bmesh-color-surface);
+  color: var(--bmesh-color-text);
+  font-family: var(--bmesh-font-family);
+  font-size: var(--bmesh-font-size);
+}
+.iw-header,
+.iw-toolbar,
+.iw-demo,
+.iw-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+}
+.iw-header {
+  border-block-end: 1px solid var(--bmesh-color-border);
+}
+.iw-header h1 {
+  margin: 0;
+  font-size: 18px;
+}
+.iw-page button,
+.iw-page select,
+.iw-page input:not([type="checkbox"], [type="radio"]),
+.iw-popup button,
+.iw-popup select,
+.iw-popup input:not([type="checkbox"], [type="radio"]) {
+  color: inherit;
+  font: inherit;
+}
+.iw-page
+  :is(.iw-header, .iw-toolbar, .iw-demo, .iw-bulk, .iw-panel, .iw-chips, .iw-banner, .iw-state)
+  :is(button, select),
+.iw-popup :is(button, select, input:not([type="checkbox"], [type="radio"])) {
+  min-block-size: 28px;
+  padding-inline: 8px;
+  background: var(--bmesh-color-surface);
+  border: 1px solid var(--bmesh-color-border);
+  border-radius: 4px;
+}
+.iw-toolbar input[type="search"] {
+  inline-size: 160px;
+  min-block-size: 28px;
+  box-sizing: border-box;
+  background: var(--bmesh-color-surface);
+  border: 1px solid var(--bmesh-color-border);
+  border-radius: 4px;
+}
+.iw-page button[aria-disabled="true"],
+.iw-page button:disabled {
+  color: var(--bmesh-color-muted);
+}
+.iw-spacer {
+  flex: 1 1 0;
+}
+
+.iw-layout {
+  display: grid;
+  min-block-size: 0;
+  gap: 8px;
+}
+.iw-layout-split {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+.iw-layout-stack {
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+.iw-pane {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+.iw-pane > .bmesh-root {
+  flex: 1 1 0;
+}
+.iw-pane > .bmesh-root > .bmesh {
+  flex: 1 1 0;
+}
+.iw-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0 12px 6px;
+  list-style: none;
+}
+.iw-chips li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline-start: 8px;
+  background: var(--bmesh-tone-neutral-bg);
+  color: var(--bmesh-tone-neutral-fg);
+  border-radius: 4px;
+}
+.iw-chips li button {
+  border: 0;
+  background: transparent;
+}
+.iw-banner {
+  padding-inline: 12px;
+}
+.iw-state {
+  padding: 24px;
+  text-align: center;
+}
+
+.iw-bulk-place {
+  border-block-start: 1px solid var(--bmesh-color-border);
+}
+.iw-bulk {
+  flex-wrap: nowrap;
+  justify-content: center;
+}
+.iw-bulk [data-testid="variance"] {
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+}
+.iw-bulk [data-stale] {
+  color: var(--bmesh-color-muted);
+}
+.iw-demo {
+  border-block-start: 1px dashed var(--bmesh-color-border);
+}
+.iw-toast {
+  position: absolute;
+  inset-block-end: 100px;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+}
+.iw-toast:not(:empty) {
+  padding: 8px 12px;
+  background: var(--bmesh-color-text);
+  color: var(--bmesh-color-surface);
+  border-radius: 4px;
+}
+.iw-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.iw-panel {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: 0;
+  z-index: 10;
+  inline-size: 340px;
+  box-sizing: border-box;
+  padding: 12px 16px;
+  overflow-y: auto;
+  background: var(--bmesh-color-surface);
+  border-inline-start: 1px solid var(--bmesh-color-border);
+  box-shadow: 0 0 16px color-mix(in srgb, currentcolor 18%, transparent);
+}
+.iw-panel header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.iw-panel h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.iw-panel dl {
+  display: grid;
+  gap: 8px;
+}
+.iw-panel dt {
+  color: var(--bmesh-color-muted);
+}
+.iw-panel dd {
+  margin: 0;
+}
+
+.iw-popup {
+  z-index: 20;
+}
+.iw-popup form,
+.iw-popup fieldset,
+.iw-range {
+  display: grid;
+  gap: 4px;
+}
+.iw-popup code {
+  overflow-wrap: anywhere;
+}
+.iw-popup small[role="alert"] {
+  color: var(--bmesh-tone-danger-fg);
+}

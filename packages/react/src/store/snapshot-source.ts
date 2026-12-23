@@ -10,7 +10,7 @@
  * - scroll: notified when `viewport.scrollTop/scrollLeft` change.
  *
  * Facets that land in later phases report documented defaults:
- * `openRowId` undefined, `density` from the snapshot row height, `look` banded/horizontal.
+ * `openRowId` undefined, `density` from the snapshot row height.
  * Row state: `open` false, `editing` false, `band` "data".
  *
  * Every getter is consistent with the current snapshot; a channel notifies when its value differs
@@ -20,6 +20,7 @@
 import {
   computeRenderRowMetrics,
   createRowStateChannel,
+  densityOf,
   type GridApi,
   type GridSnapshot,
   type LiveState,
@@ -181,7 +182,9 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       get filterSlots() {
         return api.getFilterSlots();
       },
-      look: DEFAULT_LOOK,
+      get look() {
+        return densityOf(api).getLook();
+      },
       totals: snapshot.totals,
       live: snapshot.live ?? NOT_DEFERRED,
       drafts: snapshot.drafts ?? NO_DRAFTS,
@@ -285,7 +288,10 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       seen = selectorSnapshot = undefined; // publications went by unheard
       unsubscribeApi = api.subscribe(onSnapshot, { render: true });
       // An open-row change re-publishes row state (only the old and new open rows re-render).
-      unsubscribeOpenRow = interactionOf(api).subscribeOpenRow(onSnapshot);
+      unsubscribeOpenRow = interactionOf(api).subscribeOpenRow(() => {
+        selectorState = undefined; // it has the open row, and there is no new snapshot
+        onSnapshot();
+      });
     }
     let active = true;
     return () => {
@@ -328,7 +334,6 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
   };
 };
 
-const DEFAULT_LOOK = /* @__PURE__ */ Object.freeze({ banded: false, lines: "horizontal" as const });
 /** The live state of a grid without the `live` option. */
 export const NOT_DEFERRED: LiveState = {
   mode: "apply",

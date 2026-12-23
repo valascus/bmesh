@@ -248,6 +248,18 @@ describe("gridSourceOf (snapshot adapter)", () => {
     off();
   });
 
+  it("tells the selectors when a row is opened or closed", async () => {
+    const { api } = await startedGrid();
+    const source = gridSourceOf(api);
+    const seen: (string | undefined)[] = [];
+    const off = source.subscribeChrome(() => seen.push(source.getSelectorState().openRowId));
+    interactionOf(api).setOpenRow("1");
+    interactionOf(api).setOpenRow("2");
+    interactionOf(api).setOpenRow(undefined);
+    expect(seen).toEqual(["1", "2", undefined]);
+    off();
+  });
+
   it("derives one GridSelectorState per snapshot, with documented defaults for later facets", async () => {
     const { api, scheduler } = await startedGrid();
     const source = gridSourceOf(api);

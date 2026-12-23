@@ -18,6 +18,24 @@ test("renders row actions and runs a bulk action with no axe violations", async 
   expect(exemptBodyScroller(results.violations)).toEqual([]);
 });
 
+test("T-CP-39 the active cell gets the focus when the bulk bar goes away with it", async ({
+  page,
+}) => {
+  await page.goto("/?example=actions");
+  const cell = page.locator("[data-bmesh-row-id]").nth(2).locator('[role="gridcell"]').first();
+  await cell.click();
+  const clear = page.locator(".bmesh-bulk-clear");
+  await clear.focus();
+  await page.keyboard.press("Enter");
+  await expect(clear).toHaveCount(0);
+  await expect(cell).toBeFocused();
+  // The keys act there at once.
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    page.locator("[data-bmesh-row-id]").nth(3).locator('[role="gridcell"]').first(),
+  ).toBeFocused();
+});
+
 // D-22 / §8.17.5: `contextMenuSelection: "preserve"` is the default, so a right-click opens the
 // row menu and never changes the selection (E-69: it must not wipe a selection).
 test("right-click opens the context menu and preserves the selection", async ({ page }) => {

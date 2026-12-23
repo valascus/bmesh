@@ -68,10 +68,9 @@ export const attachTruncationTooltip = <TRow>(
     clearGrace();
     tooltipHovered = false;
     armedCell = undefined;
-    if (tooltip !== undefined) {
-      tooltip.remove();
-      tooltip = undefined;
-    }
+    doc.removeEventListener("keydown", onKeyDown, true);
+    tooltip?.remove();
+    tooltip = undefined;
   };
 
   const textOf = (cell: HTMLElement): string => {
@@ -109,6 +108,8 @@ export const attachTruncationTooltip = <TRow>(
     });
     container.appendChild(element);
     tooltip = element;
+    // Of the page: the pointer opens it wherever the focus is.
+    doc.addEventListener("keydown", onKeyDown, true);
   };
 
   const arm = (cell: HTMLElement): void => {
@@ -147,7 +148,7 @@ export const attachTruncationTooltip = <TRow>(
     if (!tooltipHovered) close();
   };
   const onKeyDown = (event: Event): void => {
-    if ((event as KeyboardEvent).key !== "Escape" || tooltip === undefined) return;
+    if ((event as KeyboardEvent).key !== "Escape") return;
     // Dismissible (WCAG 1.4.13): consume the Escape so it neither clears the range nor moves focus.
     event.stopImmediatePropagation();
     event.preventDefault();
@@ -159,7 +160,6 @@ export const attachTruncationTooltip = <TRow>(
     ["focusin", onOver],
     ["pointerout", onPointerOut],
     ["focusout", onFocusOut],
-    ["keydown", onKeyDown, true],
     ["pointerdown", close, true],
     ["scroll", close, CAPTURE_PASSIVE],
   ]);
