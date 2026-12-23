@@ -62,7 +62,7 @@ One request per question, with the reason `aux: "totals"`:
 - While the sums of a new query load, the old ones stay, dimmed (`--bmesh-stale-opacity`). An answer
   for an older query is dropped, and one that comes before its rows waits for them.
 - If the request fails, the rows stay and the footer offers "Try again". That is `api.retry()`, which
-  reads the rows again only if they failed too.
+  reads the rows again only if they failed too. With the keyboard: arrow down from the header, then Enter.
 - With [deferred live updates](./live-updates.md) a change that waits is not in the totals. The server
   has it already, so an answer that may contain it is not shown: the footer shows the count until
   `applyPending()`.

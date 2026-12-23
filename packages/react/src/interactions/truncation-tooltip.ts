@@ -78,6 +78,8 @@ export const attachTruncationTooltip = <TRow>(
     const columnId = cell.getAttribute("data-bmesh-column-id");
     const rowId = cell.closest<HTMLElement>(ROW)?.getAttribute("data-bmesh-row-id");
     if (columnId === null || rowId === null || rowId === undefined) return "";
+    // A subtotal is no value of a row: the cell itself has the text.
+    if (cell.classList.contains("bmesh-group-aggregation")) return cell.textContent;
     return api.getFormattedCellValue(rowId, columnId);
   };
 

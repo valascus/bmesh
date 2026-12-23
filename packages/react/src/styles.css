@@ -328,8 +328,12 @@
   min-inline-size: 0;
 }
 
+/* Several currencies may not fit: one line and an ellipsis, never an amount that is cut in half. The
+   tooltip has them all. */
 .bmesh-group-aggregation {
   align-content: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .bmesh-group-label {
@@ -439,6 +443,7 @@
 }
 
 .bmesh-totals {
+  border-block-start: 1px solid var(--bmesh-color-border, CanvasText);
   background-color: inherit;
 }
 
@@ -460,6 +465,7 @@
 .bmesh-totals-label {
   z-index: 2;
   justify-self: start;
+  border-inline-end: 0;
   background-color: inherit;
   text-overflow: ellipsis;
   white-space: nowrap;

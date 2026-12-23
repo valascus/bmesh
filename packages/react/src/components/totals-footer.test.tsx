@@ -254,16 +254,30 @@ describe("<TotalsFooter>", () => {
     server.fails = true;
     const page = await open({ adapter: server.adapter });
     expect(page.container.querySelectorAll("[data-bmesh-row-id]")).toHaveLength(3);
-    expect(page.container.querySelector("[data-bmesh-state]")).toBeNull();
+    expect(page.container.querySelector('[data-bmesh-state="error"]')).toBeNull();
     expect(page.footer()!.querySelector("[role=alert]")!.textContent).toBe(
       "The totals could not be loaded.",
     );
     server.fails = false;
     server.rowsAsked = 0;
-    fireEvent.click(page.footer()!.querySelector("button")!);
+    // Reached by the arrow keys, like every error row: the grid stays one tab stop.
+    act(() => page.container.querySelector<HTMLElement>('[role="columnheader"]')!.focus());
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(page.footer()!.contains(document.activeElement)).toBe(true);
+    expect(page.grid().querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
     await settle();
     expect(page.lines("amount")).toHaveLength(3);
     expect(server.rowsAsked).toBe(0);
+    expect(page.grid().contains(document.activeElement)).toBe(true);
+
+    server.fails = true;
+    act(() => void api.refresh());
+    await settle();
+    server.fails = false;
+    fireEvent.click(page.footer()!.querySelector("button")!);
+    await settle();
+    expect(page.lines("amount")).toHaveLength(3);
   });
 
   it("T-AG-10 a hidden totals column: the count takes its place, and no request", async () => {

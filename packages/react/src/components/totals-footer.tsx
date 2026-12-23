@@ -80,11 +80,24 @@ const TotalsRow = <TRow,>({ renderTotal }: TotalsFooterProps): ReactElement | nu
     "data-testid": testId,
   } as const;
   if (isFailed) {
+    // A one-cell row in the roving order, as the error rows of the body are (§8.20): ArrowDown from the
+    // header goes to it, and Enter tries again.
     return (
-      <div {...row}>
-        <div role="gridcell" className="bmesh-footer-cell" aria-colspan={columns.length}>
+      <div {...row} data-bmesh-state="totals-error">
+        <div
+          role="gridcell"
+          className="bmesh-footer-cell"
+          aria-colspan={columns.length}
+          data-bmesh-state-cell=""
+          tabIndex={-1}
+        >
           <span role="alert">{formatTotalsMessage(messages, "totals.failed", locale)}</span>{" "}
-          <button type="button" className="bmesh-state-action" onClick={() => void api.retry()}>
+          <button
+            type="button"
+            className="bmesh-state-action"
+            tabIndex={-1}
+            onClick={() => void api.retry()}
+          >
             {formatGridMessage(messages, "bmesh.state.retry", locale)}
           </button>
         </div>

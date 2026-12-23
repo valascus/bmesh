@@ -7,6 +7,8 @@ const total = (page: Page, column: string) => page.locator(`[data-bmesh-total="$
 const lines = (page: Page, column: string) => total(page, column).locator("> div");
 const status = (page: Page) => page.getByLabel("Status", { exact: true });
 
+const account = (page: Page) => page.getByRole("combobox", { name: /^Account/ });
+
 const open = async (page: Page): Promise<void> => {
   await page.goto("/?example=totals");
   await expect(status(page)).toHaveText("ready, 1 requests for totals");
@@ -72,17 +74,23 @@ test("T-AG-04 T-AG-09 T-AG-10 one request for another question, none for another
   // Sort, scroll, hide, show, group: the same rows.
   await page.getByRole("columnheader", { name: /Reference/ }).click();
   await page.locator(".bmesh-viewport").evaluate((element) => (element.scrollTop = 4_000));
-  await page.getByLabel("Fee").click();
+  await page.getByRole("checkbox", { name: "Fee" }).click();
   await expect(total(page, "fee")).toHaveCount(0);
-  await page.getByLabel("Fee").click();
+  await page.getByRole("checkbox", { name: "Fee" }).click();
   await expect(lines(page, "fee")).toHaveCount(3);
-  await page.getByLabel("Group by account").click();
+  await page.getByRole("checkbox", { name: "Group by account" }).click();
   await expect(page.locator(".bmesh-group-aggregation").first()).toContainText(
     /EUR .*, GBP .*, JPY/,
   );
+  // They do not fit: one line, and all of them in the tooltip.
+  const subtotal = page.locator(".bmesh-group-aggregation").first();
+  await expect(subtotal).toHaveCSS("text-overflow", "ellipsis");
+  await expect(subtotal).toHaveCSS("white-space", "nowrap");
+  await subtotal.hover();
+  await expect(page.locator(".bmesh-truncation-tooltip")).toHaveText(/^EUR .*, GBP .*, JPY [\d,]+$/);
   await page.waitForTimeout(300);
   await expect(status(page)).toHaveText("ready, 1 requests for totals");
-  await page.getByLabel("Group by account").click();
+  await page.getByRole("checkbox", { name: "Group by account" }).click();
 
   // Another filter: the old sums are dimmed until the new ones are here.
   await page.evaluate(() => {
@@ -93,7 +101,7 @@ test("T-AG-04 T-AG-09 T-AG-10 one request for another question, none for another
       seen.push(`${label} ${row.hasAttribute("data-bmesh-stale") ? "old" : "right"}`);
     }).observe(row, { attributes: true, childList: true, characterData: true, subtree: true });
   });
-  await page.getByLabel("Account", { exact: true }).selectOption("Acme");
+  await account(page).selectOption("Acme");
   await expect(page.locator(".bmesh-totals-label")).toHaveText("Total, 102 items");
   await expect(status(page)).toHaveText("ready, 2 requests for totals");
   const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
@@ -102,7 +110,7 @@ test("T-AG-04 T-AG-09 T-AG-10 one request for another question, none for another
   expect(new Set(seen).size).toBe(2);
 
   // Nothing found: no totals, and Clear filters brings them back.
-  await page.getByLabel("Account", { exact: true }).selectOption("Nobody");
+  await account(page).selectOption("Nobody");
   await expect(page.locator('[data-bmesh-state="no-results"]')).toBeVisible();
   await expect(footer(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Clear filters" }).click();
@@ -113,19 +121,19 @@ test("T-AG-09 a failure is said, and tried again with the keyboard; the rows sta
   page,
 }) => {
   await open(page);
-  await page.getByLabel("Totals fail").check();
-  await page.getByLabel("Account", { exact: true }).selectOption("Bolt");
+  await page.getByRole("checkbox", { name: "Totals fail" }).check();
+  await account(page).selectOption("Bolt");
   await expect(footer(page).getByRole("alert")).toHaveText("The totals could not be loaded.");
   await expect(page.locator("[data-bmesh-row-id]").first()).toBeVisible();
-  await expect(page.locator("[data-bmesh-state]")).toHaveCount(0);
+  await expect(page.locator('[data-bmesh-state="error"]')).toHaveCount(0);
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(exemptBodyScroller(violations)).toEqual([]);
 
-  await page.getByLabel("Totals fail").uncheck();
-  // From the cells, Tab goes to the button.
-  await page.locator('[data-bmesh-row-id] [data-bmesh-column-id="account"]').first().click();
-  await page.keyboard.press("Tab");
-  await expect(footer(page).getByRole("button", { name: "Try again" })).toBeFocused();
+  await page.getByRole("checkbox", { name: "Totals fail" }).uncheck();
+  // From the header the arrow goes to it, as to every error row of the grid.
+  await page.getByRole("columnheader", { name: /Account/ }).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(footer(page).getByRole("gridcell")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(lines(page, "amount")).toHaveCount(3);
   await expect(status(page)).toHaveText("ready, 3 requests for totals");
@@ -133,7 +141,7 @@ test("T-AG-09 a failure is said, and tried again with the keyboard; the rows sta
 
 test("T-AG-09 held updates are in the sums when they are in the list", async ({ page }) => {
   await open(page);
-  await page.getByLabel("Hold updates").check();
+  await page.getByRole("checkbox", { name: "Hold updates" }).check();
   const before = await lines(page, "amount").allTextContents();
   await page.getByRole("button", { name: "Change an amount" }).click();
   await expect(page.getByRole("button", { name: "Show 1 updates" })).toBeEnabled();
