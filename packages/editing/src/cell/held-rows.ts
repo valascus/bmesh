@@ -287,6 +287,8 @@ const create = <TRow>(
       if (rows.length < block.rows.length) cache.setRows(block.key, block.start, rows);
     }
   };
+  /** A cursor names a row and not a place: nothing can be drawn apart there. */
+  const isByCursor = (): boolean => ctx.adapter().capabilities.pagination === "cursor";
   /** Where an older block meets a newer one, the places that may be of other rows load. */
   const mend = (): void => {
     const all = blocks();
@@ -296,6 +298,11 @@ const create = <TRow>(
       const end = above.start + above.rows.length;
       const count = Math.abs(by) - (below.start - end);
       if (by === 0 || count <= 0) continue;
+      const [cut, from] = by > 0 ? [above, -count] : [below, 0];
+      // The place is not sure, and a row that is being edited or saved stays all the same (INV-20).
+      if (!isByCursor()) {
+        setApart(cut.ids.slice(from, from + count || undefined).filter(owner.isBusy));
+      }
       if (by > 0) cache.setRows(above.key, above.start, above.rows.slice(0, -count));
       else cache.setRows(below.key, below.start + count, below.rows.slice(count));
     }
