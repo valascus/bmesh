@@ -197,6 +197,10 @@ export const gridOptionsOf = <TRow>(api: GridApi<TRow>): GridOptionsChannel<TRow
   return channel;
 };
 
+/** The `clock` option as it is now, or the clock of the system. */
+export const gridClockOf = (api: object | undefined): { now(): number } =>
+  (api && channels.get(api)?.get("clock")) ?? Date;
+
 /** `${grid}-row-${absoluteRowIndex}-checkbox` part name (R-APP-38, T-CP-08). */
 export const rowCheckboxPart = (absoluteRowIndex: number): GridPart =>
   `row-${absoluteRowIndex}-checkbox`;

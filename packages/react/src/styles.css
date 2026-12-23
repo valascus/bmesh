@@ -424,6 +424,12 @@
   display: flex;
 }
 
+/* Rows of the query before this one. Not at once, so a quick answer does not flicker. */
+.bmesh[data-bmesh-stale] > .bmesh-viewport {
+  opacity: var(--bmesh-stale-opacity, 0.45);
+  transition: opacity 0s 100ms;
+}
+
 /* The totals row (totals-footer.tsx): the label lies over the panes and covers what scrolls under it.
    Grid areas, not positions, so that the row is as high as its longest list of currencies. */
 .bmesh-totals,

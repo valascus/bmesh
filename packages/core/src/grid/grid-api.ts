@@ -116,6 +116,8 @@ export interface CreateGridOptions<TRow> {
   filterDebounceMs?: number;
   sortDebounceMs?: number;
   scheduler?: Scheduler;
+  /** What `FormatContext.now()` returns, in epoch ms, for formats such as "overdue". Default: `Date`. */
+  clock?: { now(): number };
   /**
    * Block cache policy overrides (master plan §7.3, D-7), for every view. `retained` adds app-owned INV-8 rows (keep-on-top) to the focused, open,
    * editing and draft rows the grid already keeps from eviction.

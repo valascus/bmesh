@@ -95,9 +95,6 @@ export const ariaRowsOf =
     return size < 0 ? -1 : 1 + pinnedTop.length + size + pinnedBottom.length;
   };
 
-export const computeAriaColCount = (counts: { start: number; main: number; end: number }): number =>
-  counts.start + counts.main + counts.end;
-
 export const computeAriaSort = (
   direction: SortClause<unknown>["direction"] | undefined,
 ): AriaSortValue => {

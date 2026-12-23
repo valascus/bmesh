@@ -13,6 +13,7 @@ import {
   CONTROLLED_OPTIONS,
   LATEST_REF_OPTIONS,
   READ_ONCE_OPTIONS,
+  gridClockOf,
   gridOptionsOf,
   hasViewportHost,
   initGridOptions,
@@ -44,7 +45,7 @@ import {
  */
 export type UseGridApiOptions<TRow> = Omit<
   CreateGridOptions<TRow>,
-  "columns" | "enabled" | "scheduler"
+  "columns" | "enabled" | "scheduler" | "clock"
 > & {
   /** Applied in place by column id; identity changes never rebuild or fetch. */
   columns?: readonly ReactColumnOverlay<TRow>[];
@@ -176,8 +177,9 @@ const viewStateKey = <TRow>({ viewState }: UseGridApiOptions<TRow>): string =>
 const createHolder = <TRow>(options: UseGridApiOptions<TRow>): GridHolder<TRow> => {
   const { gridOptions, channel } = splitOptions(options);
   // Side-effect free (INV-2): the grid is started by the layout effect, never during render.
-  const api = createGrid<TRow>({
+  const api: GridApi<TRow> = createGrid<TRow>({
     ...gridOptions,
+    clock: { now: () => gridClockOf(api).now() },
     // Also for `selection: undefined`: a grid of this hook always selects.
     selection: gridOptions.selection ?? scopedSelection(options.selectionPolicy),
     enabled: false,

@@ -17,6 +17,7 @@ import {
 } from "@bmesh/core";
 import { columnHeaderOf, columnTypeOf } from "../columns/column-facts";
 import type { RowElementMap } from "../intent/row-element-map";
+import { formatContextOf } from "../rendering/format-context";
 import type { BMeshSlots, GroupRowRenderContext } from "../types/bmesh-props";
 
 /** Indent of the label per group level (px). */
@@ -133,7 +134,7 @@ export const createGroupRowEnv = <TRow,>(input: {
   const numbers = numberFormatOf(locale);
   const format: GroupRowEnv<TRow>["format"] = (key, params, count) =>
     formatGridMessage(messages, key, locale, params, count);
-  const context = { locale, messages, now: () => Date.now() };
+  const context = formatContextOf({ locale, messages }, api);
   return {
     api,
     rowMap: input.rowMap,

@@ -20,6 +20,7 @@ import { noSelection } from "../selection/no-selection";
 import type { RowFormatConfig } from "./conditional-format";
 import { createDiagnostics } from "../diagnostics/diagnostics";
 import { createGridEventChannels, gridEventObservables } from "./internal/events";
+import { definedProps } from "./internal/defined-props";
 import { createTaskScope } from "./internal/task-scope";
 import type { GridContext, LiveController, ResetKind } from "./internal/seams";
 import type { CreateGridOptions, GridApi } from "./grid-api";
@@ -73,15 +74,10 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   let capabilities: AdapterCapabilities = adapter.capabilities;
   const getRowId = options.getRowId;
   const enabled = options.enabled !== false;
+  const { rowClassName, rowClassRules, rowStyle } = options;
   const rowFormat: RowFormatConfig<TRow> | undefined =
-    options.rowClassName !== undefined ||
-    options.rowClassRules !== undefined ||
-    options.rowStyle !== undefined
-      ? {
-          ...(options.rowClassName !== undefined ? { rowClassName: options.rowClassName } : {}),
-          ...(options.rowClassRules !== undefined ? { rowClassRules: options.rowClassRules } : {}),
-          ...(options.rowStyle !== undefined ? { rowStyle: options.rowStyle } : {}),
-        }
+    (rowClassName ?? rowClassRules ?? rowStyle)
+      ? definedProps({ rowClassName, rowClassRules, rowStyle })
       : undefined;
   const rowHeight = options.rowHeight ?? 32;
   const prefetchRows = options.prefetchRows ?? 50;
@@ -151,6 +147,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       initialStateRefs: extractStateRefs(initialState),
       locale: options.locale ?? "en-US",
       messages: options.messages ?? {},
+      clock: options.clock,
       store: {
         update: (updater) => store.update(updater),
         mutate: (mutator) => store.mutate(mutator),
@@ -348,7 +345,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     columnLayout: initialColumnLayout,
     highlights: new Map(),
     messages: columns.messages(),
-    ...(rowFormat !== undefined ? { rowFormat } : {}),
+    ...definedProps({ rowFormat }),
     selection: nothingSelected(),
   };
   const initialColumnFilters = query.columnFilters();
