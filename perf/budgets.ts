@@ -79,6 +79,10 @@ export const BUNDLE_CAPS = {
    * (council r9, Y3).
    */
   columnPartsGzipBytes: 14_626,
+  /** Cell editing over the typical grid of the same tree (`u-editing-cells`; council r10, Z3, provisional). */
+  editingCellsGzipBytes: 23_330,
+  /** Creating items over the same grid (`u-editing-items`; council r10, Z3, provisional). */
+  editingItemsGzipBytes: 18_140,
   /** Canary: a `useGridApi`-only import with `@bmesh/core` external. */
   canaryReactGzipBytes: 3.5 * 1024,
   /** Canary: a `GridConfigError`-only import from `@bmesh/core`. */
@@ -498,6 +502,25 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     regressionKey: null,
     measuredBy: ["T-BN-07"],
     gatePhase: "P8",
+    gating: true,
+  },
+  {
+    id: "PF-BUNDLE-EDITING",
+    metric: "Size of cell editing and of creating items, each over the typical grid",
+    budget:
+      "<= 23,330 B and <= 18,140 B gzip (council r10, Z3: provisional), and each at most 3% over its recorded minified size; both together are reported",
+    unit: "bytes",
+    // Minified for the growth, as in PF-BUNDLE-OPT-IN. Recorded on 2026-12-23: 66,538 and 47,768 B.
+    limits: {
+      editingCellsGzipBytes: BUNDLE_CAPS.editingCellsGzipBytes,
+      editingItemsGzipBytes: BUNDLE_CAPS.editingItemsGzipBytes,
+      editingCellsMinBytes: 68_534,
+      editingItemsMinBytes: 49_201,
+    },
+    reported: ["editingBothGzipBytes"],
+    regressionKey: null,
+    measuredBy: ["T-BN-07"],
+    gatePhase: "P12",
     gating: true,
   },
   {

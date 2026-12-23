@@ -74,6 +74,7 @@ describe("budgets data", () => {
         "PF-BUNDLE-PAGE",
         "PF-BUNDLE-COLUMNS",
         "PF-BUNDLE-OPT-IN",
+        "PF-BUNDLE-EDITING",
         "PF-BUNDLE-CANARY",
         "PF-MOUNT",
         "PF-BURST",
@@ -98,6 +99,8 @@ describe("budgets data", () => {
       if (budget.id === "PF-BUNDLE-PAGE") continue;
       // The columns page since P8-d landed (council r8, Z3).
       if (["PF-BUNDLE-COLUMNS", "PF-BUNDLE-OPT-IN"].includes(budget.id)) continue;
+      // Editing since the council gave it ceilings (r10, Z3).
+      if (budget.id === "PF-BUNDLE-EDITING") continue;
       if (!["P0", "P1", "P2", "P3", "P5"].includes(budget.gatePhase)) {
         expect(budget.gating).toBe(false);
       }
@@ -451,6 +454,15 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
       "open-row": 3_776,
       "keep-on-top": 3_916,
     });
+  const editing = (over: Record<string, number> = {}) =>
+    measured({
+      editingCellsGzipBytes: 23_330,
+      editingItemsGzipBytes: 18_140,
+      editingBothGzipBytes: 99_999, // reported only
+      editingCellsMinBytes: 68_534,
+      editingItemsMinBytes: 49_201,
+      ...over,
+    });
   const run = (values: Record<string, number>, react = 2_400, core = 130, pageBytes?: number) =>
     comparePerf(
       bundleBaseline,
@@ -459,6 +471,7 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
         "PF-BUNDLE-PAGE": page(pageBytes),
         "PF-BUNDLE-COLUMNS": columnsPage(),
         "PF-BUNDLE-OPT-IN": optIn(),
+        "PF-BUNDLE-EDITING": editing(),
         "PF-BUNDLE-CANARY": measured({
           canaryReactGzipBytes: react,
           canaryCoreGzipBytes: core,
@@ -504,6 +517,19 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
     expect(check(13_075)).toEqual([expect.stringContaining("cell-copy")]);
   });
 
+  it("holds cell editing and creating items to their ceilings, and their growth to 3% (council r10, Z3)", () => {
+    const check = (over?: Record<string, number>) =>
+      comparePerf(
+        bundleBaseline,
+        { "PF-BUNDLE-EDITING": editing(over) },
+        { maxRegression: 0.15, budgets: [budgetById("PF-BUNDLE-EDITING")!] },
+      ).failures;
+    expect(check()).toEqual([]);
+    for (const [key, limit] of Object.entries(budgetById("PF-BUNDLE-EDITING")!.limits)) {
+      expect(check({ [key]: limit + 1 })).toEqual([expect.stringContaining(key)]);
+    }
+  });
+
   it("holds search, live updates and totals of the page to 3% over what the council measured (r8, Z3)", () => {
     const part = (values: Record<string, number>) =>
       comparePerf(
@@ -534,6 +560,7 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
         "PF-BUNDLE-PAGE": page(),
         "PF-BUNDLE-COLUMNS": columnsPage(),
         "PF-BUNDLE-OPT-IN": optIn(),
+        "PF-BUNDLE-EDITING": editing(),
         "PF-BUNDLE-CANARY": measured({ canaryReactGzipBytes: 2_400, canaryCoreGzipBytes: 130 }),
       },
       { maxRegression: 0.15, budgets: bundleBudgets },

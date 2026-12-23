@@ -460,15 +460,16 @@ export const partSizes = (
   );
 };
 
-/** Gzip bytes that editing adds to the typical grid, by scenario. */
+/** Bytes that editing adds to the typical grid, by scenario. */
 export const editingSizes = (
-  sizes: readonly Pick<ScenarioSize, "scenario" | "gzipBytes">[],
+  sizes: readonly Pick<ScenarioSize, "scenario" | "gzipBytes" | "minBytes">[],
+  of: "gzipBytes" | "minBytes" = "gzipBytes",
 ): Readonly<Record<string, number>> => {
-  const gzip = (scenario: string) => sizes.find((size) => size.scenario === scenario)?.gzipBytes;
-  const typical = gzip("a-typical");
+  const sizeOf = (scenario: string) => sizes.find((size) => size.scenario === scenario)?.[of];
+  const typical = sizeOf("a-typical");
   return Object.fromEntries(
     EDITING_SCENARIOS.flatMap((scenario) => {
-      const size = gzip(scenario);
+      const size = sizeOf(scenario);
       return typical === undefined || size === undefined ? [] : [[scenario, size - typical]];
     }),
   );
