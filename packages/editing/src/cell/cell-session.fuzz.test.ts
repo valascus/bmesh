@@ -154,6 +154,10 @@ const restless = async (h: CellHarness): Promise<string | undefined> => {
   return asked === 0 ? undefined : `${asked} requests at rest`;
 };
 
+/** The grid shows that a page on screen failed, or that all of them did (INV-15). */
+const saysFailed = (state: ReturnType<CellHarness["api"]["getSnapshot"]>["queryState"]): boolean =>
+  state.kind === "error" || ("blockError" in state && state.blockError !== undefined);
+
 const run = async (seed: number, mode: Mode, fails = false): Promise<string[]> => {
   const live = mode !== "polled";
   const isDeferred = mode === "deferred";
@@ -1415,6 +1419,7 @@ const run = async (seed: number, mode: Mode, fails = false): Promise<string[]> =
     const before = h.requests.length + h.grouped.length;
     const problem = await restless(h);
     if (problem !== undefined) problems.push(problem);
+    checkWords(); // before the next step hides a row that they are about
     const asked = h.requests.length + h.grouped.length - before;
     if (asked > 30) problems.push(`${asked} requests in one step`);
   };
@@ -1588,7 +1593,7 @@ const runPlaces = async (seed: number, mode: Mode, fails = false): Promise<strin
     if (live && !isQuiet()) return;
     // The page that has a colleague's row failed: the grid says so, and shows the rows of before (INV-15).
     const { queryState } = api.getSnapshot();
-    if (live && fails && "blockError" in queryState && queryState.blockError) return;
+    if (live && fails && saysFailed(queryState)) return;
     // A page that does not fit is not taken while changes wait: the list says that it is out of date.
     if (api.getSnapshot().live?.stale) {
       reachPlace("a deferred list that is out of date");
@@ -1712,7 +1717,9 @@ const runPlaces = async (seed: number, mode: Mode, fails = false): Promise<strin
       const save = pick(h.saves);
       if (save === undefined) return;
       log.push(`answer ${save.request.rowId}`);
-      const isShown = screen().includes(save.request.rowId);
+      // Behind an error the grid shows the last good rows, of the place where the user was before.
+      const isShown =
+        api.getSnapshot().queryState.kind !== "error" && screen().includes(save.request.rowId);
       const at = screen().indexOf(save.request.rowId);
       const pagesThen = pages();
       let row: Item | undefined;

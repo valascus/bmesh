@@ -185,7 +185,8 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     if (!quiet()) return;
     // The page that has a colleague's row failed: the grid says so, and shows the rows of before (INV-15).
     const { queryState } = api.getSnapshot();
-    if (live && kind.fails && "blockError" in queryState && queryState.blockError) return;
+    const isFailed = "blockError" in queryState && queryState.blockError !== undefined;
+    if (live && kind.fails && (queryState.kind === "error" || isFailed)) return;
     const { sort, filter } = api.getState();
     const query = { sort, filter, range: { kind: "offset", offset: 0, limit: 1 } } as never;
     const rest = server
