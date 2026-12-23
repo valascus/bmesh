@@ -1,4 +1,11 @@
-import type { FilterExpr, Predicate, Query, SearchSpec } from "@bmesh/core";
+import { assertJsonFilter, UnsupportedQueryError } from "@bmesh/adapter-kit";
+import {
+  Operator,
+  type FilterExpr,
+  type Predicate,
+  type Query,
+  type SearchSpec,
+} from "@bmesh/core";
 
 export interface RequestPlan {
   method: "GET" | "POST";
@@ -20,8 +27,14 @@ export interface PlanRequestContext<TRow> {
 export const paramsOf = <TRow>({ params }: Query<TRow>): Query<TRow>["params"] =>
   params && Object.keys(params).length > 0 ? params : undefined;
 
-/** Default filter encoder: pass the filter tree through verbatim into the request body. */
-export const defaultEncodeFilter = <TRow>(filter: FilterExpr<TRow>): unknown => filter;
+/**
+ * Default filter encoder: pass the filter tree through verbatim into the request body. Throws an
+ * `UnsupportedQueryError` for a value that JSON would lose, such as `undefined` or `NaN`.
+ */
+export const defaultEncodeFilter = <TRow>(filter: FilterExpr<TRow>): unknown => {
+  assertJsonFilter(filter);
+  return filter;
+};
 
 /**
  * Default request strategy (ADR-0013 / Phase 16). A *simple* read — an offset
@@ -43,6 +56,7 @@ export const planRequest = <TRow>(
     query.filter !== undefined ||
     query.search !== undefined ||
     params !== undefined ||
+    !!query.computedColumns?.length ||
     !!query.groupBy?.length ||
     !!query.aggregations?.length;
 
@@ -75,6 +89,8 @@ export const planRequest = <TRow>(
   if (query.groupBy?.length) body.groupBy = query.groupBy;
   if (query.aggregations?.length) body.aggregations = query.aggregations;
 
+  if (query.computedColumns?.length) body.computedColumns = query.computedColumns;
+
   return {
     method: "POST",
     url: ctx.url,
@@ -83,27 +99,57 @@ export const planRequest = <TRow>(
   };
 };
 
-const predicateToParam = <TRow>(predicate: Predicate<TRow>): [string, string] => {
-  const value = predicate.value === undefined ? "" : String(predicate.value);
-  return [`filter.${String(predicate.field)}.${predicate.op}`, value];
+/** The text of one value; refuses what the server could not read back. */
+const paramText = (value: unknown, node: unknown): string => {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString();
+  if (
+    typeof value === "string" ||
+    typeof value === "boolean" ||
+    (typeof value === "number" && Number.isFinite(value))
+  ) {
+    return String(value);
+  }
+  throw new UnsupportedQueryError("This filter value cannot be a query parameter.", node);
+};
+
+const predicateToParam = <TRow>({ field, op, value }: Predicate<TRow>): [string, string] => {
+  const key = `filter.${String(field)}.${op}`;
+  if (op === Operator.IsNull || op === Operator.IsNotNull) return [key, ""];
+  if (!Array.isArray(value)) return [key, paramText(value, { field, op, value })];
+  const texts = value.map((item) => paramText(item, { field, op, value }));
+  if (texts.length === 0 || texts.some((text) => text.includes(","))) {
+    throw new UnsupportedQueryError(
+      "A list as a query parameter needs values, and none with a comma.",
+      { field, op, value },
+    );
+  }
+  return [key, texts.join(",")];
 };
 
 /**
- * Opt-in helper: flatten a single-predicate or shallow-`and` filter tree into
- * dotted query parameters, for backends that prefer flat params over a JSON body.
- * Nested `or`/`not` branches are not flattened (callers should fall back to the
- * body for those).
+ * Opt-in helper: flatten a filter of conditions that all have to hold into dotted query parameters
+ * (`filter.status.eq=open`), for backends that prefer flat params over a JSON body. A list is joined with
+ * commas. Throws an `UnsupportedQueryError` for all that has no such form, because a server that never
+ * hears of it returns more rows (INV-5): `or` and `not`, `false`, `id-in`, `null` as a value, and two
+ * conditions with the same field and operator. Called in a `planRequest`, the adapter answers with a
+ * `validation` error; use the JSON body for such a filter.
  */
 export const flattenFilterParams = <TRow>(filter: FilterExpr<TRow>): Record<string, string> => {
-  const params: Record<string, string> = {};
+  const params = new Map<string, string>();
   const visit = (node: FilterExpr<TRow>): void => {
-    if (node.kind === "predicate") {
-      const [key, value] = predicateToParam(node.predicate);
-      params[key] = value;
-    } else if (node.kind === "and") {
+    if (node.kind === "and" || (node.kind === "or" && node.children.length === 1)) {
       for (const child of node.children) visit(child);
+      return;
     }
+    if (node.kind !== "predicate") {
+      throw new UnsupportedQueryError(`A "${node.kind}" filter has no query parameter.`, node);
+    }
+    const [key, value] = predicateToParam(node.predicate);
+    if ((params.get(key) ?? value) !== value) {
+      throw new UnsupportedQueryError(`Two conditions need the query parameter "${key}".`, filter);
+    }
+    params.set(key, value);
   };
   visit(filter);
-  return params;
+  return Object.fromEntries(params);
 };

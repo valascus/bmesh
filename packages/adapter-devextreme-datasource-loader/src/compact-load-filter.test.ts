@@ -13,13 +13,19 @@ const b = ["b", "=", 2] as const;
 const c = ["c", "=", 3] as const;
 
 describe("compactLoadFilter", () => {
+  it("INV-5 refuses the opposite of an empty filter: no row, which would become every row", () => {
+    expect(() => compactLoadFilter(["!", []])).toThrow(FilterTranslationError);
+    expect(() => compactLoadFilter([["a", "=", 1], "and", ["!", [[]]]])).toThrow(
+      FilterTranslationError,
+    );
+  });
+
   it("drops empty filters and never returns [[]]", () => {
     expect(compactLoadFilter(undefined)).toBeUndefined();
     expect(compactLoadFilter(null)).toBeUndefined();
     expect(compactLoadFilter([])).toBeUndefined();
     expect(compactLoadFilter([[]])).toBeUndefined();
     expect(compactLoadFilter([[[]], "and", []])).toBeUndefined();
-    expect(compactLoadFilter(["!", []])).toBeUndefined();
   });
 
   it("unwraps single-operand groups at every level", () => {

@@ -1,6 +1,7 @@
-import { createGrid, Operator, querySurface, type ColumnDef } from "@bmesh/core";
+import { createGrid, Operator, querySurface, type ColumnDef, type Query } from "@bmesh/core";
 import { describe, expect, it, vi } from "vitest";
 import { createRestAdapter, type RestAdapterConfig } from "./create-rest-adapter";
+import { flattenFilterParams } from "./request-plan";
 
 interface Row {
   id: string;
@@ -288,6 +289,87 @@ describe("createRestAdapter", () => {
       });
       expect(none.setSearch("acme").ok).toBe(false);
       none.destroy();
+    });
+  });
+
+  describe("INV-5 nothing of a query gets lost", () => {
+    const range = { kind: "offset", offset: 0, limit: 10 } as const;
+    const setup = (
+      config: Partial<RestAdapterConfig<Row>> = {},
+      answer: unknown = { rows: [] },
+    ) => {
+      const fetchImpl = vi.fn(async (_input: RequestInfo | URL) => jsonResponse(answer));
+      const adapter = createRestAdapter<Row>({
+        url: "http://api/rest/rows",
+        columns,
+        fetch: fetchImpl,
+        ...config,
+      });
+      return { adapter, fetchImpl };
+    };
+    const two = [
+      { field: "status", direction: "asc" },
+      { field: "amount", direction: "desc" },
+    ] as const;
+    const byStatus = [{ function: "sum", field: "amount", as: "sum", by: "status" }] as const;
+
+    it.each<[string, Partial<Query<Row>>, Partial<RestAdapterConfig<Row>>]>([
+      ["a second sort", { sort: two }, {}],
+      [
+        "nulls first",
+        { sort: [{ field: "amount", direction: "asc", nulls: "first" }] },
+        { capabilities: { sorting: { enabled: true, nulls: "db-default" } } },
+      ],
+      ["sums by a dimension", { aggregations: byStatus }, {}],
+      [
+        "computed columns",
+        { computedColumns: [{ id: "x", expression: "1", dataType: "number" }] },
+        {},
+      ],
+      [
+        "a filter that the app cannot flatten",
+        { filter: { kind: "not", child: { kind: "false" } } },
+        {
+          planRequest: ({ filter }) => ({
+            method: "GET",
+            url: `http://api/?${new URLSearchParams(flattenFilterParams(filter!)).toString()}`,
+          }),
+        },
+      ],
+    ])("refuses %s that the adapter cannot send", async (_name, part, config) => {
+      const { adapter, fetchImpl } = setup(config);
+      expect(await adapter.getRows({ range, ...part })).toMatchObject({
+        ok: false,
+        error: { kind: "validation" },
+      });
+      expect(fetchImpl).not.toHaveBeenCalled();
+    });
+
+    it("sends each of them when the capabilities say so", async () => {
+      const { adapter, fetchImpl } = setup({
+        capabilities: {
+          sorting: { enabled: true, multi: true },
+          aggregations: { enabled: true, functions: ["sum"], byDimension: true },
+          computedColumns: true,
+        },
+      });
+      const parts: Partial<Query<Row>> = {
+        sort: [{ ...two[0], nulls: "first" }, two[1]],
+        aggregations: byStatus,
+        computedColumns: [{ id: "x", expression: "1", dataType: "number" }],
+      };
+      expect((await adapter.getRows({ range, ...parts })).ok).toBe(true);
+      const request = fetchImpl.mock.calls[0]?.[0] as Request;
+      expect(await request.json()).toEqual({ skip: 0, take: 10, ...parts });
+    });
+
+    it("gives the sums over all rows that the server answered", async () => {
+      const { adapter } = setup({}, { rows: [], aggregates: { sum: "12.50" } });
+      const result = await adapter.getRows({
+        range,
+        aggregations: [{ function: "sum", field: "amount", as: "sum" }],
+      });
+      expect(result).toMatchObject({ ok: true, value: { aggregates: { sum: "12.50" } } });
     });
   });
 

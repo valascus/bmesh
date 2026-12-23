@@ -1,5 +1,12 @@
 import type { GroupNode } from "@bmesh/adapter-kit";
-import { err, gridError, ok, type AdapterResult, type Query } from "@bmesh/core";
+import {
+  err,
+  gridError,
+  ok,
+  type AdapterResult,
+  type AggregateValue,
+  type Query,
+} from "@bmesh/core";
 
 /**
  * Normalized REST envelope the adapter feeds into the kit's `buildGroupRows` /
@@ -14,6 +21,8 @@ export interface RestResponseEnvelope<TRow> {
   groupCount?: number;
   nextCursor?: string;
   prevCursor?: string;
+  /** The `aggregations` of the query over all rows that match, by their `as` names. */
+  aggregates?: Readonly<Record<string, AggregateValue>>;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -40,6 +49,9 @@ export const defaultMapResponse = <TRow>(
   if (typeof raw.groupCount === "number") envelope.groupCount = raw.groupCount;
   if (typeof raw.nextCursor === "string") envelope.nextCursor = raw.nextCursor;
   if (typeof raw.prevCursor === "string") envelope.prevCursor = raw.prevCursor;
+  if (isRecord(raw.aggregates)) {
+    envelope.aggregates = raw.aggregates as Record<string, AggregateValue>;
+  }
 
   if (grouped) {
     if (!Array.isArray(raw.groups)) {

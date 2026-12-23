@@ -1,13 +1,16 @@
 import {
+  assertDeclaredParts,
   composeSignals,
   createCallbackAdapter,
   mapHttpError,
+  resolveCapabilities,
   type CallbackCapabilitiesInput,
 } from "@bmesh/adapter-kit";
 import { err, gridError, type Adapter, type ColumnDef, type GetRowsResult } from "@bmesh/core";
 import { DataSourceLoaderHttpError } from "./http-store";
 import type { DataSourceLoaderStore, LoadOptions } from "./load-options";
 import { mapResult } from "./map-result";
+import { defaultLoadOperators } from "./translate-filter";
 import { translateQuery } from "./translate-query";
 
 export interface DataSourceLoaderAdapterConfig<TRow> {
@@ -28,13 +31,29 @@ export interface DataSourceLoaderAdapterConfig<TRow> {
  */
 export const createDataSourceLoaderAdapter = <TRow>(
   config: DataSourceLoaderAdapterConfig<TRow>,
-): Adapter<TRow> =>
-  createCallbackAdapter<TRow>({
+): Adapter<TRow> => {
+  const { filtering, ...own } = config.capabilities ?? {};
+  // No control for what load options cannot say, whatever the app declared (INV-23).
+  const capabilities: CallbackCapabilitiesInput = {
+    ...own,
+    ...(filtering && {
+      filtering: {
+        ...filtering,
+        operators: (filtering.operators ?? []).filter((op) => defaultLoadOperators.has(op)),
+      },
+    }),
+    aggregations: { ...own.aggregations, byDimension: false },
+    computedColumns: false,
+  };
+  const declared = resolveCapabilities(capabilities);
+
+  return createCallbackAdapter<TRow>({
     columns: config.columns,
-    ...(config.capabilities ? { capabilities: config.capabilities } : {}),
+    capabilities,
     getRows: async (query, ctx): Promise<GetRowsResult<TRow>> => {
       let loadOptions: LoadOptions;
       try {
+        assertDeclaredParts(query, declared);
         loadOptions = translateQuery(query);
       } catch (cause) {
         return err(
@@ -63,3 +82,4 @@ export const createDataSourceLoaderAdapter = <TRow>(
       }
     },
   });
+};

@@ -79,10 +79,36 @@ const adapter = createRestAdapter<Row>({
 To change a step of the REST adapter and keep the rest, call the default from yours. `planRequest` gets a
 `PlanRequestContext` (`url`, `encodeFilter`) and returns a `RequestPlan` (`method`, `url`, `headers`, `body`).
 `defaultEncodeFilter` sends the filter as it is. `defaultMapResponse(raw, query)` reads the answer into a
-`RestResponseEnvelope` (`rows` or `groups`, the counts and cursors). `flattenFilterParams(filter)` turns a
-filter into parameters such as `filter.status.eq=open`, for a server that reads no body. It takes one condition
-or an `and` of them. It leaves out `or` and `not` without an error, which would give more rows: check the filter
-before you use it.
+`RestResponseEnvelope` (`rows` or `groups`, the counts and cursors, and `aggregates`: the sums over all rows).
+
+`flattenFilterParams(filter)` turns a filter into parameters such as `filter.status.eq=open`, for a server that reads
+no body. It takes one condition, or an `and` of them, and joins a list with commas. For anything else it throws an
+`UnsupportedQueryError`: `or`, `not`, `false`, `id-in`, `null` as a value, a comma within a list, and two conditions
+with the same field and operator. Thrown in a `planRequest` or `encodeFilter`, it is the `validation` error of the
+answer, and nothing is requested.
+
+## What an adapter cannot send
+
+A part of a query that an adapter cannot send is refused before the request, with a `validation` error. Left out, a
+filter would give more rows than the user asked for.
+
+| Part of the query                         | REST, without a `planRequest` of your own        | DevExtreme                |
+| ----------------------------------------- | ------------------------------------------------ | ------------------------- |
+| `and`, `or`, `not`                        | sent                                             | sent                      |
+| `false`, `id-in`                          | sent                                             | refused                   |
+| `between`, `in`, `notIn`                  | sent                                             | refused, and not offered  |
+| `null` as a value                         | sent                                             | sent                      |
+| `undefined`, `NaN`, a `bigint` as a value | refused                                          | refused                   |
+| a second sort                             | sent with `sorting.multi`                        | sent with `sorting.multi` |
+| `nulls: "first"` of a sort                | sent, but not with `sorting.nulls: "db-default"` | refused                   |
+| the direction of a group                  | sent                                             | sent                      |
+| sums by a dimension (`by`)                | sent with `aggregations.byDimension`             | refused, and not offered  |
+| computed columns                          | sent with `computedColumns`                      | refused, and not offered  |
+
+`sent with` names the capability that has to be declared; without it the part is refused. For an adapter of your own,
+`@bmesh/adapter-kit` has `assertDeclaredParts(query, capabilities)` for the last rows of the table and
+`assertJsonFilter(filter)` for values that JSON would lose. Both throw an `UnsupportedQueryError`; throw it as well for
+what your server cannot do, and answer with `gridError("validation", message)`.
 
 ## DevExtreme DataSourceLoader
 

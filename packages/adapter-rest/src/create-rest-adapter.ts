@@ -1,8 +1,11 @@
 import {
+  assertDeclaredParts,
   buildGroupRows,
   composeSignals,
   createCallbackAdapter,
   mapHttpError,
+  resolveCapabilities,
+  UnsupportedQueryError,
   type CallbackCapabilitiesInput,
 } from "@bmesh/adapter-kit";
 import {
@@ -42,8 +45,6 @@ export interface RestAdapterConfig<TRow> {
   timeoutMs?: number;
 }
 
-const refused = (message: string) => err(gridError("validation", message));
-
 const toResponse = <TRow>(
   envelope: RestResponseEnvelope<TRow>,
   query: Query<TRow>,
@@ -53,7 +54,9 @@ const toResponse = <TRow>(
     groupCount?: number;
     nextCursor?: string;
     prevCursor?: string;
+    aggregates?: NonNullable<RestResponseEnvelope<TRow>["aggregates"]>;
   } = {};
+  if (envelope.aggregates && query.aggregations?.length) base.aggregates = envelope.aggregates;
   if (typeof envelope.totalCount === "number") base.totalCount = envelope.totalCount;
   if (envelope.nextCursor) base.nextCursor = envelope.nextCursor;
   if (envelope.prevCursor) base.prevCursor = envelope.prevCursor;
@@ -89,6 +92,7 @@ export const createRestAdapter = <TRow>(config: RestAdapterConfig<TRow>): Adapte
     pagination: config.mode ?? config.capabilities?.pagination ?? "offset",
   };
 
+  const declared = resolveCapabilities(capabilities);
   const planContext: PlanRequestContext<TRow> = {
     url: config.url,
     encodeFilter,
@@ -100,16 +104,23 @@ export const createRestAdapter = <TRow>(config: RestAdapterConfig<TRow>): Adapte
     columns: config.columns,
     capabilities,
     getRows: async (query, ctx) => {
-      // Never left out in silence (INV-5). A `planRequest` of the app gets the whole query.
-      if (!config.planRequest) {
-        if (query.search !== undefined && capabilities.search === undefined) {
-          return refused("This adapter has no `capabilities.search`: the search cannot be sent.");
+      let requestPlan: RequestPlan;
+      try {
+        // Never left out in silence (INV-5). A `planRequest` of the app gets the whole query.
+        if (!config.planRequest) {
+          assertDeclaredParts(query, declared);
+          if (paramsOf(query) !== undefined && !config.encodeParams) {
+            throw new UnsupportedQueryError(
+              "This adapter has no `encodeParams`: the params cannot be sent.",
+              query.params,
+            );
+          }
         }
-        if (paramsOf(query) !== undefined && !config.encodeParams) {
-          return refused("This adapter has no `encodeParams`: the params cannot be sent.");
-        }
+        requestPlan = plan(query, planContext);
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : "The query cannot be sent.";
+        return err(gridError("validation", message, cause));
       }
-      const requestPlan = plan(query, planContext);
       const resolvedHeaders = config.headers ? await config.headers() : {};
       const headers = { ...resolvedHeaders, ...requestPlan.headers };
       const signal = composeSignals([ctx.signal], config.timeoutMs);

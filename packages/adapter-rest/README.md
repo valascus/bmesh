@@ -69,7 +69,8 @@ Every seam is replaceable:
 
 `flattenFilterParams(filter)` is an opt-in helper for backends that prefer
 dotted query parameters (`filter.<field>.<op>=value`) over a JSON body; it covers
-single predicates and shallow `and` groups. XLSX/PDF export and live `subscribe`
+single predicates and `and` groups of them, and throws an `UnsupportedQueryError`
+for every other filter instead of leaving a part of it out. XLSX/PDF export and live `subscribe`
 are left to userland via the kit's `exportRows`/`subscribe` seams.
 
 ## Docs

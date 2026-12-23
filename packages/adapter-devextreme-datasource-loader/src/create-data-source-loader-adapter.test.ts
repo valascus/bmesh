@@ -144,4 +144,62 @@ describe("createDataSourceLoaderAdapter", () => {
     if (!result.ok) expect(result.error.kind).toBe("aborted");
     expect(load).not.toHaveBeenCalled();
   });
+
+  it("INV-23 does not claim what the load options cannot say", () => {
+    const { capabilities } = createDataSourceLoaderAdapter<Row>({
+      store: stubStore(() => ({ data: [] })),
+      columns,
+      capabilities: {
+        filtering: {
+          enabled: true,
+          operators: [Operator.Eq, Operator.In, Operator.IsNull, Operator.Between],
+        },
+        aggregations: { enabled: true, functions: ["sum"], byDimension: true },
+        computedColumns: true,
+      },
+    });
+    expect(capabilities.filtering.operators).toEqual([Operator.Eq, Operator.IsNull]);
+    expect(capabilities.aggregations).toEqual({
+      enabled: true,
+      functions: ["sum"],
+      byDimension: false,
+    });
+    expect(capabilities.computedColumns).toBe(false);
+  });
+
+  it("INV-5 refuses a second sort where the capabilities have none", async () => {
+    const store = stubStore(() => ({ data: [] }));
+    const query = {
+      range: { kind: "offset", offset: 0, limit: 10 },
+      sort: [
+        { field: "status", direction: "asc" },
+        { field: "amount", direction: "asc" },
+      ],
+    } as const;
+    const one = createDataSourceLoaderAdapter<Row>({ store, columns });
+    expect(await one.getRows(query)).toMatchObject({ ok: false, error: { kind: "validation" } });
+    expect(store.calls).toEqual([]);
+    const many = createDataSourceLoaderAdapter<Row>({
+      store,
+      columns,
+      capabilities: { sorting: { enabled: true, multi: true } },
+    });
+    expect((await many.getRows(query)).ok).toBe(true);
+    expect(store.calls[0]?.sort).toHaveLength(2);
+  });
+
+  it("gives the sums over all rows of a flat answer", async () => {
+    const adapter = createDataSourceLoaderAdapter<Row>({
+      store: stubStore(() => ({ data: [], summary: [50, 3] })),
+      columns,
+    });
+    const result = await adapter.getRows({
+      range: { kind: "offset", offset: 0, limit: 10 },
+      aggregations: [
+        { function: "sum", field: "amount", as: "total" },
+        { function: "count", as: "n" },
+      ],
+    });
+    expect(result).toMatchObject({ ok: true, value: { aggregates: { total: 50, n: 3 } } });
+  });
 });

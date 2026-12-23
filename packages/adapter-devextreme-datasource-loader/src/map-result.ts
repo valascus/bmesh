@@ -4,6 +4,7 @@ import {
   gridError,
   ok,
   type AdapterResult,
+  type AggregateValue,
   type AggregationClause,
   type AggregationValue,
   type GetRowsResponse,
@@ -123,7 +124,7 @@ const toGroupNode = <TRow>(
 
 /**
  * Map a DevExtreme {@link LoadResultObject} into a core {@link GetRowsResponse}.
- * Flat results become a flat response with the leaf `totalCount`; grouped results
+ * Flat results become a flat response with the leaf `totalCount` and the sums over all rows (`totalSummary`); grouped results
  * become a grouped response carrying both the leaf `totalCount` and the top-level
  * `groupCount` (T0.9), with each `GroupItem.summary` re-keyed onto the requested
  * aggregation `as` names and the tree handed to the kit's `buildGroupRows` for
@@ -167,6 +168,11 @@ export const mapResult = <TRow>(
     kind: "flat",
     rows: result.data as readonly TRow[],
   };
+  if (query.aggregations?.length && result.summary) {
+    const aggregates = summaryToAggregations(result.summary, query.aggregations);
+    if (!aggregates.ok) return aggregates;
+    response.aggregates = aggregates.value as Record<string, AggregateValue>;
+  }
   if (typeof result.totalCount === "number") response.totalCount = result.totalCount;
   return ok(response);
 };
