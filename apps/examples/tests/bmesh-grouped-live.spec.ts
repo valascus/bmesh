@@ -5,7 +5,8 @@ import { expect, test } from "@playwright/test";
  * little before its time by `performance.now()`, as in Firefox, does not lose it (ADR-0003).
  */
 test("T-LV-123 the groups are read after the last change, in 30 grids of 30", async ({ page }) => {
-  await page.goto("/");
+  // Only the origin is needed, not the start page with all its examples.
+  await page.goto("/", { waitUntil: "commit" });
   const result = await page.evaluate(async () => {
     const path = "/@id/@bmesh/core";
     const { createGrid, InMemoryAdapter } = (await import(/* @vite-ignore */ path)) as Record<
