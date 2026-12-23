@@ -654,6 +654,8 @@ const create = <TRow>(
     },
     serverRange(range, walk) {
       if (apart.size === 0) return under.serverRange(range, walk);
+      // Those that are drawn beside others: the block has them too, where the server has them.
+      const away = new Set([...apart.keys()].filter(slotOf));
       const offsetOf = (index: number): number => {
         let offset = index;
         walk((block, all, start) => {
@@ -661,9 +663,12 @@ const create = <TRow>(
           const beyond = index - (start + all.length);
           offset = block.start + block.rows.length + Math.max(0, beyond);
           if (beyond >= 0) return true;
-          let at = index - start;
-          while (at > 0 && !block.ids.includes(all[at]!.rowId ?? "")) at -= 1;
-          offset = block.start + Math.max(0, block.ids.indexOf(all[at]!.rowId ?? ""));
+          let at = -1;
+          for (let i = index - start; i >= 0 && at < 0; i -= 1) {
+            const rowId = all[i]!.rowId ?? "";
+            if (!away.has(rowId)) at = block.ids.indexOf(rowId);
+          }
+          offset = block.start + Math.max(0, at);
           return false;
         });
         return offset;
