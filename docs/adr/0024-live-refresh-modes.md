@@ -8,6 +8,7 @@ ADR-0003 applies every live patch in the next frame. That suits a ticker. In a w
 
 - `live.mode` is `apply` (the default, ADR-0003 unchanged) or `defer`. In `defer`, patches and invalidations of the adapter wait. `snapshot.live` tells that the list is stale, since when, why and how many changes wait.
 - The app shows them with `applyPending()`. Patches are applied in place. After an invalidate, a `markStale()` or an answer that did not fit, the rows on screen are read again (reason `apply-pending`) and stay until the answer is there.
+- When the mode becomes `defer` while a grouped view waits to read its groups for a change of before (ADR-0003), that read is not made: the list is marked as out of date, and the apply reads it.
 - The mode is an opt-in import, `deferredLive()`, like `childRows()`. A grid without it carries only the hooks.
 
 ## The list while changes wait

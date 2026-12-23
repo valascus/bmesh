@@ -722,13 +722,11 @@ describe("createGrid lastChange ledger", () => {
     grid.destroy();
   });
 
-  it("routes live patches on a grouped view to invalidate-only (no in-place patch)", async () => {
+  it("a live value of a row that a grouped view has not loaded leaves nothing in the ledger", async () => {
     const scheduler = createManualScheduler();
     const adapter = makeAdapter();
     // Capture the observer the grid registers BEFORE construction so we can feed
-    // it a raw cell-update patch directly, bypassing the InMemoryAdapter's own
-    // grouped invalidate-only path, to prove the core grid itself refuses to
-    // in-place patch a grouped view.
+    // it a raw cell-update patch directly.
     let observer: PatchObserver<Row> | undefined;
     const originalSubscribe = adapter.subscribe?.bind(adapter);
     if (!originalSubscribe) throw new Error("expected adapter.subscribe");
@@ -746,7 +744,7 @@ describe("createGrid lastChange ledger", () => {
     ]);
     await drain(scheduler);
 
-    // On a grouped view the ledger must not be populated by an in-place patch.
+    // The groups are closed: there is no cell that could flash.
     expect(grid.getLastChange("7", "amount")).toBeUndefined();
     grid.destroy();
   });

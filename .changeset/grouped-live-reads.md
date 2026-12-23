@@ -7,4 +7,6 @@ A live change in a grouped view asks the server only when it has to. A new value
 
 **Adapters:** if a group row shows something that changed for another reason, such as "last changed at" or a sum of the server's own, send a `group-update` for it, or `onInvalidate`. `adapterContract` checks it with the new option `changeRow`.
 
-Also fixed: an answer that was read before a live value put the old value back in the rows of a group, and `totals()` in a grouped view made every push read the whole view again.
+`InMemoryAdapter.setData` sends the new values to a grouped grid as well, when no row came, went or moved.
+
+Also fixed: an answer that was read before a live value put the old value back in the rows of a group, `totals()` in a grouped view made every push read the whole view again, a row patched very often during one long request could overflow the stack, and the focused row outside the window was drawn one place off after a far block landed.

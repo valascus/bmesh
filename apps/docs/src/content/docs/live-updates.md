@@ -24,6 +24,9 @@ A grouped view asks the server only when it has to, because counts, sums and gro
 | `refresh()`, `onInvalidate()`                                  | Read at once.                                                                            |
 | `group-update`                                                 | None. The group row shows it.                                                            |
 
+So a grouped view with a search, `params` or computed columns reads once a second for as long as values change,
+whichever values they are. Without them, a stream of prices in a view grouped by account costs nothing.
+
 New values on screen never wait for a read. `diagnostics` says why each read was made: `reason.detail` is for instance
 `amount (aggregations)`, and `getCounters().groupReadsSkipped` counts the values that cost nothing.
 
@@ -127,7 +130,13 @@ way.
 
 In a grouped view the grid does not ask again for a value that its query does not name. If a group row shows
 anything else that changed with it, such as "last changed at" or a sum of the server's own, send a `group-update`
-for that group, or `onInvalidate()`. `adapterContract(name, createAdapter, { changeRow })` checks it.
+for that group, or `onInvalidate()`. Send the true `previousRow` with a `row-update`: when the row is not loaded, the grid has nothing
+else to compare with, and a wrong one hides that the row went to another group. `adapterContract(name, createAdapter, { changeRow })` checks it.
+
+Patches are worth the work. `onInvalidate()` reads the groups, or the pages of a flat list, for every change, at once each
+time. With patches a value that the view does not use costs nothing, and any other one read a second.
+`InMemoryAdapter.setData()` sends patches in a grouped view as well, as long as no row came, went or moved; then, and always
+with cursor pages, it invalidates.
 
 With cursor pages, a cursor is a place between two rows, and the next page starts there: also when rows
 before it came or went, and when the row before it was deleted or moved. If you cannot tell where the
