@@ -137,7 +137,7 @@ test("T-PX-04 R-PRO-04: a range of cells is copied as the values are, in Firefox
   await cell(page, ids[1]!, "reference").hover();
   await cell(page, ids[2]!, "amount").hover();
   await page.mouse.up();
-  await page.keyboard.press("Control+c");
+  await page.keyboard.press("ControlOrMeta+c");
   await expect(toast(page)).toHaveText("Copied 12 cells");
 
   const search = toolbar(page).getByRole("searchbox");
@@ -147,7 +147,7 @@ test("T-PX-04 R-PRO-04: a range of cells is copied as the values are, in Firefox
     document.querySelector(".iw-demo")!.append(area);
   });
   await page.locator("#paste").focus();
-  await page.keyboard.press("Control+v");
+  await page.keyboard.press("ControlOrMeta+v");
   await expect(page.locator("#paste")).toHaveValue(
     ids
       .map((id) => all.get(id)!)
@@ -213,7 +213,7 @@ test("T-PX-04 R-PRO-04: a range dragged over the edge goes on over the rows behi
   expect((await asked(page)).filter((r) => r.includes("/rows/"))).toEqual(
     (await asked(page)).filter((r) => r === "standard/rows/window"),
   );
-  await page.keyboard.press("Control+c");
+  await page.keyboard.press("ControlOrMeta+c");
   await expect(toast(page)).toHaveText(/^Copied \d+ cells$/);
   const copied = Number((await toast(page).innerText()).replace(/\D/g, ""));
   expect(copied).toBeGreaterThan(25);
