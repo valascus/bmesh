@@ -161,7 +161,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       messages: options.messages ?? {},
       now,
       store: lateStore,
-      row: (rowId) => projection.row(rowId),
+      projection: () => projection,
       isDestroyed,
       stateRefs: () => extractStateRefs(api.getState()),
     }),

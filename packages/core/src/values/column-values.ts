@@ -70,8 +70,11 @@ export interface ColumnValuesDeps<TRow> {
   /** Epoch ms: the clock of the formats. */
   readonly now: () => number;
   readonly store: ColumnValuesStore<TRow>;
-  /** Loaded-row lookup by id (the projection's `row()`). */
-  readonly row: (rowId: string) => TRow | undefined;
+  /** `row`: a loaded row by its id. `project`: the snapshot with the rows of the window as it is now. */
+  readonly projection: () => {
+    row(rowId: string): TRow | undefined;
+    project(snapshot: GridSnapshot<TRow>): GridSnapshot<TRow>;
+  };
   readonly isDestroyed: () => boolean;
   /** Column ids referenced by the current grid state; `setColumnOverlays`/`setAdapter` verify them. */
   readonly stateRefs: () => StateRefs;
@@ -105,7 +108,7 @@ export interface ColumnValuesModule<TRow> extends ColumnValues<TRow> {
 export const createColumnValues = <TRow>(
   deps: ColumnValuesDeps<TRow>,
 ): AdapterResult<ColumnValuesModule<TRow>> => {
-  const { ctx, store } = deps;
+  const { ctx, store, projection } = deps;
   let overlays = deps.overlays;
   let locale = deps.locale;
   let messages = deps.messages;
@@ -255,11 +258,11 @@ export const createColumnValues = <TRow>(
   return ok({
     api: {
       getCellValue(rowId, columnId) {
-        const row = deps.row(rowId);
+        const row = projection().row(rowId);
         return row ? value(row, columnId) : undefined;
       },
       getFormattedCellValue(rowId, columnId) {
-        const row = deps.row(rowId);
+        const row = projection().row(rowId);
         return row ? format(row, columnId) : "";
       },
       setColumnOverlays(newOverlays) {
@@ -306,7 +309,9 @@ export const createColumnValues = <TRow>(
         const next = drafts?.forcedVisibleColumns ?? [];
         if (next !== forced) known = undefined;
         forced = next;
-        store.update((s) => ({ ...s, drafts, columnLayout: layoutOf() }));
+        // With the rows of the list as high as it is now: the drafts take room from it, and what they are
+        // said to take has been told before (`setViewport`). One publication, so one commit draws both.
+        store.update((s) => projection().project({ ...s, drafts, columnLayout: layoutOf() }));
       },
       setMessages(next) {
         messages = next;

@@ -22,8 +22,18 @@ export interface BandHost {
   focused(target: FieldTarget): void;
   /** These drafts became these rows: the focus of one of them goes to the first row. */
   created(rowIds: readonly string[], draftIds: readonly string[]): void;
-  /** Called after each commit of the rows. */
+  /** Called after each commit that brings drafts or takes them away, or changes the columns. */
   settle(): void;
+  /** The fields of a row were drawn: the focus may wait for one of them. */
+  drawn(): void;
+  /**
+   * There will be this many drafts: takes the room for them, and tells the grid how high its list is now.
+   * Then the commit that draws them draws the list as well; else the list would hear of it after the layout,
+   * and draw its rows again.
+   */
+  grow(count: number): void;
+  /** Whether the draft with this number (from 1) will be near, as far as can be told before it is drawn. */
+  isNear(number: number): boolean;
   /** Calls back once, when the row comes near to what is on screen; at once where nobody can tell. */
   whenNear(row: HTMLElement, callback: () => void): () => void;
   /** Shows the error of the field with the focus below it, or nothing. */
@@ -32,6 +42,9 @@ export interface BandHost {
   leave(): void;
   dispose(): void;
 }
+
+/** Fields are drawn this far, in pixels, above and below what shows of the band. */
+const NEAR = 600;
 
 export const createBandHost = <TRow>(
   grid: HTMLElement,
@@ -124,16 +137,22 @@ export const createBandHost = <TRow>(
     bandAt = element.scrollLeft;
   };
   /** Half of the grid at most; the list needs the rest. The end panes line up with those of the list. */
+  const highest = (): number =>
+    Math.max(2 * api.getSnapshot().viewport.rowHeight, Math.floor(grid.clientHeight / 2));
   const fit = (): void => {
     const list = viewport();
-    const { rowHeight } = api.getSnapshot().viewport;
-    element.style.maxHeight = `${Math.max(2 * rowHeight, Math.floor(grid.clientHeight / 2))}px`;
+    element.style.maxHeight = `${highest()}px`;
+    element.style.height = ""; // of `grow`: the rows are there
     if (list === null) return;
     const bar = list.offsetWidth - list.clientWidth;
     const own = element.offsetWidth - element.clientWidth;
     element.style.setProperty("--bmesh-draft-gutter", `${Math.max(0, bar - own)}px`);
     align(list);
   };
+  /** How many there are, as `grow` heard last. */
+  let drafts = 0;
+  /** What `isNear` compares with. Read once for all the rows of a commit: it needs the layout. */
+  let nearby: { readonly from: number; readonly to: number } | undefined;
   const listening = new AbortController();
   const { signal } = listening;
   const onScroll = (event: Event): void => {
@@ -213,7 +232,7 @@ export const createBandHost = <TRow>(
               callback();
             }
           },
-          { root: element, rootMargin: "600px 0px" },
+          { root: element, rootMargin: `${NEAR}px 0px` },
         );
   const resize =
     typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(() => fit());
@@ -250,8 +269,33 @@ export const createBandHost = <TRow>(
       born = { rowIds, draftIds };
     },
     settle() {
+      nearby = undefined;
       fit();
       if (!tryFocus()) rescue();
+    },
+    drawn: tryFocus,
+    grow(count) {
+      if (count === drafts) return; // each key comes here
+      drafts = count;
+      nearby = undefined;
+      const drawn = rows();
+      const list = viewport();
+      const more = count - drawn.length;
+      if (more <= 0 || drawn.length === 0 || list === null) return;
+      const { offsetHeight, clientHeight, scrollHeight } = element;
+      const row = drawn.at(-1)!.offsetHeight;
+      element.style.height = `${offsetHeight - clientHeight + scrollHeight + more * row}px`;
+      const { clientHeight: containerHeight, clientWidth: containerWidth } = list;
+      api.setViewport({ containerHeight, containerWidth });
+    },
+    isNear(number) {
+      if (nearby === undefined) {
+        const { scrollTop } = element;
+        nearby = { from: scrollTop - NEAR, to: scrollTop + highest() + NEAR };
+      }
+      const { rowHeight } = api.getSnapshot().viewport;
+      const top = (number - 1) * rowHeight;
+      return top + rowHeight > nearby.from && top < nearby.to;
     },
     leave,
     whenNear(row, callback) {

@@ -294,3 +294,51 @@ test("T-CR-24 the list keeps its place when items come and go without the focus"
     expect(await list.evaluate((element) => element.scrollLeft)).toBe(200);
   }
 });
+
+test("PF-PASTE 500 rows are one commit of React, the shorter list and the rows below included", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.commits = 0;
+    w.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
+      supportsFiber: true,
+      renderers: new Map(),
+      inject: () => 1,
+      onCommitFiberRoot: () => void (w.commits = (w.commits as number) + 1),
+      onCommitFiberUnmount: () => {},
+      onPostCommitFiberRoot: () => {},
+    };
+  });
+  await page.reload();
+  await expect(rows(page).first()).toBeVisible();
+  await button(page, "New item").click();
+  await expect(field(page, 0, "payee")).toBeFocused();
+  await page.waitForTimeout(500);
+  const commits = await page.evaluate(async () => {
+    const w = window as unknown as { commits: number };
+    const before = w.commits;
+    const data = new DataTransfer();
+    const lines = Array.from({ length: 500 }, (_, i) => `Payee ${i}\t${i}.5`);
+    data.setData("text/plain", lines.join("\n"));
+    const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: data });
+    document.activeElement!.dispatchEvent(event);
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    return w.commits - before;
+  });
+  await expect(drafts(page)).toHaveCount(500);
+  // Every row that shows has its fields, and the band has let go of the height that it was given.
+  const band = await page.locator(".bmesh-drafts").evaluate((element) => {
+    const { bottom } = element.getBoundingClientRect();
+    const shown = [...element.querySelectorAll("[data-bmesh-draft-id]")].filter(
+      (row) => row.getBoundingClientRect().top < bottom,
+    );
+    return {
+      height: (element as HTMLElement).style.height,
+      isDrawn: shown.every((row) => row.querySelector("[data-bmesh-draft-field]") !== null),
+    };
+  });
+  expect(band).toEqual({ height: "", isDrawn: true });
+  expect(commits).toBe(1);
+});

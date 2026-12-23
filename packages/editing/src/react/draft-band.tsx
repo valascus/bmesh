@@ -60,8 +60,6 @@ interface RowProps<TRow> {
   readonly host: BandHost;
 }
 
-/** Rows that have their fields from the start; more than fit on a screen. */
-const EAGER_ROWS = 30;
 const PANES = ["start", "main", "end"] as const;
 const PANE_CLASS = {
   start: "bmesh-pane bmesh-pane-start",
@@ -92,10 +90,10 @@ const DraftRowImpl = <TRow,>({
   const id = `${prefix}-${draftId}`;
   const element = useRef<HTMLDivElement>(null);
   // A paste of 500 rows has 5,000 fields: those far below come when they are near, and stay.
-  const [isDrawn, setDrawn] = useState(number <= EAGER_ROWS);
+  const [isDrawn, setDrawn] = useState(() => host.isNear(number));
   useLayoutEffect(() => {
     if (!isDrawn) return host.whenNear(element.current!, () => setDrawn(true));
-    host.settle(); // the focus may wait for a field of this row
+    host.drawn();
     return undefined;
   }, [host, isDrawn]);
   const cellOf = (column: DraftColumn<TRow>, index: number): ReactElement => {
@@ -384,8 +382,12 @@ export const DraftBand = <TRow,>({
       }
     });
     setHost(own);
+    const { source } = session;
+    // Before the session hears of it, so that the grid publishes both at once.
+    const offSource = source.subscribe(() => own.grow(source.getRowIds().length));
     const detach = session.attach();
     return () => {
+      offSource();
       detach();
       offEvents();
       own.dispose();
