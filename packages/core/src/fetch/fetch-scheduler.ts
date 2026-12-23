@@ -400,7 +400,7 @@ export const createFetchScheduler = <TRow>(
   /** Rows of the view: counted, estimated, or (a view that grows) once its end was seen. */
   const knownTotal = (viewKey: string): number | undefined => {
     const of = views.get(viewKey);
-    return of && (grows() ? seenEnd(of) : knownEnd(of));
+    return of && (grows() ? seenEnd(of) : knownEnd(of, 1));
   };
 
   const notePinned = (viewKey: string, response: GetRowsResponse<TRow>): void => {
@@ -614,9 +614,8 @@ export const createFetchScheduler = <TRow>(
 
   /** After a shrink: drops what is cached past the end, so it is fetched again if the data grows. */
   const dropPastEnd = (viewKey: string): void => {
-    // An estimate may be low: only an exact count or an observed end removes rows.
-    const total =
-      ctx.capabilities().totalCount === "exact" ? knownTotal(viewKey) : seenEnd(viewOf(viewKey));
+    // An estimate may be low, but it is never less than what was seen since the last refresh.
+    const total = knownTotal(viewKey);
     if (total === undefined) return;
     const bs = geometry.blockSize;
     for (const { key, state, start, rows } of blockCache.blocks(viewKey, "root")) {
@@ -785,7 +784,7 @@ export const createFetchScheduler = <TRow>(
         if (dirty) {
           staleRange(viewKey, Math.max(first, dirty.from), Math.min(first + count - 1, dirty.to));
           // An end that this answer told was read before those inserts and deletes too.
-          if (view.told === flight.issued && dirty.to === Infinity) shiftExtent(view);
+          if (view.told === flight.issued && dirty.to === Infinity) shiftExtent(view, 0);
           noteReason({ kind: "invalidate", source: "row" });
           schedulePlan();
         } else for (const b of blocksOf(flight)) restartedBlocks.delete(b);
@@ -805,6 +804,8 @@ export const createFetchScheduler = <TRow>(
     const view = viewOf(viewKey);
     outdateViews((key) => key === viewKey);
     const edit = applyPatchInPlace(blockCache, viewKey, patch);
+    const range = patchedRange(patch);
+    const from = Math.min(range.from, edit.at ?? Infinity);
     // Past what a view that grows has read, a row is not known to it yet. A row deleted past the end
     // is one that the answer which told the end had left out already.
     const total = knownTotal(viewKey);
@@ -815,12 +816,10 @@ export const createFetchScheduler = <TRow>(
           ? patch.index < (total ?? view.reached)
           : total !== undefined || patch.index <= view.reached;
       // An answer brought the change already. It may have been a full page, which tells no new end.
-      if (edit.total === 0) shiftExtent(view);
-      else if (counted && hasData()) shiftExtent(view, edit.total, flights.stamp());
+      if (edit.total === 0) shiftExtent(view, from);
+      else if (counted && hasData()) shiftExtent(view, from, edit.total, flights.stamp());
     }
     recheck();
-    const range = patchedRange(patch);
-    const from = Math.min(range.from, edit.at ?? Infinity);
     // A cursor block starts where the one before it ended, so all that follow moved with it.
     const to = isCursor() ? Infinity : Math.max(range.to, edit.at ?? 0);
     const bs = geometry.blockSize;
@@ -966,7 +965,8 @@ export const createFetchScheduler = <TRow>(
     const view = viewOf(viewKey);
     const total = knownTotal(viewKey);
     plannedTotal = total;
-    const blockCount = total && Math.ceil(total / bs);
+    // Only the window looks past an estimate: reading ahead ends there.
+    const blockCount = total && Math.ceil(knownEnd(view)! / bs);
     const totalRows = projection.scrollExtent(snap, { provisional: true });
     // Without a count there is nowhere to jump to yet: a view that grows starts at its top.
     const fresh = grows() && view.reached === 0;

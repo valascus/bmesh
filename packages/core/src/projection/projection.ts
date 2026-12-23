@@ -56,6 +56,7 @@ export interface ProjectionDeps<TRow> {
   readonly query: Pick<QueryController<TRow>, "rowKey" | "isGrouped">;
   readonly fetch: Pick<FetchScheduler<TRow>, "totals" | "hasData"> & {
     groupedTotal(): number | undefined;
+    matches(): { readonly count: number | undefined };
   };
   readonly groups: GroupedRows<TRow>;
   readonly children?: ChildRows<TRow> | undefined;
@@ -318,7 +319,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       return known > 0 ? known : undefined;
     }
     const { known, reached } = fetch.totals();
-    return (known ?? reached) || undefined;
+    return (known === undefined ? reached : fetch.matches().count) || undefined;
   };
   // ─── window ──────────────────────────────────────────────────────────────────
   /**

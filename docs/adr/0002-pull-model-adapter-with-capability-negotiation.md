@@ -32,6 +32,8 @@ This prevents the grid from drawing a scrollbar against an extent it cannot hone
 
 When `totalCount: "approximate"`, the grid renders against `estimatedTotalCount` initially and clamps to `observedTerminalCount` once a query reveals fewer rows than expected. Empty-tail rendering is prohibited.
 
+Since 2026-12-23 the estimate is a hint in the other direction too: when a full page reaches it, the list goes on, one block each time the window gets to its end, until a short or an empty page tells where it ends (D-P3-34 of the phase v2-03 plan). An adapter promises nothing new: its estimate may be too high or too low.
+
 ### Query state machine
 
 Per-range cache entries carry their own `loading | success | error` state. Grid-level `queryState` is synthesized from the current view query and the visible range:
