@@ -305,4 +305,20 @@ describe("T-AU-17 transport behaviour", () => {
     const r = await t.send(mkReq());
     expect(!r.ok && r.error.kind).toBe("network");
   });
+
+  it("waits as long as Retry-After of a 429 says", async () => {
+    vi.useFakeTimers();
+    // `if (!response.ok) throw response`: the status and the headers are those of the server.
+    const execute = vi.fn(() =>
+      Promise.reject(new Response(null, { status: 429, headers: { "retry-after": "30" } })),
+    );
+    const t = createFetchTransport({ execute, retry: { maxRetries: 2, baseDelayMs: 200 } });
+    const caller = new AbortController();
+    const sent = t.send(mkReq({ signal: caller.signal }));
+    await vi.advanceTimersByTimeAsync(29_000);
+    const tries = execute.mock.calls.length;
+    caller.abort();
+    await sent;
+    expect(tries).toBe(1);
+  });
 });

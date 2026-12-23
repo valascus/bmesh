@@ -53,4 +53,15 @@ describe("mapHttpError", () => {
   it("omits the cause when no body is given", () => {
     expect(mapHttpError({ status: 500 })).not.toHaveProperty("cause");
   });
+
+  it("keeps the message for the user short and free of a stack trace", () => {
+    const stack = Array.from({ length: 400 }, (_, line) => `   at Orders.Read() line ${line}`);
+    const message = ["Object reference not set", ...stack].join("\n");
+    const body = { error: { message } };
+    const error = mapHttpError({ status: 500 }, body);
+    // All of it is in the cause.
+    expect(error.cause).toBe(body);
+    expect(error.message).not.toContain("at Orders.Read()");
+    expect(error.message.length).toBeLessThanOrEqual(1_000);
+  });
 });
