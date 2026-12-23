@@ -29,6 +29,7 @@ import { attachDelegatedEvents, coalescePerFrame } from "./delegated-events";
 import {
   createFocusController,
   GROUP_TOGGLE,
+  ROW_MENU,
   targetOfElement,
   targetsEqual,
   type FocusControllerRuntime,
@@ -658,6 +659,8 @@ export const createGridInteractions = <TRow>(
       element !== cellElement &&
       cellElement.contains(element) &&
       element.closest(GROUP_TOGGLE) === null;
+    // A row menu that was opened with the pointer, so the focus is on the cell: the browser closes it.
+    if (!widgetMode && event.key === "Escape" && focus.grid()?.querySelector(ROW_MENU)) return;
     // What only some keys ask for is read when they do: an arrow key asks for next to none of it.
     const command = resolveKey(
       {

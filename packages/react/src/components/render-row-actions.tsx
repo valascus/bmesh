@@ -1,26 +1,11 @@
 import { formatGridMessage, resolveRowActionState } from "@bmesh/core";
-import { useContext, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import { gridOptionsOf } from "../hooks/grid-options";
 import { readMessage } from "../i18n/read-message";
 import type { CellRendererProps } from "../types/react-column-overlay";
-import { RowActions, showMenu, type ActionsCellProps } from "./actions-cell";
+import { actionKeys, RowActions, type ActionsCellProps } from "./actions-cell";
 import { actionsOf } from "./body/custom-cell";
 import { BodyContext, type BodyContextValue } from "./body/virtual-row";
-
-/** The arrow keys go round the actions of the cell; the grid gives them to the focused control. */
-const moveFocus = (event: KeyboardEvent<HTMLElement>): void => {
-  // With another key they belong to the browser: Alt+Left and Cmd+Left go back.
-  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-  const button = event.currentTarget;
-  const forward = getComputedStyle(button).direction === "rtl" ? "ArrowLeft" : "ArrowRight";
-  const isNext = event.key === "ArrowDown" || event.key === forward;
-  if (!isNext && !/^Arrow(Up|Left|Right)$/.test(event.key)) return;
-  event.preventDefault();
-  const all = Array.from(
-    button.closest(".bmesh-actions-cell")!.querySelectorAll<HTMLElement>("button:not([disabled])"),
-  );
-  all.at((all.indexOf(button) + (isNext ? 1 : -1)) % all.length)!.focus();
-};
 
 type Slot<TRow> = Parameters<NonNullable<ActionsCellProps<TRow>["renderKebab"]>>[0];
 
@@ -36,10 +21,7 @@ const drawActions = <TRow,>(
   const isMenu = actions.length > displayMax;
   const closeMenu = () => setOpen(false);
   const asked = { gridApi, refresh: () => void gridApi.refresh(), closeMenu };
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
-    if (event.key !== "Escape") moveFocus(event);
-    else closeMenu(); // the grid takes the focus back to the cell
-  };
+  const onKeyDown = actionKeys(closeMenu);
   const buttons = actions.map((action) => {
     const { disabled } = resolveRowActionState(action, row, asked);
     const reason = disabled ? action.disabledReason?.(row, asked) : undefined;
@@ -71,12 +53,13 @@ const drawActions = <TRow,>(
     );
   });
   if (!isMenu) return buttons;
+  const label = formatGridMessage(messages, "bmesh.actions.moreFor", locale, { rowName });
   return (
     <>
       <button
         type="button"
         className="bmesh-actions-kebab"
-        aria-label={formatGridMessage(messages, "bmesh.actions.moreFor", locale, { rowName })}
+        aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
         onKeyDown={onKeyDown}
@@ -85,7 +68,13 @@ const drawActions = <TRow,>(
         &#8942;
       </button>
       {open ? (
-        <div role="menu" className="bmesh-actions-kebab-menu" popover="manual" ref={showMenu}>
+        <div
+          role="menu"
+          aria-label={label}
+          className="bmesh-actions-kebab-menu"
+          popover="auto"
+          onToggle={(event) => setOpen(event.newState === "open")}
+        >
           {buttons}
         </div>
       ) : null}

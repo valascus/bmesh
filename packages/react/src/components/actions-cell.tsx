@@ -1,4 +1,4 @@
-import { useMemo, useReducer, useRef, useState } from "react";
+import { useMemo, useReducer, useRef, useState, type KeyboardEvent } from "react";
 import type { ActionContext, GridApi, GridMessageKey, MessageParams, RowAction } from "@bmesh/core";
 import { resolveRowActionState } from "@bmesh/core";
 import { useOwnMessages } from "../i18n/use-grid-messages";
@@ -31,16 +31,27 @@ export interface ActionsCellProps<TRow> {
 }
 
 /**
- * The `ref` of an open row menu: into the top layer, where no box clips it. The cell, its strip, the
- * viewport and the grid all do. styles.css gives it its place. A row that changes its place takes its menu
- * out of there, and no event says so: then styles.css starts an animation, which shows it again.
+ * The keys of an action: the arrows go round those of the cell (the grid gives them to the focused control),
+ * and Escape closes the menu, whose focus the grid takes back to the cell.
  */
-export const showMenu = (menu: HTMLElement | null): void => {
-  if (menu)
-    (menu.onanimationstart = () => {
-      menu.showPopover?.();
-    })();
-};
+export const actionKeys =
+  (closeMenu: () => void) =>
+  (event: KeyboardEvent<HTMLElement>): void => {
+    if (event.key === "Escape") closeMenu();
+    // With another key they belong to the browser: Alt+Left and Cmd+Left go back.
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const button = event.currentTarget;
+    const forward = getComputedStyle(button).direction === "rtl" ? "ArrowLeft" : "ArrowRight";
+    const isNext = event.key === "ArrowDown" || event.key === forward;
+    if (!isNext && !/^Arrow(Up|Left|Right)$/.test(event.key)) return;
+    event.preventDefault();
+    const all = Array.from(
+      button
+        .closest(".bmesh-actions-cell")!
+        .querySelectorAll<HTMLElement>("button:not([disabled])"),
+    );
+    all.at((all.indexOf(button) + (isNext ? 1 : -1)) % all.length)!.focus();
+  };
 
 /** The cell of a grid: its row knows the words already, and one listener per row is one per scroll frame. */
 export const RowActions = <TRow,>({
@@ -64,6 +75,7 @@ export const RowActions = <TRow,>({
   const confirmingRef = useRef<Set<string>>(new Set());
   const runner = useMemo(() => createActionRunner<TRow>({ api, onPendingChange: bump }), [api]);
   const closeMenu = () => setOpen(false);
+  const onKeyDown = actionKeys(closeMenu);
   const ctx: ActionContext<TRow> = { gridApi: api, refresh: () => api.refresh(), closeMenu };
   const visible = actions.filter((action) => resolveRowActionState(action, row, ctx).visible);
   const run = (action: RowAction<TRow>) => {
@@ -96,6 +108,7 @@ export const RowActions = <TRow,>({
         disabled={disabled || pending}
         aria-busy={pending || undefined}
         aria-label={isItem || rowName === undefined ? undefined : `${action.label}: ${rowName}`}
+        onKeyDown={onKeyDown}
         onClick={() => run(action)}
       >
         {action.label}
@@ -117,22 +130,30 @@ export const RowActions = <TRow,>({
     );
   }
 
+  const label = format(rowName === undefined ? "bmesh.actions.more" : "bmesh.actions.moreFor", {
+    rowName: rowName!,
+  });
   return (
     <div className="bmesh-actions-cell">
       <button
         type="button"
         className="bmesh-actions-kebab"
-        aria-label={format(rowName === undefined ? "bmesh.actions.more" : "bmesh.actions.moreFor", {
-          rowName: rowName!,
-        })}
+        aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
+        onKeyDown={onKeyDown}
         onClick={() => setOpen((value) => !value)}
       >
         &#8942;
       </button>
       {open && (
-        <div role="menu" ref={showMenu} className="bmesh-actions-kebab-menu" popover="manual">
+        <div
+          role="menu"
+          aria-label={label}
+          className="bmesh-actions-kebab-menu"
+          popover="auto" // the grid shows it (focus-controller.ts), the browser closes it
+          onToggle={(event) => setOpen(event.newState === "open")}
+        >
           {visible.map((action) => renderButton(action, true))}
         </div>
       )}
