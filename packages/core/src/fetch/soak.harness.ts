@@ -310,7 +310,11 @@ export const adapterOn = (
       };
     };
     const counted = (n: number): number | undefined =>
-      config.count === "exact" ? n : config.count === "none" ? undefined : Math.ceil(n * (config.estimate ?? 1.1));
+      config.count === "exact"
+        ? n
+        : config.count === "none"
+          ? undefined
+          : Math.ceil(n * (config.estimate ?? 1.1));
     if (path.length < groupBy.length) {
       const list = server.groups(all, groupBy, path, desc);
       const { slice, cursor } = page(

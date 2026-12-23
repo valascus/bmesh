@@ -771,6 +771,33 @@ describe("an estimate that is too low (D-P3-34)", () => {
     }
   });
 
+  it("T-BC-40 a group whose own row carries the estimate, and its rows come without a count", async () => {
+    const inner = memory(makeRows(1, 200), { capabilities: { totalCount: "approximate" } });
+    const h = await mount(
+      {
+        capabilities: inner.capabilities,
+        columns: inner.columns,
+        getRows: async (q) => {
+          const r = await inner.getRows(q);
+          if (!r.ok || r.value.kind !== "grouped") return r;
+          const groups = r.value.groups.map((group) => ({ ...group, rowCount: 90 }));
+          return { ok: true, value: { ...r.value, groups } };
+        },
+        getGroupChildren: async (q) => {
+          const r = await inner.getGroupChildren(q);
+          if (!r.ok) return r;
+          const { totalCount: _, ...value } = r.value;
+          return { ok: true, value };
+        },
+      },
+      { initialState: stateOf({ expandedGroups: [regionId(0)] }) },
+    );
+    for (let i = 0; i < 8; i += 1) await goTo(h, h.grid._displayRows().size() - 20);
+    expect(h.grid._displayRows().size()).toBe(201);
+    expect(kinds(h)).not.toContain("placeholder");
+    h.destroy();
+  });
+
   it("T-BC-41 the numbers never say less than what is loaded", async () => {
     for (const view of [{}, { groupBy: ["region"] }, { pagination: "cursor" }] as const) {
       const g = await open(

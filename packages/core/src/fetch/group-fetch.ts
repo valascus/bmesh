@@ -105,7 +105,6 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     scope: scopeOf(scope),
     blockIndex,
   });
-  const estimates = (): boolean => ctx.capabilities().totalCount === "approximate";
   const isLeafScope = (scope: PathKey): boolean =>
     pathKeyDepth(scope) === groups.tree().getGroupBy().length;
 
@@ -172,13 +171,13 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     if (!extent) extents.set(scope, (extent = createExtent()));
     const exact = reported !== undefined && ctx.capabilities().totalCount === "exact";
     notePage(extent, { ...page, count: reported ?? fromParent(scope), exact });
-    const { guess, empty, reached } = extent;
     // A guess is a slot short of what has to be looked at next.
-    if (guess !== undefined) return Math.min(guess + 1, empty ?? Infinity);
+    if (extent.guess !== undefined) return Math.min(extent.guess + 1, extent.empty ?? Infinity);
     // An estimate, or a group row that is out of date, may say too little: a full last page needs a
     // look past it, until that look was taken, whatever page comes in between (D-P3-30, D-P3-34).
+    const open = ctx.capabilities().totalCount === "approximate" || !groups.isListed(scope);
     // Unknown end: one more slot, so that scrolling to it asks for the next block.
-    return knownEnd(extent, estimates() || !groups.isListed(scope) ? 1 : 0) ?? reached + 1;
+    return knownEnd(extent, open ? 1 : 0) ?? extent.reached + 1;
   };
 
   /** Lands one block of `items`, whose first one belongs to the block `first`. */
@@ -482,17 +481,16 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
       const onlyRoot = wanted.every((b) => b.scope === "root");
       return onlyRoot && allFailed(blocks) ? firstError(blocks) : undefined;
     },
-    // An estimate is never less than the rows that are loaded.
-    totalCount: () =>
-      total && estimates()
-        ? Math.max(
-            total,
-            groups
-              .tree()
-              .cache.blocks(query.rowKey())
-              .reduce((n, { key, rows }) => n + (isLeafScope(pathOf(key.scope)) ? rows.length : 0), 0),
-          )
-        : total,
+    totalCount() {
+      // An estimate is never less than the rows that are loaded.
+      let loaded = 0;
+      if (ctx.capabilities().totalCount === "approximate") {
+        for (const { rows } of groups.tree().cache.blocks(query.rowKey())) {
+          if (rows[0]?.kind === "row") loaded += rows.length;
+        }
+      }
+      return total && Math.max(total, loaded);
+    },
     outdate() {
       cursors.clear();
       for (const [scope, extent] of extents) {

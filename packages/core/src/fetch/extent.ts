@@ -99,8 +99,7 @@ export const notePage = (extent: Extent, page: PageFacts): void => {
     extent.back = 0;
     extent.found = page.last && newer ? past : Math.max(extent.found, past);
   }
-  extent.reached =
-    seenEnd(extent) ?? (got > 0 ? Math.max(extent.reached, past) : extent.found);
+  extent.reached = seenEnd(extent) ?? (got > 0 ? Math.max(extent.reached, past) : extent.found);
 };
 
 /**
@@ -109,15 +108,14 @@ export const notePage = (extent: Extent, page: PageFacts): void => {
  * With `slot` 1, one more after a full last page: the estimate says nothing about what follows, so
  * the window asks for the next block when it gets there (D-P3-34).
  */
-export const knownEnd = (extent: Extent, slot = 0): number | undefined => {
-  const { count, empty, found, reached } = extent;
-  return (
-    seenEnd(extent) ??
-    (count === undefined
-      ? undefined
-      : Math.min(Math.max(count, found ? found + slot : reached), empty ?? Infinity))
-  );
-};
+export const knownEnd = (extent: Extent, slot = 0): number | undefined =>
+  seenEnd(extent) ??
+  (extent.count === undefined
+    ? undefined
+    : Math.min(
+        Math.max(extent.count, extent.found ? extent.found + slot : extent.reached),
+        extent.empty ?? Infinity,
+      ));
 
 /**
  * A live patch, numbered `issued`, added or removed one item; without a number it moved nothing here,
