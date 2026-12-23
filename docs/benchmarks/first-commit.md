@@ -20,7 +20,7 @@ computer was in use: read the shares, not the sum.
 | Rest | 0.5 | 0.4 |
 | **Sum (mean)** | **59.9** | **52.8** |
 
-"After" is the first version of the change; the final one makes the probe cells with one copy less.
+"After" is the first version of the change. The final one makes the probe cells with one copy less.
 
 ## The saving: the text metrics come before the rows
 
@@ -31,20 +31,27 @@ the cells, and the browser styled the cells again for the paint (10.6 ms).
 The columns are known before the rows. The hidden probe cells are now made right after the first commit, and the styles are read
 from those (193 elements, 3.0 ms). The rows come in with the answer and are styled once (5.9 ms).
 
-A rule of the app can match a real row and not its probe. The observer of the probes therefore reads one real cell per column after
-the layout of the frame that brings the rows, and decides again before the paint (T-CF-10). T-CF-11 holds that nothing is read from
-the first rows in their commit, and no cell is written twice; T-CF-12 that a column without a cell costs later commits nothing.
+There is one way to a new column: who asks for one that is not known hands over a cell, and `settle` makes its probes and reads it.
+Before the rows that cell comes from the template of a row, and the probe is read. Later it is a cell of a row, and is read itself.
 
-Pairs of pages in turns, forwards and backwards, 15 mounts on each, 10 rounds, without the two slow cores:
+A rule of the app can match a real row and not its probe. The observer of the probes therefore reads the first real cell of a column
+that only its probe was read for, after the layout of the frame that brings the rows, and decides again before the paint. T-CF-10
+and T-CF-13 hold that for rules and for what may happen before the rows come (theme, density, font, width, pinning, adapter,
+StrictMode, a hidden grid), in Chromium and in Firefox. T-CF-11 holds that nothing is read from the first rows in their commit, and
+no cell is written twice; T-CF-12 that a column without a cell costs later commits nothing.
 
-| | before | after | paired difference | lower in |
-| --- | --- | --- | --- | --- |
-| to the commit, ms | 57.3 | 52.2 | -4.9 | 8 of 10 |
-| to the paint, ms | 100.3 | 97.8 | -4.0 | 7 of 10 |
-| CPU time to the commit, ms | 50.8 | 46.5 | -3.8 | 8 of 10 |
-| CPU time to the paint, ms | 89.4 | 88.5 | -1.8 | 6 of 10 |
+Pairs of pages in turns, forwards and backwards, 15 mounts on each, 10 rounds, without the two slow cores, against
+`feat/v2-execution` at `994cd1a9`. "Copy" is that build against itself: the noise.
 
-A build against a copy of itself differed by 0 to 3 ms in such runs. Focus, row toggle, select all and vertical scrolling did not change.
+| | before | after | paired difference | lower in | copy |
+| --- | --- | --- | --- | --- | --- |
+| to the commit, ms | 64.8 | 58.5 | -10.0 | 8 of 10 | -0.6 |
+| to the paint, ms | 111.6 | 106.7 | -6.5 | 7 of 10 | +1.0 |
+| CPU time to the commit, ms | 64.2 | 53.4 | -9.2 | 9 of 10 | -2.3 |
+| CPU time to the paint, ms | 112.8 | 97.6 | -10.8 | 8 of 10 | -5.1 |
+
+The computer was in use, so the values are high and the differences rough; an earlier session, less busy, gave -4.9 ms to the commit
+and -4.0 to the paint. Focus, row toggle, select all and vertical scrolling did not change beyond the noise.
 
 ## What is left
 

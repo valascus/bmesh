@@ -171,6 +171,15 @@ export interface StripTemplate {
   readonly geometry: object;
 }
 
+/** The main columns of `window`, and the index of the first one. */
+export const mainSliceOf = <TRow,>(
+  { main, mainFirstIndex }: BodyContextValue<TRow>["layoutColumns"],
+  [first, last]: readonly [number, number],
+): readonly [columns: readonly NormalizedColumn<TRow>[], firstIndex: number] => {
+  const from = Math.max(first, mainFirstIndex);
+  return [main.slice(from - mainFirstIndex, last - mainFirstIndex + 1), from];
+};
+
 /** The shared template of a pane slice (one per body context: layout, widths, window). */
 export const stripTemplateOf = <TRow,>(
   ctx: BodyContextValue<TRow>,
@@ -197,7 +206,8 @@ export const stripTemplateOf = <TRow,>(
         if (value !== undefined) cell.style[name as "inlineSize"] = `${value}px`;
       }
       // Most text fits: start from the usual answer. Every cell is still decided for its own text.
-      if (ctx.fit.fits(fitKeyOf(column.id, pane), "", ctx.widths[column.id], height)) {
+      const width = ctx.widths[column.id];
+      if (ctx.fit.fits(fitKeyOf(column.id, pane), "", width, height, cell, true)) {
         cell.setAttribute(FITS_ATTR, "");
       }
       cell.append(document.createTextNode(""));
@@ -211,26 +221,22 @@ export const stripTemplateOf = <TRow,>(
 };
 
 /**
- * A text cell per column of the panes by its `fitKeyOf`, for `CellFit.prepare`. The templates it makes do
- * not know the fit yet: the caller drops them.
+ * The templates of a row that shows `window` of the main columns. A pinned pane with component cells has
+ * none: React owns its cells.
  */
-export const fitCellsOf = <TRow,>(
+export const rowTemplatesOf = <TRow,>(
   ctx: BodyContextValue<TRow>,
-  [first, last]: readonly [number, number],
+  window: readonly [number, number],
   height: number,
-): Map<string, HTMLElement> => {
-  const { start, main, end, mainFirstIndex } = ctx.layoutColumns;
-  const cells = new Map<string, HTMLElement>();
-  for (const [pane, columns] of [
-    ["start", start],
-    ["main", main.slice(first - mainFirstIndex, last - mainFirstIndex + 1)],
-    ["end", end],
-  ] as const) {
-    for (const cell of stripTemplateOf(ctx, pane, columns, first, height).cells.children) {
-      cells.set(fitKeyOf(cell.getAttribute(COLUMN_ID)!, pane), cell as HTMLElement);
-    }
-  }
-  return cells;
+): Readonly<Record<Pane, StripTemplate | undefined>> => {
+  const { layoutColumns, textPanes } = ctx;
+  const { start, end } = layoutColumns;
+  const [main, first] = mainSliceOf(layoutColumns, window);
+  return {
+    start: textPanes.start ? stripTemplateOf(ctx, "start", start, first, height) : undefined,
+    main: stripTemplateOf(ctx, "main", main, first, height),
+    end: textPanes.end ? stripTemplateOf(ctx, "end", end, first, height) : undefined,
+  };
 };
 
 /** A pane of a row: with a template the writer owns its text cells, without one React does. */
@@ -372,24 +378,19 @@ export const createHostCellWriter = <TRow,>(
       cell.text.nodeValue ?? "",
       geometry.widths[columnId],
       geometry.height,
+      cell.element,
     );
-    if (fits === cell.fits) return;
+    // An unknown column: `settle` reads it and asks for the answer again.
+    if (fits === undefined || fits === cell.fits) return;
     cell.fits = fits;
     if (fits) cell.element.setAttribute(FITS_ATTR, "");
     else cell.element.removeAttribute(FITS_ATTR);
   };
-  const unregister = fit?.register({
-    sample() {
-      for (const { fitKey, element } of cells.values()) {
-        if (fitKey !== undefined) fit.sample(fitKey, element);
-      }
-    },
-    refit() {
-      if (row.classList.contains("bmesh-row-selected")) {
-        row.toggleAttribute(ROW_CLIP_ATTR, fit.clipsSelection());
-      }
-      for (const [columnId, cell] of cells) decide(columnId, cell);
-    },
+  const unregister = fit?.register(() => {
+    if (row.classList.contains("bmesh-row-selected")) {
+      row.toggleAttribute(ROW_CLIP_ATTR, fit.clipsSelection());
+    }
+    for (const [columnId, cell] of cells) decide(columnId, cell);
   });
 
   const write = (columnId: string, cell: HostCell, flash: boolean): void => {

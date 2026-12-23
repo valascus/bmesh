@@ -1,4 +1,5 @@
 /** Page of bmesh-cell-clip.spec.ts: plain-text columns whose text does or does not fit. */
+import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { InMemoryAdapter, type ColumnDef, type GridApi } from "@bmesh/core";
 import { BMesh, useGridApi } from "@bmesh/react";
@@ -22,6 +23,12 @@ export interface ClipRow {
 export interface ClipPage {
   api: GridApi<ClipRow>;
   setText(text: string): void;
+  /** `hold=1`: the rows are not answered before this. */
+  release(): void;
+  /** Gives the grid another adapter, whose rows hold `text`. */
+  swapAdapter(text: string): void;
+  /** The cells of rows that do not clip and whose text is not inside them, as laid out now. */
+  escaping(): string[];
 }
 
 const params = new URLSearchParams(window.location.search);
@@ -55,14 +62,49 @@ const columns: ColumnDef<ClipRow>[] = ids.map((id) => ({
   type: "string",
   width: 100,
 }));
-const adapter = new InMemoryAdapter<ClipRow>({
-  rows: makeRows(params.get("text") ?? "short"),
-  columns,
-  getRowId: (row) => row.id,
-});
+let release = (): void => undefined;
+const released =
+  params.get("hold") === "1"
+    ? new Promise<void>((resolve) => (release = resolve))
+    : Promise.resolve();
+const makeAdapter = (text: string): InMemoryAdapter<ClipRow> => {
+  const made = new InMemoryAdapter<ClipRow>({
+    rows: makeRows(text),
+    columns,
+    getRowId: (row) => row.id,
+  });
+  if (params.get("hold") === "1") {
+    const getRows = made.getRows.bind(made);
+    made.getRows = async (...args) => {
+      await released;
+      return getRows(...args);
+    };
+  }
+  return made;
+};
 const getRowId = (row: ClipRow): string => row.id;
 
+const escaping = (): string[] => {
+  const out: string[] = [];
+  for (const cell of document.querySelectorAll<HTMLElement>(
+    ".bmesh-viewport [data-bmesh-row-id] [data-bmesh-host-text]",
+  )) {
+    if (getComputedStyle(cell).overflowX !== "visible") continue;
+    const range = document.createRange();
+    range.selectNodeContents(cell);
+    const [text, box] = [range.getBoundingClientRect(), cell.getBoundingClientRect()];
+    const isInside =
+      text.left >= box.left &&
+      text.right <= box.right &&
+      text.top >= box.top &&
+      text.bottom <= box.bottom;
+    if (!isInside) out.push(`${cell.dataset.bmeshColumnId}: ${cell.textContent}`);
+  }
+  return out;
+};
+
 const App = () => {
+  const [adapter, setAdapter] = useState(() => makeAdapter(params.get("text") ?? "short"));
   const api = useGridApi<ClipRow>({
     adapter,
     getRowId,
@@ -80,6 +122,9 @@ const App = () => {
   (window as unknown as { clip: ClipPage }).clip = {
     api,
     setText: (text) => void adapter.setData(makeRows(text)),
+    release: () => release(),
+    swapAdapter: (text) => setAdapter(makeAdapter(text)),
+    escaping,
   };
   return <BMesh api={api} />;
 };
@@ -87,4 +132,12 @@ const App = () => {
 const app = document.getElementById("app")!;
 app.dataset.bmeshTheme = "light";
 app.dataset.bmeshDensity = "compact";
-createRoot(app).render(<App />);
+createRoot(app).render(
+  params.get("strict") === "1" ? (
+    <StrictMode>
+      <App />
+    </StrictMode>
+  ) : (
+    <App />
+  ),
+);

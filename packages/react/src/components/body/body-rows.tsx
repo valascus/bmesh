@@ -38,7 +38,7 @@ import {
 } from "../horizontal-window";
 import { isComponentColumn } from "./custom-cell";
 import { offsetOutside, useRetainedRow } from "./retained-rows";
-import { fitCellsOf } from "./row-cells";
+import { rowTemplatesOf } from "./row-cells";
 import {
   BodyContext,
   VirtualRow,
@@ -390,8 +390,8 @@ const BodyRowsImpl = <TRow,>({
   const isEmpty = rows.length === 0;
   useEffect(() => {
     if (!isEmpty || api.getSnapshot().viewport.containerWidth === 0) return;
-    fit.prepare(fitCellsOf(ctx, partialRange(), rowHeight));
-    ctx.templates.clear();
+    rowTemplatesOf(ctx, partialRange(), rowHeight);
+    if (fit.settle()) ctx.templates.clear();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx, fit, isEmpty, rowHeight]);
   const visibleTop = viewport.scrollTop - rowHeight;
