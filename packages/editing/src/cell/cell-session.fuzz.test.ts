@@ -1792,6 +1792,11 @@ const runPlaces = async (seed: number, mode: Mode, fails = false): Promise<strin
       if (h.reads.length > 0 && next(2) === 0) return;
       if (fails && !isDown) api.retry(); // what failed waits for the user
       await land();
+      if (fails && !isDown && saysFailed(api.getSnapshot().queryState)) {
+        // It was asked for while the server was down, and said so only now.
+        api.retry();
+        await land();
+      }
       stay();
       if (isDown) return;
       if (busyBefore || hasBusy() || mode === "deferred" || isHere) return;
