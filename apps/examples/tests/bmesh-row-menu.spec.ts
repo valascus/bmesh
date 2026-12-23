@@ -477,10 +477,50 @@ test.describe("the default buttons, faults from before the top layer", () => {
     await expect(menu(page)).toHaveCount(0);
   });
 
+  test("Escape after a click on the button closes the menu and keeps the selection, in Firefox too", async ({
+    page,
+  }) => {
+    const selected = () =>
+      page.evaluate(() =>
+        JSON.stringify(
+          (window as unknown as { gridApi: GridApi<object> }).gridApi.getSnapshot().selection,
+        ),
+      );
+    await page.keyboard.press("Escape");
+    await expect(menu(page)).toHaveCount(0);
+    await page.evaluate(() =>
+      (window as unknown as { gridApi: GridApi<object> }).gridApi.selectRows(["4"]),
+    );
+    const before = await selected();
+    await kebabs(page).nth(1).click();
+    await expect(menu(page)).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(menu(page)).toHaveCount(0);
+    expect(await selected()).toBe(before);
+    const cell = page.locator('.bmesh-row [data-bmesh-column-id="actions"]').nth(1);
+    await expect(cell).toBeFocused();
+  });
+
   test("an arrow key reaches the first item, in Firefox too", async ({ page }) => {
     await kebabs(page).nth(1).focus();
     await page.keyboard.press("ArrowDown");
     await expect(menu(page).getByRole("menuitem").first()).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    await expect(menu(page).getByRole("menuitem").last()).toBeFocused();
+    // From an item too, Escape closes it and gives the focus back.
+    await page.keyboard.press("Escape");
+    await expect(menu(page)).toHaveCount(0);
+    const cell = page.locator('.bmesh-row [data-bmesh-column-id="actions"]').nth(1);
+    await expect
+      .poll(() => cell.evaluate((element) => element.contains(document.activeElement)))
+      .toBe(true);
+  });
+
+  test("the menu has the name of its button, in Firefox too", async ({ page }) => {
+    const name = (await kebabs(page).nth(1).getAttribute("aria-label"))!;
+    expect(name).toContain("Account 000001");
+    await expect(menu(page)).toHaveAccessibleName(name);
   });
 
   test("a click elsewhere closes the menu, in Firefox too", async ({ page }) => {

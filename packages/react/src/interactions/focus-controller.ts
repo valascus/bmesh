@@ -46,7 +46,8 @@ export const NESTED_FOCUSABLE = `${NESTED}:not([tabindex="-1"])`;
 /** Items that are being created: their fields are tab stops of their own, and keep the focus. */
 const DRAFTS = ".bmesh-drafts";
 
-const ROW_MENU = ".bmesh-actions-kebab-menu";
+/** The menu of the row actions, which is there only while it is open. */
+export const ROW_MENU = ".bmesh-actions-kebab-menu";
 const HEADER_CELL = '[role="columnheader"][data-bmesh-column-id]';
 const CONTROL_CELL = "[data-bmesh-state]:not([data-bmesh-state='loading']) [data-bmesh-state-cell]";
 
