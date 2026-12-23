@@ -146,6 +146,12 @@ No request for a re-render, a resize, a column move or a selection; no duplicate
    - T-ED-29 seed 90400679: after a scroll that loaded rows, all rows stand one place too far down while the page of a row that is edited above them is still to be read.
    - T-ED-35 seeds 90200452 and 120300527 (polled, a page is cut short): the user scrolls while pages wait, and then the first row moves by 3. It looks like item 2.
 4. Older than this part and not looked into: soak 70003 (flat cursor), 70092 (deferred) and 410003 (deferred, cursor).
+5. Found by the last review, none of them loses a value; the failing tests are on `review/held-rows-5`:
+   - G01, to be fixed next: a row gets a new id while it is edited or saved, and another change has the list read before that is over. When the save is answered, the focus goes to the row below, and a screen reader hears that the row went to its place.
+   - G02: in the same case a colleague's change of the same cell under the new id gives the editor no hint. G03: a delete under the new id is not said.
+   - G04: in a list without a count, with pages of about 10 rows and a read-ahead smaller than the screen, a saved row among the last rows stops the read-ahead, and the user cannot scroll on.
+   - A Refresh of the user waits while a page of a held read is not answered. A page that never answers needs a timeout of the adapter. To be documented, as is that a save after a new id goes out under the old one.
+   - No random test checks for a place that stays blank with no error and no request.
 
 **Limits that stay and are documented:**
 
