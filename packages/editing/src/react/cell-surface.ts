@@ -23,6 +23,8 @@ export interface CellTarget {
 export interface CellSurface<TRow> {
   show(editor: OpenCellEditor<TRow> | undefined, marks: readonly CellMark[]): void;
   focusCell(target: CellTarget): void;
+  /** The focus is in the grid. */
+  hasFocus(): boolean;
   /** Focuses the editor's control. */
   focusEditor(): void;
   /** Focuses the cell of the grid that Tab would go to. */
@@ -470,6 +472,7 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
       observe();
       place();
     },
+    hasFocus: () => grid.contains(doc.activeElement),
     focusCell(target) {
       const cell = cellOf(target);
       if (cell === undefined) return;

@@ -166,19 +166,41 @@ user leaves the page.
 
 ### Where the row goes
 
-`afterEdit: "hold"` (default) leaves the row where it is, with its new value, until the next sort, filter,
-search or refresh. Nothing moves and nothing is requested, also when the value sorts elsewhere or the row
-does not match the filter any more. In that case the cell gets a sign and says "Item no longer matches the
-filter" (`phase: "outside"` of its `CellMark`). The total still counts the row; a select-all does not:
-the selection asks the server about the changed row, leaves it unticked, and gives an action exactly the
-rows that match.
+`afterEdit: "hold"` (default) leaves the row where it is, with its new value, also when the value sorts
+elsewhere or the row does not match the filter any more. In that case the cell gets a sign and says "Item no
+longer matches the filter" (`phase: "outside"` of its `CellMark`). The total still counts the row; a
+select-all does not: the selection asks the server about the changed row, leaves it unticked, and gives an
+action exactly the rows that match.
 
-The server's own `row-move` for a saved row is not applied either: the next query places it. In a list of
-several blocks (`blockSize`) the rows between the two places are one off until then.
+**The row stays until the grid has to load more rows of the list, and then goes to its real place.** So nothing
+moves while the user works on what is loaded, and when they scroll further no row is missing and none
+shows twice. A sort, a filter, a search or a refresh puts it in its place too.
 
-**Known limit of `hold`:** after a save that moves the row past what is loaded, one row can be missing further
-down the list, with or without live patches, until the next sort, filter, search or refresh. Use `"move"`
-where every row has to be found by scrolling.
+- Several saved rows go together. One that is being edited or saved stays until that is over, and goes when
+  rows load after that; the rows around it are right all the same.
+- The focus goes with the row. When its real place is not loaded, the row that is in its old place now gets the
+  focus (the event `focus-moved` of a session without `CellEditing`). What is not saved in the row goes along, or is
+  listed when the row is not on screen.
+- The scroll position stays. When a row leaves from above what is on screen, the rows below it move up by one.
+- A colleague's insert, delete or move does not end it.
+
+What the server gets for it:
+
+| The saved row                                | With live patches                                                                              | Without                                                                                            |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| The query does not name a field that changed | Nothing.                                                                                       | Nothing.                                                                                           |
+| It went somewhere else                       | The loaded blocks from its old place to its new one are read again, each when it is on screen. | All loaded blocks are read again, each when it is on screen: nobody says where the row went.       |
+| It is being edited or saved while rows load  | The rows that are asked for, at the place where the server has them.                           | The same, with one row more on each side and one for each saved row, which show where the page is. |
+
+The blocks on screen are read in the same request as the new rows, as far as they are next to each other.
+While a saved row is being edited or saved, `getRows` can get an `offset` that is no multiple of the block
+size.
+
+Limits:
+
+- With cursor pages a row that is being edited goes to its place too when rows load, with its editor.
+- With `deferredLive()` the row goes with the apply, or without live patches with the next refresh or query. After
+  a jump far down, a page can then turn out not to fit the list on screen; the list says that it is out of date.
 
 Every other live insert, delete and move happens at once, also under an open editor, which goes along with
 its row.

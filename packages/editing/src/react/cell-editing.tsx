@@ -165,6 +165,7 @@ export const CellEditing = <TRow,>({ session }: CellEditingProps<TRow>): ReactEl
   const tip = useRef<HTMLDivElement>(null);
   const notice = useRef<HTMLDivElement>(null);
   const surface = useRef<CellSurface<TRow> | undefined>(undefined);
+  const movesTo = useRef<{ readonly rowId: string; readonly columnId: string }>(undefined);
   const id = useId();
   const [host, setHost] = useState<HTMLElement>();
   const view = useSyncExternalStore(session.subscribe, session.getView, session.getView);
@@ -190,6 +191,10 @@ export const CellEditing = <TRow,>({ session }: CellEditingProps<TRow>): ReactEl
     surface.current = own;
     setHost(element);
     const offEvents = session.onEvent((event) => {
+      if (event.kind === "focus-moved") {
+        if (own.hasFocus()) movesTo.current = event;
+        return;
+      }
       if (event.kind === "focus-cell") {
         own.focusCell(event);
         return;
@@ -210,6 +215,9 @@ export const CellEditing = <TRow,>({ session }: CellEditingProps<TRow>): ReactEl
 
   useLayoutEffect(() => {
     surface.current?.show(view.editor, view.marks);
+    // The commit that took the row with the focus away has drawn the one in its place.
+    if (movesTo.current) surface.current?.focusCell(movesTo.current);
+    movesTo.current = undefined;
   }, [view, host]);
 
   const { editor } = view;

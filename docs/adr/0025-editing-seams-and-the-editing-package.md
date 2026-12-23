@@ -1,6 +1,6 @@
 # Editing: seams in the core, everything else in `@bmesh/editing`
 
-Status: Accepted (2026-12-23). Amends ADR-0007 (editing was deferred there). Source: master plan `the v2 plan` D-18, OD-6, §7.16, §8.11, §8.12; deviations DV-12-1 to DV-12-58 in the phase plan of P12.
+Status: Accepted (2026-12-23). Amends ADR-0007 (editing was deferred there). Source: master plan `the v2 plan` D-18, OD-6, §7.16, §8.11, §8.12; deviations DV-12-1 to DV-12-62 in the phase plan of P12.
 
 The users change amounts, dates and names in the list itself, and create items in rows above it, by typing or by pasting from a sheet. The main pain with other grids is a list that refreshes without a cause, and a value that is gone or wrong after a slow or lost answer. So the rule for all of editing is: **what is on screen is what the server has, or it is marked; and nothing that was typed goes without an act of the user or a word.**
 
@@ -23,7 +23,17 @@ The users change amounts, dates and names in the list itself, and create items i
 - **The saves of a cell go out one after another**, and of those that wait only the newest. The network cannot swap them.
 - **A confirmed answer always goes to the grid**, and from then on the grid's row is the only truth. A failed save keeps the value and says why. After `saveTimeout` a save counts as failed, and as perhaps stored.
 - **What cannot be put in order is a doubt**: the cell is marked, and the row read again. An answer and a patch do not say what they are older than, so the rules for it are in one place (`row-ledger.ts`).
-- **A saved row stays in its place** (`afterEdit: "hold"`, OD-6) until the grid has to load more rows, and then goes to its real place (the owner, 2026-12-23). The second half is still to be built (DV-12-23): today it goes there with the next query or refresh.
+- **A saved row stays in its place** (`afterEdit: "hold"`, OD-6) until the grid has to load more rows, and then goes to its real place (the owner, 2026-12-23).
+
+## Where a held row goes, and what is read
+
+While a row is held there are two lists: the one on screen and the one of the server. Without the held rows they are the same. `held-rows.ts` keeps the difference, and the wrapped adapter (`EditChannel`) uses it for each request for rows of the list. The core has no part in it, but for one thing: a `row-move` with `origin: "save"` is applied at once.
+
+- **It goes right before the request** that a scroll makes. The grid then drops that request before it leaves, and asks for the new rows together with those that have shifted.
+- **Which loaded blocks are read again.** With live patches the server said where the row went: the blocks from its old place to its new one, for each of them begins or ends one row further on. Without them nobody says it: all loaded blocks. Only those on screen are read at once, the others when they come on screen. Nothing is read for a row that cannot have moved, because the query names none of the fields that changed.
+- **A row that is being edited or saved does not go.** Until that is over, a page is made of the server's list as the list on screen has it: the held row is left out of the answer and put where the user has it. With live patches the place of each page is known. Without them the page is asked for with one row more on each side, and a row that is loaded already tells where it is.
+- **The focus** goes with the row, or else to the row that is in its place now (INV-12). The grid does not scroll to it.
+- **Not held:** in a grouped view, whose groups are read again after a save (DV-12-8), and while live changes wait, where the move waits with them (ADR-0024).
 
 ## Draft mode
 
@@ -49,6 +59,8 @@ The users change amounts, dates and names in the list itself, and create items i
 - **`adapter.writeCells`** (ADR-0007). Rejected: checks, conflicts and the words for a refusal belong to the app.
 - **The drafts as rows of the list, or in its scroller.** Rejected: they are in no query, and the virtual rows would need a correction everywhere.
 - **A band of its own for the created rows.** Rejected: it needs its own selection, focus, editing and copy, or lacks them.
+- **A refresh when rows load after a save.** Rejected: it lets the rows on top go, counts again, and drops what is on its way, also where nothing has moved.
+- **Finding the place of a saved row by sorting in the browser.** Rejected: only the server knows its order (collation, ties, rows that are not loaded).
 - **Keeping live patches back while a cell is edited.** Rejected after three attempts: a change of a colleague was lost, or played too late.
 
 ## Not in it
@@ -62,4 +74,5 @@ The users change amounts, dates and names in the list itself, and create items i
 - An app that edits cells has to wrap its adapter, and a server should remember the `key` of a draft and refuse a save with an old `token`.
 - Without live patches, a change of a colleague shows with the next read, and the count and the totals have a created row only then.
 - The server's own patch about a created row counts as a waiting change with `deferredLive()` (ADR-0024).
+- While a held row is being edited or saved, `getRows` gets offsets that are no multiple of the block size.
 - A read of a row must reach the server. An answer from a cache in between can settle a doubt with an old value.

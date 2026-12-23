@@ -204,6 +204,62 @@ test("T-ED-15, T-ED-16 the row stays after a save; with `move` it goes and the f
   await expect(cell(page, 1, "amount")).toBeFocused();
 });
 
+test("T-ED-31 a saved row stays until rows load, then it is in its real place; the keyboard stays in the grid", async ({
+  page,
+}) => {
+  // Pages of 100 rows: the example reads all 500 at once.
+  await page.route(/examples\/editing\.tsx/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(
+      /locale: "en-GB",\s*interaction/,
+      'locale: "en-GB", maxRowsPerRequest: 100, interaction',
+    );
+    expect(body).toContain("maxRowsPerRequest: 100");
+    await route.fulfill({ response, body });
+  });
+  await page.goto("/?example=editing");
+  await answerAfter(page, "0 s");
+  await page.getByRole("columnheader", { name: /Amount/ }).click();
+  await expect(cell(page, 1, "amount")).toHaveText("£0.00");
+  const shown = (): Promise<string[]> =>
+    page.locator("[data-bmesh-row-id^=PAY]").evaluateAll((rows) =>
+      rows
+        .map((row) => ({ top: row.getBoundingClientRect().top, id: row.dataset.bmeshRowId! }))
+        .sort((a, b) => a.top - b.top)
+        .map(({ id }) => id),
+    );
+  const before = await shown();
+  const third = Number(before[2]!.slice(4));
+  await cell(page, third, "amount").dblclick();
+  await editor(page).fill("99999");
+  await page.keyboard.press("Enter");
+  await expect(cell(page, third, "amount")).toHaveText("£99,999.00");
+  await page.waitForTimeout(300);
+  expect((await shown()).slice(0, before.length)).toEqual(before);
+
+  const viewport = page.locator(".bmesh-viewport");
+  const top = (): Promise<number> => viewport.evaluate((element) => element.scrollTop);
+  const focused = (): Promise<string | undefined> =>
+    page.evaluate(
+      () => document.activeElement?.closest<HTMLElement>("[data-bmesh-row-id]")?.dataset.bmeshRowId,
+    );
+  expect(await focused()).toBe(before[2]);
+  // Past the rows that are loaded: the row goes, and the one in its place has the focus. No scroll.
+  for (const to of [1_200, 3_200, 4_800]) {
+    await viewport.evaluate((element, y) => (element.scrollTop = y), to);
+    await page.waitForTimeout(300);
+    expect(await top()).toBe(to);
+  }
+  expect(await focused()).toBe(before[3]);
+  await viewport.evaluate((element) => (element.scrollTop = 0));
+  await expect.poll(shown).not.toContain(before[2]);
+  expect((await shown()).slice(0, 5)).toEqual([before[0], before[1], ...before.slice(3, 6)]);
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(focused).toBe(before[4]);
+  await page.keyboard.press("Control+End");
+  await expect(cell(page, third, "amount")).toHaveText("£99,999.00");
+});
+
 test("T-ED-01, T-ED-03 a locked row has no editor and is read as read-only", async ({ page }) => {
   await cell(page, 4, "amount").dblclick(); // PAY-0004 is locked
   await expect(editor(page)).toHaveCount(0);

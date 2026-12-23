@@ -8,8 +8,18 @@
  * from one that is only not loaded, and tells the session what the server said about a row, and when
  * it was asked. Patches are never kept back.
  */
-import { gridError, type Adapter, type GetRowsResult, type LivePatch } from "@bmesh/core";
-import type { PatchObserver } from "@bmesh/core";
+import {
+  gridError,
+  type Adapter,
+  type AdapterResult,
+  type FetchReason,
+  type GetRowsResult,
+  type LivePatch,
+  type OffsetRange,
+  type PatchObserver,
+  type Query,
+  type RowIdResolverCapability,
+} from "@bmesh/core";
 
 /** What an edit session hears of the adapter. */
 export interface PatchTap<TRow> {
@@ -20,7 +30,26 @@ export interface PatchTap<TRow> {
    * when it failed, or answered with groups.
    */
   reading(): (rows: readonly TRow[]) => void;
+  /**
+   * The grid asks for rows of the list, which can differ from the server's while saved rows are held.
+   * `read` asks the server, for this range or another one.
+   */
+  rows(
+    query: Query<TRow>,
+    ctx: RequestContext | undefined,
+    read: (query: Query<TRow>) => Promise<GetRowsResult<TRow>>,
+  ): Promise<GetRowsResult<TRow>>;
+  /** The same for ids. */
+  ids(
+    range: OffsetRange,
+    read: (range: OffsetRange) => Promise<AdapterResult<readonly string[]>>,
+  ): Promise<AdapterResult<readonly string[]>>;
 }
+export interface RequestContext {
+  readonly signal?: AbortSignal;
+  readonly reason?: FetchReason;
+}
+type ReadRowIds<TRow> = NonNullable<RowIdResolverCapability<TRow>["getRowIds"]>;
 
 /**
  * Connects the adapter of one grid to its edit session. Give the grid `connect(adapter)` instead of
@@ -86,6 +115,31 @@ export const createEditChannel = <TRow>(): EditChannel<TRow> => {
     };
   };
 
+  type GetRows = (query: Query<TRow>, ctx?: RequestContext) => Promise<GetRowsResult<TRow>>;
+  /** What the grid calls in place of these methods of the adapter. */
+  const tapped = new Map<PropertyKey, (method: never) => unknown>([
+    ["getGroupChildren", heard],
+    [
+      "getRows",
+      (method: GetRows): GetRows => {
+        const read = heard(method as never) as unknown as GetRows;
+        return (query, ctx) =>
+          activeTap === undefined
+            ? read(query, ctx)
+            : activeTap.rows(query, ctx, (of) => read(of, ctx));
+      },
+    ],
+    [
+      "getRowIds",
+      (method: ReadRowIds<TRow>): ReadRowIds<TRow> =>
+        (request) => {
+          const read = (range: OffsetRange) =>
+            method({ ...request, range, query: { ...request.query, range } });
+          return activeTap === undefined ? method(request) : activeTap.ids(request.range, read);
+        },
+    ],
+  ]);
+
   return {
     connect<TAdapter extends Adapter<TRow>>(adapter: TAdapter): TAdapter {
       let proxy = wrapped.get(adapter) as TAdapter | undefined;
@@ -112,8 +166,7 @@ export const createEditChannel = <TRow>(): EditChannel<TRow> => {
             const bound: unknown = value.bind(target);
             method = {
               from: value,
-              bound:
-                key === "getRows" || key === "getGroupChildren" ? heard(bound as never) : bound,
+              bound: tapped.get(key)?.(bound as never) ?? bound,
             };
             methods.set(key, method);
           }

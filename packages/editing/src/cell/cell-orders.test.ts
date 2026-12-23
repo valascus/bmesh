@@ -479,8 +479,7 @@ describe("while it is not known what the server has", () => {
 });
 
 describe("`hold` and the blocks of a long list", () => {
-  it("T-ED-15 a saved row that the server moved far away: one row at a block's edge is left out until the next query", async () => {
-    // Known, DV-12-23: the row keeps its place (OD-6), and so the blocks that load later are one off.
+  it("T-ED-31 a saved row that the server moved far away: no row at a block's edge is left out (DV-12-23)", async () => {
     const h = await mountCells({ rows: 1_200, live: true });
     save(h, "r0", "amount", "5");
     h.saves[0]!.answer(h.saves[0]!.handle());
@@ -497,9 +496,7 @@ describe("`hold` and the blocks of a long list", () => {
       }
       return h.server.rows.flatMap(({ id }) => (seen.has(id) ? [] : [id]));
     };
-    expect(await missing()).toEqual(["r500"]);
-    h.api.refresh();
-    await h.settle();
     expect(await missing()).toEqual([]);
+    expect(h.api.getLoadedRowIds()).toEqual(h.server.rows.map(({ id }) => id));
   });
 });

@@ -34,6 +34,8 @@ import {
 } from "./cell.harness";
 
 const RUNS = Number(process.env.BMESH_EDIT_RUNS ?? 400);
+/** A long list takes longer: the suite runs a quarter of them. */
+const LIST_RUNS = process.env.BMESH_EDIT_RUNS === undefined ? RUNS / 4 : RUNS;
 const ONE = process.env.BMESH_EDIT_SEED;
 /** `BMESH_EDIT_FROM=20001` starts there, for seeds that nobody has run yet. */
 const FROM = Number(process.env.BMESH_EDIT_FROM ?? 1);
@@ -1443,6 +1445,369 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
   }
 };
 
+/** What the sequences with a long list have to reach. */
+const PLACES = [
+  "a saved row stays where it was",
+  "rows load while a held row is edited",
+  "rows load while a held row is saved",
+  "a held row went to its real place",
+  "several rows are held",
+  "a held row left the filter",
+  "a slow page",
+  "a colleague's insert, delete or move while a row is held",
+  "a save goes out while a page is on its way",
+  "a deferred list that is out of date",
+] as const;
+const placed = new Map<string, number>();
+const reachPlace = (state: (typeof PLACES)[number]): void =>
+  void placed.set(state, (placed.get(state) ?? 0) + 1);
+
+/**
+ * Where the rows are: a list of small blocks, sorted and filtered by what the user edits. The model is
+ * the server's list and the rows that the user saved.
+ *
+ * - No row is missing between two rows on screen and none is there twice, whatever is on its way. The
+ *   saved rows may be elsewhere until they are released.
+ * - Until rows load nothing moves, but for what a colleague does.
+ * - Once a scroll has loaded rows and all has landed, the screen is the server's list, place by place, when
+ *   no held row is edited or saved. Those stay where they are.
+ */
+const runPlaces = async (seed: number, mode: Mode): Promise<string[]> => {
+  const next = random(seed);
+  const pick = <T>(items: readonly T[]): T => items[next(items.length)]!;
+  const live = mode === "live";
+  const h = await mountCells({
+    rows: 60,
+    live,
+    deferred: mode === "deferred",
+    grid: {
+      maxRowsPerRequest: 10,
+      // What is drawn is what is on screen: rows around it are read again when they come near.
+      overscanRows: 0,
+      prefetchRows: 0,
+      initialViewport: { containerHeight: 160, rowHeight: 32 },
+      blockCache: {
+        blockSize: 5,
+        overscanRows: 1 + next(3),
+        prefetchBlocks: next(2),
+        flingVelocity: 1_000_000_000,
+      },
+    },
+  });
+  const log: string[] = [];
+  const problems: string[] = [];
+  const say = (what: string): void => void problems.push(`${what} (step ${log.length})`);
+  const { api, session, server } = h;
+  /** Rows that the user saved since the list was read as a whole. */
+  const saved = new Set<string>();
+  /** Rows on screen that keep their place until rows load. */
+  let before: readonly string[] | undefined;
+  /** Requests for rows of the list so far. */
+  let asked = 0;
+  const pages = (): number => h.requests.filter(({ filter }) => filter?.kind !== "id-in").length;
+  const isBlank = (id: string): boolean => id.startsWith("root#");
+  const screen = (): readonly string[] => api.getSnapshot().rowIdByIndex;
+  const isBusy = (rowId: string): boolean =>
+    session.getView().editor?.rowId === rowId ||
+    h.saves.some(({ request }) => request.rowId === rowId);
+  const hasBusy = (): boolean => [...saved].some(isBusy);
+  const listNow = (): string[] => h.listNow().map(({ id }) => id);
+  const isQuiet = (): boolean => h.reads.length === 0 && (h.delayed?.length ?? 0) === 0;
+  const settle = async (): Promise<void> => {
+    await h.settle();
+    const ids = screen();
+    const shown = ids.filter((id) => !isBlank(id));
+    if (new Set(shown).size < shown.length) say(`twice on screen: ${ids.join()}`);
+    // The neighbours, without the rows that may be somewhere else.
+    if (live && !isQuiet()) return;
+    // A page that does not fit is not taken while changes wait: the list says that it is out of date.
+    if (api.getSnapshot().live?.stale) {
+      reachPlace("a deferred list that is out of date");
+      return;
+    }
+    const rest = listNow().filter((id) => !saved.has(id));
+    let last: string | undefined;
+    for (const id of ids) {
+      if (saved.has(id)) continue;
+      const at = isBlank(id) ? undefined : rest.indexOf(id);
+      if (at === -1) say(`${id} is not in the list`);
+      if (last !== undefined && at !== undefined && rest[at - 1] !== last) {
+        say(`between ${last} and ${id} something is missing: ${ids.join()}, not ${rest.join()}`);
+      }
+      last = isBlank(id) ? undefined : id;
+    }
+    if (before !== undefined && pages() === asked && ids.join() !== before.join()) {
+      say(`moved without a cause: ${before.join()} to ${ids.join()}`);
+    }
+  };
+  /** Everything that is on its way arrives. */
+  const answerAll = async (): Promise<void> => {
+    await h.settle();
+    for (let i = 0; i < 20 && !isQuiet(); i += 1) {
+      for (const read of h.reads.slice()) read.answer();
+      await h.settle();
+    }
+  };
+  const land = async (): Promise<void> => {
+    await answerAll();
+    await settle();
+  };
+  const compare = (why: string): void => {
+    // Without the rows around it, which are drawn when they are there.
+    const { rowsStartIndex, viewport } = api.getSnapshot();
+    const start = viewport.scrollTop / 32;
+    const seen = screen().slice(Math.floor(start) - rowsStartIndex);
+    const wanted = listNow().slice(Math.floor(start), Math.ceil(start) + 5);
+    if (seen.slice(0, wanted.length).join() !== wanted.join()) {
+      say(`${why}: ${seen.join()}, not ${wanted.join()} from ${start}`);
+    }
+  };
+  /** The change of one row, as the server tells it. */
+  const change = (edit: () => void): void => {
+    const from = [...h.listNow()];
+    edit();
+    const to = [...h.listNow()];
+    if (!live) return;
+    const patches: LivePatch<Item>[] = [];
+    const [was, is] = [from.map(({ id }) => id), to.map(({ id }) => id)];
+    const [out] = was.filter((id) => !is.includes(id));
+    const [into] = is.filter((id) => !was.includes(id));
+    if (out !== undefined) {
+      const index = was.indexOf(out);
+      patches.push({ kind: "row-delete", rowId: out, row: from[index]!, index });
+    } else if (into !== undefined) {
+      const index = is.indexOf(into);
+      patches.push({ kind: "row-insert", rowId: into, row: to[index]!, index });
+    } else {
+      const moved = was.find((id, i) => {
+        const [a, b] = [was, is].map((list) => list.filter((each) => each !== id).join());
+        return is[i] !== id && a === b;
+      });
+      if (moved !== undefined) {
+        const [fromIndex, toIndex] = [was.indexOf(moved), is.indexOf(moved)];
+        patches.push({ kind: "row-move", rowId: moved, fromIndex, toIndex });
+      }
+    }
+    if (patches.length > 0) h.emit(patches);
+  };
+  /** Another query: the rows are read again, unless it is the one that is on screen. */
+  const ask = async (what: string, change_: () => void): Promise<void> => {
+    log.push(what);
+    before = undefined;
+    const query = (): string => JSON.stringify([api.getState().sort, api.getState().filter]);
+    const then = query();
+    change_();
+    if (query() !== then) saved.clear();
+    await answerAll();
+    for (const { request } of h.saves) saved.add(request.rowId);
+    await settle();
+  };
+
+  const steps: (() => void | Promise<void>)[] = [
+    // Edit a row on screen, and leave the editor open or save.
+    async () => {
+      const rows = screen().filter((id) => !isBlank(id));
+      if (rows.length === 0) return;
+      const rowId = pick(rows);
+      const field = pick(["amount", "amount", "status", "name"] as const);
+      if (!editSeamsOf(api).activate(rowId, field, "dblclick")) return;
+      log.push(`open ${rowId}.${field}`);
+      before = undefined;
+      if (next(3) === 0) return;
+      const value =
+        field === "status"
+          ? pick(["open", "matched"])
+          : `${next(70)}${field === "name" ? "n" : ""}`;
+      if (field === "status") session.setDraft(value);
+      else session.setText(value);
+      log.push(`save ${value}`);
+      if (h.reads.length > 0) reachPlace("a save goes out while a page is on its way");
+      saved.add(rowId);
+      await session.commit("enter");
+    },
+    () => {
+      log.push("close");
+      session.cancel();
+    },
+    // The server handles a save, and answers now or later.
+    async () => {
+      const save = pick(h.saves);
+      if (save === undefined) return;
+      log.push(`answer ${save.request.rowId}`);
+      const isShown = screen().includes(save.request.rowId);
+      const at = screen().indexOf(save.request.rowId);
+      const pagesThen = pages();
+      let row: Item | undefined;
+      change(() => (row = save.handle()));
+      if (next(2) === 0) await settle();
+      if (next(8) === 0) save.fail(new Error("lost"));
+      else save.answer(row);
+      await settle();
+      if (saved.size > 1) reachPlace("several rows are held");
+      if (row?.status === "matched" && api.getState().filter) {
+        reachPlace("a held row left the filter");
+      }
+      if (isShown && pages() === pagesThen && isQuiet()) {
+        const isListed = listNow().includes(save.request.rowId);
+        if (screen().indexOf(save.request.rowId) !== at && !(live && !isListed)) {
+          say(`${save.request.rowId} did not stay`);
+        }
+        reachPlace("a saved row stays where it was");
+      }
+    },
+    // A scroll: a step, or far away.
+    async () => {
+      const max = Math.max(0, (listNow().length - 5) * 32);
+      const { scrollTop } = api.getSnapshot().viewport;
+      const to =
+        next(4) === 0 ? next(max + 1) : Math.max(0, Math.min(max, scrollTop + (next(9) - 3) * 48));
+      log.push(`scroll ${to}`);
+      before = undefined;
+      const held = [...saved].filter((id) => api.getRow(id) !== undefined);
+      const isEditing = held.some((id) => session.getView().editor?.rowId === id);
+      const isSaving = held.some((id) => h.saves.some(({ request }) => request.rowId === id));
+      const busyBefore = hasBusy();
+      /** The row that it comes after, of those that nobody saved. */
+      const placeOf = (id: string): string | undefined => {
+        const rows = api._displayRows();
+        let at = rows.indexOf(id) ?? 0;
+        while ((at -= 1) >= 0) {
+          const row = rows.rowAt(at);
+          if (row?.kind !== "data") return undefined; // not loaded
+          if (!saved.has(row.rowId)) return row.rowId;
+        }
+        return "";
+      };
+      const busy = held.filter(isBusy).map((id) => [id, placeOf(id)] as const);
+      const stay = (): void => {
+        for (const [id, place] of busy) {
+          const now = placeOf(id);
+          if (place !== undefined && now !== undefined && isBusy(id) && now !== place) {
+            say(`${id} moved while it was edited or saved`);
+          }
+        }
+      };
+      asked = pages();
+      api.setViewport({ scrollTop: to });
+      await settle();
+      stay();
+      if (api.getSnapshot().viewport.scrollTop !== to) say("the scroll position jumped");
+      if (pages() === asked) return;
+      if (isEditing) reachPlace("rows load while a held row is edited");
+      if (isSaving) reachPlace("rows load while a held row is saved");
+      if (h.reads.length > 0 && next(2) === 0) return;
+      await land();
+      stay();
+      if (busyBefore || hasBusy() || mode === "deferred") return;
+      compare("after a scroll that loaded rows");
+      if (held.length > 0) reachPlace("a held row went to its real place");
+    },
+    () => {
+      h.holdReads = !h.holdReads;
+      log.push(h.holdReads ? "slow" : "fast");
+      if (h.holdReads) reachPlace("a slow page");
+    },
+    // A page is read by the server, and answered later.
+    async () => {
+      const read = pick(h.reads);
+      if (read === undefined) return;
+      if (next(2) === 0) {
+        log.push("read");
+        read.read();
+      } else {
+        log.push("page");
+        before = undefined;
+        read.answer();
+      }
+      await settle();
+    },
+    async () => {
+      if (next(3) > 0) return;
+      const field = pick(["amount", "name"] as const);
+      const direction = pick(["asc", "desc"] as const);
+      await ask(`sort ${field} ${direction}`, () => void api.setSort([{ field, direction }]));
+    },
+    async () => {
+      if (next(4) > 0) return;
+      const isOn = next(2) === 0;
+      const filter = {
+        kind: "predicate",
+        predicate: { field: "status", op: Operator.Eq, value: "open" },
+      } as never;
+      await ask(`filter ${isOn}`, () => void api.setFilter(isOn ? filter : undefined));
+    },
+    // A colleague: live, for nobody else says it.
+    async () => {
+      if (!live) return;
+      before = undefined;
+      if (saved.size > 0) {
+        reachPlace("a colleague's insert, delete or move while a row is held");
+      }
+      const row = pick(server.rows);
+      const kind = next(3);
+      const mine = saved.has(row.id) || isBusy(row.id);
+      if (kind === 0) {
+        const id = `n${log.length}`;
+        log.push(`insert ${id}`);
+        const amount = `${next(70)}.5`;
+        change(() => server.rows.splice(next(server.rows.length), 0, { ...row, id, amount }));
+      } else if (kind === 1 && !mine && server.rows.length > 40) {
+        log.push(`delete ${row.id}`);
+        change(() => server.rows.splice(server.rows.indexOf(row), 1));
+      } else if (kind === 2 && !mine) {
+        const amount = `${next(70)}.25`;
+        log.push(`change ${row.id} ${amount}`);
+        const previousValue = row.amount;
+        change(() => (server.rows[server.rows.indexOf(row)] = { ...row, amount }));
+        h.emit([
+          { kind: "cell-update", rowId: row.id, field: "amount", value: amount, previousValue },
+        ]);
+      }
+      await settle();
+    },
+  ];
+  for (let i = 0; i < 40 && problems.length === 0; i += 1) await pick(steps)();
+
+  // All of it ends: the list is the server's, from the first row to the last one.
+  if (problems.length === 0) {
+    h.holdReads = false;
+    session.cancel();
+    log.push("the end");
+    await land();
+    for (let i = 0; i < 100 && h.saves.length > 0; i += 1) {
+      const save = h.saves[0]!;
+      let row: Item | undefined;
+      change(() => (row = save.handle()));
+      save.answer(row);
+      await settle();
+    }
+    before = undefined;
+    if (mode === "deferred") {
+      api.refresh();
+      await land();
+      saved.clear();
+    }
+    const isWhole = api.getLoadedRowIds().length >= listNow().length;
+    asked = pages();
+    for (const way of [1, -1]) {
+      for (let row = 0; row < listNow().length; row += 3) {
+        const at = way === 1 ? row : listNow().length - row;
+        api.setViewport({ scrollTop: Math.max(0, Math.min(at, listNow().length - 5)) * 32 });
+        await land();
+      }
+    }
+    if (pages() > asked || !isWhole) {
+      for (let row = 0; row < listNow().length - 5; row += 3) {
+        api.setViewport({ scrollTop: row * 32 });
+        await land();
+        if (pages() > asked) compare("at the end");
+      }
+    }
+  }
+  api.destroy();
+  return problems.length === 0 ? [] : [`seed ${seed} ${mode}`, ...problems, ...log];
+};
+
 /** Seeds beyond the usual ones that found a bug once. */
 const FOUND = [
   12260, 18539, 22816, 701325, 712367, 805472, 809241, 811037, 820365, 826772, 835694, 852789,
@@ -1473,11 +1838,32 @@ describe("T-ED-13 random edits, answers, patches and views against a model", () 
       expect(failed[0] ?? []).toEqual([]);
     }, 180_000);
   }
+  for (const mode of ["polled", "live", "deferred"] as const) {
+    it(`T-ED-29 the rows of a long list are the server's, without a gap or a double (${mode})`, async () => {
+      const seeds =
+        ONE === undefined ? Array.from({ length: LIST_RUNS }, (_, i) => FROM + i) : [Number(ONE)];
+      const failed: string[][] = [];
+      for (const seed of seeds) {
+        const problems = await runPlaces(seed, mode);
+        if (problems.length > 0) failed.push(problems);
+      }
+      if (failed.length > 0) {
+        console.info(
+          `Failed ${failed.length}: ${failed.map((each) => each.slice(0, 2).join(": ")).join("\n")}`,
+        );
+      }
+      expect(failed[0] ?? []).toEqual([]);
+    }, 180_000);
+  }
   it("reaches every state that matters", () => {
     if (ONE !== undefined || RUNS < 100) return;
     console.info(
       `States: ${STATES.map((state) => `${state} ${reached.get(state) ?? 0}`).join(", ")}`,
     );
     expect(STATES.filter((state) => !reached.has(state))).toEqual([]);
+    console.info(
+      `Places: ${PLACES.map((state) => `${state} ${placed.get(state) ?? 0}`).join(", ")}`,
+    );
+    expect(PLACES.filter((state) => !placed.has(state))).toEqual([]);
   });
 });

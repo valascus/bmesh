@@ -6,6 +6,8 @@ import type { Field } from "../columns/column-def";
  * `save`: the answer of a save that the user of this grid made, or of a read that confirms one. It is
  * about the row, whatever query is on screen, and it is shown at once also when live changes wait: it is
  * the user's own act. Values of the same fields that wait from before it are dropped.
+ *
+ * On a move: the place of a saved row that was held back until now. It is taken at once.
  */
 export type PatchOrigin = "save";
 
@@ -55,6 +57,7 @@ export type Patch<TRow> =
       fromIndex: number;
       /** Where the row is, right after this step. */
       toIndex: number;
+      origin?: PatchOrigin;
     };
 
 /**

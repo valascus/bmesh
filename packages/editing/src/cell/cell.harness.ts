@@ -17,6 +17,7 @@ import {
   type Adapter,
   type AdapterResult,
   type ColumnDef,
+  type CreateGridOptions,
   type GetRowsResult,
   type GridApi,
   type LivePatch,
@@ -117,6 +118,8 @@ export interface CellHarness {
   delayed: (readonly LivePatch<Item>[])[] | null;
   /** The first of the delayed patches arrives. */
   deliver(): void;
+  /** The rows of the query that the grid asked for last, as the server has them now. */
+  listNow(): readonly Item[];
   /** The groups as the server has them now. */
   groupsNow(): Promise<GetRowsResult<Item>>;
   emit: (patches: readonly LivePatch<Item>[]) => void;
@@ -139,6 +142,10 @@ export interface HarnessOptions extends Partial<
   readonly frozen?: boolean;
   /** Live changes wait until `api.applyPending()`. */
   readonly deferred?: boolean;
+  /** What the adapter can do, on top of what the memory adapter can. */
+  readonly capabilities?: Partial<Adapter<Item>["capabilities"]>;
+  /** More options of the grid, such as the size of its blocks. */
+  readonly grid?: Partial<CreateGridOptions<Item>>;
   /** The grid reads and applies views. */
   readonly view?: boolean;
   /** The field that a column writes, when it is not the one with its name. */
@@ -146,7 +153,7 @@ export interface HarnessOptions extends Partial<
 }
 
 export const itemAdapter = (
-  getRows: (query: Query<Item>) => Promise<GetRowsResult<Item>>,
+  getRows: Adapter<Item>["getRows"],
   columns: readonly ColumnDef<Item>[] = itemColumns,
   subscribe?: (observer: PatchObserver<Item>) => () => void,
 ): Adapter<Item> => ({
@@ -165,6 +172,8 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     frozen = false,
     deferred = false,
     view = false,
+    grid = {},
+    capabilities = {},
     sources = {},
     ...rest
   } = options;
@@ -207,9 +216,12 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     delayed: null,
   };
   const failure = () => Promise.resolve(err(gridError("network", "The server is down.")));
-  const getRows = (query: Query<Item>): Promise<AdapterResult<never> | GetRowsResult<Item>> => {
+  const getRows = (
+    query: Query<Item>,
+    isAux = false,
+  ): Promise<AdapterResult<never> | GetRowsResult<Item>> => {
     requests.push(query);
-    if (query.filter?.kind !== "id-in") harness.asked = query;
+    if (query.filter?.kind !== "id-in" && !isAux) harness.asked = query;
     if (harness.failReads) return failure();
     const { range } = query;
     const offset = range.kind === "offset" ? range.offset : 0;
@@ -259,10 +271,10 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
   };
   const makeAdapter = (): Adapter<Item> => ({
     ...itemAdapter(
-      (query) =>
+      (query, ctx) =>
         query.groupBy?.length
           ? topGroups(query)
-          : (getRows as (query: Query<Item>) => Promise<GetRowsResult<Item>>)(query),
+          : (getRows(query, ctx?.reason?.kind === "aux") as Promise<GetRowsResult<Item>>),
       columns,
       live
         ? (observer) => {
@@ -271,6 +283,7 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
           }
         : undefined,
     ),
+    capabilities: { ...defaultInMemoryCapabilities(), ...capabilities },
     getGroupChildren: (request) => {
       grouped.push(String(request.reason?.kind));
       return harness.failReads ? failure() : memory().getGroupChildren(request);
@@ -287,6 +300,7 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     selection: scopedSelection(),
     ...(deferred ? { live: deferredLive() } : {}),
     ...(view ? { viewState: viewState() } : {}),
+    ...grid,
   });
   const emit = (patches: readonly LivePatch<Item>[]): void => {
     if (harness.delayed !== null) harness.delayed.push(patches);
@@ -368,6 +382,7 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     said,
     focused,
     emit,
+    listNow: () => select(harness.asked ?? { range: { kind: "offset", offset: 0, limit: 1 } }),
     deliver: () => send(harness.delayed?.shift() ?? []),
     groupsNow: () => memory().getRows(lastGroups!),
     nextAdapter: () => channel.connect(makeAdapter()),
