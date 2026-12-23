@@ -157,3 +157,140 @@ test("T-CR-24 a create while the list is scrolled far down goes to the top, once
   await expect(page.locator('[data-bmesh-row-id="INV-1001"]')).toBeInViewport();
   await expect(page.locator('[data-bmesh-row-id="INV-1001"]')).toHaveCount(1);
 });
+
+/** The two offsets from side to side, and whether the field with the focus is in sight. */
+const across = (page: Page): Promise<{ list: number; band: number; isSeen: boolean }> =>
+  page.evaluate(() => {
+    const band = document.querySelector<HTMLElement>(".bmesh-drafts")!;
+    const view = band.getBoundingClientRect();
+    const box = document.activeElement!.getBoundingClientRect();
+    return {
+      list: document.querySelector(".bmesh-viewport")!.scrollLeft,
+      band: band.scrollLeft,
+      isSeen: box.left >= view.left - 1 && box.right <= view.right + 1,
+    };
+  });
+
+for (const direction of ["ltr", "rtl"] as const) {
+  for (const order of ["band first", "list first"] as const) {
+    test(`T-CR-24 ${direction}, scrolls told late, ${order}: the field is in sight, then the user's scroll wins`, async ({
+      page,
+    }) => {
+      if (direction === "rtl") {
+        await page.getByLabel("Direction").selectOption("rtl");
+        await expect(page.locator(".bmesh-viewport")).toHaveCSS("direction", "rtl");
+      }
+      await button(page, "New item").click();
+      await page.setViewportSize({ width: 700, height: 600 });
+      await expect(field(page, 0, "region")).toBeAttached();
+      await page.evaluate(
+        async ({ isBandFirst, sign }) => {
+          const list = document.querySelector<HTMLElement>(".bmesh-viewport")!;
+          const band = document.querySelector<HTMLElement>(".bmesh-drafts")!;
+          const frames = async (): Promise<void> => {
+            for (let i = 0; i < 3; i += 1) await new Promise(requestAnimationFrame);
+          };
+          await frames();
+          const hold = (event: Event): void => {
+            if (event.target === list || event.target === band) event.stopImmediatePropagation();
+          };
+          window.addEventListener("scroll", hold, true);
+          list.scrollLeft = sign * 260;
+          band.querySelector<HTMLElement>('[data-bmesh-draft-field="region"]')!.focus();
+          await frames();
+          window.removeEventListener("scroll", hold, true);
+          for (const each of isBandFirst ? [band, list] : [list, band]) {
+            each.dispatchEvent(new Event("scroll"));
+          }
+          await frames();
+        },
+        { isBandFirst: order === "band first", sign: direction === "rtl" ? -1 : 1 },
+      );
+      const late = await across(page);
+      expect(late.isSeen).toBe(true);
+      expect(Math.abs(late.list)).toBeGreaterThan(300);
+      expect(Math.abs(late.list - late.band)).toBeLessThan(1);
+
+      // The user scrolls back: the field with the focus does not hold the list.
+      await page.locator(".bmesh-viewport [data-bmesh-row-id]").nth(2).hover();
+      await page.mouse.wheel(direction === "rtl" ? 2000 : -2000, 0);
+      await expect.poll(async () => Math.abs((await across(page)).list)).toBeLessThan(1);
+      await expect.poll(async () => Math.abs((await across(page)).band)).toBeLessThan(1);
+      await page.waitForTimeout(200);
+      expect(await across(page)).toMatchObject({ isSeen: false });
+      expect(Math.abs((await across(page)).list)).toBeLessThan(1);
+    });
+  }
+}
+
+test("T-CR-24 a scroll of the list that is running is not written to, and the items go along", async ({
+  page,
+}) => {
+  await button(page, "New item").click();
+  await page.setViewportSize({ width: 700, height: 600 });
+  await expect(field(page, 0, "payee")).toBeFocused();
+  const run = await page.evaluate(async () => {
+    const list = document.querySelector<HTMLElement>(".bmesh-viewport")!;
+    const offset = Object.getOwnPropertyDescriptor(Element.prototype, "scrollLeft")!;
+    let writes = 0;
+    Object.defineProperty(list, "scrollLeft", {
+      configurable: true,
+      get: () => offset.get!.call(list) as number,
+      set(value: number) {
+        writes += 1;
+        offset.set!.call(list, value);
+      },
+    });
+    const end = list.scrollWidth - list.clientWidth;
+    let places = 0;
+    list.addEventListener("scroll", () => (places += 1));
+    list.scrollTo({ left: end, behavior: "smooth" });
+    // The focus moves meanwhile, to a field that is in sight.
+    document
+      .querySelector<HTMLElement>('[data-bmesh-draft-field="payee"]')!
+      .dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    const start = performance.now();
+    while (list.scrollLeft < end - 1 && performance.now() - start < 5000) {
+      await new Promise(requestAnimationFrame);
+    }
+    for (let i = 0; i < 3; i += 1) await new Promise(requestAnimationFrame);
+    return { writes, places, short: end - list.scrollLeft };
+  });
+  expect(run.writes).toBe(0);
+  expect(run.places).toBeGreaterThan(2);
+  expect(run.short).toBeLessThan(1);
+  const { list, band } = await across(page);
+  expect(Math.abs(list - band)).toBeLessThan(1);
+});
+
+test("T-CR-24 the list keeps its place when items come and go without the focus", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 700, height: 600 });
+  const list = page.locator(".bmesh-viewport");
+  // Once the narrow page is laid out.
+  await expect
+    .poll(() =>
+      list.evaluate((element) => {
+        element.scrollLeft = 200;
+        return element.scrollLeft;
+      }),
+    )
+    .toBe(200);
+  for (let i = 0; i < 2; i += 1) {
+    await page.evaluate(() => {
+      const { draftSession } = window as unknown as {
+        draftSession: { addDraft(seed: undefined, options: { focus: boolean }): void };
+      };
+      draftSession.addDraft(undefined, { focus: false });
+    });
+    await expect(drafts(page)).toHaveCount(1);
+    await expect.poll(async () => (await across(page)).band).toBe(200);
+    expect((await across(page)).list).toBe(200);
+    await drafts(page)
+      .locator('[data-bmesh-draft-action="remove"]')
+      .evaluate((element: HTMLElement) => element.click());
+    await expect(drafts(page)).toHaveCount(0);
+    expect(await list.evaluate((element) => element.scrollLeft)).toBe(200);
+  }
+});

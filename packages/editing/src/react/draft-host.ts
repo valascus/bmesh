@@ -123,9 +123,18 @@ export const createBandHost = <TRow>(
     tip.style.left = `${Math.max(0, Math.min(box.left, innerWidth - width))}px`;
   };
 
-  // Both ways: a field that gets the focus is scrolled into view here, a gesture scrolls the list.
-  const align = (to: Element, from: Element): void => {
-    if (to.scrollLeft !== from.scrollLeft) to.scrollLeft = from.scrollLeft;
+  const differ = (a: number, b: number): boolean => Math.abs(a - b) >= 1;
+  /** Where the band was left. It is somewhere else when a field that got the focus was scrolled into view. */
+  let bandAt = 0;
+  /**
+   * Both ways: a gesture scrolls the list, and the focus the band. Which of the two moved is told by the place
+   * of the band and not by the event: on a busy computer the one of the list comes when a field has the focus
+   * already. The list is written to only when the band has moved, because that ends a scroll that is running.
+   */
+  const align = (list: Element): void => {
+    if (differ(element.scrollLeft, bandAt)) list.scrollLeft = element.scrollLeft;
+    if (element.scrollLeft !== list.scrollLeft) element.scrollLeft = list.scrollLeft;
+    bandAt = element.scrollLeft;
   };
   /** Half of the grid at most; the list needs the rest. The end panes line up with those of the list. */
   const fit = (): void => {
@@ -136,14 +145,19 @@ export const createBandHost = <TRow>(
     const bar = list.offsetWidth - list.clientWidth;
     const own = element.offsetWidth - element.clientWidth;
     element.style.setProperty("--bmesh-draft-gutter", `${Math.max(0, bar - own)}px`);
-    align(element, list);
+    align(list);
   };
   const listening = new AbortController();
   const { signal } = listening;
   const onScroll = (event: Event): void => {
     const list = viewport();
-    if (list !== null && event.target === element) align(list, element);
-    else if (list !== null && event.target === list) align(element, list);
+    if (list !== null && (event.target === element || event.target === list)) {
+      align(list);
+      // The band may not go as far as the list.
+      if (event.target === element && differ(element.scrollLeft, list.scrollLeft)) {
+        list.scrollLeft = element.scrollLeft;
+      }
+    }
     if (tip.hasAttribute("data-visible")) explain();
   };
   grid.addEventListener("scroll", onScroll, { capture: true, signal });
@@ -233,6 +247,7 @@ export const createBandHost = <TRow>(
       }
       resize?.disconnect();
       element.remove();
+      bandAt = 0; // out of the page it has no offset, and its next rows settle before it is back
       rescue();
     },
     focus(target) {
