@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import type { GridApi, NormalizedColumn } from "@bmesh/core";
+import { isFieldBackedColumn, type GridApi, type NormalizedColumn } from "@bmesh/core";
 import { createStyleComposer, type StyleComposer } from "../../rendering/style-composer";
 import { columnTypeOf } from "../../columns/column-facts";
 import { isTruncateColumn } from "../../interactions/truncation-tooltip";
@@ -341,7 +341,7 @@ export interface HostCellWriter {
 const showsField = <TRow,>(column: NormalizedColumn<TRow>, field: string): boolean =>
   column.id === field ||
   column.kind === "view-only" ||
-  !("field" in column.column) ||
+  !isFieldBackedColumn(column.column) ||
   column.column.field === field ||
   column.overlay?.formatValue !== undefined;
 

@@ -21,77 +21,54 @@ export interface StyleComposer {
 
 const FLASH_ATTR = "data-bmesh-cell-flash";
 
-/**
- * The flashes that one task starts end together, on one timer: a stream of patches would otherwise set
- * and clear one per cell. The timer goes with the last of them.
- */
-interface FlashBatch {
-  readonly ms: number;
-  readonly ends: Set<() => void>;
-  readonly timer: ReturnType<typeof setTimeout>;
-}
-let open: FlashBatch | undefined;
-const batchFor = (ms: number): FlashBatch => {
-  if (open?.ms !== ms) {
-    const ends = new Set<() => void>();
-    open = { ms, ends, timer: setTimeout(() => ends.forEach((end) => end()), ms) };
-    queueMicrotask(() => (open = undefined));
-  }
-  return open;
-};
-
 export const createStyleComposer = (element: HTMLElement): StyleComposer => {
   let ownedClasses = new Set<string>();
   let ownedStyleKeys = new Set<string>();
-  let batch: FlashBatch | undefined;
+  let flashTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const leaveBatch = (): void => {
-    batch?.ends.delete(clearFlash);
-    if (batch?.ends.size === 0) {
-      clearTimeout(batch.timer);
-      if (open === batch) open = undefined;
-    }
-    batch = undefined;
-  };
   const clearFlash = (): void => {
-    leaveBatch();
+    if (flashTimer !== undefined) {
+      clearTimeout(flashTimer);
+      flashTimer = undefined;
+    }
     element.removeAttribute(FLASH_ATTR);
   };
 
-  return {
-    apply({ classes, style }) {
-      const next = new Set(classes);
-      for (const className of ownedClasses) {
-        if (!next.has(className)) element.classList.remove(className);
-      }
-      for (const className of next) element.classList.add(className);
-      ownedClasses = next;
+  const apply = ({ classes, style }: ComposerInput): void => {
+    const next = new Set(classes);
+    for (const className of ownedClasses) {
+      if (!next.has(className)) element.classList.remove(className);
+    }
+    for (const className of next) element.classList.add(className);
+    ownedClasses = next;
 
-      const nextKeys = new Set<string>();
-      if (style) {
-        for (const [key, value] of Object.entries(style)) {
-          element.style.setProperty(toCssProp(key), String(value));
-          nextKeys.add(key);
-        }
+    const nextKeys = new Set<string>();
+    if (style) {
+      for (const [key, value] of Object.entries(style)) {
+        element.style.setProperty(toCssProp(key), String(value));
+        nextKeys.add(key);
       }
-      for (const key of ownedStyleKeys) {
-        if (!nextKeys.has(key)) element.style.removeProperty(toCssProp(key));
-      }
-      ownedStyleKeys = nextKeys;
-    },
+    }
+    for (const key of ownedStyleKeys) {
+      if (!nextKeys.has(key)) element.style.removeProperty(toCssProp(key));
+    }
+    ownedStyleKeys = nextKeys;
+  };
+
+  return {
+    apply,
     flash(direction, durationMs) {
-      leaveBatch();
+      if (flashTimer !== undefined) clearTimeout(flashTimer);
       element.setAttribute(FLASH_ATTR, direction);
-      batch = batchFor(durationMs);
-      batch.ends.add(clearFlash);
+      flashTimer = setTimeout(() => {
+        flashTimer = undefined;
+        element.removeAttribute(FLASH_ATTR);
+      }, durationMs);
     },
     clearFlash,
     recycle() {
       clearFlash();
-      for (const className of ownedClasses) element.classList.remove(className);
-      ownedClasses = new Set();
-      for (const key of ownedStyleKeys) element.style.removeProperty(toCssProp(key));
-      ownedStyleKeys = new Set();
+      apply({ classes: [], style: undefined });
     },
   };
 };

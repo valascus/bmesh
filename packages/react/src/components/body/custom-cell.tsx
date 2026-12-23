@@ -55,33 +55,15 @@ export const overlayOf = <TRow,>(
   return column.overlay as ReactColumnOverlay<TRow>;
 };
 
-/** Format config per overlay, built once so the composer's effect deps stay stable. */
-const cellConfigCache = new WeakMap<object, CellFormatConfig<never> | null>();
-
+/** The overlay itself when it has format rules: as stable as the column, so effect deps stay the same. */
 export const cellConfigOf = <TRow,>(
   overlay: ReactColumnOverlay<TRow> | undefined,
-): CellFormatConfig<TRow> | undefined => {
-  if (overlay === undefined) return undefined;
-  let config = cellConfigCache.get(overlay) as CellFormatConfig<TRow> | null | undefined;
-  if (config === undefined) {
-    config =
-      overlay.cellClassName !== undefined ||
-      overlay.cellClassRules !== undefined ||
-      overlay.cellStyle !== undefined
-        ? {
-            ...(overlay.cellClassName !== undefined
-              ? { cellClassName: overlay.cellClassName }
-              : {}),
-            ...(overlay.cellClassRules !== undefined
-              ? { cellClassRules: overlay.cellClassRules }
-              : {}),
-            ...(overlay.cellStyle !== undefined ? { cellStyle: overlay.cellStyle } : {}),
-          }
-        : null;
-    cellConfigCache.set(overlay, config as CellFormatConfig<never> | null);
-  }
-  return config ?? undefined;
-};
+): CellFormatConfig<TRow> | undefined =>
+  overlay?.cellClassName !== undefined ||
+  overlay?.cellClassRules !== undefined ||
+  overlay?.cellStyle !== undefined
+    ? (overlay as CellFormatConfig<TRow>)
+    : undefined;
 
 /**
  * True when a column needs a component cell: an app renderer (overlay `renderCell` or a registered

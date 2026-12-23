@@ -50,7 +50,7 @@ type PerfApi = {
   patchStream?(
     perSecond: number,
     ms: number,
-  ): Promise<{ patches: number; frames: number; perSecond: number } | null>;
+  ): Promise<{ patches: number; frames: number; perSecond: number; requests: number } | null>;
   openFirstGroup(): Promise<void>;
   resetCommits(): void;
   commits(): number;

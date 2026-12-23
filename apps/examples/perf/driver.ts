@@ -23,6 +23,8 @@ export interface PatchStreamRun {
   readonly patches: number;
   readonly frames: number;
   readonly perSecond: number;
+  /** Adapter requests in the same time. */
+  readonly requests: number;
 }
 /** `performance.mark` names around the measured part of `patchStream`, for the trace. */
 export const STREAM_START_MARK = "bmesh:patches:start";
@@ -334,6 +336,7 @@ export const installDriver = (host: PerfHost): void => {
       let sent = 0;
       const run = async (duration: number): Promise<PatchStreamRun> => {
         const from = start;
+        const requestsBefore = host.requests();
         let frames = 0;
         let now = from;
         sent = 0;
@@ -345,7 +348,12 @@ export const installDriver = (host: PerfHost): void => {
           frames += 1;
         }
         start = now;
-        return { patches: sent, frames, perSecond: (sent * 1_000) / (now - from) };
+        return {
+          patches: sent,
+          frames,
+          perSecond: (sent * 1_000) / (now - from),
+          requests: host.requests() - requestsBefore,
+        };
       };
       await run(warmMs);
       commits = 0;

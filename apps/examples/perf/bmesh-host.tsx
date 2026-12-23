@@ -71,7 +71,7 @@ const withLatency = (adapter: SyntheticAdapter, latencyMs: number): Adapter<Perf
 /** Values that `streamPatches` sent, by row (`MountOptions.keepsPatches`). */
 let patched = new Map<string, Record<string, unknown>>();
 
-const keepingPatches = (source: SyntheticAdapter): Adapter<PerfRow> => ({
+const keepingPatches = (source: Adapter<PerfRow>): Adapter<PerfRow> => ({
   capabilities: source.capabilities,
   columns: source.columns,
   subscribe: source.subscribe!.bind(source),
@@ -95,9 +95,10 @@ let filterOn = false;
 const Grid = ({ options }: { options: MountOptions }) => {
   // PF-MOUNT starts where the grid api is constructed (useGridApi's first render).
   useState(() => performance.mark(MOUNT_START_MARK));
-  const [gridAdapter] = useState(() =>
-    options.keepsPatches ? keepingPatches(adapter!) : withLatency(adapter!, options.latencyMs ?? 0),
-  );
+  const [gridAdapter] = useState(() => {
+    const server = withLatency(adapter!, options.latencyMs ?? 0);
+    return options.keepsPatches ? keepingPatches(server) : server;
+  });
   const gridApi = useGridApi<PerfRow>({
     adapter: gridAdapter,
     getRowId: perfGetRowId,
