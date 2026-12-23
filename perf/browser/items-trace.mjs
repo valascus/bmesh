@@ -97,7 +97,9 @@ const install = () => {
         for (let i = 0; i < steps; i += 1) {
           await window.__perfItems.unmount();
           await settle(50);
-          await step(i, () => window.__perfItems.mount(0));
+          // From the first render to the paint of the first rows.
+          await window.__perfItems.mount(0, () => performance.mark(`step:${i}`));
+          performance.mark("step:-1");
         }
         return;
       }
