@@ -162,17 +162,19 @@ const Panel = ({ api }: { api: GridApi<Row> }) => {
 `rowRemoved` names every row that a live patch deletes, once the delete is applied: at once, or with
 `applyPending()`. The rows of one flush come in one event. For the open row it also fires in the cases below.
 
-| What happened                                                         | The open row was read again | It was not                                                   |
-| --------------------------------------------------------------------- | --------------------------- | ------------------------------------------------------------ |
-| `refresh()`, or an `applyPending()` that reads the rows again         | nothing                     | one request; `rowRemoved` when the server does not return it |
-| A query change (filter, search, sort, groups, a view that is applied) | nothing                     | the same, with the new filter and search                     |
-| A scroll, an expansion, `invalidate()`, a live patch, stop and start  | nothing                     | nothing                                                      |
-| `setAdapter()`                                                        | nothing                     | nothing: the panel keeps the last known row                  |
+| What happened                                                                                           | The open row was read again | It was not                                                   |
+| ------------------------------------------------------------------------------------------------------- | --------------------------- | ------------------------------------------------------------ |
+| `refresh()`, `invalidate()` of the app or the adapter, or an `applyPending()` that reads the rows again | nothing                     | one request; `rowRemoved` when the server does not return it |
+| A query change (filter, search, params, sort, groups, a view that is applied)                           | nothing                     | the same, with the new filter, search and params             |
+| A scroll, an expansion, a live patch, stop and start                                                    | nothing                     | nothing                                                      |
+| `setAdapter()`                                                                                          | nothing                     | nothing: the panel keeps the last known row                  |
 
 The request has the reason `aux: "resolve-row"`, goes out after the refresh has settled, and is never
-sent twice for the same cause. When it fails, the panel stays as it is. With an adapter that cannot filter by
-id, a query change fires `rowRemoved` when the row is not loaded, and a refresh does not. The lines
-of a parent row are not rows of the query, so the grid never asks for them.
+sent twice for the same cause. When it fails, the panel stays as it is; one that nobody answers is given up
+after 10 seconds when there is a new cause. With an adapter that cannot filter by id, a change of the filter, the
+search or the params fires `rowRemoved` when the row is not loaded. A sort, groups and a refresh do not: they
+cannot take a row away. The lines of a parent row and pinned rows are not rows of the query, so the grid never asks
+for them.
 
 ## Row state channel
 

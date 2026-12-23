@@ -7,7 +7,9 @@ import { deferredLive } from "../live/deferred-live";
 import type { LivePatch } from "../live/patch";
 import { childRows } from "../rows/child-rows";
 import { line, parents } from "../rows/child-rows.harness";
+import { querySurface } from "../query/query-surface";
 import { scopedSelection } from "../selection/selection-store";
+import { totals } from "../totals/totals";
 import { viewState } from "../view-state/view-state-controller";
 import { interactionOf } from "./open-row";
 import { trackOpenRow } from "./track-open-row";
@@ -48,6 +50,12 @@ const openAt = async (
     write(rowId: string, change: Partial<Item>) {
       g.server.rows = g.server.rows.map((r) => (r.id === rowId ? { ...r, ...change } : r));
     },
+    /** Changes a value on the server; the patch tells it. */
+    set(rowId: string, field: "region" | "v", value: string | number): LivePatch<Item> {
+      const row = g.server.rows.find((r) => r.id === rowId)!;
+      g.server.rows = g.server.rows.map((r) => (r === row ? { ...r, [field]: value } : r));
+      return { kind: "cell-update", rowId, field, value, previousValue: row[field] } as never;
+    },
     drop(rowId: string): LivePatch<Item> {
       const index = g.server.rows.findIndex((r) => r.id === rowId);
       const row = g.server.rows[index]!;
@@ -55,6 +63,11 @@ const openAt = async (
       return { kind: "row-delete", rowId, row, index };
     },
   };
+};
+type G = Awaited<ReturnType<typeof openAt>>;
+const untilAsked = async (g: G, count = 1): Promise<void> => {
+  for (let i = 0; i < 100 && g.asked().length < count; i += 1) await g.clock.run(10);
+  expect(g.asked().length).toBeGreaterThanOrEqual(count);
 };
 const only = (region: string) =>
   ({ kind: "predicate", predicate: { field: "region", op: "eq", value: region } }) as const;
@@ -182,11 +195,9 @@ describe("the open row outside of the loaded window", () => {
     expect(plain).toBeUndefined(); // no such event without the option
   });
 
-  it("T-LV-72 scrolling, an invalidate, patches of other rows and an expansion are no cause", async () => {
+  it("T-LV-72 scrolling, patches of other rows and an expansion are no cause", async () => {
     const g = await openAt("r150", { detailRows: true });
     await g.scroll(60);
-    g.grid.invalidate("anything");
-    await g.clock.run(1000);
     g.server.emit([
       { kind: "cell-update", rowId: "r70", field: "v", value: 1, previousValue: 0 },
       g.drop("r60"),
@@ -199,7 +210,7 @@ describe("the open row outside of the loaded window", () => {
     expect(g.removed).toEqual([["r60"]]);
   });
 
-  it("T-LV-73 an adapter without id-in: gone after a query change, kept after a refresh", async () => {
+  it("T-LV-73 an adapter without id-in: gone after another filter, kept after a refresh and a sort", async () => {
     const g = await openAt("r151");
     const refuse = { ...g.connect(g.server) };
     const { getRows } = refuse;
@@ -209,17 +220,76 @@ describe("the open row outside of the loaded window", () => {
         : getRows(query, ctx);
     g.grid.setAdapter(refuse);
     await g.clock.run(1000);
-    g.grid.refresh();
-    await g.clock.run(1000);
-    expect(g.removed).toEqual([]);
-    expect(g.host.getOpenRowData()?.id).toBe("r151");
+    for (const change of [
+      () => g.grid.refresh(),
+      () => g.grid.invalidate("anything"),
+      () => g.grid.setSort([{ field: "n", direction: "asc" }]),
+      () => g.grid.setGroupBy([{ field: "region" }]),
+    ]) {
+      change();
+      await g.clock.run(1000);
+      expect(g.removed).toEqual([]);
+      expect(g.host.getOpenRowData()?.id).toBe("r151");
+    }
     g.grid.setFilter(only("R1"));
     await g.clock.run(1000);
     expect(g.removed).toEqual([["r151"]]);
   });
 
+  it("T-LV-73 without id-in a filter stays one, whatever comes before its answer", async () => {
+    for (const next of [
+      (g: G) => g.grid.setSort([{ field: "n", direction: "asc" }]),
+      (g: G) => g.grid.refresh(),
+      (g: G) => g.grid.invalidate("anything"),
+    ]) {
+      for (const wait of [0, 50, 130]) {
+        const g = await openAt("r151");
+        const plain = g.connect(g.server);
+        g.grid.setAdapter({
+          ...plain,
+          getRows: async (query, ctx) =>
+            JSON.stringify(query.filter ?? "").includes("id-in")
+              ? (await g.clock.run(0), err(gridError("validation", "Unsupported filter.")))
+              : plain.getRows(query, ctx),
+        });
+        await g.clock.run(1000);
+        g.grid.setFilter(only("R1"));
+        await g.clock.run(wait);
+        next(g);
+        await g.clock.run(2000);
+        expect(g.removed).toEqual([["r151"]]);
+      }
+    }
+  });
+
+  it("T-LV-73 without id-in, a refresh and a stop while a filter waits for its answer: still a filter", async () => {
+    const g = await openAt("r151");
+    const plain = g.connect(g.server);
+    let asked = 0;
+    g.grid.setAdapter({
+      ...plain,
+      getRows: (query, ctx) => {
+        if (!JSON.stringify(query.filter ?? "").includes("id-in")) return plain.getRows(query, ctx);
+        asked += 1;
+        return new Promise((resolve) => {
+          const answer = () => resolve(err(gridError("validation", "Unsupported filter.")));
+          g.clock.scheduleAfter(500, answer);
+        });
+      },
+    });
+    await g.clock.run(1000);
+    g.grid.setFilter(only("R1"));
+    while (asked === 0) await g.clock.run(10);
+    g.grid.refresh();
+    g.grid.stop();
+    g.grid.start();
+    await g.clock.run(3000);
+    expect(asked).toBe(2);
+    expect(g.removed).toEqual([["r151"]]);
+  });
+
   it("T-LV-73 an adapter that cannot filter is not asked", async () => {
-    const g = await openAt("r150");
+    const g = await openAt("r150", { querySurface: querySurface() });
     const plain = g.connect(g.server);
     g.grid.setAdapter({
       ...plain,
@@ -231,6 +301,9 @@ describe("the open row outside of the loaded window", () => {
     await g.clock.run(1000);
     expect(g.removed).toEqual([]);
     g.grid.setSort([{ field: "n", direction: "desc" }]);
+    await g.clock.run(1000);
+    expect(g.removed).toEqual([]);
+    g.grid.setParams({ period: "2026-12" }); // it may match, but nobody can say so
     await g.clock.run(1000);
     expect(g.asked()).toEqual([]);
     expect(g.removed).toEqual([["r150"]]);
@@ -414,10 +487,17 @@ describe("the answer comes late", () => {
     expect(back.removed).toEqual([]);
   });
 
-  it("T-LV-77 the user scrolled to it meanwhile: the block is newer", async () => {
-    const g = await asking();
+  it("T-LV-77 the user scrolled to it meanwhile: the block is newer than an answer that comes later", async () => {
+    const g = await openAt("r150");
+    g.grid.refresh();
+    await g.clock.run(100);
+    g.net.ms = 5_000; // what it says was read before the change below
+    await untilAsked(g);
+    g.net.ms = 100;
     g.write("r150", { v: 3 });
     await g.scroll(150);
+    expect(g.host.getOpenRowData()?.v).toBe(3);
+    await g.clock.run(10_000);
     expect(g.host.getOpenRowData()?.v).toBe(3);
     expect(g.removed).toEqual([]);
     expect(g.asked()).toHaveLength(1);
@@ -563,5 +643,444 @@ describe("with the other parts", () => {
     await g.clock.run(2000);
     expect(g.asked()).toEqual([]);
     expect(g.removed).toEqual([]);
+  });
+});
+
+describe("with every option at once", () => {
+  const all = (): Options => ({
+    totals: totals({ columns: ["v"] }),
+    live: deferredLive(),
+    selection: scopedSelection(),
+    viewState: viewState(),
+  });
+  it("T-LV-82 refresh, a delete that is applied, a query change", async () => {
+    const g = await openAt("r150", all());
+    g.write("r150", { v: 4 });
+    g.grid.refresh();
+    await g.clock.run(2000);
+    expect(g.host.getOpenRowData()?.v).toBe(4);
+    expect(g.asked()).toHaveLength(1);
+    g.grid.setFilter(only("R0"));
+    await g.clock.run(2000);
+    expect(g.removed).toEqual([]);
+    g.grid.setFilter(only("R1"));
+    await g.clock.run(2000);
+    expect(g.removed.flat()).toEqual(["r150"]);
+  });
+  it("T-LV-82 stop and start, another adapter, destroy", async () => {
+    const g = await openAt("r150", all());
+    g.drop("r150");
+    g.grid.refresh();
+    g.grid.stop();
+    await g.clock.run(1000);
+    expect(g.removed).toEqual([]);
+    g.grid.start();
+    await g.clock.run(2000);
+    expect(g.removed.flat()).toEqual(["r150"]);
+    g.host.setOpenRow("r140");
+    g.grid.refresh();
+    g.grid.setAdapter(g.connect(g.server));
+    await g.clock.run(2000);
+    expect(g.removed.flat()).toEqual(["r150"]);
+    g.drop("r140");
+    g.grid.refresh();
+    await g.clock.run(2000);
+    expect(g.removed.flat()).toEqual(["r150", "r140"]);
+    g.grid.refresh();
+    g.grid.destroy();
+    const { length } = g.log;
+    await g.clock.run(2000);
+    expect(g.log).toHaveLength(length);
+  });
+});
+
+describe("a row that is opened while the rows are on their way", () => {
+  it("T-LV-83 clicked on screen during refresh({ mode: reset }), and gone from the server", async () => {
+    const g = await openAt(undefined);
+    g.drop("r3");
+    g.grid.refresh({ mode: "reset" });
+    await g.clock.run(20);
+    expect(g.shown()).toContain("r3");
+    g.host.setOpenRow("r3");
+    await g.clock.run(3000);
+    expect(g.removed.flat()).toEqual(["r3"]);
+  });
+  it("T-LV-83 clicked on screen during a filter change that leaves it out", async () => {
+    const g = await openAt(undefined);
+    g.grid.setFilter(only("R0"));
+    await g.clock.run(20);
+    expect(g.shown()).toContain("r3");
+    g.host.setOpenRow("r3");
+    await g.clock.run(3000);
+    expect(g.removed.flat()).toEqual(["r3"]);
+  });
+  it("T-LV-83 and after it: a refresh later still does not find it", async () => {
+    const g = await openAt(undefined);
+    g.grid.refresh({ mode: "reset" });
+    await g.clock.run(20);
+    g.host.setOpenRow("r3");
+    g.drop("r3");
+    g.net.late = true;
+    await g.clock.run(3000);
+    g.grid.refresh();
+    await g.clock.run(3000);
+    expect(g.removed.flat()).toEqual(["r3"]);
+  });
+  it("T-LV-83 clicked on screen while the rows are being grouped", async () => {
+    const g = await openAt(undefined);
+    g.grid.setGroupBy([{ field: "region" }]);
+    await g.clock.run(20);
+    expect(g.shown()).toContain("r3");
+    g.host.setOpenRow("r3");
+    await g.clock.run(3000);
+    g.drop("r3");
+    g.grid.refresh();
+    await g.clock.run(3000);
+    expect(g.removed.flat()).toEqual(["r3"]);
+  });
+  it("T-LV-83 the same row closed and opened again while it is asked for", async () => {
+    const g = await openAt("r150");
+    g.drop("r150");
+    g.grid.refresh();
+    await untilAsked(g);
+    g.host.setOpenRow(undefined);
+    g.host.setOpenRow("r150");
+    await g.clock.run(3000);
+    expect(g.removed.flat()).toEqual(["r150"]);
+  });
+});
+
+describe("live changes of the open row", () => {
+  it("T-LV-83 grouped: clicked on screen while a live patch has the rows read again, and gone", async () => {
+    const g = await openAt(undefined, {}, { groupBy: ["region"], regions: 2 });
+    g.grid.toggleGroup(g.shown()[0]!);
+    await g.clock.run(1000);
+    expect(g.shown()).toContain("r4");
+    g.server.emit([g.set("r2", "region", "R1")]);
+    await g.clock.run(30);
+    expect(g.shown()).toContain("r4");
+    g.host.setOpenRow("r4");
+    g.net.late = true;
+    g.drop("r4");
+    await g.clock.run(3000);
+    g.grid.refresh();
+    await g.clock.run(3000);
+    expect(g.removed.flat()).toEqual(["r4"]);
+  });
+  it("T-LV-84 a value takes the open row out of the filter: it stays on screen, so it is not gone; the next refresh tells", async () => {
+    for (const live of [undefined, deferredLive()]) {
+      const g = await openAt(undefined, { ...(live && { live }) });
+      g.grid.setFilter(only("R0"));
+      await g.clock.run(1000);
+      g.host.setOpenRow("r4");
+      g.server.emit([g.set("r4", "region", "R1")]);
+      await g.clock.run(1000);
+      if (live) void g.grid.applyPending();
+      await g.clock.run(3000);
+      expect(g.shown()).toContain("r4");
+      expect(g.removed).toEqual([]);
+      g.grid.refresh();
+      await g.clock.run(3000);
+      expect(g.shown()).not.toContain("r4");
+      expect(g.removed.flat()).toEqual(["r4"]);
+    }
+  });
+  it("T-LV-84 deferred: a delete waits, and a refresh or another filter comes before applyPending: told once", async () => {
+    for (const change of [
+      (g: G) => g.grid.refresh(),
+      (g: G) => g.grid.refresh({ mode: "reset" }),
+      (g: G) => g.grid.setFilter(only("R1")),
+    ]) {
+      const g = await openAt("r3", { live: deferredLive() });
+      g.server.emit([g.drop("r3")]);
+      await g.clock.run(100);
+      expect(g.removed).toEqual([]);
+      change(g);
+      await g.clock.run(3000);
+      expect(g.removed.flat()).toEqual(["r3"]);
+    }
+  });
+  it("T-LV-84 grouped: a value moves the open row to a closed group; it is not gone", async () => {
+    for (const live of [undefined, deferredLive()]) {
+      const g = await openAt("r3", { ...(live && { live }) }, { groupBy: ["region"], regions: 2 });
+      g.server.emit([g.set("r3", "region", "R0")]);
+      await g.clock.run(1000);
+      if (live) void g.grid.applyPending();
+      await g.clock.run(3000);
+      g.grid.refresh();
+      await g.clock.run(3000);
+      expect(g.removed).toEqual([]);
+      expect(g.host.getOpenRowData()?.region).toBe("R0");
+    }
+  });
+  it("T-LV-84 deferred: a value waits while the row is asked for, and is applied in place: the question is not lost", async () => {
+    const g = await openAt("r150", { live: deferredLive() });
+    g.grid.refresh();
+    await untilAsked(g);
+    g.server.emit([g.set("r150", "v", 5)]);
+    await g.clock.run(1000);
+    g.drop("r150"); // the server tells nobody
+    void g.grid.applyPending();
+    await g.clock.run(5000);
+    expect(g.asked().length).toBeGreaterThan(1);
+    expect(g.removed.flat()).toEqual(["r150"]);
+  });
+  it("T-LV-84 deferred: the row is deleted and comes back in what waits", async () => {
+    const g = await openAt("r3", { live: deferredLive() });
+    const gone = g.drop("r3") as Extract<LivePatch<Item>, { kind: "row-delete" }>;
+    g.server.emit([gone]);
+    await g.clock.run(100);
+    g.server.rows.splice(3, 0, { ...gone.row!, v: 7 });
+    g.server.emit([{ kind: "row-insert", rowId: "r3", row: { ...gone.row!, v: 7 }, index: 3 }]);
+    await g.clock.run(100);
+    void g.grid.applyPending();
+    await g.clock.run(3000);
+    expect(g.removed).toEqual([]);
+    expect(g.host.getOpenRowData()?.v).toBe(7);
+  });
+});
+
+describe("the request itself", () => {
+  it("T-LV-85 the request for the row fails; the retry of the user asks again", async () => {
+    const g = await openAt("r150");
+    g.drop("r150");
+    g.grid.refresh();
+    await g.clock.run(110);
+    g.net.result = "error";
+    await untilAsked(g);
+    await g.clock.run(3000);
+    g.net.result = "ok";
+    expect(g.removed).toEqual([]);
+    g.grid.retry();
+    await g.clock.run(3000);
+    g.grid.refresh();
+    await g.clock.run(3000);
+    expect(g.removed.flat()).toEqual(["r150"]);
+  });
+  it("T-LV-85 a request for the row that never ends does not block the next refresh for ever", async () => {
+    const g = await openAt("r150");
+    g.grid.refresh();
+    await g.clock.run(90);
+    g.net.ms = 1e9;
+    await untilAsked(g);
+    g.net.ms = 100;
+    g.drop("r150");
+    g.grid.refresh();
+    await g.clock.run(60_000);
+    expect(g.removed.flat()).toEqual(["r150"]);
+  });
+  it("T-LV-85 two grids on one adapter: each asks for its own row", async () => {
+    const g = await openAt("r150");
+    const other = await openAt("r160");
+    g.grid.setAdapter(other.connect(other.server));
+    await other.clock.run(10);
+    await g.clock.run(1000);
+    other.drop("r160");
+    g.grid.refresh();
+    other.grid.refresh();
+    for (let i = 0; i < 100; i += 1) {
+      await g.clock.run(16);
+      await other.clock.run(16);
+    }
+    expect(g.removed).toEqual([]);
+    expect(other.removed.flat()).toEqual(["r160"]);
+  });
+});
+
+describe("what the request says, and what is made of its answer", () => {
+  it("T-LV-87 it has the search, the params and the computed columns of the view", async () => {
+    const g = await openAt("r150", { querySurface: querySurface() });
+    const plain = g.connect(g.server);
+    g.grid.setAdapter({
+      ...plain,
+      capabilities: {
+        ...plain.capabilities,
+        search: { fields: "any" },
+        computedColumns: true,
+      },
+    });
+    await g.clock.run(1000);
+    expect(
+      g.grid.setComputedColumns([{ id: "twice", expression: "v * 2", dataType: "number" }] as never)
+        .ok,
+    ).toBe(true);
+    g.grid.setParams({ period: "2026-12" });
+    g.grid.setSearch("R0");
+    await g.clock.run(2000);
+    const { query } = g.asked().at(-1)!;
+    expect(query.search).toMatchObject({ text: "R0" });
+    expect(query.params).toEqual({ period: "2026-12" });
+    expect(query.computedColumns).toMatchObject([{ id: "twice" }]);
+    expect(query.sort).toBeUndefined();
+    // Each of these can take the row out of the view.
+    expect(g.removed).toEqual([]);
+  });
+
+  it("T-LV-87 an adapter that answers with other rows says nothing about this one", async () => {
+    const g = await openAt("r150");
+    const plain = g.connect(g.server);
+    g.grid.setAdapter({
+      ...plain,
+      getRows: (query, ctx) => plain.getRows({ range: query.range }, ctx),
+    });
+    await g.clock.run(1000);
+    g.grid.refresh();
+    await g.clock.run(2000);
+    expect(g.asked().length).toBeGreaterThan(0);
+    expect(g.removed).toEqual([]);
+  });
+
+  it("T-LV-87 grouped: the copy of the row in its group is the one of the answer too", async () => {
+    const g = await openAt(undefined, {}, { groupBy: ["region"], regions: 2 });
+    const [first, second] = g.shown();
+    g.grid.toggleGroup(second!);
+    await g.clock.run(1000);
+    await g.scroll(50);
+    g.host.setOpenRow("r91");
+    await g.scroll(0);
+    void first;
+    g.write("r91", { v: 9 });
+    g.log.length = 0;
+    g.grid.refresh();
+    await g.clock.run(2000);
+    expect(g.asked()).toHaveLength(1);
+    expect(g.grid.getRow("r91")?.v).toBe(9);
+    // A value that comes for it must not bring the older others back.
+    g.server.emit([g.set("r91", "v", 10)]);
+    await g.clock.run(20);
+    expect(g.host.getOpenRowData()?.v).toBe(10);
+  });
+
+  it("T-LV-77 changes of the filtered value while it is asked for: asked once more, not for ever", async () => {
+    const g = await openAt("r151");
+    g.grid.setFilter(only("R1"));
+    g.write("r151", { region: "R0" });
+    await untilAsked(g);
+    for (let i = 0; i < 30; i += 1) {
+      g.server.emit([
+        {
+          kind: "cell-update",
+          rowId: "r151",
+          field: "region",
+          value: `R${2 + (i % 2)}`,
+          previousValue: "R0",
+        },
+      ]);
+      await g.clock.run(40);
+    }
+    await g.clock.run(1000);
+    expect(g.asked()).toHaveLength(2);
+  });
+
+  it("T-LV-80 a filter that is set and taken back in one task: the row is asked for without a scroll", async () => {
+    const g = await openAt("r150");
+    const quiet = g.connect(g.server);
+    delete quiet.subscribe;
+    g.grid.setAdapter(quiet);
+    await g.clock.run(1000);
+    g.log.length = 0;
+    g.drop("r150");
+    g.grid.refresh();
+    await untilAsked(g);
+    g.net.honours = false;
+    g.grid.setFilter(only("R1"));
+    g.grid.setFilter(undefined);
+    await g.clock.run(1000);
+    expect(g.log.filter(({ reason }) => reason?.kind === "query-changed")).toEqual([]);
+    expect(g.asked()).toHaveLength(2); // the first one was dropped with the filter
+    expect(g.removed).toEqual([["r150"]]);
+  });
+});
+
+describe("invalidate and sorts as causes", () => {
+  it("T-LV-88 an invalidate, of the app or of the adapter: one request, and the event", async () => {
+    for (const invalidate of [
+      (g: G) => void g.grid.invalidate("anything"),
+      (g: G) => g.server.observers.forEach((observer) => observer.onInvalidate?.("anything")),
+    ]) {
+      const g = await openAt("r150");
+      g.write("r150", { v: 3 });
+      invalidate(g);
+      await g.clock.run(2000);
+      expect(g.asked()).toHaveLength(1);
+      expect(g.host.getOpenRowData()?.v).toBe(3);
+      g.drop("r150");
+      invalidate(g);
+      await g.clock.run(2000);
+      expect(g.asked()).toHaveLength(2);
+      expect(g.removed).toEqual([["r150"]]);
+    }
+  });
+
+  it("T-LV-88 not when it brings the row, and not the one that a live patch of a grouped view makes", async () => {
+    const g = await openAt("r3");
+    g.grid.invalidate("anything");
+    await g.clock.run(1000);
+    expect(g.asked()).toEqual([]);
+    const grouped = await openAt("r3", {}, { groupBy: ["region"], regions: 2 });
+    grouped.server.emit([grouped.set("r8", "region", "R1"), grouped.drop("r6")]);
+    await grouped.clock.run(2000);
+    expect(grouped.log.some(({ reason }) => reason?.kind === "invalidate")).toBe(true);
+    expect(grouped.asked()).toEqual([]);
+  });
+
+  it("T-LV-88 a sort does not take the question of a filter back, nor ask it twice", async () => {
+    const g = await openAt("r151");
+    g.grid.setFilter(only("R1"));
+    await untilAsked(g);
+    g.grid.setSort([{ field: "n", direction: "asc" }]);
+    await g.clock.run(3000);
+    expect(g.asked().some(({ aborted }) => aborted)).toBe(false);
+    expect(g.asked().length).toBeLessThanOrEqual(2); // one for each cause
+    expect(g.removed).toEqual([]);
+  });
+});
+
+describe("what a landing and a patch say of the open row", () => {
+  it("T-LV-89 deleted, and inserted later: the next refresh asks for it, and tells again", async () => {
+    const g = await openAt("r150");
+    const gone = g.drop("r150") as Extract<LivePatch<Item>, { kind: "row-delete" }>;
+    g.server.emit([gone]);
+    await g.clock.run(1000);
+    expect(g.removed).toEqual([["r150"]]);
+    g.server.rows.splice(150, 0, gone.row!);
+    g.server.emit([{ kind: "row-insert", rowId: "r150", row: gone.row!, index: 150 }]);
+    await g.clock.run(1000);
+    g.drop("r150"); // and nobody tells
+    g.grid.refresh();
+    await g.clock.run(1000);
+    expect(g.removed).toEqual([["r150"], ["r150"]]);
+  });
+
+  it("T-LV-89 what one refresh brought says nothing about the next one", async () => {
+    const g = await openAt("r3");
+    g.grid.refresh();
+    await g.clock.run(1000);
+    await g.scroll(150);
+    g.log.length = 0;
+    g.drop("r3");
+    g.grid.refresh();
+    await g.clock.run(1000);
+    expect(g.asked()).toHaveLength(1);
+    expect(g.removed).toEqual([["r3"]]);
+  });
+
+  it("T-LV-89 the id of a pinned row: not asked for, until the list has a row of that id", async () => {
+    const g = await openAt(undefined, {
+      pinnedTop: [{ ...({} as Item), id: "r5", v: 1 }],
+    });
+    await g.scroll(100);
+    g.host.setOpenRow("r5");
+    g.log.length = 0;
+    g.grid.refresh();
+    await g.clock.run(1000);
+    expect(g.asked()).toEqual([]);
+    g.grid.refresh();
+    await g.scroll(0); // the row itself lands
+    await g.scroll(100);
+    g.drop("r5");
+    g.grid.refresh();
+    await g.clock.run(1000);
+    expect(g.removed).toEqual([["r5"]]);
   });
 });

@@ -360,7 +360,7 @@ export interface GridApi<TRow>
     /**
      * Rows that are gone: deleted by a live patch (all of one flush at once, when it is applied). For the
      * open row also when it is no longer in the query, or on the server, after `refresh()`,
-     * `applyPending()` or a query change. Only with the `openRow` option.
+     * `invalidate()`, `applyPending()` or a query change. Only with the `openRow` option.
      */
     rowRemoved?: Observable<RowRemovedEvent>;
   };

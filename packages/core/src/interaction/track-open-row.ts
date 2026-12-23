@@ -2,11 +2,13 @@
  * What becomes of the open row on the server (master plan §7.7 `rowRemoved`, §8.17.6, INV-8): the
  * `openRow` option. A grid without it keeps the row object of the open row, and does not bundle this.
  *
- * A revalidation (`refresh()`, an `applyPending()` that reads the rows again, a query change) may leave
- * the open row outside of the blocks that it read. Once it has settled, one request asks for that row.
+ * A revalidation (`refresh()`, `invalidate()`, an `applyPending()` that reads the rows again, a query
+ * change) may leave the open row outside of the blocks that it read. Once it has settled, one request
+ * asks for that row.
  */
 import type { GetRowsResult } from "../adapter/adapter";
 import { err, gridError } from "../adapter/errors";
+import type { QueryFacet } from "../diagnostics/fetch-reason";
 import { pageRange } from "../fetch/cursor-walk";
 import type { GridFetchScheduler } from "../fetch/fetch-scheduler";
 import { createChannel, type Observable } from "../grid/events";
@@ -30,7 +32,10 @@ export interface OpenRowDeps<TRow> {
   readonly api: GridApi<TRow>;
   readonly ctx: GridContext<TRow>;
   readonly store: Pick<GridStore<TRow>, "getSnapshot" | "notifyCell" | "notifyRow">;
-  readonly fetch: Pick<GridFetchScheduler<TRow>, "aux" | "blockCache" | "noteReason" | "refresh">;
+  readonly fetch: Pick<
+    GridFetchScheduler<TRow>,
+    "aux" | "blockCache" | "invalidate" | "noteReason" | "refresh"
+  >;
   readonly groupTree: Pick<GroupTreeController<TRow>, "patchRow" | "tree">;
   readonly query: Pick<QueryController<TRow>, "isGrouped" | "rowKey" | "toQuery">;
   readonly selection: { halt(): void };
@@ -44,12 +49,19 @@ export interface OpenRowModel {
 
 /** Why the row may have gone. */
 interface Cause {
-  /** The query changed: an adapter that cannot be asked for one row says nothing about it any more. */
-  readonly isQuery: boolean;
+  /**
+   * The filter, the search or the params changed, so the row may not match any more. An adapter that
+   * cannot be asked for one row says nothing about it then. A sort and groups cannot take a row away.
+   */
+  readonly isFilter: boolean;
   readonly adapter: unknown;
   /** The first answer said nothing about the row as it is now. */
   readonly isAgain?: boolean;
 }
+
+const FILTERS: readonly QueryFacet[] = ["filter", "search", "params"];
+/** A question that is not answered after this time is given up for the next one. */
+const ANSWER_MS = 10_000;
 
 const create = <TRow>(deps: OpenRowDeps<TRow>): void => {
   const { api, ctx, fetch, groupTree, query, selection, store } = deps;
@@ -69,6 +81,8 @@ const create = <TRow>(deps: OpenRowDeps<TRow>): void => {
   let cancelCheck: (() => void) | undefined;
   let flight:
     | {
+        readonly rowId: string;
+        readonly sentAt: number;
         readonly cause: Cause;
         readonly controller: AbortController;
         /** What was heard of the row since. */
@@ -80,6 +94,19 @@ const create = <TRow>(deps: OpenRowDeps<TRow>): void => {
   const drop = (): void => {
     flight?.controller.abort();
     flight = undefined;
+  };
+  /** A filter stays one, whatever came after it. */
+  const addCause = (more: Cause): void => {
+    const isSame = cause?.adapter === more.adapter;
+    cause = { ...more, ...(isSame && { isFilter: more.isFilter || cause!.isFilter }) };
+  };
+  /** The question of `of` stays open, next to what came since. */
+  const reopen = (of: Cause): void => {
+    cause = cause ? { ...cause, isFilter: cause.isFilter || of.isFilter } : of;
+  };
+  const giveBack = (): void => {
+    if (flight) reopen(flight.cause);
+    drop();
   };
   const uncheck = (): void => {
     cancelCheck?.();
@@ -106,8 +133,16 @@ const create = <TRow>(deps: OpenRowDeps<TRow>): void => {
   // ─── The question ────────────────────────────────────────────────────────────
   const check = (): void => {
     cancelCheck = undefined;
-    // One at a time: the next one goes out when it is answered.
-    if (!cause || flight || !ctx.isLive()) return;
+    if (!cause || !ctx.isLive()) return;
+    if (flight) {
+      // One at a time: the next one goes out when it is answered, or when nobody answers it.
+      const left = flight.sentAt + ANSWER_MS - ctx.scheduler.now();
+      if (left > 0) {
+        cancelCheck = tasks.after(left, check);
+        return;
+      }
+      giveBack();
+    }
     if (cause.adapter !== ctx.adapter()) {
       cause = undefined;
       return;
@@ -133,7 +168,8 @@ const create = <TRow>(deps: OpenRowDeps<TRow>): void => {
   };
 
   const ask = async (rowId: string, of: Cause): Promise<void> => {
-    const own = { cause: of, controller: new AbortController(), patches: [] };
+    const sentAt = ctx.scheduler.now();
+    const own = { rowId, sentAt, cause: of, controller: new AbortController(), patches: [] };
     flight = own;
     const adapter = ctx.adapter();
     const { range, filter, search, params, computedColumns } = query.toQuery(
@@ -154,7 +190,8 @@ const create = <TRow>(deps: OpenRowDeps<TRow>): void => {
       : err(gridError("validation", "The adapter does not filter."));
     if (flight !== own) return; // dropped
     flight = undefined;
-    take(rowId, own, answer);
+    if (host.getOpenRow() === rowId) take(rowId, own, answer);
+    uncheck();
     checkSoon();
   };
 
@@ -164,13 +201,13 @@ const create = <TRow>(deps: OpenRowDeps<TRow>): void => {
     answer: GetRowsResult<TRow>,
   ): void => {
     if (ctx.deferred?.doubtsRow(rowId)) {
-      cause ??= of;
+      reopen(of);
       return;
     }
     if (!answer.ok) {
       const { kind, status } = answer.error;
       // The adapter has no way to ask for a row by its id. (A status is of a server that refused.)
-      if (kind === "validation" && status === undefined && of.isQuery) tellMissing(rowId);
+      if (kind === "validation" && status === undefined && of.isFilter) tellMissing(rowId);
       return;
     }
     const rows = answer.value.kind === "flat" ? answer.value.rows : undefined;
@@ -182,7 +219,7 @@ const create = <TRow>(deps: OpenRowDeps<TRow>): void => {
       return; // other rows than asked for: that says nothing
     } else if (patches.some((patch) => namesField(patch, query.rowKey()))) {
       // It may match since the server looked.
-      if (!of.isAgain) cause ??= { ...of, isAgain: true };
+      if (!of.isAgain) reopen({ ...of, isAgain: true });
     } else tellMissing(rowId);
   };
 
@@ -206,72 +243,82 @@ const create = <TRow>(deps: OpenRowDeps<TRow>): void => {
   Object.assign(host, {
     setOpenRow(rowId, source) {
       if (rowId === host.getOpenRow()) return;
-      drop();
+      // Closed and opened again: the answer that is on its way counts.
+      if (rowId !== undefined && rowId !== flight?.rowId) drop();
       seen = false;
       gone = undefined;
+      const { pinnedTop, pinnedBottom } = store.getSnapshot();
       isOther =
         rowId !== undefined &&
-        api.getRow(rowId) !== undefined &&
-        blocksNow().locate(rowId).length === 0;
+        (api.getRenderRow(rowId)?.kind === "child" ||
+          [...pinnedTop, ...pinnedBottom].some((row) => ctx.getRowId(row) === rowId));
       setOpenRow(rowId, source);
     },
     noteRows(rows) {
       noteRows(rows);
-      const row = host.getOpenRowData();
-      if (row === undefined || !rows.includes(row)) return;
+      const isIn = (rowId: string): boolean => rows.some((row) => ctx.getRowId(row) === rowId);
+      if (flight && isIn(flight.rowId)) drop();
+      const rowId = host.getOpenRow();
+      if (rowId === undefined || !isIn(rowId)) return;
       seen = true;
       isOther = false;
       gone = undefined;
-      drop();
     },
     notePatch(patch) {
       notePatch(patch);
       if (patch.kind === "group-update") return;
       const isOpen = patch.rowId === host.getOpenRow();
+      const isAsked = patch.rowId === flight?.rowId;
       if (patch.kind === "row-delete") {
         // After the flush: the row may come back in it, and the list is up to date by then.
         if (deleted.size === 0) queueMicrotask(tellDeleted);
         deleted.add(patch.rowId);
-        if (!isOpen) return;
-        gone = "deleted";
-        drop();
+        if (isAsked) drop();
+        if (isOpen) gone = "deleted";
         return;
       }
       if (patch.kind === "row-insert") {
         deleted.delete(patch.rowId);
         if (isOpen) gone = undefined;
       }
-      if (isOpen) flight?.patches.push(patch);
+      if (isAsked) flight!.patches.push(patch);
     },
   } satisfies Partial<typeof host>);
 
-  const { noteReason, refresh } = fetch;
+  const { invalidate, noteReason, refresh } = fetch;
   const { halt } = selection;
-  const read = (isQuery: boolean): void => {
-    const adapter = ctx.adapter();
-    cause = { isQuery: isQuery || (cause?.isQuery === true && cause.adapter === adapter), adapter };
+  /** The rows are about to be read again. */
+  const reads = (isFilter: boolean): void => {
+    addCause({ isFilter, adapter: ctx.adapter() });
+    rereads();
+  };
+  const rereads = (): void => {
+    seen = false;
+    uncheck();
   };
   fetch.refresh = (mode, reason) => {
     // Without a reason it is the one of the app.
-    if (reason === undefined || reason.kind === "apply-pending") read(false);
-    seen = false;
-    uncheck();
+    if (reason === undefined || reason.kind === "apply-pending") reads(false);
+    else rereads();
     refresh(mode, reason);
+  };
+  fetch.invalidate = (reason, source) => {
+    // A live patch in a grouped view says itself what it deletes.
+    if (source !== "grouped-row-move" && source !== "row") reads(false);
+    invalidate(reason, source);
   };
   fetch.noteReason = (reason) => {
     if (reason.kind === "query-changed") {
-      drop(); // it was asked with the old filter
-      read(true);
-      seen = false;
-      uncheck();
+      const isFilter = reason.facets.some((facet) => FILTERS.includes(facet));
+      if (isFilter) drop(); // it was asked with the old one
+      reads(isFilter);
     }
     noteReason(reason);
   };
   selection.halt = () => {
     halt();
     // What a stop leaves open is asked again after the next start.
-    cause ??= flight?.cause;
-    drop();
+    giveBack();
     tasks.cancelAll();
     cancelCheck = undefined;
   };
