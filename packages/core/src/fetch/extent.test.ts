@@ -37,7 +37,7 @@ describe("extent", () => {
   it("T-BC-27 nor what a live patch has told since, nor an end seen since", () => {
     const x = createExtent();
     page(x, 1, 0, 300, { count: 300, exact: true });
-    shiftExtent(x, 1, 3);
+    shiftExtent(x, 0, 1, 3);
     page(x, 2, 50, 300, { count: 300, exact: true });
     expect(knownEnd(x)).toBe(301);
 
@@ -59,7 +59,7 @@ describe("extent", () => {
     const x = createExtent();
     page(x, 1, 50, 100, { limit: 60 });
     expect(x.end).toBe(100);
-    shiftExtent(x, -1, 2);
+    shiftExtent(x, 0, -1, 2);
     expect(knownEnd(x)).toBe(99); // still shown
     page(x, 3, 50, 100, { limit: 49 }); // the answer had left the row out already
     expect(x).toMatchObject({ end: undefined, reached: 99 });
@@ -69,7 +69,7 @@ describe("extent", () => {
     const x = createExtent();
     page(x, 1, 50, 64, { count: 71 });
     expect(x.guess).toBeUndefined();
-    shiftExtent(x, 1, 2); // the answer had counted the row already
+    shiftExtent(x, 0, 1, 2); // the answer had counted the row already
     page(x, 3, 0, 64, { count: 71 });
     expect(knownEnd(x)).toBe(65);
     expect(x.guess).toBe(65);
@@ -83,9 +83,9 @@ describe("extent", () => {
     page(x, 1, 50, 100, { count: 110 });
     page(x, 2, 100, 100, { count: 110 });
     expect(x.end).toBe(100);
-    shiftExtent(x, 1, 3);
+    shiftExtent(x, 0, 1, 3);
     expect(x).toMatchObject({ found: 100, empty: 101 });
-    shiftExtent(x, -1, 4);
+    shiftExtent(x, 0, -1, 4);
     expect(x).toMatchObject({ found: 99, empty: 101 });
     // A page elsewhere is newer, and still the page that reaches the end is heard.
     page(x, 6, 0, 101, { count: 111 });
@@ -125,7 +125,7 @@ describe("extent", () => {
   it("T-BC-36 a patch makes the end that an exact count told a guess, until the next count", () => {
     const x = createExtent();
     page(x, 1, 350, 401, { count: 401, exact: true });
-    shiftExtent(x, -1, 2); // the answer had counted it already
+    shiftExtent(x, 0, -1, 2); // the answer had counted it already
     expect(x).toMatchObject({ end: undefined, guess: 400 });
     page(x, 3, 400, 401, { count: 401, exact: true });
     expect(x).toMatchObject({ end: 401, guess: undefined });
@@ -134,7 +134,7 @@ describe("extent", () => {
   it("T-BC-37 an empty page tells of the end, so a patch it did not know takes it back", () => {
     const x = createExtent();
     page(x, 1, 350, 400, { count: 440 });
-    shiftExtent(x, 1, 3);
+    shiftExtent(x, 0, 1, 3);
     page(x, 2, 400, 400, { count: 440 });
     expect(x.told).toBe(2); // the scheduler asks this of an answer that a patch has overtaken
     shiftExtent(x, 0);
@@ -165,9 +165,19 @@ describe("extent", () => {
     const x = createExtent();
     page(x, 1, 100, 151, { count: 120 });
     page(x, 2, 150, 151, { count: 120 });
-    shiftExtent(x, 0, undefined, 150);
+    shiftExtent(x, 150);
     page(x, 3, 150, 150, { count: 120 });
     expect(knownEnd(x)).toBe(150);
+  });
+
+  it("T-BC-38 a row deleted past what was seen takes nothing from it", () => {
+    const x = createExtent();
+    page(x, 1, 100, 200, { count: 120 });
+    shiftExtent(x, 150, -1, 2);
+    expect(x.found).toBe(150);
+    expect(knownEnd(x, 1)).toBe(151); // the slot is in the next block, not in the last one
+    shiftExtent(x, 149, -1, 3);
+    expect(x.found).toBe(149);
   });
 
   it("T-BC-38 an empty page: the row before it is looked at first, then where the estimate says", () => {

@@ -118,22 +118,23 @@ export const knownEnd = (extent: Extent, slot = 0): number | undefined =>
       ));
 
 /**
- * A live patch, numbered `issued`, added or removed one item; without a number it moved nothing here,
- * but what is known of the items from `from` on, and of the end, may be older. An answer may have counted the change before the patch
- * came, so the end is a guess until it is seen again (D-P3-30), and its bounds move only the safe
- * way: `found` never up, `empty` never down.
+ * A live patch at the place `from`, numbered `issued`, added or removed one item. Without a number it
+ * moved nothing here, but what is known of the items from there on, and of the end, may be older.
+ *
+ * An answer may have counted the change before the patch came, so the end is a guess until it is seen
+ * again (D-P3-30), and its bounds move only the safe way: `found` never up, `empty` never down. The
+ * items before `from` stay seen (D-P3-34).
  */
-export const shiftExtent = (extent: Extent, by: number, issued?: number, from = 0): void => {
-  const bound = by > 0 ? "empty" : "found";
-  for (const field of ["count", "end", "guess", "before", "reached", bound] as const) {
+export const shiftExtent = (extent: Extent, from: number, by = 0, issued?: number): void => {
+  const { found } = extent;
+  const bound = by > 0 ? (["empty"] as const) : [];
+  for (const field of ["count", "end", "guess", "before", "reached", ...bound] as const) {
     const value = extent[field];
     if (value !== undefined) extent[field] = Math.max(0, value + by);
   }
   if (issued) extent.asOf = extent.told = issued;
-  else {
-    extent.found = Math.min(extent.found, from);
-    extent.empty = undefined;
-  }
+  else extent.empty = undefined;
+  if (by < 1 && from < found) extent.found = issued ? found - 1 : from;
   extent.guess = extent.end ?? extent.guess;
   extent.end = undefined;
 };

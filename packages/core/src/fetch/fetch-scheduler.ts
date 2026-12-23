@@ -784,6 +784,8 @@ export const createFetchScheduler = <TRow>(
     const view = viewOf(viewKey);
     outdateViews((key) => key === viewKey);
     const edit = applyPatchInPlace(blockCache, viewKey, patch);
+    const range = patchedRange(patch);
+    const from = Math.min(range.from, edit.at ?? Infinity);
     // Past what a view that grows has read, a row is not known to it yet. A row deleted past the end
     // is one that the answer which told the end had left out already.
     const total = knownTotal(viewKey);
@@ -794,12 +796,10 @@ export const createFetchScheduler = <TRow>(
           ? patch.index < (total ?? view.reached)
           : total !== undefined || patch.index <= view.reached;
       // An answer brought the change already. It may have been a full page, which tells no new end.
-      if (edit.total === 0) shiftExtent(view, 0, undefined, patch.index);
-      else if (counted && hasData()) shiftExtent(view, edit.total, flights.stamp());
+      if (edit.total === 0) shiftExtent(view, from);
+      else if (counted && hasData()) shiftExtent(view, from, edit.total, flights.stamp());
     }
     recheck();
-    const range = patchedRange(patch);
-    const from = Math.min(range.from, edit.at ?? Infinity);
     // A cursor block starts where the one before it ended, so all that follow moved with it.
     const to = isCursor() ? Infinity : Math.max(range.to, edit.at ?? 0);
     const bs = geometry.blockSize;
