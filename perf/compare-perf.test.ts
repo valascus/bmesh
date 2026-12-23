@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { PERF_BUDGETS, budgetById, type PerfBudget } from "./budgets.ts";
 import {
+  buildsIn,
   budgetsInForce,
   bundleBaselineMetrics,
   comparePerf,
@@ -525,5 +526,25 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
     );
     expect(loaded["PF-BUNDLE"]?.status).toBe("measured");
     expect(loaded["PF-BUNDLE-CANARY"]?.status).toBe("measured");
+  });
+});
+
+describe("the builds that the timing results name", () => {
+  it("finds results of two builds in one directory", () => {
+    const dir = mkdtempSync(join(tmpdir(), "bmesh-builds-"));
+    const write = (file: string, build: unknown) =>
+      writeFileSync(join(dir, file), JSON.stringify({ build }));
+    try {
+      expect(buildsIn(dir)).toEqual([]);
+      write("browser-bmesh.json", { name: "now", commit: "1111111" });
+      write("scroll-trace.json", { name: "now", commit: "1111111" });
+      expect(buildsIn(dir)).toEqual(["now, commit 1111111"]);
+      write("scroll-trace.json", { name: "before", commit: "2222222" });
+      expect(buildsIn(dir)).toHaveLength(2);
+      write("scroll-trace.json", undefined);
+      expect(buildsIn(dir)).toEqual(["now, commit 1111111", "a build without a name"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

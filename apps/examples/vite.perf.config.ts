@@ -21,6 +21,8 @@ const here = (path: string): string => fileURLToPath(new URL(path, import.meta.u
 const otherGridRoot = (process.env.OTHER_GRID_ROOT ?? "~/other-grid").replaceAll("\\", "/");
 const hasOtherGrid = existsSync(`${otherGridRoot}/packages/grid/node_modules`);
 const profiling = process.env.PERF_REACT === "profiling";
+/** `PERF_DIST`: pages that `vite preview` serves instead of dist-perf (perf/quiet/run.mjs). */
+const dist = process.env.PERF_DIST ?? here("./dist-perf");
 
 const otherGridCssPaths = (): Plugin => ({
   name: "perf-othergrid-css-root",
@@ -85,7 +87,7 @@ export default defineConfig(async () => ({
   preview: { port: Number(process.env.PERF_PORT ?? 48318), host: "127.0.0.1", strictPort: true },
   define: { __PERF_REACT__: JSON.stringify(profiling ? "profiling" : "production") },
   build: {
-    outDir: here(profiling ? "./dist-perf/profiling" : "./dist-perf"),
+    outDir: profiling ? `${dist}/profiling` : dist,
     emptyOutDir: true,
     reportCompressedSize: false,
     rollupOptions: {

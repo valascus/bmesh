@@ -327,12 +327,25 @@ export const budgetsInForce = (allowances: BundleAllowances): readonly PerfBudge
     return { ...budget, limits };
   });
 
-/** Which build the results are of, when `perf/quiet/run.mjs` wrote them. */
-const judgedBuild = (dir: string): string | undefined => {
-  const file = join(dir, "quiet-build.json");
-  if (!existsSync(file)) return undefined;
-  const { name, commit, date } = JSON.parse(readFileSync(file, "utf8")) as Record<string, string>;
-  return `quiet run of ${date}: build ${name}, commit ${commit}`;
+/** The files of a quiet run. `perf/quiet/run.mjs` writes into each which build it is of. */
+const QUIET_FILES = [
+  "browser-bmesh.json",
+  "browser-finance-split-grouped.json",
+  "scroll-trace.json",
+] as const;
+
+/** The builds that the timing results in `dir` name: one, unless files of two runs were mixed. */
+export const buildsIn = (dir: string): readonly string[] => {
+  const builds = QUIET_FILES.flatMap((name) => {
+    const file = join(dir, name);
+    if (!existsSync(file)) return [];
+    const { build } = JSON.parse(readFileSync(file, "utf8")) as {
+      build?: string | { readonly name: string; readonly commit: string };
+    };
+    if (build === undefined) return ["a build without a name"];
+    return [typeof build === "string" ? build : `${build.name}, commit ${build.commit}`];
+  });
+  return [...new Set(builds)];
 };
 
 export const runCli = (argv: readonly string[]): number => {
@@ -351,16 +364,20 @@ export const runCli = (argv: readonly string[]): number => {
     budgets: budgetsInForce(allowances),
     quiet: args.quiet,
   });
-  const build = judgedBuild(args.current);
-  if (build !== undefined) process.stdout.write(`${build}\n\n`);
+  const builds = buildsIn(args.current);
+  const failures = [...comparison.failures];
+  if (args.quiet) {
+    process.stdout.write(`timing results of: ${builds.join("; ") || "no build"}\n\n`);
+    if (builds.length > 1) failures.push(`the timing results are of ${builds.length} builds`);
+  }
   process.stdout.write(`${formatTable(comparison)}\n\n`);
   for (const warning of comparison.warnings) process.stdout.write(`WARN  ${warning}\n`);
-  for (const failure of comparison.failures) process.stderr.write(`FAIL  ${failure}\n`);
+  for (const failure of failures) process.stderr.write(`FAIL  ${failure}\n`);
   const gating = comparison.rows.filter((row) => row.gating).length;
   process.stdout.write(
-    `\n${comparison.failures.length === 0 ? "PASS" : "FAIL"}: ${gating} gating metric(s), ${comparison.warnings.length} warning(s), max regression ${args.maxRegression * 100}%\n`,
+    `\n${failures.length === 0 ? "PASS" : "FAIL"}: ${gating} gating metric(s), ${comparison.warnings.length} warning(s), max regression ${args.maxRegression * 100}%\n`,
   );
-  return comparison.failures.length === 0 ? 0 : 1;
+  return failures.length === 0 ? 0 : 1;
 };
 
 if (import.meta.main) {
