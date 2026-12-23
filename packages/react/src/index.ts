@@ -59,6 +59,13 @@ export type { VersionPinning, VersionPinSource } from "./hooks/use-version-pinni
 export { useUrlState } from "./hooks/use-url-state";
 export { useViewState } from "./hooks/use-view-state";
 export type { UseViewStateResult } from "./hooks/use-view-state";
+export { createLocalStorageViewStorage, usePersistedViewState } from "./view-state/storage";
+export type {
+  LocalStorageViewStorageOptions,
+  PersistedViewStateOptions,
+  ViewCodec,
+  ViewStorage,
+} from "./view-state/storage";
 export type { UseUrlStateOptions } from "./hooks/use-url-state";
 export { useSelectionBanner } from "./selection/use-selection-banner";
 export type { SelectionBannerContext, SelectionBannerCopy } from "./selection/use-selection-banner";
