@@ -37,12 +37,15 @@ import { dirname, join, resolve } from "node:path";
 import { extractMetrics } from "../metrics.ts";
 import {
   formatResults,
+  hasPinnedPage,
   isReference,
   judge,
   mergeRounds,
   parseBuild,
+  PINNED_PAGE,
   planSteps,
   QUIET_LOAD,
+  ROUND_FILES,
   slowCores,
   stamp,
 } from "./plan.ts";
@@ -52,7 +55,7 @@ const NOT_DONE = 3;
 /** No command inside a step may take longer. */
 const COMMAND_MS = 8 * 60_000;
 /** What a step is expected to take before one of its kind has run, in seconds. */
-const EXPECTED = { build: 120, commits: 60, grid: 150, group: 60, scroll: 120 };
+const EXPECTED = { build: 120, commits: 60, grid: 150, group: 60, scroll: 120, pinned: 120 };
 
 const fail = (message) => {
   console.error(message);
@@ -131,7 +134,11 @@ if (existsSync(SESSION)) {
 }
 const { builds, judged, rounds } = session;
 const reference = builds.find(isReference);
-const steps = planSteps(builds, rounds);
+/** The builds whose scroll page has the pinned column. */
+const pinnable = builds.filter(({ commit }) =>
+  hasPinnedPage(git("show", `${commit}:apps/examples/perf/bmesh-host.tsx`)),
+);
+const steps = planSteps(builds, rounds, pinnable.length > 0);
 const pagesOf = (build) => join(PAGES, build.commit.slice(0, 12));
 const roundDir = (build, round) => join(OUT, build.name, String(round));
 
@@ -344,6 +351,22 @@ const written = (file) => {
   if (!existsSync(file)) throw new Error(`${file} was not written`);
 };
 
+/** One round of scroll-trace.mjs: these builds in turns, and the floor made from the judged one. */
+const traceScroll = async ({ id, kind, round }, some, query, name) => {
+  const file = join(OUT, `${kind}-${round}.json`);
+  const dirs = some.map((build) => `${build.name}=${pagesOf(build)}${query}`).join(",");
+  const of = some.some((build) => build.name === judged) ? judged : some.at(-1).name;
+  const turn = ["--rounds", "1", "--turn", String(round), "--floors", "floor"];
+  const script = "perf/browser/scroll-trace.mjs";
+  const gate = ["--gate", file, "--judge", of];
+  await run(id, process.execPath, [script, "--dirs", dirs, ...turn, ...gate]);
+  const { builds: measured } = readJson(file);
+  for (const build of some) {
+    mkdirSync(roundDir(build, round), { recursive: true });
+    writeJson(join(roundDir(build, round), name), measured[build.name]);
+  }
+};
+
 const runStep = {
   build: ({ build }) => buildPages(build),
   async commits(step) {
@@ -361,19 +384,8 @@ const runStep = {
     await spec(step, "finance-split", "grouped", dir);
     written(join(dir, "browser-finance-split-grouped.json"));
   },
-  async scroll({ id, round }) {
-    const file = join(OUT, `scroll-${round}.json`);
-    const dirs = builds.map((build) => `${build.name}=${pagesOf(build)}`).join(",");
-    const turn = ["--rounds", "1", "--turn", String(round), "--floors", "floor"];
-    const gate = ["--gate", file, "--judge", judged];
-    const script = "perf/browser/scroll-trace.mjs";
-    await run(id, process.execPath, [script, "--dirs", dirs, ...turn, ...gate]);
-    const { builds: measured } = readJson(file);
-    for (const build of builds) {
-      mkdirSync(roundDir(build, round), { recursive: true });
-      writeJson(join(roundDir(build, round), "scroll-trace.json"), measured[build.name]);
-    }
-  },
+  scroll: (step) => traceScroll(step, builds, "", "scroll-trace.json"),
+  pinned: (step) => traceScroll(step, pinnable, `?${PINNED_PAGE}`, "scroll-trace-pinned.json"),
 };
 
 const expected = (kind) => {
@@ -411,10 +423,9 @@ const measure = async () => {
 
 // --- The results ---
 
-const FILES = ["browser-bmesh.json", "browser-finance-split-grouped.json", "scroll-trace.json"];
 const readRound = (build, round) =>
   Object.fromEntries(
-    FILES.map((name) => [name, join(roundDir(build, round), name)])
+    ROUND_FILES.map((name) => [name, join(roundDir(build, round), name)])
       .filter(([, file]) => existsSync(file))
       .map(([name, file]) => [name, readJson(file)]),
   );

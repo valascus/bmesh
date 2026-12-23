@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { MetricEntry } from "../metrics.ts";
 import {
   formatResults,
+  hasPinnedPage,
   inTurns,
   judge,
   mergeRounds,
@@ -34,6 +36,14 @@ describe("the steps of a quiet run", () => {
       "grid 2 reference",
       "scroll 2",
     ]);
+  });
+
+  it("measures the page with a pinned column only when a build has it", () => {
+    const ids = planSteps([NOW], { grid: 0, group: 0, scroll: 2 }, true).map((step) => step.id);
+    expect(ids.slice(2)).toEqual(["scroll 1", "pinned 1", "scroll 2", "pinned 2"]);
+    const host = (path: string) => readFileSync(path, "utf8");
+    expect(hasPinnedPage(host("apps/examples/perf/bmesh-host.tsx"))).toBe(true);
+    expect(hasPinnedPage(host("apps/examples/perf/finance-split-host.tsx"))).toBe(false);
   });
 
   it("reads a build as name=commit, or a commit that is its own name", () => {

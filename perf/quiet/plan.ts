@@ -14,8 +14,8 @@ export interface Build {
 
 export interface Step {
   readonly id: string;
-  readonly kind: "build" | "commits" | "grid" | "group" | "scroll";
-  /** `undefined` for a scroll step: all builds take turns inside it. */
+  readonly kind: "build" | "commits" | "grid" | "group" | "scroll" | "pinned";
+  /** `undefined` for the two scroll steps: all builds take turns inside them. */
   readonly build?: Build;
   readonly round: number;
 }
@@ -39,6 +39,7 @@ export const inTurns = <T>(items: readonly T[], round: number): readonly T[] =>
 export const planSteps = (
   builds: readonly Build[],
   rounds: { readonly grid: number; readonly group: number; readonly scroll: number },
+  hasPinnedPage = false,
 ): readonly Step[] => {
   const steps: Step[] = builds.flatMap((build) => [
     { id: `build ${build.name}`, kind: "build", build, round: 0 } as const,
@@ -53,7 +54,10 @@ export const planSteps = (
           steps.push({ id: `${kind} ${round} ${build.name}`, kind, build, round });
       }
     }
-    if (round <= rounds.scroll) steps.push({ id: `scroll ${round}`, kind: "scroll", round });
+    if (round <= rounds.scroll) {
+      steps.push({ id: `scroll ${round}`, kind: "scroll", round });
+      if (hasPinnedPage) steps.push({ id: `pinned ${round}`, kind: "pinned", round });
+    }
   }
   return steps;
 };
@@ -76,7 +80,20 @@ export interface RoundFiles {
   "browser-bmesh.json"?: Json;
   "browser-finance-split-grouped.json"?: Json;
   "scroll-trace.json"?: Json;
+  /** The page with a pinned column, over a floor of its own (council v2-budgets r8, Z4). */
+  "scroll-trace-pinned.json"?: Json;
 }
+export const ROUND_FILES = [
+  "browser-bmesh.json",
+  "browser-finance-split-grouped.json",
+  "scroll-trace.json",
+  "scroll-trace-pinned.json",
+] as const satisfies readonly (keyof RoundFiles)[];
+
+/** Whether the scroll page of a commit has the pinned column: an older one would ignore the query. */
+export const PINNED_PAGE = "boxes";
+export const hasPinnedPage = (hostSource: string): boolean =>
+  hostSource.includes(`has("${PINNED_PAGE}")`);
 
 const groupWork = (files: RoundFiles, kind: string): number | undefined =>
   at(files["browser-finance-split-grouped.json"], "group", "groupsOfRows", kind, "workMs") as
@@ -117,17 +134,13 @@ export const stamp = (
 /** The medians of the rounds, under the same names. */
 export const mergeRounds = (rounds: readonly RoundFiles[]): RoundFiles => {
   const out: RoundFiles = {};
-  for (const name of [
-    "browser-bmesh.json",
-    "browser-finance-split-grouped.json",
-    "scroll-trace.json",
-  ] as const) {
+  for (const name of ROUND_FILES) {
     const runs = rounds.flatMap((round) => round[name] ?? []);
     if (runs.length > 0) out[name] = { ...(mergeRuns(runs) as Json), rounds: runs.length };
   }
   // The gate of X4 is the quotient of the medians, not the median of the quotients.
-  const scroll = out["scroll-trace.json"];
-  if (scroll) {
+  for (const scroll of [out["scroll-trace.json"], out["scroll-trace-pinned.json"]]) {
+    if (scroll === undefined) continue;
     const [grid, floor] = [scroll.grid, scroll.floor] as Record<string, number>[];
     scroll.overFloor = Object.fromEntries(
       Object.entries(grid!).map(([key, value]) => [key, value / floor![key]!]),

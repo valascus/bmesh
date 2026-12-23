@@ -106,6 +106,9 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
       longTasks: 0,
       nodesPerRow: 38,
     },
+    // The page with a pinned column, over a floor with the same (council r8, Z4). From the release on
+    // both are limits of 1.75.
+    reported: ["pinnedP50OverFloor", "pinnedP95OverFloor"],
     regressionKey: "p99OverFloor",
     measuredBy: ["T-PF-01"],
     gatePhase: "P2",

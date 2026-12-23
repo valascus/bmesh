@@ -332,6 +332,7 @@ const QUIET_FILES = [
   "browser-bmesh.json",
   "browser-finance-split-grouped.json",
   "scroll-trace.json",
+  "scroll-trace-pinned.json",
 ] as const;
 
 /** The builds that the timing results in `dir` name: one, unless files of two runs were mixed. */

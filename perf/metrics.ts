@@ -11,6 +11,7 @@
  *   browser-finance-split.json    same command, §10.1 two-grid fixture (informational)
  *   browser-finance-split-grouped.json  same command, its grouped variant (PF-GROUP, PF-EXPANDALL)
  *   scroll-trace.json    `node perf/browser/scroll-trace.mjs --floors floor --gate perf/results/scroll-trace.json` (PF-SCROLL)
+ *   scroll-trace-pinned.json  the same with `--dirs new=apps/examples/dist-perf?boxes`: a pinned column
  *                        `perf/quiet/run.mjs` writes the medians of its rounds under these names
  *   consumer-bundle.json `bun perf/consumer-bundle.ts --json perf/results/consumer-bundle.json` (PF-BUNDLE gate)
  *   bundle-gzip.json     `bun perf/check-bundle.ts` ({ coreGzipBytes, reactGzipBytes }), report only
@@ -193,6 +194,7 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
 
   const scrollTrace = readJson(dir, "scroll-trace.json");
   const scrollFloor = asRecord(scrollTrace?.overFloor);
+  const pinnedFloor = asRecord(readJson(dir, "scroll-trace-pinned.json")?.overFloor);
 
   const measured: Record<string, MeasuredMetric> = {};
   const add = (
@@ -215,6 +217,8 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
       p50OverFloor: num(scrollFloor?.p50),
       p95OverFloor: num(scrollFloor?.p95),
       p99OverFloor: num(scrollFloor?.p99),
+      pinnedP50OverFloor: num(pinnedFloor?.p50),
+      pinnedP95OverFloor: num(pinnedFloor?.p95),
       forcedLayouts: num(scrollTrace?.forcedLayouts),
       nodesPerRow: num(scrollTrace?.nodesPerRow),
       floorCpuMs: num(scrollTrace?.floorCpuMs),
