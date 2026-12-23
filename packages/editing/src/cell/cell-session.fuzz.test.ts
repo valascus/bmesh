@@ -152,6 +152,7 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
   const checksNames = next(3) === 0;
   const frozen = next(8) === 0;
   if (frozen) reach("a frozen adapter");
+  const afterEdit = next(2) === 0 ? "hold" : "move";
   const h: CellHarness = await mountCells({
     rows: ROWS,
     live,
@@ -160,7 +161,7 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
     columns,
     sources: { payable: "amount", alias: "name" },
     editors: { alias: { kind: "text" } },
-    afterEdit: next(2) === 0 ? "hold" : "move",
+    afterEdit,
     ...(checksNames
       ? {
           validateCell: (_value: unknown, _row: Item, columnId: string) =>
@@ -706,10 +707,14 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
       log.push(`delete ${id}`);
       // Of a row that the user saves or saved, and that the filter leaves out: it only left the filter, and its
       // edits go on (DV-12-66).
+      const { filter, groupBy = [] } = h.api.getState();
+      const wanted = filter?.kind === "predicate" ? (filter.predicate as { value: unknown }) : null;
       const isExit =
         !isDeferred &&
-        h.api.getState().filter !== undefined &&
-        row!.status !== "open" &&
+        afterEdit === "hold" &&
+        groupBy.length === 0 &&
+        wanted !== null &&
+        row!.status !== wanted.value &&
         COLUMNS.some((column) => {
           const { checking, sent } = entered.get(keyOf(id, column)) ?? {};
           return checking !== undefined || sent !== undefined;
