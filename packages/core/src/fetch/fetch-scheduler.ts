@@ -926,8 +926,12 @@ export const createFetchScheduler = <TRow>(
     );
 
   /** Publishes (or clears) `queryState.blockError` for the window; no-op when unchanged. */
-  const syncWindowError = (viewKey: string, error = windowErrorOf(viewKey)): void =>
-    store.dispatch({ kind: "block-error", viewQueryKey: viewKey, error });
+  const syncWindowError = (viewKey: string): void =>
+    store.dispatch({
+      kind: "block-error",
+      viewQueryKey: viewKey,
+      error: windowErrorOf(viewKey),
+    });
 
   /** Velocity (rows/s). A scroll after more than settleMs of quiet is a new gesture (a jump). */
   const trackVelocity = (snap: GridSnapshot<TRow>, scrollDelta: number): void => {

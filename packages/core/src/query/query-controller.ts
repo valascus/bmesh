@@ -63,7 +63,7 @@ import type {
 import { queryNames, type QueryNames } from "../live/names-field";
 import { EMPTY_SELECTION_STATE } from "../selection/sel";
 import type { ColumnValuesModule } from "../values/column-values";
-import { canonicalQueryKey, rowBlockKey } from "./canonical-key";
+import { queryKeyOf } from "./canonical-key";
 import type {
   QuerySurface,
   ResolvedQuery,
@@ -130,8 +130,6 @@ export interface GridQueryController<TRow>
   /** The view query including pending (debounced) facets; `getState` reads it. */
   desired(): ViewQueryState<TRow>;
   committed(): ViewQueryState<TRow>;
-  /** `true` while a debounced change waits to commit. */
-  hasPending(): boolean;
   /** The slots, search and params, and the search with its fields; pending or lowered ones included. */
   state(): {
     readonly surface: SurfaceState<TRow> | undefined;
@@ -207,10 +205,10 @@ export const createQueryController = <TRow>(
   const events = ctx.events;
 
   const computeKey = (vq: ViewQueryState<TRow>): AdapterResult<string> =>
-    rowBlockKey(vq, !!vq.groupBy?.length);
+    queryKeyOf(vq, vq.groupBy?.length ? "groups" : "rows");
   // The full canonical key (aggregations included): equal means the change is a true no-op.
   const fullKey = (vq: ViewQueryState<TRow>): string => {
-    const k = canonicalQueryKey(vq, { for: "totals" });
+    const k = queryKeyOf(vq, "totals");
     return k.ok ? k.value : "";
   };
 
@@ -557,7 +555,6 @@ export const createQueryController = <TRow>(
     columnFilters: () => desiredState.columnFilters,
     change,
     flush: () => void commit(),
-    hasPending: () => desiredState !== committedState,
     shows(of) {
       // An adapter names the same query with each push: its key is made once.
       if (of !== asked[0] || committedState !== asked[1]) {
@@ -576,7 +573,6 @@ export const createQueryController = <TRow>(
       pendingInitialWarnings = [];
     },
     lostFilters: () => pendingInitialWarnings.length > 0,
-    reset() {},
     dispose() {
       cancelPending();
     },

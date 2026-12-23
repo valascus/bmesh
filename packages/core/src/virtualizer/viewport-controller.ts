@@ -27,7 +27,6 @@ import {
   createVirtualizer,
   DEFAULT_SCALE_THRESHOLD_PX,
   type HeightModel,
-  type Virtualizer,
   type VirtualWindow,
 } from "./virtualizer";
 
@@ -82,15 +81,12 @@ export interface ViewportControllerDeps<TRow> {
   readonly detailRowsEnabled: boolean;
   readonly detailRowEstimatedHeight: number;
   readonly overscanRows: number;
-  /** Content height above which the scaled domain engages (default 10,000,000 px). */
-  readonly scaleThresholdPx?: number | undefined;
   isDestroyed(): boolean;
   /** Running: a frame may be scheduled. */
   isLive(): boolean;
 }
 
 export interface ViewportController<TRow> {
-  readonly virtualizer: Virtualizer;
   /** Measured heights; `version()` also bumps on a density change (projection memo key). */
   readonly heights: HeightModel<TRow>;
   /** The live base row height (density). */
@@ -118,8 +114,6 @@ export interface ViewportController<TRow> {
   ): { viewport: ViewportState; window: VirtualWindow };
   /** The fetch plan's visible range: index space below the threshold, virtualizer above it. */
   planRange(viewport: ViewportState, totalRows: number, prefetchRows: number): VisibleRange;
-  getScroll(): GridScroll;
-  subscribeScroll(listener: () => void): () => void;
   readonly api: Pick<GridApi<TRow>, ViewportApiKeys>;
   /** Drops measured heights (reset coordinator). */
   reset(): void;
@@ -149,10 +143,8 @@ export const createViewportController = <TRow>(
     detailRowEstimatedHeight: deps.detailRowEstimatedHeight,
   });
   const heights: HeightModel<TRow> = {
+    ...model,
     heightOf: (r) => (r.kind === "detail" ? model.heightOf(r) : rowHeight),
-    setMeasured: (id, px) => model.setMeasured(id, px),
-    deleteMeasured: (id) => model.deleteMeasured(id),
-    clear: () => model.clear(),
     // Both counters are monotonic, so their sum changes on every height or density change.
     version: () => model.version() + densityVersion,
   };
@@ -160,7 +152,6 @@ export const createViewportController = <TRow>(
   const virtualizer = createVirtualizer({
     rowHeight,
     viewportHeight: deps.initialViewport.containerHeight,
-    ...(deps.scaleThresholdPx !== undefined ? { scaleThresholdPx: deps.scaleThresholdPx } : {}),
   });
   let vCount = 0;
   let vRowHeight = rowHeight;
@@ -204,8 +195,7 @@ export const createViewportController = <TRow>(
     const rh = viewport.rowHeight;
     let total = count * rh;
     for (const [i, px] of overrides) if (i < count) total += px - rh;
-    const threshold = deps.scaleThresholdPx ?? DEFAULT_SCALE_THRESHOLD_PX;
-    return Math.max(0, Math.min(total, threshold) - viewport.containerHeight);
+    return Math.max(0, Math.min(total, DEFAULT_SCALE_THRESHOLD_PX) - viewport.containerHeight);
   };
 
   const frame = (
@@ -481,7 +471,6 @@ export const createViewportController = <TRow>(
   };
 
   return {
-    virtualizer,
     heights,
     rowHeight: () => rowHeight,
     live,
@@ -503,8 +492,6 @@ export const createViewportController = <TRow>(
     publishPending,
     frame,
     planRange,
-    getScroll,
-    subscribeScroll: api.subscribeScroll,
     api,
     reset: () => heights.clear(),
     halt() {

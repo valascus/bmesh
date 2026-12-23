@@ -162,7 +162,7 @@ export interface QueryCommit {
   filterChanged: boolean;
 }
 
-export interface QueryController<TRow> extends Resettable {
+export interface QueryController<TRow> extends Pick<Resettable, "dispose"> {
   committed(): ViewQuery<TRow>;
   desired(): ViewQuery<TRow>;
   rowKey(): string;

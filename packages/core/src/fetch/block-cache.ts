@@ -63,20 +63,11 @@ const MIN_ONE: ReadonlySet<keyof BlockCachePolicy> = /* @__PURE__ */ new Set([
   "flingVelocity",
 ]);
 
-/**
- * Merges `partial` over {@link DEFAULT_BLOCK_CACHE_POLICY} and validates it. Every field must be a
- * finite integer (`blockSize`, `maxBlocks`, `maxConcurrent` and `flingVelocity` at least 1, the rest
- * at least 0), and `blockSize` must divide `maxRowsPerRequest` when the adapter declares one.
- * Returns a `"validation"` error otherwise.
- */
-export const resolveBlockCachePolicy = (
-  partial: Partial<BlockCachePolicy> | undefined,
-  ctx: ResolveBlockCachePolicyContext = {},
+/** `resolveBlockCachePolicy` without the page cap: a grid fits its blocks to that by itself. */
+export const mergeBlockCachePolicy = (
+  partial: Partial<BlockCachePolicy>,
 ): AdapterResult<BlockCachePolicy> => {
-  const merged: BlockCachePolicy = {
-    ...DEFAULT_BLOCK_CACHE_POLICY,
-    ...definedProps(partial ?? {}),
-  };
+  const merged: BlockCachePolicy = { ...DEFAULT_BLOCK_CACHE_POLICY, ...definedProps(partial) };
   for (const field of Object.keys(DEFAULT_BLOCK_CACHE_POLICY) as (keyof BlockCachePolicy)[]) {
     const value = merged[field];
     const min = MIN_ONE.has(field) ? 1 : 0;
@@ -89,16 +80,32 @@ export const resolveBlockCachePolicy = (
       );
     }
   }
+  return ok(Object.freeze(merged));
+};
+
+/**
+ * Merges `partial` over {@link DEFAULT_BLOCK_CACHE_POLICY} and validates it. Every field must be a
+ * finite integer (`blockSize`, `maxBlocks`, `maxConcurrent` and `flingVelocity` at least 1, the rest
+ * at least 0), and `blockSize` must divide `maxRowsPerRequest` when the adapter declares one.
+ * Returns a `"validation"` error otherwise.
+ */
+export const resolveBlockCachePolicy = (
+  partial: Partial<BlockCachePolicy> | undefined,
+  ctx: ResolveBlockCachePolicyContext = {},
+): AdapterResult<BlockCachePolicy> => {
+  const merged = mergeBlockCachePolicy(partial ?? {});
+  if (!merged.ok) return merged;
+  const { blockSize } = merged.value;
   const max = ctx.maxRowsPerRequest;
-  if (max !== undefined && (max < merged.blockSize || max % merged.blockSize !== 0)) {
+  if (max !== undefined && (max < blockSize || max % blockSize !== 0)) {
     return err(
       gridError(
         "validation",
-        `blockCache.blockSize (${merged.blockSize}) must divide the adapter's maxRowsPerRequest (${max})`,
+        `blockCache.blockSize (${blockSize}) must divide the adapter's maxRowsPerRequest (${max})`,
       ),
     );
   }
-  return ok(Object.freeze(merged));
+  return merged;
 };
 
 // ─── Block math ────────────────────────────────────────────────────────────────
@@ -400,7 +407,7 @@ export type BlockCacheCore<TRow> = Omit<BlockCache<TRow>, BlockCacheExtras>;
 /** What the extras of `createBlockCache` read of the core. */
 interface BlockCacheInternals<TRow> {
   readonly entries: ReadonlyMap<string, Entry<TRow>>;
-  isPinned(key: BlockKey): boolean;
+  readonly pinned: () => ReadonlySet<string>;
 }
 
 const isResident = <TRow>(e: Entry<TRow>): boolean => e.state !== "loading" || e.rows.length > 0;
@@ -751,7 +758,7 @@ export const createBlockCacheCore = <TRow>(
       else remove(e);
     },
 
-    internals: { entries, isPinned: (key) => pinned.has(idOf(key)) },
+    internals: { entries, pinned: () => pinned },
   };
 };
 
@@ -761,7 +768,7 @@ export const createBlockCacheCore = <TRow>(
  */
 export const createBlockCache = <TRow>(opts: CreateBlockCacheOptions<TRow>): BlockCache<TRow> => {
   const { internals, ...core } = createBlockCacheCore(opts);
-  const { entries, isPinned } = internals;
+  const { entries, pinned } = internals;
   const evictedIds = new Set<string>();
   let evicted = 0;
   let refetchAfterEviction = 0;
@@ -803,7 +810,7 @@ export const createBlockCache = <TRow>(opts: CreateBlockCacheOptions<TRow>): Blo
       evicted += out.length;
       return out;
     },
-    isPinned,
+    isPinned: (key) => pinned().has(idOf(key)),
     getCounters() {
       let resident = 0;
       let loading = 0;

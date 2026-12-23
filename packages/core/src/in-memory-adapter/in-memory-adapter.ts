@@ -35,7 +35,7 @@ import { structuralSteps } from "../live/structural-steps";
 import { changedCells } from "./diff-rows";
 import { exportCsv } from "./export-csv";
 import { validateAggregations, validateGroupBy } from "../grid/group-validation";
-import { canonicalQueryKey } from "../query/canonical-key";
+import { queryKeyOf } from "../query/canonical-key";
 import type { ColumnComputer, RowSource } from "./compute-columns";
 import {
   createColumnValuesModel,
@@ -552,7 +552,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
 
   /** Canonical view key, or undefined when not cacheable. */
   #materializeKey(query: Query<TRow>): string | undefined {
-    const view = canonicalQueryKey(query);
+    const view = queryKeyOf(query, "rows");
     if (!view.ok) return undefined;
     // An omitted `nulls` follows the adapter's policy, and the order of the aggregations shapes the
     // result objects: the canonical key keeps neither.

@@ -266,8 +266,8 @@ const createSelectionStore = <TRow>(
   };
   const groupByNow = (): readonly string[] =>
     (query.committed().groupBy ?? []).map((clause: GroupClause<TRow>) => String(clause.field));
-  const regrouped = (s: Selection<TRow>, groupBy = groupByNow()): boolean =>
-    JSON.stringify(s.groupBy) !== JSON.stringify(groupBy);
+  const regrouped = (s: Selection<TRow>): boolean =>
+    JSON.stringify(s.groupBy) !== JSON.stringify(groupByNow());
   const none = (): Selection<TRow> => empty(scopeNow(), groupByNow());
 
   // ─── Paths and rows ──────────────────────────────────────────────────────────

@@ -29,11 +29,12 @@ export default defineConfig({
       },
     },
     // Scaled scroll (PF-MAXROWS, a browser limit), the tab stops (R-NFR-14) and editing are checked in
-    // Firefox too, and so are the checkbox column, the Close summary and the timer of live grouped views.
+    // Firefox too, and so are the checkbox column, the Close summary, the row menu and the timer of live
+    // grouped views.
     {
       name: "firefox",
       testMatch:
-        /(render-gates\.perf|keyboard|bmesh-columns|bmesh-editing.*|bmesh-grouped-live|bmesh-selection-column.*|close-summary.*|bmesh-range-drag.*|items-workbench[\\/].*)\.spec\.ts/,
+        /(render-gates\.perf|keyboard|bmesh-columns|bmesh-editing.*|bmesh-grouped-live|bmesh-selection-column.*|close-summary.*|bmesh-range-drag.*|bmesh-row-menu|items-workbench[\\/].*)\.spec\.ts/,
       grep: /T-PF-08|in Firefox|bmesh-editing|bmesh-grouped-live/,
       use: {
         ...devices["Desktop Firefox"],

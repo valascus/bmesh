@@ -42,9 +42,6 @@ export const validateSerializableValue = (value: unknown): AdapterResult<void> =
 };
 
 export const canonicalRepr = (value: unknown): string => {
-  if (value === null) {
-    return "null";
-  }
   if (typeof value === "number") {
     if (Number.isNaN(value)) {
       return "N";
@@ -57,12 +54,6 @@ export const canonicalRepr = (value: unknown): string => {
     }
     return String(value);
   }
-  if (typeof value === "string") {
-    return JSON.stringify(value);
-  }
-  if (typeof value === "boolean") {
-    return value ? "true" : "false";
-  }
   if (value instanceof Date) {
     return `D:${value.toISOString()}`;
   }
@@ -73,7 +64,7 @@ export const canonicalRepr = (value: unknown): string => {
     const keys = Object.keys(value).sort();
     return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalRepr(value[k])}`).join(",")}}`;
   }
-  // Defensive fallback; validateSerializableValue should have rejected these already.
+  // null, a text or a boolean; `validateSerializableValue` has refused everything else.
   return JSON.stringify(value);
 };
 
@@ -167,12 +158,9 @@ export const normalizeFilter = <TRow>(
     }
     normalizedChildren.push(result.value);
   }
-  // Flatten direct same-kind children (one pass after recursion).
+  // Flatten direct same-kind children (one pass after recursion); each of them has children.
   const flattened = normalizedChildren.flatMap((child) =>
     child.kind === filter.kind ? child.children : [child],
   );
-  if (flattened.length === 0) {
-    return err(gridError("validation", "and/or must have children"));
-  }
   return ok({ kind: filter.kind, children: flattened });
 };

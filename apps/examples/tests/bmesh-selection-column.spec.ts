@@ -73,8 +73,9 @@ test("T-SL-17 T-SL-28 the header: every matching row, partial, nothing to select
   expect(await isPartial(page)).toBe(true);
   // Rows that come in later know it too.
   await page.locator(".bmesh-viewport").evaluate((el) => el.scrollTo({ top: 200_000 }));
-  await expect(page.locator(".bmesh-viewport input").first()).toBeChecked();
-  // Row 2 has the focus, so it stays in the document.
+  // Row 2 has the focus, so it stays in the document, in its place: before them.
+  await expect(page.locator(".bmesh-viewport input").first()).not.toBeChecked();
+  await expect(page.locator(".bmesh-viewport input").nth(1)).toBeChecked();
   await expect(page.locator(".bmesh-viewport input:not(:checked)")).toHaveCount(1);
   await expect(box(page, "2")).not.toBeChecked();
   await header(page).click();

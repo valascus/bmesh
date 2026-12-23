@@ -50,6 +50,10 @@ export const runRowActionWithConfirm = <TRow>({
   if (action.requiresConfirm && requestConfirm) {
     if (runner.isPending(action.id) || confirming?.has(action.id)) return;
     confirming?.add(action.id);
+    // Not only `closeMenu`, which takes the focus away with the item. This gives it back to the button of the
+    // menu first, so the dialog finds it there, and leaves it there.
+    document.activeElement?.closest<HTMLElement>("[popover]")?.hidePopover?.();
+    closeMenu();
     void requestConfirm({
       actionId: action.id,
       label: action.label,

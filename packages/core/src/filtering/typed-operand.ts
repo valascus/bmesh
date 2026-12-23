@@ -1,6 +1,6 @@
 /** Operands of a saved filter: text and numbers that come from storage, a link or another program. */
 import type { ColumnDef } from "../columns/column-def";
-import { parseDecimal } from "../values/money";
+import { readDecimal } from "../values/money";
 
 /** More values than this would stop the page for seconds. */
 export const MAX_FILTER_VALUES = 10_000;
@@ -15,7 +15,7 @@ const typedValue = <TRow>({ type, ...column }: ColumnDef<TRow>, value: unknown):
     case "number":
     case "currency": {
       if (typeof value === "number") return value;
-      if (typeof value !== "string" || !parseDecimal(value).ok) return undefined;
+      if (typeof value !== "string" || !readDecimal(value)) return undefined;
       return type === "number" && String(Number(value)) === value ? Number(value) : value;
     }
     case "date":

@@ -470,8 +470,44 @@ const BodyRowsImpl = <TRow,>({
     />
   );
 
+  const groupRow = (
+    row: Extract<RenderRow<TRow>, { kind: "group" }>,
+    index: number,
+    top: number,
+    height: number,
+    next: RenderRow<TRow> | undefined,
+  ): ReactNode =>
+    groupEnv && (
+      <GroupRow
+        key={row.rowId}
+        env={groupEnv}
+        row={row}
+        ariaRowIndex={firstAriaRow + index}
+        offset={top}
+        height={height}
+        status={childStatusOf(row, next)}
+      />
+    );
+
+  const virtualRow = (
+    row: Extract<RenderRow<TRow>, { kind: "data" | "child" }>,
+    top: number,
+    height: number,
+    window: readonly [number, number],
+  ): ReactNode => (
+    <VirtualRow
+      key={row.rowId}
+      rowId={row.rowId}
+      top={top}
+      height={height}
+      columnLayoutVersion={structure.columnLayoutVersion}
+      columnWindow={window}
+      tree={row.kind === "child" ? "line" : row.tree}
+    />
+  );
+
   // One keyed array for window rows AND the retained row: a focused row crossing the window edge
-  // keeps its element (React moves it by key), so DOM focus survives (INV-12).
+  // keeps its element, in its place, so DOM focus survives (INV-12).
   const items: ReactNode[] = rows.map((row, index) => {
     const absoluteIndex = firstIndex + index;
     const top = startOffset + (rowMetrics.offsets[index] ?? 0);
@@ -487,17 +523,7 @@ const BodyRowsImpl = <TRow,>({
         pendingCold = true;
         return null;
       }
-      return (
-        <GroupRow
-          key={row.rowId}
-          env={groupEnv}
-          row={row}
-          ariaRowIndex={firstAriaRow + absoluteIndex}
-          offset={top}
-          height={height}
-          status={childStatusOf(row, rows[index + 1])}
-        />
-      );
+      return groupRow(row, absoluteIndex, top, height, rows[index + 1]);
     }
     if (row.kind === "detail") {
       if (!renderDetail) return null;
@@ -539,17 +565,7 @@ const BodyRowsImpl = <TRow,>({
     if (row.rowId === undefined) return null;
     const filled = fillOf(row.rowId, top, height);
     if (filled === "skip") return null;
-    return (
-      <VirtualRow
-        key={row.rowId}
-        rowId={row.rowId}
-        top={top}
-        height={height}
-        columnLayoutVersion={structure.columnLayoutVersion}
-        columnWindow={filled ? columnWindowTuple : partialWindow}
-        tree={row.kind === "child" ? "line" : row.tree}
-      />
-    );
+    return virtualRow(row, top, height, filled ? columnWindowTuple : partialWindow);
   });
   for (const rowId of seen.keys()) if (!inWindow.has(rowId)) seen.delete(rowId);
   partialRef.current = partial;
@@ -621,38 +637,21 @@ const BodyRowsImpl = <TRow,>({
   if (retained !== undefined) {
     const { row, index } = retained;
     const { totalHeight } = rowMetrics;
+    // In the order of the list. Then what two windows share never changes its order, and React moves no
+    // element: a move takes the focus away for a moment, which ends a composition and closes a select.
+    const place = index < firstIndex ? "unshift" : "push";
     const top = offsetOutside(
       index,
       { first: firstIndex, count: rows.length, start: startOffset, height: totalHeight },
       rowHeight,
     );
-    if (row.kind === "child" && row.status !== undefined) {
-      items.push(statusRow(row, index, top, rowHeight));
-    } else if (row.kind !== "group") {
-      items.push(
-        <VirtualRow
-          key={row.rowId}
-          rowId={row.rowId}
-          top={top}
-          height={rowHeight}
-          columnLayoutVersion={structure.columnLayoutVersion}
-          columnWindow={columnWindowTuple}
-          tree={row.kind === "child" ? "line" : row.tree}
-        />,
-      );
-    } else if (groupEnv !== undefined) {
-      items.push(
-        <GroupRow
-          key={row.rowId}
-          env={groupEnv}
-          row={row}
-          ariaRowIndex={firstAriaRow + index}
-          offset={top}
-          height={rowHeight}
-          status={childStatusOf(row, api._displayRows().rowAt(index + 1))}
-        />,
-      );
-    }
+    items[place](
+      row.kind === "group"
+        ? groupRow(row, index, top, rowHeight, api._displayRows().rowAt(index + 1))
+        : row.kind === "child" && row.status !== undefined
+          ? statusRow(row, index, top, rowHeight)
+          : virtualRow(row, top, rowHeight, columnWindowTuple),
+    );
   }
 
   return (
