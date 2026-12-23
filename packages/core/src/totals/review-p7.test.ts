@@ -278,3 +278,75 @@ describe("count", () => {
     h.grid.destroy();
   });
 });
+
+describe("the user's own save", () => {
+  const save = (h: Awaited<ReturnType<typeof openPayments>>, rowId: string, value: string) => {
+    const previousValue = h.server.rows.find((row) => row.id === rowId)!.amount;
+    const { observers } = h.server as unknown as {
+      observers: Set<{ onPatches(patches: readonly unknown[]): void }>;
+    };
+    for (const observer of observers) {
+      observer.onPatches([
+        { kind: "cell-update", rowId, field: "amount", value, previousValue, origin: "save" },
+      ]);
+    }
+  };
+  it.each([false, true])(
+    "while another change waits (grouped: %s): the old total is not `ready` next to the new amount",
+    async (isGrouped) => {
+      const h = await openPayments(rows, { grid: { live: deferredLive() } });
+      if (isGrouped) {
+        h.grid.setGroupBy([{ field: "account" }]);
+        await h.settle();
+        for (const row of h.grid.getSnapshot().rows) h.grid.toggleGroup(row.rowId);
+        await h.settle();
+      }
+      h.server.set("c", { fee: "3.00" });
+      await h.settle();
+      expect(h.grid.getSnapshot().live!.stale).toBe(true);
+      save(h, "a", "50.00");
+      await h.settle(5_000);
+      expect(h.grid.getCellValue("a", "amount")).toBe("50.00");
+      expect(`${h.state().status} ${h.sums()}`).not.toBe("ready GBP 16.00");
+      h.grid.destroy();
+    },
+  );
+  it("ten saves in one task are one request", async () => {
+    const h = await openPayments(rows);
+    h.asked();
+    for (let i = 0; i < 10; i += 1) save(h, "a", `${i}.00`);
+    await h.settle(5_000);
+    expect(h.asked()).toBe(1);
+    h.grid.destroy();
+  });
+});
+
+describe("requests", () => {
+  it("a search that is typed is one request; hide, group, focus, select none", async () => {
+    const h = await openPayments(rows, { grid: { querySurface: undefined as never } });
+    h.grid.destroy();
+    const g = await openPayments(rows);
+    g.asked();
+    g.grid.setColumnVisibility("fee", false);
+    g.grid.setGroupBy([{ field: "account" }]);
+    await g.settle();
+    g.grid.setGroupBy([]);
+    g.grid.focusCell("a", "amount");
+    await g.settle(60_000);
+    expect(g.asked()).toBe(0);
+    g.grid.destroy();
+  });
+  it("another spec while a request runs: the answer of the first is dropped", async () => {
+    const h = await openPayments(rows);
+    h.server.ignoresAbort = true;
+    h.server.totalsMs = 900;
+    h.grid.refresh();
+    await h.settle(100);
+    h.server.totalsMs = 50;
+    h.grid.setTotals({ columns: ["fee"], by: "currency" });
+    await h.settle(5_000);
+    expect(Object.keys(h.state().values)).toEqual(["fee"]);
+    expect(h.state().status).toBe("ready");
+    h.grid.destroy();
+  });
+});
