@@ -44,6 +44,29 @@ describe("@bmesh/themes baseline CSS", () => {
     );
   });
 
+  it("T-RN-23 asks `:has()` of single cells only, never of a grid or a row", () => {
+    // The browser asks it again of every element above one that comes or goes: on a grid or a row that is
+    // work for all rows in every scroll frame (docs/benchmarks/items-page.md).
+    const leaves = [".bmesh-actions-cell", ":where(.bmesh-header-cell-controls)"];
+    const files = [
+      "../../react/src/styles.css",
+      "tokens.css",
+      "light.css",
+      "dark.css",
+      "finance.css",
+    ];
+    let found = 0;
+    for (const file of files) {
+      postcss.parse(readThemeCss(file)).walkRules(({ selector }) => {
+        for (const [, before] of selector.matchAll(/(\S*?)(?::not\()?:has\(/g)) {
+          found += 1;
+          expect(leaves, `${file}: ${selector}`).toContain(before);
+        }
+      });
+    }
+    expect(found).toBeGreaterThan(0);
+  });
+
   it("does not duplicate reusable baseline rules in color theme files", () => {
     const lightCss = readThemeCss("light.css");
     const darkCss = readThemeCss("dark.css");

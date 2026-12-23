@@ -743,7 +743,13 @@
   inline-size: 1.25rem;
 }
 
-.bmesh:not(:has([data-bmesh-tree-toggle])) .bmesh-tree-spacer {
+/* No room for a chevron while no row of the window has one. An attribute that the viewport writes, and not
+   `:has()`: that the browser would ask again for the whole grid with every row that comes or goes, which was
+   3 ms of a scroll frame (docs/benchmarks/items-page.md). Not for a grid inside a detail row. */
+.bmesh-viewport-spacer:not([data-bmesh-tree])
+  > .bmesh-row-positioner
+  > .bmesh-row:not(.bmesh-detail-row)
+  .bmesh-tree-spacer {
   display: none;
 }
 
