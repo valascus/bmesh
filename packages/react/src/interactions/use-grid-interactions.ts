@@ -319,13 +319,13 @@ export const createGridInteractions = <TRow>(
   // ── Focus context ──
 
   const controlKeys = (): string[] => {
-    const grid = focus.grid();
-    if (grid === null) return [];
+    const keys: string[] = [];
     // State rows are children of the Grid element: no query over every cell on each key.
-    return Array.from(grid.children).flatMap((row) => {
+    for (let row = focus.grid()?.firstElementChild; row; row = row.nextElementSibling) {
       const key = row.getAttribute("data-bmesh-state");
-      return key && key !== "loading" && row.querySelector("[data-bmesh-state-cell]") ? [key] : [];
-    });
+      if (key && key !== "loading" && row.querySelector("[data-bmesh-state-cell]")) keys.push(key);
+    }
+    return keys;
   };
 
   /** The target a key acts on: the focused element, else the grid's focused cell. */

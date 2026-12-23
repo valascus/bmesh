@@ -102,12 +102,16 @@ export const createRowComposer = (
     const previous = state;
     state = next;
     // Row.
-    toggle(row, "bmesh-row-selected", next.selected);
+    if (previous?.selected !== next.selected) {
+      toggle(row, "bmesh-row-selected", next.selected);
+      setAttr(row, "aria-selected", next.selected ? "true" : undefined);
+    }
     setAttr(row, ROW_CLIP_ATTR, next.selected && clipsSelection() ? "" : undefined);
     setAttr(row, ROW_FOCUSED_ATTR, next.focusedColumnId === undefined ? undefined : "");
-    toggle(row, "bmesh-row-open", next.open);
-    setAttr(row, "aria-selected", next.selected ? "true" : undefined);
-    setAttr(row, "aria-current", next.open ? "true" : undefined);
+    if (previous?.open !== next.open) {
+      toggle(row, "bmesh-row-open", next.open);
+      setAttr(row, "aria-current", next.open ? "true" : undefined);
+    }
     if (aria !== shownAria) {
       shownAria = aria;
       setAttr(row, "aria-rowindex", String(aria.rowIndex));

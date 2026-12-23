@@ -156,7 +156,11 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
         );
       case "cell": {
         // A key asks for the active cell several times: only the others are looked up.
-        if (grid.contains(stop) && targetsEqual(targetOfElement(stop!)?.target, target))
+        if (
+          targetsEqual(current, target) &&
+          grid.contains(stop) &&
+          targetsEqual(targetOfElement(stop!)?.target, target)
+        )
           return stop;
         const row = rowElementIn(grid, target.rowId);
         return row === null ? null : cellIn(row, target.columnId);
