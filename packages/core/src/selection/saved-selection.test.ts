@@ -188,6 +188,30 @@ describe("a saved select-all", () => {
     });
   });
 
+  it("T-SL-96 of a search or params is dropped with that reason, by a grid without them too, and ids stay", async () => {
+    const search = { text: "x", fields: ["ccy"], mode: "contains" };
+    for (const scope of [{ search }, { params: { mode: 1 } }]) {
+      const t = setup();
+      await Promise.resolve();
+      const seen: unknown[] = [];
+      t.grid.events.selectionNarrowed.subscribe((event) => seen.push(event));
+      const { selection: _own, ...state } = t.grid.getState();
+      const selection = {
+        version: 1,
+        base: "all",
+        scope,
+        groupBy: [],
+        rules: [],
+        include: [["r1", null]],
+        exclude: [],
+      };
+      expect(t.grid.applyState({ ...state, selection } as never)).toMatchObject({ ok: true });
+      expect(t.grid.getSelection().base).toBe("none");
+      expect([...t.grid.getSelection().include.keys()]).toEqual(["r1"]);
+      expect(seen).toEqual([{ dropped: ["base"], reason: "search-or-params" }]);
+    }
+  });
+
   it("T-SL-76 comes back over the same source after a reload; else the app is told why, and ids stay", async () => {
     const open = async (sourceId?: string) => {
       const t = setup(

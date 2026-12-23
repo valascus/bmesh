@@ -34,12 +34,13 @@ import {
   blocksOf,
   isRequestable,
   staleReason,
+  withPatches,
   type BlockRun,
   type Flight,
   type Flights,
 } from "./flights";
 import type { FetchPriority } from "./request-scheduler";
-import { countOf, isCutShort, itemsOf } from "./short-page";
+import { countOf, isCutShort } from "./short-page";
 
 export interface GroupFetchDeps<TRow> {
   readonly ctx: Pick<
@@ -189,12 +190,14 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     items: readonly unknown[],
     first: number,
     count: number,
+    /** What the server said of its groups since. */
+    late?: Flight["regrouped"],
   ): void => {
     const bs = groups.tree().blockSize;
     const slice = items.slice((b - first) * bs, (b - first + 1) * bs);
-    if (isLeafScope(scope)) groups.landRows(scope, b, epoch, slice as TRow[], count);
+    if (isLeafScope(scope)) groups.landRows(scope, b, epoch, slice as TRow[], count, late);
     else {
-      groups.landGroups(scope, b, epoch, slice as GroupRow<TRow>[], count);
+      groups.landGroups(scope, b, epoch, slice as GroupRow<TRow>[], count, late);
       if (!(slice as GroupRow<TRow>[]).some((group) => group.children)) return;
       // Their children came inline, newer than what is on its way for the same groups.
       const landed = groupsIn([{ scope: scopeOf(scope), blockIndex: b }]);
@@ -207,7 +210,10 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     const bs = tree.blockSize;
     const { first, epoch } = flight;
     const scope = pathOf(flight.scope);
-    const items = itemsOf(response);
+    const items =
+      response.kind === "flat"
+        ? response.rows.map(withPatches(flight, ctx.getRowId))
+        : response.groups;
     deps.beforeLanding(response.kind === "flat" ? response.rows.map(ctx.getRowId) : []);
     const range = rangeOf(scope, flight);
     const cut = isCutShort(response, range, deps.exactCount(response, fromParent(scope)));
@@ -234,7 +240,7 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     for (let i = 0; i < blocks; i += 1) {
       const b = first + i;
       if (i >= flight.count && !tree.request(scope, b, epoch)) continue;
-      landBlock(scope, b, epoch, items, first, count);
+      landBlock(scope, b, epoch, items, first, count, flight.regrouped);
     }
     // A shrink: blocks past the new end hold rows that no longer exist. The first block of an
     // empty list stays: known to be empty, nothing to fetch.
@@ -245,6 +251,8 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     if (response.nextCursor !== undefined) {
       cursors.set(blockId(scope, first + blocks), response.nextCursor);
     }
+    // Children that came inline may be older than a value that came meanwhile: they are asked for.
+    if (flight.patched.size > 0) groups.outdateInline();
     if (scope === ROOT_PATH_KEY) {
       if (response.totalCount !== undefined) total = response.totalCount;
       deps.onRootResponse(response);

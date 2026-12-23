@@ -875,7 +875,7 @@ describe("InMemoryAdapter", () => {
     }
   });
 
-  it("invalidates grouped subscribers on setData", async () => {
+  it("T-LV-118 tells a grouped grid the new values, and invalidates when rows came, went or moved", async () => {
     const adapter = createAdapter();
     const onInvalidate = vi.fn();
     const onPatches = vi.fn();
@@ -885,13 +885,28 @@ describe("InMemoryAdapter", () => {
       range: { kind: "offset", offset: 0, limit: 10 },
       groupBy: [{ field: "status" }],
     });
-    const patches = adapter.setData([{ ...rows[0]!, amount: 25 }, rows[1]!, rows[2]!]);
+    const changed = { ...rows[0]!, amount: 25 };
+    const patches = adapter.setData([changed, rows[1]!, rows[2]!]);
+    expect(patches).toEqual([
+      expect.objectContaining({ kind: "cell-update", field: "amount", value: 25 }),
+    ]);
+    expect(onPatches).toHaveBeenCalledTimes(1);
+    expect(onPatches.mock.calls[0]![1]).toMatchObject({ groupBy: [{ field: "status" }] });
+    expect(onInvalidate).not.toHaveBeenCalled();
+    // A row goes, one comes back, two change places.
+    for (const next of [
+      [changed, rows[1]!],
+      [changed, rows[1]!, rows[2]!],
+      [rows[1]!, changed, rows[2]!],
+    ]) {
+      onInvalidate.mockClear();
+      expect(adapter.setData(next)).toEqual([]);
+      expect(onInvalidate).toHaveBeenCalledTimes(1);
+    }
+    expect(onPatches).toHaveBeenCalledTimes(1);
     unsubscribe();
-    adapter.setData([{ ...rows[0]!, amount: 26 }, rows[1]!, rows[2]!]);
-
+    adapter.setData([changed, rows[1]!, rows[2]!]);
     expect(onInvalidate).toHaveBeenCalledTimes(1);
-    expect(onPatches).not.toHaveBeenCalled();
-    expect(patches).toEqual([]);
   });
 
   it("T-LV-28 invalidates when most rows of a large list went to another place", async () => {

@@ -60,6 +60,7 @@ import type {
   TaskScope,
   ViewQuery,
 } from "../grid/internal/seams";
+import { queryNames, type QueryNames } from "../live/names-field";
 import { EMPTY_SELECTION_STATE } from "../selection/sel";
 import type { ColumnValuesModule } from "../values/column-values";
 import { canonicalQueryKey, rowBlockKey } from "./canonical-key";
@@ -88,12 +89,14 @@ interface QueryState<TRow> extends ResolvedQuery<TRow> {
   readonly columnFilters: ColumnFiltersState | undefined;
   readonly surface: SurfaceState<TRow> | undefined;
   readonly key: string;
+  readonly names: QueryNames;
 }
 
 /** A whole query: made by `prepare`, which refuses one that has no key; input of `assign`. */
 export interface QueryAssignInput<TRow> extends ResolvedQuery<TRow>, FilterInputs<TRow> {
   readonly surface: SurfaceState<TRow> | undefined;
   readonly key: string;
+  readonly names: QueryNames;
 }
 
 export interface FilterInputs<TRow> {
@@ -255,6 +258,11 @@ export const createQueryController = <TRow>(
           warnings,
           surface: state,
           key: key.value,
+          // As it was asked: a search that became a filter is still one.
+          names: queryNames(
+            { ...resolved.value.viewQuery, ...resolved.value.own },
+            (target.adapter ?? ctx.adapter()).columns,
+          ),
           ...resolved.value,
         })
       : key;
@@ -525,8 +533,18 @@ export const createQueryController = <TRow>(
     },
   };
 
+  // Sums change no row of a view, nor its place: `totals()` adds some to what it asks for.
+  const isShown = (of: ViewQuery<TRow> | undefined): boolean =>
+    !of ||
+    valueOrThrow(
+      computeKey({ ...of, aggregations: committedState.viewQuery.aggregations ?? [] }),
+    ) === committedState.key;
+  /** The last query that was asked about, the state then, and the answer. */
+  let asked: readonly unknown[] = [];
+
   return {
     api,
+    names: () => committedState.names,
     committed: () => committedState.viewQuery as ViewQuery<TRow> & ViewQueryState<TRow>,
     desired: () => desiredState.viewQuery as ViewQuery<TRow> & ViewQueryState<TRow>,
     rowKey: () => committedState.key,
@@ -540,7 +558,13 @@ export const createQueryController = <TRow>(
     change,
     flush: () => void commit(),
     hasPending: () => desiredState !== committedState,
-    shows: (of) => !of || valueOrThrow(computeKey(of)) === committedState.key,
+    shows(of) {
+      // An adapter names the same query with each push: its key is made once.
+      if (of !== asked[0] || committedState !== asked[1]) {
+        asked = [of, committedState, isShown(of)];
+      }
+      return asked[2] as boolean;
+    },
     assign,
     emitColumnFilterWarnings,
     emitInitialWarnings() {

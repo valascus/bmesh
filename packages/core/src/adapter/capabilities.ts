@@ -63,6 +63,12 @@ export interface AdapterCapabilities {
    * whole groups is refused instead of exporting other rows.
    */
   exportSelectionFilter?: boolean;
+  /**
+   * Reserved: the adapter takes the search and the params of a query as part of a select-all. Absent means
+   * false. The grid does not read it yet: under a search of the adapter's own, or params, it selects the
+   * loaded rows by their ids.
+   */
+  selectionSearchAndParams?: boolean;
   /** Present when the adapter executes `Query.search` itself; absent = grid lowers search into a filter (master plan §7.11). */
   search?: SearchCapabilities;
   /** "all": rows carry every field; "visible": `Query.projection` is honoured and keyed (master plan §7.11, D-17). */

@@ -168,8 +168,9 @@ const translateWith = (
       }
       case "false":
         return false;
-      case "id-in":
-        // Selection-only node (master plan §7.1); the default dialect has no id selector to lower it onto.
+      default:
+        // `id-in`: the default dialect has no id selector to lower it onto. And any kind that a later
+        // version of the grid may send: refused, or the answer would have other rows than were asked for.
         throw new FilterTranslationError(`Unsupported loadOptions filter node "${filter.kind}".`, {
           code: "unsupported-node",
           node: filter,

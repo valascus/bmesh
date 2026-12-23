@@ -34,7 +34,6 @@ import type {
 } from "../grid/internal/seams";
 import type { GroupTreeController } from "../group-tree/group-tree-controller";
 import { encodePathKey, ROOT_PATH_KEY, type PathKey } from "../group-tree/path-key";
-import { changesMatch, namesField } from "../live/names-field";
 import type { LivePatch } from "../live/patch";
 import type { LegacyProjection } from "../projection/projection";
 import { programmaticFilterFieldIds } from "../query/state-refs";
@@ -45,6 +44,7 @@ import {
   count as countOf,
   empty,
   fromIds,
+  isReserved,
   isSelected,
   library,
   needsMaterialisation,
@@ -227,8 +227,6 @@ const createSelectionStore = <TRow>(
   let version = 0;
   /** The leaf count of a grouped view is older than this generation. */
   let rootStale = false;
-  /** A `group-update` came: an answer on its way may have counted before it. */
-  let regrown = false;
   /** The server's count of exactly this selection. */
   let recount: { readonly selection: Selection<TRow>; readonly value: number } | undefined;
   let requests = new AbortController();
@@ -252,8 +250,8 @@ const createSelectionStore = <TRow>(
   const recorded = (id: string, { include, exclude } = get()): PathKey | null =>
     include.get(id) ?? exclude.get(id) ?? null;
   /**
-   * The rows that a select-all stands for. A search of the adapter's own and params belong here too:
-   * until they do, `deps.scopeError` refuses.
+   * The rows that a select-all stands for. A search of the adapter's own and params have a reserved
+   * place in it: until they are sent, `deps.scopeError` refuses.
    */
   const scopeNow = (): QueryScope<TRow> => {
     const { filter, groupBy = [], computedColumns = [] } = query.committed();
@@ -617,7 +615,6 @@ const createSelectionStore = <TRow>(
     version += 1;
     recount = undefined;
     rootStale = true;
-    regrown = false;
   };
 
   // ─── Writing ─────────────────────────────────────────────────────────────────
@@ -747,13 +744,17 @@ const createSelectionStore = <TRow>(
       selection = { ...empty<TRow>(scope, groupBy), include };
     }
     const narrowed = dropped.some((part) => part !== "range");
-    const isOther = saved !== undefined && saved.source !== sourceOf(ctx.adapter());
+    // Of any source: which rows it stands for cannot be said.
+    const hasReserved = saved !== undefined && isReserved(saved);
+    const isOther = saved !== undefined && !hasReserved && saved.source !== sourceOf(ctx.adapter());
     const lostParts = narrowed
       ? {
           dropped,
           ...(isOther
             ? { reason: "other-source" as const }
-            : undescribed && { reason: "search-or-params" as const }),
+            : (undescribed || hasReserved) && {
+                reason: "search-or-params" as const,
+              }),
         }
       : undefined;
     const scoped =
@@ -804,7 +805,7 @@ const createSelectionStore = <TRow>(
     halt: restartRequests,
     announced(patch, waits) {
       // At once: the queue applies it with the next frame, and a count said to be exact is wrong now.
-      if (!patch || changesMatch(patch, query.rowKey())) outdate();
+      if (!patch || ctx.named(patch, true)) outdate();
       // An action gets the rows of the server, so a sum of before is not theirs any more.
       else if (waits) changedAt = clock += 1;
       for (const run of runs) {
@@ -815,7 +816,7 @@ const createSelectionStore = <TRow>(
           run.gone.set(patch.rowId, slotOf(patch.rowId) === undefined);
         } else {
           // A whole row may also have another place in an order of the server that no sort names.
-          const shapes = namesField(patch, query.rowKey()) ? 2 : +(patch.kind === "row-update");
+          const shapes = ctx.named(patch) ? 2 : +(patch.kind === "row-update");
           run.moved ||= shapes > 0 && patch.kind !== "row-insert";
           run.heard.set(patch.rowId, Math.max(shapes, run.heard.get(patch.rowId) ?? 0));
         }
@@ -851,7 +852,6 @@ const createSelectionStore = <TRow>(
     noteGroups(scope, groups) {
       if (fetch.isOutdated()) return;
       landedAt = clock;
-      if (regrown) return;
       if (scope === ROOT_PATH_KEY) rootStale = false;
       const nodes = groups.map((pathKey) => {
         const { rowCount } = groupTree.tree().countsOf(pathKey)!;
@@ -868,12 +868,11 @@ const createSelectionStore = <TRow>(
         if (rowCount === undefined) return;
         // The groups above and below it may have other counts too, and nobody told.
         self.countsStale();
-        regrown = true;
         amend(refreshCounts(selection, [{ pathKey, rowCount, dataVersion: version }]));
         return;
       }
       const { rowId, kind } = patch;
-      if (changesMatch(patch, query.rowKey())) {
+      if (ctx.named(patch, true)) {
         if (told.has(rowId) || slotOf(rowId)) {
           told.set(rowId, told.get(rowId));
           doubts.add(rowId);

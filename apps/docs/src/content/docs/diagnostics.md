@@ -43,7 +43,8 @@ off();
 ## Counters
 
 `DiagnosticsCounters` are rolling counters for tests and the perf harness: `byReason`,
-`rowAndGroupRequests`, `auxRequests`, `refetchAfterEviction`, `staleDropped` and `aborted`. Only
+`rowAndGroupRequests`, `auxRequests`, `refetchAfterEviction`, `staleDropped`, `aborted` and
+`groupReadsSkipped`: live values for which a grouped view asked nothing, because it does not use their field. Only
 row and group requests are gated by PF-FETCH-0; aux requests are counted separately.
 
 ```ts

@@ -23,7 +23,6 @@ import type { Range } from "../adapter/query";
 import type { Block, BlockCacheCore, BlockScope } from "../fetch/block-cache";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { GridApi } from "../grid/grid-api";
-import { changesMatch, namesField } from "./names-field";
 import { reportContradictions } from "./patch-check";
 import { isRestart } from "../fetch/flights";
 import { countOf } from "../fetch/short-page";
@@ -43,7 +42,8 @@ import type {
   LiveState,
   WaitingPatch,
 } from "./live-model";
-import { isSaved, type ValuePatch } from "./live-controller";
+import { isSaved } from "./live-controller";
+import type { ValuePatch } from "./names-field";
 import type { LivePatch } from "./patch";
 import { outOfOrder } from "./structural-steps";
 import {
@@ -794,7 +794,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       (grouped ? all.some(({ patch }) => patch.kind !== "group-update") : !certain);
     // Rows came, went or moved, or may have: other ones are between the corners of a cell range.
     const isRegrouped = ({ patch }: Pick<WaitingPatch<TRow>, "patch">): boolean =>
-      patch.kind !== "group-update" && namesField(patch, query.rowKey());
+      patch.kind !== "group-update" && ctx.named(patch) !== undefined;
     if (
       waiting.log.length > 0 ||
       waiting.reread ||
@@ -948,6 +948,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       if (refused) return refused;
       if (next === "defer") live.flushNow();
       mode = next;
+      // The groups that a change of before belongs to: they wait with the rest, for the apply.
+      if (next === "defer" && fetch.dropPaced()) readAgain("marked");
       publish();
       if (next === "apply") void applyPending();
       return ok(undefined);
@@ -1098,7 +1100,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       waitsFor((patch) =>
         rows
           ? patch?.kind === "row-delete" && rows.has(patch.rowId)
-          : !patch || changesMatch(patch, query.rowKey()),
+          : !patch || ctx.named(patch, true) !== undefined,
       ),
     async readIds(offset, size, max, read) {
       const unknown = err(gridError("adapter", "The rows changed meanwhile."));

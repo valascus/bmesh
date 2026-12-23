@@ -2289,7 +2289,8 @@ export const soak = async (
       // A patch that has just come is answered in the next round.
       if (onTheWay > 0 || (config.counted && awaited)) continue;
       if (sent === log.length && !log.some((r) => r.open) && !shared?.getMetrics().queued) {
-        if (idle > 0) return;
+        // The last read for live patches of a grouped view comes up to a second after them (ADR-0003).
+        if (idle > (isGrouped() ? 2 : 0)) return;
         idle += 1;
       }
       if (asked() - before > 150) break;

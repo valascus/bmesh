@@ -70,6 +70,8 @@ export interface DiagnosticsController {
   noteAdapterSwap(now?: number): void;
   /** A resident block left the cache (LRU/window eviction): a later re-fetch is not a duplicate. */
   noteEvicted(dedupeKey: string): void;
+  /** A live value for which a grouped view reads nothing. */
+  noteSkippedRead(): void;
   /** Drops every listener; later subscriptions are no-ops (INV-13). Called by grid destroy(). */
   dispose(): void;
 }
@@ -159,6 +161,7 @@ export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsCo
   let refetchAfterEviction = 0;
   let staleDropped = 0;
   let aborted = 0;
+  let groupReadsSkipped = 0;
   let nextRequestId = 1;
   let epochStart = 1;
   let epoch = 0;
@@ -199,6 +202,7 @@ export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsCo
         refetchAfterEviction,
         staleDropped,
         aborted,
+        groupReadsSkipped,
       } satisfies DiagnosticsCounters;
     },
   };
@@ -247,6 +251,7 @@ export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsCo
     noteEvicted(dedupeKey) {
       if (blocks.get(dedupeKey) === RESIDENT) blocks.set(dedupeKey, EVICTED);
     },
+    noteSkippedRead: () => void (groupReadsSkipped += 1),
     dispose() {
       disposed = true;
       listeners.clear();

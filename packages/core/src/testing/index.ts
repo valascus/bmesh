@@ -1,4 +1,9 @@
-export { adapterContract, contractColumns, contractRows } from "./adapter-contract";
+export {
+  adapterContract,
+  contractColumns,
+  contractRows,
+  untoldGroupChange,
+} from "./adapter-contract";
 export type { AdapterContractOptions, ContractRow } from "./adapter-contract";
 export { createContractServer } from "./contract-server";
 export type {

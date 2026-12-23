@@ -822,7 +822,10 @@ export const createGridInteractions = <TRow>(
     }
     settlePendingMove();
     // The DOM focus stays until the cell is drawn, or the range is dragged out.
-    if (pendingMove !== undefined || drag.isActive()) return;
+    if (pendingMove !== undefined || drag.isActive()) {
+      focus.ensureTabStop(); // the row that had it may be gone meanwhile
+      return;
+    }
     // INV-12: a refresh or refetch empties the window for a moment. The rows that come back
     // decide where focus lands (same row id, else the clamped index); falling back to the header
     // now would answer a question that is not settled yet. An empty result (success, no rows)

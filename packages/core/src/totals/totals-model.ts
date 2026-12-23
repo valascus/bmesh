@@ -70,6 +70,8 @@ export interface TotalsDeps<TRow> {
   readonly query: Pick<QueryController<TRow>, "committed" | "isGrouped" | "rowKey"> & {
     /** Gets the subtotals of a grouped view. */
     toQuery: QueryController<TRow>["toQuery"];
+    /** Their fields change the groups too. */
+    names: QueryController<TRow>["names"];
     /** Asked with every push, an empty one too. */
     shows: QueryController<TRow>["shows"];
   };

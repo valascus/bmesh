@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "note": "Per-phase gzip allowance on the consumer bundle (R-NFR-07, council v2-budgets r2 to r6). A phase landing moves perf/bundle-baseline.json by at most its allowance on (a) and (b), and its allowance then drops to 0; every other PR is held to baseline + 2%, and never above the ceiling. P5 and P7-a have landed. Council r7: P8-c lands if (a) stays at or under the cap of 110 KB, which is the ceiling for this one landing; after it (a) has no reserve, and every later change that adds to it brings a saving in the same landing. What is not built yet adds nothing net, or comes to the council before it is built (r5, V5). A correctness fix that does not fit gets a quick decision of the council, never a weaker fix. Council r9 (Y3): 150 B of correctness fixes in the core until the release, each named in a plan, so the ceiling is 56,572 (with the rounding of compare-perf.ts). Changing a value is a council item, not an edit to pass a build.",
+  "note": "Per-phase gzip allowance on the consumer bundle (R-NFR-07, council v2-budgets r2 to r6). A phase landing moves perf/bundle-baseline.json by at most its allowance on (a) and (b), and its allowance then drops to 0; every other PR is held to baseline + 2%, and never above the ceiling. P5 and P7-a have landed. Council r7: P8-c lands if (a) stays at or under the cap of 110 KB, which is the ceiling for this one landing; after it (a) has no reserve, and every later change that adds to it brings a saving in the same landing. What is not built yet adds nothing net, or comes to the council before it is built (r5, V5). A correctness fix that does not fit gets a quick decision of the council, never a weaker fix. Council r9 and r10: the ceiling of (b) is 57,082 B: 56,422, 210 of correctness fixes until the release, each named in a plan, 410 for the live changes of grouped views (Y1) and 40 for the filters that are refused (Y2). That is 57,030 here and 52 of rounding (compare-perf.ts). Changing a value is a council item, not an edit to pass a build.",
   "units": "bytes, gzip level 9",
   "caps": {
     "bCoreOnlyGzipBytes": 61440,
@@ -53,7 +53,7 @@
     }
   },
   "ceiling": {
-    "aTypicalGzipBytes": 112640,
-    "bCoreOnlyGzipBytes": 56520
+    "aTypicalGzipBytes": 112504,
+    "bCoreOnlyGzipBytes": 56766
   }
 }

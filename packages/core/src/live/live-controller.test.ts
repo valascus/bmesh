@@ -4,6 +4,7 @@ import { createDiagnostics } from "../diagnostics/diagnostics";
 import { createGridEventChannels } from "../grid/internal/events";
 import type { GridContext } from "../grid/internal/seams";
 import { createManualScheduler } from "../testing/manual-scheduler";
+import { namedBy, queryNames } from "./names-field";
 import { createLiveController, type LiveControllerDeps } from "./live-controller";
 import type { Patch, PatchObserver } from "./patch";
 
@@ -39,6 +40,12 @@ const setup = (size = 8, patchQueue: LiveControllerDeps<Row>["patchQueue"] = {})
     diagnostics: createDiagnostics(),
     events,
     isLive: () => true,
+    named: (patch) =>
+      namedBy(
+        patch,
+        queryNames<Row>(grouped ? { groupBy: [{ field: "amount" }] } : {}, []),
+        (rowId) => rows.find((r) => r.id === rowId),
+      ),
   } as GridContext<Row>;
 
   const rows: Row[] = Array.from({ length: size }, (_, i) => ({ id: `r${i}`, amount: i }));
@@ -62,6 +69,7 @@ const setup = (size = 8, patchQueue: LiveControllerDeps<Row>["patchQueue"] = {})
         updated.push(rowId);
         return { row: (rows[index] = patch(rows[index]!)), awaited: false };
       },
+      patchGroup: () => {},
       applyStructural: () => ({ invalidatedRangeKeys: [] }),
       outdateViews: () => {},
     },
@@ -153,7 +161,7 @@ describe("createLiveController", () => {
     h.live.attach();
     h.emit([cellPatch("r1", 5, 1)]);
     h.scheduler.tick();
-    expect(h.invalidate).toHaveBeenCalledWith("Live patch on a grouped view.", "grouped-row-move");
+    expect(h.invalidate).toHaveBeenCalledWith("amount (groupBy)", "grouped-row-move", true);
     expect(h.updated).toEqual(["r1"]);
   });
 
@@ -162,7 +170,7 @@ describe("createLiveController", () => {
     h.live.attach();
     h.emitInvalidate("server says so");
     h.scheduler.tick();
-    expect(h.invalidate).toHaveBeenCalledWith("server says so", "adapter");
+    expect(h.invalidate).toHaveBeenCalledWith("server says so", "adapter", false);
   });
 
   it("flushNow drains the queue synchronously", () => {

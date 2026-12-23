@@ -54,9 +54,21 @@ const mount = async (isDeferred: boolean, isGrouped = false) => {
     observer.onPatches!([
       { kind: "cell-update", rowId, field: "v", value: v, previousValue: 0, origin: "save" },
     ]);
+  const regroup = (rowId: string, value: string): void =>
+    observer.onPatches!([
+      { kind: "cell-update", rowId, field: "group", value, previousValue: "a", origin: "save" },
+    ]);
   const other = (rowId: string, field: "n" | "v", value: number): void =>
     observer.onPatches!([{ kind: "cell-update", rowId, field, value, previousValue: 0 }]);
-  return { grid, observer: () => observer, settle, saved, other, requests: () => requests };
+  return {
+    grid,
+    observer: () => observer,
+    settle,
+    saved,
+    regroup,
+    other,
+    requests: () => requests,
+  };
 };
 
 describe("T-LV-60 the answer of the user's own save", () => {
@@ -126,16 +138,26 @@ describe("T-LV-60 the answer of the user's own save", () => {
     expect(t.grid.getSnapshot().live?.pendingCount).toBe(1);
   });
 
-  it("grouped: reads the groups again, but not while the changes of others wait", async () => {
+  it("grouped: a value that the view does not name asks for nothing", async () => {
+    const t = await mount(true, true);
+    t.saved("r1", 5);
+    expect(t.grid.getRow("r1")?.v).toBe(5);
+    await t.settle();
+    expect(t.requests()).toBe(0);
+    expect(t.grid.getSnapshot().live?.stale).toBe(false);
+  });
+
+  it("grouped: one that it names reads the groups again, but not while the changes of others wait", async () => {
     for (const isWaiting of [false, true]) {
       const t = await mount(true, true);
       if (isWaiting) t.other("r2", "v", 4);
       await t.settle();
       t.saved("r1", 5);
+      t.regroup("r1", "b");
       await t.settle();
       expect(t.requests() > 0).toBe(!isWaiting);
       expect(t.grid.getSnapshot().live?.stale).toBe(isWaiting);
-      if (isWaiting) expect(t.grid.getRow("r1")?.v).toBe(5);
+      if (isWaiting) expect(t.grid.getRow("r1")).toMatchObject({ v: 5, group: "b" });
       if (isWaiting) expect(t.grid.getRow("r2")?.v).toBe(0);
     }
   });

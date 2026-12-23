@@ -8,6 +8,7 @@ ADR-0003 applies every live patch in the next frame. That suits a ticker. In a w
 
 - `live.mode` is `apply` (the default, ADR-0003 unchanged) or `defer`. In `defer`, patches and invalidations of the adapter wait. `snapshot.live` tells that the list is stale, since when, why and how many changes wait.
 - The app shows them with `applyPending()`. Patches are applied in place. After an invalidate, a `markStale()` or an answer that did not fit, the rows on screen are read again (reason `apply-pending`) and stay until the answer is there.
+- When the mode becomes `defer` while a grouped view waits to read its groups for a change of before (ADR-0003), that read is not made: the list is marked as out of date, and the apply reads it.
 - The mode is an opt-in import, `deferredLive()`, like `childRows()`. A grid without it carries only the hooks.
 
 ## The list while changes wait
@@ -24,7 +25,7 @@ The log, and the patches applied at once, are only right when all adapters mean 
 
 - The inserts, deletes and moves of an adapter are **successive steps**. Each index refers to the list after all patches before it, in the same push and in earlier ones.
 - A row that only shifts because of another change is **not a move**. A move takes the row out at `fromIndex` and puts it in at `toIndex` of what is left.
-- A push belongs to **one query**: the one that comes with it (`onPatches(patches, query)`), else the last one that the adapter was asked for. A grid that shows another query by now takes it as an invalidate when one of the patches can change what it shows: an insert, a delete, a move, or a new value of a field that its own query names (`namesField`). Other new values are applied in place, or wait like any other with the option, and cost no request. This holds also without the option. So a sort or a search that is taken back before its answer cannot put a row in the order of the other list.
+- A push belongs to **one query**: the one that comes with it (`onPatches(patches, query)`), else the last one that the adapter was asked for. A grid that shows another query by now takes it as an invalidate when one of the patches can change what it shows: an insert, a delete, a move, or a new value of a field that its own query names (whole names; ADR-0003 says what counts as named). Other new values are applied in place, or wait like any other with the option, and cost no request. This holds also without the option. So a sort or a search that is taken back before its answer cannot put a row in the order of the other list.
 - An **empty push** says that rows changed that the query does not show. A grid that shows this query ignores it, so nothing waits for a row that its filter hides. A grid that shows another one reads again. `InMemoryAdapter.setData` sends it for two grids with other filters on one adapter.
 - An adapter that does not know these places sends `onInvalidate`. With cursor pages, a cursor is a place between two rows. It follows every change, also when the row before it is deleted or moved. An adapter that cannot tell where the place is now answers with an error and sends `onInvalidate`, so no row is skipped.
 
@@ -61,7 +62,7 @@ A save of cell editing is an act of the user, so its answer does not wait. It re
 - It is in the list at once, in both modes, before the next frame. An invalidate in the same frame does not drop it.
 - A value of the same field that waits from before it is over. Every other change goes on waiting, also one of the same row.
 - The echo of the save is not a change: it does not wait and is not counted.
-- In a grouped view the row stays in its group while other changes wait: reading the groups again would show those. The list is marked, and the apply reads them.
+- In a grouped view a saved value that the view does not name costs nothing, and any other is read at once (ADR-0003). But the row stays in its group while other changes wait: reading the groups again would show those. The list is marked, and the apply reads them.
 - When a cell is in doubt, editing reads its row. A value in it that also waits goes on waiting. One that nothing has told yet shows at once: this one row can then be newer than the rows around it, until the apply.
 
 A deleted row, a move and a lock wait like everything else, also for a row whose editor is open.
@@ -105,4 +106,4 @@ Only a message of the adapter tells of these for sure:
 
 - Rejected: defer only (tickers need `apply`), and queueing in the app (the grid owns the order of patches and answers).
 - What is left in every grid costs 0.5 KB gzip (core-only) and 0.6 KB (a-typical), with the fixes of `InMemoryAdapter`. The mode puts its methods on the api and stands between the adapter and the grid by itself; fetch and projection ask it through one object.
-- A grouped view is never patched in place (ADR-0003), so any row patch that waits means reading again.
+- The order and the counts of a grouped view are never patched in place (ADR-0003), so any row patch that waits means reading again, also a value that the view does not name: that rule is for changes that show at once.
