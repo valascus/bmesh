@@ -17,6 +17,7 @@ const PAGES = [
   `${DOCS}/conditional-formatting.md`,
   `${DOCS}/finance.md`,
   `${DOCS}/i18n.md`,
+  `${DOCS}/select-all.md`,
   `${DOCS}/state-url-sync.md`,
 ];
 

@@ -73,6 +73,8 @@ const Items = () => {
   `BMesh`, default 2) they are buttons; with more they are behind one button that opens them.
 - `onClick` of a row action gets the row and an `ActionContext`: `gridApi`, `refresh()`, which reads the loaded
   rows again, and `closeMenu()`.
+- `tone` (`danger`, `success`, `warning`, `info`, `neutral`) puts `bmesh-cell-tone-<tone>` on the button; see
+  [Conditional formatting](./conditional-formatting).
 - While the promise of `onClick` runs, its button is busy and does not run it again. A rejected promise gives the
   warning `action-failed`.
 - **Confirm.** A row action with `requiresConfirm` waits for `requestConfirm`. Pass it to `BMesh` and to
@@ -80,7 +82,8 @@ const Items = () => {
   and drops it with the warning `action-confirm-dismissed` when its row is removed meanwhile.
 - **Context menu.** A right-click, the ContextMenu key and Shift+F10 emit `cellContextMenu`, `rowContextMenu`,
   `groupContextMenu` or `headerContextMenu` of `api.events`, with the place (`anchor`). `useContextMenuState`
-  keeps the one that is open. `BMeshContextMenu` draws a menu for rows, cells and group rows; a header keeps the
+  keeps the one that is open. A listener of your own sets `event.preventDefault = true` to keep the menu of the
+  browser away. `BMeshContextMenu` draws a menu for rows, cells and group rows; a header keeps the
   menu of the browser. Whether a right-click selects the row is
   [an interaction option](./interaction).
 

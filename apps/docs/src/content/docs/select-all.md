@@ -14,3 +14,28 @@ It needs `capabilities.selectAllAcrossPages`. Without it, Ctrl/Cmd+A selects the
 What happens to a select-all when the filter changes is the selection policy: it is dropped by
 default (`narrow`), or it can follow the new filter (`follow`). See [Selection](./selection-v2.md)
 for policies, counts and bulk actions.
+
+## A banner above the grid
+
+`useSelectionBanner(api)` says what a banner should show; `BMeshSelectAllBanner` of `@bmesh/base-ui` is one.
+
+```tsx
+import { BMeshSelectAllBanner } from "@bmesh/base-ui";
+import { BMesh, useSelectionBanner } from "@bmesh/react";
+
+const Items = () => {
+  const banner = useSelectionBanner(api);
+  return (
+    <>
+      <BMeshSelectAllBanner context={banner} />
+      <BMesh api={api} aria-label="Items" />
+    </>
+  );
+};
+```
+
+It needs `capabilities.selectAllAcrossPages`. It shows when rows are ticked and the query has more rows than are
+loaded, and after a select-all. It offers "Select all 1000" ("~1000" for an approximate count, "Select all
+matching rows" without one), or "Clear selection" when every row is selected. A banner of your own reads
+`visible`, `isAllMatching`, `canSelectAll`, `selectAllLabel`, `selectedCount`, `selectAll()` and `clear()` of
+the `SelectionBannerContext`.
