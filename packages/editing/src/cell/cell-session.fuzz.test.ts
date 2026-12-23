@@ -1174,7 +1174,16 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
         const rowId = key.split(".")[0]!;
         // Deleted since: it can be off the screen by now, too.
         const isDeleted = !h.server.rows.some(({ id }) => id === rowId);
-        return isKnown && (isDeleted || (isVisible(rowId) && shownOn(key) === value));
+        if (!isKnown || isDeleted) return isKnown;
+        // Its insert waits: the list that was read meanwhile does not have it yet.
+        if (!isVisible(rowId)) return isDeferred;
+        // Or a newer one followed at once: a row was read for a doubt.
+        const at = (text: string | null): number =>
+          history
+            .get(key)!
+            .map(({ value: each }) => each)
+            .lastIndexOf(text);
+        return shownOn(key) === value || at(shownOn(key)) > at(value);
       });
       if (!isTrue) problems.push(`said "${text}", and no saved value is on screen`);
     }

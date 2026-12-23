@@ -855,8 +855,9 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       if (mode === "defer") fillGap();
       return;
     }
-    if (opening && isAsking()) return;
     const error = fetchError();
+    // While the rows are asked for the error can be the one from before.
+    if ((opening || error) && isAsking()) return;
     // Scrolled away before any of it landed: it goes on with the pages that are on screen now.
     if (!error && isUntold()) return;
     const was = taken;
