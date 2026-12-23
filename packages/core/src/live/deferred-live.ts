@@ -765,15 +765,15 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     const grouped = query.isGrouped();
     // Older rows would be taken for rows of the list. A block with a retained row (INV-8), or one on
     // screen, has to stay: then all is read again instead.
-    // A move does not bring its row. One that is not loaded cannot be put in its place, and one that
-    // moves twice may be lost in between, at a place that is not loaded.
-    const ids = waiting.log.map(({ patch }) => patch.rowId);
-    const canMove = waiting.log.every(
-      ({ patch: { kind, rowId } }, i) =>
-        kind !== "row-move" ||
-        (ids.indexOf(rowId) === i &&
-          fetch.blockCache.locate(rowId).some(({ block }) => isOwn(block))),
-    );
+    // A move does not bring its row, so one that is not loaded cannot be put in its place. A row with two
+    // steps may be lost in between, at a place that is not loaded; and one that went and came back would
+    // leave the selection.
+    const canMove =
+      new Set(waiting.log.map(({ patch }) => patch.rowId)).size === waiting.log.length &&
+      waiting.log.every(
+        ({ patch: { kind, rowId } }) =>
+          kind !== "row-move" || fetch.blockCache.locate(rowId).some(({ block }) => isOwn(block)),
+      );
     const canPlace = certain && !taken && !grouped;
     const old = canPlace && waiting.log.length > 0 ? viewBlocks().filter((b) => !isOwn(b)) : [];
     const onScreen = new Set(store.getSnapshot().rowIdByIndex);

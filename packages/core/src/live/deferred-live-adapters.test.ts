@@ -8,6 +8,7 @@ import type { FetchReason } from "../diagnostics/fetch-reason";
 import { createGrid } from "../grid/create-grid";
 import type { CreateGridOptions } from "../grid/grid-api";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
+import { scopedSelection } from "../selection/selection-store";
 import { deferredLive } from "./deferred-live";
 import type { LivePatch } from "./patch";
 
@@ -847,6 +848,67 @@ describe("T-LV-54 a row that waits to move, told while an apply reads the rows a
         void g.grid.applyPending();
         await g.clock.run(2_000);
       }
+      expect(live(g).stale).toBe(false);
+      expect(g.problems()).toEqual([]);
+      g.grid.destroy();
+    });
+  }
+});
+
+describe("T-LV-58 without a count: an invalidate while the pages of an apply are on their way", () => {
+  it("no row changes by itself: the newer page is not taken", async () => {
+    const g = await paged(200, { maxPage: 20, count: "none" });
+    await g.scroll(20);
+    g.server.emit([insert(g, "a", 10.5)]);
+    g.net.late = true; // the server reads its rows when it answers
+    void g.grid.applyPending();
+    await g.clock.run(50); // the pages that confirm it are on their way
+    const before = painted(g);
+    insert(g, "b", 22.5);
+    set(g, "r24", 9);
+    invalidate(g);
+    await g.clock.run(3_000);
+    expect(painted(g)).toEqual(before);
+    expect(live(g).stale).toBe(true);
+    void g.grid.applyPending();
+    await g.clock.run(1_000);
+    expect(live(g).stale).toBe(false);
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+});
+
+describe("T-LV-59 rules that a deliberate break did not touch before", () => {
+  it("without the option a page that fails leaves the other pages of a refresh alone", async () => {
+    const g = await open(
+      Array.from({ length: 400 }, () => ({})),
+      { maxPage: 10 },
+    );
+    for (let i = 0; i < 400; i += 1) set(g, `r${i}`, 9);
+    let asked = 0;
+    Object.defineProperty(g.net, "result", { get: () => ((asked += 1) === 2 ? "error" : "ok") });
+    g.grid.refresh();
+    await g.clock.run(1_000);
+    const values = painted(g).map((text) => text.split("=")[1]);
+    expect(new Set(values)).toEqual(new Set(["0", "9"]));
+    expect(g.grid.getSnapshot().queryState).toMatchObject({ blockError: { kind: "network" } });
+    g.grid.destroy();
+  });
+
+  for (const how of ["applyPending", "refresh"] as const) {
+    it(`a ticked row that went and came back stays ticked (${how})`, async () => {
+      const g = await open(
+        Array.from({ length: 100 }, () => ({})),
+        { maxPage: 20 },
+        { live: deferredLive(), selection: scopedSelection() },
+      );
+      g.grid.selectRows(["r1", "r2"]);
+      g.server.emit([remove(g, "r1")]);
+      g.server.emit([insert(g, "r1", 4.5)]);
+      g.server.emit([remove(g, "r2")]);
+      void g.grid[how]();
+      await g.clock.run(1_000);
+      expect([...g.grid.getSelection().include.keys()]).toEqual(["r1"]);
       expect(live(g).stale).toBe(false);
       expect(g.problems()).toEqual([]);
       g.grid.destroy();
