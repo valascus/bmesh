@@ -154,7 +154,7 @@ The council asked for it before row mode. Go through the sessions branch by bran
 
 ### 5.3 Row mode of `@bmesh/editing`
 
-Give row mode a bundle scenario of its own, estimate its size, and take the price to the council **before** building it.
+The design is in [`row-mode.md`](./row-mode.md), the price and the council's decision in [`row-mode-council.md`](./row-mode-council.md): 16,400 B gzip, provisional. Before it is built: the owner answers the questions of the design, the split of the texts (on the branch of 5.1) lands, and two small trials are done: late checks, and a scroll with 200 open rows.
 
 **What it is for:** a form that shows its lines in a grid. The form library (for example react-hook-form) owns the values and the validation; the grid shows them and edits a row as a whole.
 
@@ -220,7 +220,14 @@ The owner wants these fixed before the rest of 5.4 (2026-12-23).
 | A range whose rows move to another group                                                                                                                                                                                                                            | not tested                                                                                       |
 | T-ED-07, "pressing the scrollbar does not leave the editor": failed once in a full run. The text was kept as "not saved yet" and nothing was sent, but the editor closed. 110 repeats passed, 80 of them under heavy load. Look at `leaving()` in `cell-surface.ts` | not reproduced                                                                                   |
 
-Tests that failed once or twice on a very busy computer and pass alone: "a change of one column renders each row once" (`column-model.test.tsx`), T-EX-01 and T-EX-05 (`cell-copy.test.tsx`, order of announcements), T-CP-22 in Firefox, T-CR-18 (timing). Make each wait for its result rather than for a time.
+Found on 2026-12-23, also open:
+
+- T-CR-01: on a busy computer the focused field of a new item can end up off screen. The scroll handler of `draft-host.ts` copies the old position of the list over the band that the focus had just scrolled.
+- When the app removes a new item from a listener of the store while `create()` is checking, it is still sent, as an empty item.
+- A session of new items whose view nobody has read tells its listeners about unrelated changes of the grid.
+- The text of an edit that waits (`--bmesh-editing-pending-color`) is `GrayText`: too faint on a Mac, as the muted text was.
+
+Tests that failed once or twice on a very busy computer and pass alone: "a change of one column renders each row once" (`column-model.test.tsx`), T-EX-01 and T-EX-05 (`cell-copy.test.tsx`, order of announcements), T-CR-18 (timing). Make each wait for its result rather than for a time.
 
 ## 6. Open test IDs
 
