@@ -137,7 +137,7 @@ describe("extent", () => {
     shiftExtent(x, 1, 3);
     page(x, 2, 400, 400, { count: 440 });
     expect(x.told).toBe(2); // the scheduler asks this of an answer that a patch has overtaken
-    shiftExtent(x);
+    shiftExtent(x, 0);
     page(x, 4, 350, 401, { count: 441 });
     expect(knownEnd(x)).toBe(441);
     page(x, 5, 400, 401, { count: 441 });
@@ -159,5 +159,24 @@ describe("extent", () => {
     expect(knownEnd(x, 1)).toBe(200);
     page(x, 5, 0, 60, { count: 60 });
     expect(knownEnd(x, 1)).toBe(60);
+  });
+
+  it("T-BC-38 a patch that was counted already does not take back the rows before it", () => {
+    const x = createExtent();
+    page(x, 1, 100, 151, { count: 120 });
+    page(x, 2, 150, 151, { count: 120 });
+    shiftExtent(x, 0, undefined, 150);
+    page(x, 3, 150, 150, { count: 120 });
+    expect(knownEnd(x)).toBe(150);
+  });
+
+  it("T-BC-38 an empty page: the row before it is looked at first, then where the estimate says", () => {
+    const x = createExtent();
+    page(x, 1, 300, 130, { count: 120 });
+    expect(x.guess).toBe(299);
+    page(x, 2, 250, 130, { count: 120 });
+    expect(x.guess).toBe(120);
+    page(x, 3, 100, 130, { count: 120 });
+    expect(x).toMatchObject({ end: 130, guess: undefined });
   });
 });

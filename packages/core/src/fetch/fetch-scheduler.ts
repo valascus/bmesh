@@ -764,7 +764,7 @@ export const createFetchScheduler = <TRow>(
         if (dirty) {
           staleRange(viewKey, Math.max(first, dirty.from), Math.min(first + count - 1, dirty.to));
           // An end that this answer told was read before those inserts and deletes too.
-          if (view.told === flight.issued && dirty.to === Infinity) shiftExtent(view);
+          if (view.told === flight.issued && dirty.to === Infinity) shiftExtent(view, 0);
           noteReason({ kind: "invalidate", source: "row" });
           schedulePlan();
         } else for (const b of blocksOf(flight)) restartedBlocks.delete(b);
@@ -794,7 +794,7 @@ export const createFetchScheduler = <TRow>(
           ? patch.index < (total ?? view.reached)
           : total !== undefined || patch.index <= view.reached;
       // An answer brought the change already. It may have been a full page, which tells no new end.
-      if (edit.total === 0) shiftExtent(view);
+      if (edit.total === 0) shiftExtent(view, 0, undefined, patch.index);
       else if (counted && hasData()) shiftExtent(view, edit.total, flights.stamp());
     }
     recheck();
