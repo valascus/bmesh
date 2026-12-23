@@ -15,6 +15,8 @@ import { BodyContext, type BodyContextValue } from "./body/virtual-row";
 
 /** The arrow keys go round the actions of the cell; the grid gives them to the focused control. */
 const moveFocus = (event: KeyboardEvent<HTMLElement>): void => {
+  // With another key they belong to the browser: Alt+Left and Cmd+Left go back.
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   const button = event.currentTarget;
   const forward = getComputedStyle(button).direction === "rtl" ? "ArrowLeft" : "ArrowRight";
   const isNext = event.key === "ArrowDown" || event.key === forward;
