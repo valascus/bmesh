@@ -115,16 +115,16 @@ gives the `LoadOptions`, and `mapResult(result, query)` the response of the grid
 
 `capabilities` is an `AdapterCapabilities`. Its parts:
 
-| Field                                        | Type                      | What it says                                               |
-| -------------------------------------------- | ------------------------- | ---------------------------------------------------------- |
-| `pagination`                                 | `PaginationMode`          | `"offset"` or `"cursor"`.                                  |
-| `filtering`                                  | `FilteringCapabilities`   | `enabled`, and the `operators`.                            |
-| `sorting`                                    | `SortingCapabilities`     | `enabled`, `multi`, optionally `nulls`.                    |
-| `grouping`                                   | `GroupingCapabilities`    | `enabled`, optionally `maxDepth`.                          |
-| `aggregations`                               | `AggregationCapabilities` | `enabled`, the `functions` (`AggregationFunction`), and more. |
-| `totalCount`                                 | `TotalCountPrecision`     | `"exact"`, `"approximate"` or `"none"`.                    |
-| `exportFormats`                              | `ExportFormat` list       | What `exportRows` can make.                                |
-| `mutations`                                  | `MutationCapabilities`    | `writeCells`, `insertRows`, `deleteRows`.                  |
+| Field           | Type                      | What it says                                                  |
+| --------------- | ------------------------- | ------------------------------------------------------------- |
+| `pagination`    | `PaginationMode`          | `"offset"` or `"cursor"`.                                     |
+| `filtering`     | `FilteringCapabilities`   | `enabled`, and the `operators`.                               |
+| `sorting`       | `SortingCapabilities`     | `enabled`, `multi`, optionally `nulls`.                       |
+| `grouping`      | `GroupingCapabilities`    | `enabled`, optionally `maxDepth`.                             |
+| `aggregations`  | `AggregationCapabilities` | `enabled`, the `functions` (`AggregationFunction`), and more. |
+| `totalCount`    | `TotalCountPrecision`     | `"exact"`, `"approximate"` or `"none"`.                       |
+| `exportFormats` | `ExportFormat` list       | What `exportRows` can make.                                   |
+| `mutations`     | `MutationCapabilities`    | `writeCells`, `insertRows`, `deleteRows`.                     |
 
 `allOperators` of `@bmesh/core` is the list of all filter operators, and `validOperatorsByColumnType` says which
 a column type takes (`isOperatorValidForColumnType(type, operator)`). `defaultInMemoryCapabilities(pagination)`
@@ -162,7 +162,11 @@ declare const all: Row[];
 
 const matching = all.filter((row) => evaluateFilter(filter, row, context));
 const groups = groupRows(matching, [{ field: "status" }], [], columns);
-const totals = aggregateRows(matching, [{ field: "amount", function: "sum", as: "total" }], columns);
+const totals = aggregateRows(
+  matching,
+  [{ field: "amount", function: "sum", as: "total" }],
+  columns,
+);
 ```
 
 A `group` of `getGroupChildren` names its place with `path`, a list of `GroupScopePart` (`field`, `key`).
@@ -172,15 +176,15 @@ either the `rowIds`, or "all that match" without the `excludedRowIds`.
 
 `@bmesh/adapter-kit` has the steps that the shipped adapters share:
 
-| Function                                   | What it does                                                                                             |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| `resolveOffsetWindow(range)`               | `{ skip, take }` of an `OffsetRange`.                                                                    |
-| `resolveCursorWindow(range, decode)`       | `skip`, `take` and `basis` of a `CursorRange`; a `prev` page goes back by the limit, not below 0.        |
-| `encodeOffsetCursor`, `decodeOffsetCursor` | A cursor that holds an offset.                                                                           |
+| Function                                   | What it does                                                                                                                |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `resolveOffsetWindow(range)`               | `{ skip, take }` of an `OffsetRange`.                                                                                       |
+| `resolveCursorWindow(range, decode)`       | `skip`, `take` and `basis` of a `CursorRange`; a `prev` page goes back by the limit, not below 0.                           |
+| `encodeOffsetCursor`, `decodeOffsetCursor` | A cursor that holds an offset.                                                                                              |
 | `buildGroupRows(nodes, keys)`              | The groups of a response from a plain tree of `GroupNode` (`field`, `key`, `rowCount`, `aggregations`, `children`, `rows`). |
-| `rekeyAggregations(raw, clauses)`          | The sums of a server under the `as` names (`AggregationKeyClause`); a missing one is `null`.             |
-| `mapHttpError(response, body)`             | An `HttpErrorResponse` (`status`) as a `GridError`: 408, 429 and 5xx `network`, other 4xx `validation`.  |
-| `composeSignals(signals, timeoutMs)`       | One `AbortSignal` of several, with an optional timeout.                                                  |
+| `rekeyAggregations(raw, clauses)`          | The sums of a server under the `as` names (`AggregationKeyClause`); a missing one is `null`.                                |
+| `mapHttpError(response, body)`             | An `HttpErrorResponse` (`status`) as a `GridError`: 408, 429 and 5xx `network`, other 4xx `validation`.                     |
+| `composeSignals(signals, timeoutMs)`       | One `AbortSignal` of several, with an optional timeout.                                                                     |
 
 ## Paging groups
 

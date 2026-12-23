@@ -75,12 +75,12 @@ const menu = (
 );
 ```
 
-| Prop (`BMeshExportMenuProps`) | What it does                                                                                              |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `api`                         | The grid.                                                                                                 |
-| `fileName`                    | The name without extension. Default `"export"`.                                                           |
-| `scope`                       | `"all-filtered"` (default), `"selection"` or `"loaded"`.                                                  |
-| `xlsxBuilder`                 | An `ExportContentBuilder`. Without it there is no Excel item.                                             |
+| Prop (`BMeshExportMenuProps`) | What it does                                                                                               |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `api`                         | The grid.                                                                                                  |
+| `fileName`                    | The name without extension. Default `"export"`.                                                            |
+| `scope`                       | `"all-filtered"` (default), `"selection"` or `"loaded"`.                                                   |
+| `xlsxBuilder`                 | An `ExportContentBuilder`. Without it there is no Excel item.                                              |
 | `onResult`                    | Called after each export. The menu only downloads a file that is ready: say failures and queued jobs here. |
 
 ### Who makes the file
@@ -146,14 +146,14 @@ The grid works in pieces of a few milliseconds; a builder works in one.
 
 ### The types, and writing a file yourself
 
-| Type                   | What it is                                                                                                   |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `ExportDataOptions`    | The argument of `exportData`.                                                                                |
-| `ExportFormat`         | `"csv"`, `"xlsx"` or `"pdf"`. The grid writes CSV itself; the others need an adapter or `buildContent`.       |
-| `ExportContentBuilder` | `buildContent`: returns a string, `Blob` or `Uint8Array`, or a promise of one.                                |
-| `ExportContentInput`   | What it gets: `columns`, `header`, `rows`, `rawValues`, `formattedValues`, `columnTypes`, `timeZones`.        |
-| `ExportResult`         | The result with a file (`kind: "download"`), without queued jobs.                                            |
-| `CsvBuilderOptions`    | `csv`: `delimiter` (`,`), `bom` (`false`), `newline` (`"\r\n"`).                                              |
+| Type                   | What it is                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------- |
+| `ExportDataOptions`    | The argument of `exportData`.                                                                           |
+| `ExportFormat`         | `"csv"`, `"xlsx"` or `"pdf"`. The grid writes CSV itself; the others need an adapter or `buildContent`. |
+| `ExportContentBuilder` | `buildContent`: returns a string, `Blob` or `Uint8Array`, or a promise of one.                          |
+| `ExportContentInput`   | What it gets: `columns`, `header`, `rows`, `rawValues`, `formattedValues`, `columnTypes`, `timeZones`.  |
+| `ExportResult`         | The result with a file (`kind: "download"`), without queued jobs.                                       |
+| `CsvBuilderOptions`    | `csv`: `delimiter` (`,`), `bom` (`false`), `newline` (`"\r\n"`).                                        |
 
 `buildCsv` of `@bmesh/core` writes CSV from values that you have (`BuildCsvInput`: `header`, `rows`,
 `columnTypes`, `options`), with the same quoting and formula guard. `sanitizeFormula(text)` is the guard alone:

@@ -58,11 +58,11 @@ function of a row gets `(row, context)`. The context is a `FormatContext`: `loca
 
 The types of `@bmesh/core`, if you keep rules in a file of their own:
 
-| Cells                                    | Rows                                  |
-| ---------------------------------------- | ------------------------------------- |
-| `CellFormatConfig` (all three)           | `RowFormatConfig` (all three)         |
-| `CellClassNameConfig`, `CellClassRules`  | `RowClassNameConfig`, `RowClassRules` |
-| `CellStyleConfig` of `CellStyleObject`   | `RowStyleConfig`                      |
+| Cells                                   | Rows                                  |
+| --------------------------------------- | ------------------------------------- |
+| `CellFormatConfig` (all three)          | `RowFormatConfig` (all three)         |
+| `CellClassNameConfig`, `CellClassRules` | `RowClassNameConfig`, `RowClassRules` |
+| `CellStyleConfig` of `CellStyleObject`  | `RowStyleConfig`                      |
 
 A renderer of your own writes a value as the grid does with
 `defaultFormatValue(value, row, column, context)`.

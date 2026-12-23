@@ -44,19 +44,19 @@ dev warning (see [Diagnostics](/bmesh/diagnostics/)) fires on repeated swaps.
 `createGrid` takes `CreateGridOptions`; `useGridApi` takes the same and more. `adapter` and `getRowId` are
 required. The ones that an app sets most:
 
-| Option                                    | What it does                                                                                |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `columns`                                 | Column overlays: how columns look and behave.                                               |
-| `initialState`                            | A saved state (`PersistedGridState`) to start with.                                         |
-| `enabled`                                 | `false`: nothing is fetched until `start()`. `createGrid` starts at once without it.        |
-| `locale`, `messages`                      | See [Internationalization](../i18n/).                                                       |
-| `rowHeight`                               | The height of a row in px.                                                                  |
-| `prefetchRows`, `overscanRows`            | Rows read ahead (50), and rows drawn above and below the visible ones (10).                 |
-| `scrollOnQueryChange`                     | After another sort, filter or grouping: `"top"` (default) or `"keep"`.                      |
-| `filterDebounceMs`                        | How long typed filters wait (150 ms).                                                       |
-| `clock`                                   | What `now()` of a format returns, for tests or another time zone.                           |
-| `initialRange`, `initialViewport`         | The first range that is asked for, and a first size (`ViewportState`).                      |
-| `scheduler`                               | The timers of the grid (`Scheduler`: `scheduleFrame`, `scheduleAfter`, `now`).              |
+| Option                            | What it does                                                                         |
+| --------------------------------- | ------------------------------------------------------------------------------------ |
+| `columns`                         | Column overlays: how columns look and behave.                                        |
+| `initialState`                    | A saved state (`PersistedGridState`) to start with.                                  |
+| `enabled`                         | `false`: nothing is fetched until `start()`. `createGrid` starts at once without it. |
+| `locale`, `messages`              | See [Internationalization](../i18n/).                                                |
+| `rowHeight`                       | The height of a row in px.                                                           |
+| `prefetchRows`, `overscanRows`    | Rows read ahead (50), and rows drawn above and below the visible ones (10).          |
+| `scrollOnQueryChange`             | After another sort, filter or grouping: `"top"` (default) or `"keep"`.               |
+| `filterDebounceMs`                | How long typed filters wait (150 ms).                                                |
+| `clock`                           | What `now()` of a format returns, for tests or another time zone.                    |
+| `initialRange`, `initialViewport` | The first range that is asked for, and a first size (`ViewportState`).               |
+| `scheduler`                       | The timers of the grid (`Scheduler`: `scheduleFrame`, `scheduleAfter`, `now`).       |
 
 `createDefaultScheduler()` makes the one that a grid uses without the option. A test can pass its own, so that
 it decides when timers run.

@@ -54,16 +54,16 @@ anew. A row that sorts by today stays where it is until the next refresh.
 
 A column definition of the adapter has an `id` and a `type`. `ColumnDef` is one of these:
 
-| Type of `ColumnDef`  | `type`       | It also has                               |
-| -------------------- | ------------ | ----------------------------------------- |
-| `NumberColumnDef`    | `"number"`   | `field`                                   |
-| `StringColumnDef`    | `"string"`   | `field`                                   |
-| `DateColumnDef`      | `"date"`     | `field`                                   |
-| `CurrencyColumnDef`  | `"currency"` | `field`, optional `currency`              |
-| `BooleanColumnDef`   | `"boolean"`  | `field`                                   |
-| `EnumColumnDef`      | `"enum"`     | `field`, `values`                         |
-| `ActionsColumnDef`   | `"actions"`  | `actions`                                 |
-| `CustomColumnDef`    | `"custom"`   | optional `field` and `subtype`            |
+| Type of `ColumnDef` | `type`       | It also has                    |
+| ------------------- | ------------ | ------------------------------ |
+| `NumberColumnDef`   | `"number"`   | `field`                        |
+| `StringColumnDef`   | `"string"`   | `field`                        |
+| `DateColumnDef`     | `"date"`     | `field`                        |
+| `CurrencyColumnDef` | `"currency"` | `field`, optional `currency`   |
+| `BooleanColumnDef`  | `"boolean"`  | `field`                        |
+| `EnumColumnDef`     | `"enum"`     | `field`, `values`              |
+| `ActionsColumnDef`  | `"actions"`  | `actions`                      |
+| `CustomColumnDef`   | `"custom"`   | optional `field` and `subtype` |
 
 `field` is a `Field<TRow>`: a key of your row. A column without one can have a `valueGetter` (`ValueGetter`).
 `FieldBackedColumnDef` is any definition with a `field`. In code of your own, `isFieldBackedColumn(column)`
@@ -78,7 +78,8 @@ const column: ColumnDef<Row> = {
   valueGetter: (row) => (row.amount > 1000 ? "large" : "small"),
 };
 
-const read = (row: Row) => (isFieldBackedColumn(column) ? column.field : getColumnValue(column, row));
+const read = (row: Row) =>
+  isFieldBackedColumn(column) ? column.field : getColumnValue(column, row);
 ```
 
 ### Which columns can be sorted
@@ -121,14 +122,14 @@ neighbour. The grid's live region says what happened.
 `@bmesh/react` has one function for each act of a header. All return an `AdapterResult`: a refusal has
 `ok: false` and says why.
 
-| Function                                                      | What it does                                                                    |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `cycleColumnSort(api, field, { multi })`                      | The next step of the sort of a field. With `multi` the other sorts stay.         |
-| `setColumnSortDirection(api, field, direction)`               | Sorts `"asc"` or `"desc"`; other sorts stay.                                     |
-| `clearColumnSort(api, field)`, `clearAllSorts(api)`           | Removes one sort, or all.                                                       |
-| `groupColumn(api, field)`, `ungroupColumn(api, field)`        | Adds a group level at the end, or removes it.                                   |
-| `pinColumnStart(api, id)`, `pinColumnEnd`, `unpinColumn`      | Pins a column to a side, or releases it.                                        |
-| `hideColumn(api, id)`                                         | Hides it. If the focused cell was in it, the focus goes to a visible neighbour. |
+| Function                                                 | What it does                                                                    |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `cycleColumnSort(api, field, { multi })`                 | The next step of the sort of a field. With `multi` the other sorts stay.        |
+| `setColumnSortDirection(api, field, direction)`          | Sorts `"asc"` or `"desc"`; other sorts stay.                                    |
+| `clearColumnSort(api, field)`, `clearAllSorts(api)`      | Removes one sort, or all.                                                       |
+| `groupColumn(api, field)`, `ungroupColumn(api, field)`   | Adds a group level at the end, or removes it.                                   |
+| `pinColumnStart(api, id)`, `pinColumnEnd`, `unpinColumn` | Pins a column to a side, or releases it.                                        |
+| `hideColumn(api, id)`                                    | Hides it. If the focused cell was in it, the focus goes to a visible neighbour. |
 
 The sort and group functions take a field; the others take the id of the column. The options of
 `cycleColumnSort` are `CycleColumnSortOptions`.
@@ -147,15 +148,15 @@ api.setColumnFilter("amount", { op: "gte", value: 100 });
 normalizeColumnFilterModel({ op: "contains", value: "" }); // null: no filter
 ```
 
-| Type or function             | What it is                                                                          |
-| ---------------------------- | ------------------------------------------------------------------------------------ |
-| `ColumnFiltersState`         | The column filters of a grid, by column id.                                          |
-| `ScalarColumnFilterOperator` | `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `contains`, `startsWith`, `endsWith`.         |
-| `ListColumnFilterOperator`   | `in`, `notIn`.                                                                       |
-| `NullColumnFilterOperator`   | `isNull`, `isNotNull`.                                                               |
+| Type or function             | What it is                                                                                  |
+| ---------------------------- | ------------------------------------------------------------------------------------------- |
+| `ColumnFiltersState`         | The column filters of a grid, by column id.                                                 |
+| `ScalarColumnFilterOperator` | `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `contains`, `startsWith`, `endsWith`.                |
+| `ListColumnFilterOperator`   | `in`, `notIn`.                                                                              |
+| `NullColumnFilterOperator`   | `isNull`, `isNotNull`.                                                                      |
 | `ColumnFilterValue`          | A `ColumnFilterScalarValue` (string, number, boolean) or a `ColumnFilterDateValue`, a text. |
-| `isColumnFilterOperator(op)` | Whether an `Operator` can stand in a column filter.                                  |
-| `normalizeColumnFilterModel` | The model, or `null` when it says nothing, such as an empty text or an empty list.   |
+| `isColumnFilterOperator(op)` | Whether an `Operator` can stand in a column filter.                                         |
+| `normalizeColumnFilterModel` | The model, or `null` when it says nothing, such as an empty text or an empty list.          |
 
 For a filter control of your own, the slot `renderColumnFilterControl` gets a `ColumnFilterSlotContext`:
 `column`, `label`, `model`, `operators` (those the adapter and the column allow) and `setModel(model)`, which

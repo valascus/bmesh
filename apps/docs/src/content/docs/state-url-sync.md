@@ -73,12 +73,12 @@ if (restored.ok) api.applyState(restored.value, { partial: true, onUnknownRef: "
 ones: `PersistedGridState` is `GridStateV1`, `GridStateV2` or `GridStateV3`. `migrateGridState(state)` makes
 the current one, if your code stores states and wants to read them. Sums that an older state names are dropped.
 
-| Type                      | What it is                                                                                  |
-| ------------------------- | -------------------------------------------------------------------------------------------- |
-| `ClearableGridStatePatch` | What `applyState(patch, { partial: true })` takes: any field, or `undefined` to clear it.    |
-| `ApplyStateOptions`       | `partial`, and `onUnknownRef`: `"error"` or `"drop"`.                                        |
-| `SerializeStateOptions`   | `include` and `exclude` of `serializeState`.                                                 |
-| `GridStateSelection`      | The selection as a saved state holds it.                                                     |
+| Type                      | What it is                                                                                |
+| ------------------------- | ----------------------------------------------------------------------------------------- |
+| `ClearableGridStatePatch` | What `applyState(patch, { partial: true })` takes: any field, or `undefined` to clear it. |
+| `ApplyStateOptions`       | `partial`, and `onUnknownRef`: `"error"` or `"drop"`.                                     |
+| `SerializeStateOptions`   | `include` and `exclude` of `serializeState`.                                              |
+| `GridStateSelection`      | The selection as a saved state holds it.                                                  |
 
 ## Limits
 

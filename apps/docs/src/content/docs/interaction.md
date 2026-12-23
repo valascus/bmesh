@@ -215,19 +215,19 @@ const off = api.events.sortChange.subscribe((event) => {
 off();
 ```
 
-| Event                   | Payload                       | What it has                                                                       |
-| ----------------------- | ----------------------------- | --------------------------------------------------------------------------------- |
-| `rowClick`              | `RowClickEvent`               | `rowId` and `modifiers` (`KeyModifiers`: `shift`, `ctrl`, `meta`, `alt`).         |
-| `rowFocus`              | `RowFocusEvent`               | `rowId`, `source`: `keyboard`, `mouse` or `api`.                                  |
-| `scroll`                | `GridScrollEvent`             | `scrollTop`, `scrollLeft`, the `viewportRows`, `source`: `user` or `api`.         |
-| `selectionChange`       | `SelectionChangeEvent`        | `selection`, `previousSelection`, `source`: `api`, `state`, `patch`, `view-change`. |
-| `sortChange`            | `SortChangeEvent`             | `sort`, `previousSort`, `source`: `api` or `state`.                               |
-| `groupByChange`         | `GroupByChangeEvent`          | `groupBy`, `previousGroupBy`, `source`.                                           |
-| `aggregationsChange`    | `AggregationsChangeEvent`     | `aggregations`, `previousAggregations`, `source`.                                 |
-| `groupExpansionChange`  | `GroupExpansionChangeEvent`   | `expandedGroups`, `previousExpandedGroups`, `source`.                             |
-| `detailExpansionChange` | `DetailExpansionChangeEvent`  | `expandedDetail`, `previousExpandedDetail`, `source`.                             |
-| `diagnostic`            | `GridDiagnosticEvent`         | A change that was dropped, or an answer that came too late.                       |
-| `warning`               | `GridWarningEvent`            | Something the user may need to hear, with a `kind` and a `message`.               |
+| Event                   | Payload                      | What it has                                                                         |
+| ----------------------- | ---------------------------- | ----------------------------------------------------------------------------------- |
+| `rowClick`              | `RowClickEvent`              | `rowId` and `modifiers` (`KeyModifiers`: `shift`, `ctrl`, `meta`, `alt`).           |
+| `rowFocus`              | `RowFocusEvent`              | `rowId`, `source`: `keyboard`, `mouse` or `api`.                                    |
+| `scroll`                | `GridScrollEvent`            | `scrollTop`, `scrollLeft`, the `viewportRows`, `source`: `user` or `api`.           |
+| `selectionChange`       | `SelectionChangeEvent`       | `selection`, `previousSelection`, `source`: `api`, `state`, `patch`, `view-change`. |
+| `sortChange`            | `SortChangeEvent`            | `sort`, `previousSort`, `source`: `api` or `state`.                                 |
+| `groupByChange`         | `GroupByChangeEvent`         | `groupBy`, `previousGroupBy`, `source`.                                             |
+| `aggregationsChange`    | `AggregationsChangeEvent`    | `aggregations`, `previousAggregations`, `source`.                                   |
+| `groupExpansionChange`  | `GroupExpansionChangeEvent`  | `expandedGroups`, `previousExpandedGroups`, `source`.                               |
+| `detailExpansionChange` | `DetailExpansionChangeEvent` | `expandedDetail`, `previousExpandedDetail`, `source`.                               |
+| `diagnostic`            | `GridDiagnosticEvent`        | A change that was dropped, or an answer that came too late.                         |
+| `warning`               | `GridWarningEvent`           | Something the user may need to hear, with a `kind` and a `message`.                 |
 
 The kinds of a warning are `column-filter-dropped`, `adapter-pinned-rows-unsupported`, `action-failed`,
 `action-confirm-dismissed` and `state-url-restore-failed`. The context menu events are under
