@@ -120,7 +120,8 @@ export const createBandHost = <TRow>(
     const field = active !== null && element.contains(active) ? active : undefined;
     const id = field?.getAttribute("aria-describedby");
     const text = (id && doc.getElementById(id)?.textContent) || "";
-    placeTip(tip, field?.getBoundingClientRect(), text);
+    // Called by every field that is drawn: the box is asked for only when there is something to say.
+    placeTip(tip, text === "" ? undefined : field?.getBoundingClientRect(), text);
   };
 
   const differ = (a: number, b: number): boolean => Math.abs(a - b) >= 1;

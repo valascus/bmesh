@@ -355,9 +355,11 @@ export const createDraftSession = <TRow>(
   const editableOf = (column: NormalizedColumn<TRow>): Editable | undefined => {
     const all = api.getNormalizedColumns();
     const { messages } = api.getSnapshot();
-    const madeOf = [all, options.editors, messages];
-    if (madeOf.some((part, index) => part !== editablesOf[index])) {
-      editablesOf = madeOf;
+    const { editors } = options;
+    // Asked for each field of a paste: compared without making anything.
+    const [ofColumns, ofEditors, ofMessages] = editablesOf;
+    if (all !== ofColumns || editors !== ofEditors || messages !== ofMessages) {
+      editablesOf = [all, editors, messages];
       editables = new Map();
     }
     if (editables.has(column.id)) return editables.get(column.id);
@@ -365,7 +367,7 @@ export const createDraftSession = <TRow>(
     const creatable = column.kind === "schema" ? column.column.creatable : false;
     let editable: Editable | undefined;
     if (field !== undefined && creatable !== false && creatable?.fixedBy === undefined) {
-      const spec = options.editors?.[column.id];
+      const spec = editors?.[column.id];
       const required = creatable?.required === true || spec?.required === true;
       const rules = cellEditorOf(column, { ...spec, required }, messages);
       if (rules !== undefined) editable = { field, rules };
@@ -474,19 +476,29 @@ export const createDraftSession = <TRow>(
 
   /** Errors of fields that have no column on display, in words. */
   const hiddenErrors = (draftId: string): string[] => {
-    const all = {
+    const all = Object.entries({
       ...source.getErrors(draftId),
       ...desk.refused.get(draftId),
       ...desk.checked.get(draftId),
-    };
+    });
+    if (all.length === 0) return [];
     const shown = new Set(getView().columns.map(({ field }) => field));
-    return Object.entries(all).flatMap(([field, message]) => {
+    return all.flatMap(([field, message]) => {
       if (shown.has(field)) return [];
       const column = api.getNormalizedColumns().find((each) => fieldOf(each) === field);
       return [`${column ? headerOf(column) : field}: ${message}`];
     });
   };
-  const numberOf = (draftId: string): number => source.getRowIds().indexOf(draftId) + 1;
+  let numbers = new Map<string, number>();
+  let numbered: readonly string[] = [];
+  const numberOf = (draftId: string): number => {
+    const ids = source.getRowIds();
+    if (ids !== numbered) {
+      numbered = ids;
+      numbers = new Map(ids.map((id, at) => [id, at + 1]));
+    }
+    return numbers.get(draftId) ?? 0;
+  };
   const getRow = (draftId: string): DraftRow => {
     const parts = [...hiddenErrors(draftId)];
     const own = desk.messages.get(draftId);
@@ -1099,6 +1111,11 @@ export const createDraftSession = <TRow>(
       const byId = new Map(columns.map((column) => [column.id, column]));
       const targetsOf = result.columnIds.map((id) => byId.get(id)!);
       const errors = [...result.errors];
+      // Once for a column and not for each of its cells.
+      const { editors } = options;
+      const limits = targetsOf.map(({ id, kind }) =>
+        kind === "text" ? (editors?.[id]?.maxLength ?? DEFAULT_MAX_CELL_CHARS) : Infinity,
+      );
       const rows = result.rows.map((cells, row) =>
         cells.map((value, at) => {
           const column = targetsOf[at]!;
@@ -1106,8 +1123,8 @@ export const createDraftSession = <TRow>(
           if (column.kind === "select") {
             return column.options.find(({ label }) => label === value)?.value as string;
           }
-          const max = options.editors?.[column.id]?.maxLength ?? DEFAULT_MAX_CELL_CHARS;
-          if (column.kind === "text" && value.length > max) {
+          const max = limits[at]!;
+          if (value.length > max) {
             errors.push({
               code: "too-long",
               row,
