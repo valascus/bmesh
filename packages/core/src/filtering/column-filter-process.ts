@@ -7,7 +7,8 @@ import type { ColumnFilterModel, ColumnFiltersState } from "./column-filter-mode
 import { getColumnFilterOperators, normalizeColumnFilterModel } from "./column-filter-model";
 
 export interface ColumnFilterWarning {
-  kind: "missing-column" | "unsupported-operator";
+  /** `single-sort`: not of a filter. The adapter takes one sort, and this one came after it. */
+  kind: "missing-column" | "unsupported-operator" | "single-sort";
   columnId: string;
   message: string;
 }
@@ -25,47 +26,22 @@ export interface ProcessColumnFiltersOutput<TRow> {
   warnings: readonly ColumnFilterWarning[];
 }
 
-const filterValueForPredicate = (model: ColumnFilterModel): unknown => {
-  switch (model.op) {
-    case "in":
-    case "notIn":
-      return model.values;
-    case "isNull":
-    case "isNotNull":
-      return undefined;
-    default:
-      return model.value;
-  }
-};
-
 const predicateExpression = <TRow>(
   field: Field<TRow>,
-  model: ColumnFilterModel,
+  { op, ...operand }: ColumnFilterModel,
 ): FilterExpr<TRow> => {
-  const predicate: Predicate<TRow> = {
-    field,
-    op: model.op,
-  };
-  const value = filterValueForPredicate(model);
+  // `value`, `values` or nothing.
+  const [value] = Object.values(operand) as unknown[];
+  const predicate: Predicate<TRow> = { field, op };
   if (value !== undefined) predicate.value = value;
   return { kind: "predicate", predicate };
 };
 
-const mergeFilters = <TRow>(
-  columnExpressions: readonly FilterExpr<TRow>[],
-  programmaticFilter: FilterExpr<TRow> | undefined,
+const allOf = <TRow>(
+  children: readonly (FilterExpr<TRow> | undefined)[],
 ): FilterExpr<TRow> | undefined => {
-  const columnFilter =
-    columnExpressions.length === 0
-      ? undefined
-      : columnExpressions.length === 1
-        ? columnExpressions[0]
-        : ({ kind: "and", children: columnExpressions } satisfies FilterExpr<TRow>);
-
-  if (columnFilter && programmaticFilter) {
-    return { kind: "and", children: [programmaticFilter, columnFilter] };
-  }
-  return columnFilter ?? programmaticFilter;
+  const present = children.filter((child) => child !== undefined);
+  return present.length > 1 ? { kind: "and", children: present } : present[0];
 };
 
 export const processColumnFilters = <TRow>({
@@ -74,22 +50,12 @@ export const processColumnFilters = <TRow>({
   columns,
   capabilities,
 }: ProcessColumnFiltersInput<TRow>): AdapterResult<ProcessColumnFiltersOutput<TRow>> => {
-  const entries = Object.entries(columnFilters ?? {}) as [string, ColumnFilterModel][];
-  if (entries.length === 0) {
-    const output: ProcessColumnFiltersOutput<TRow> = {
-      columnFilters: undefined,
-      warnings: [],
-    };
-    if (programmaticFilter !== undefined) output.filter = programmaticFilter;
-    return ok(output);
-  }
-
   const byId = new Map(columns.map((column) => [column.id, column]));
   const normalizedFilters: Record<string, ColumnFilterModel> = {};
   const expressions: FilterExpr<TRow>[] = [];
   const warnings: ColumnFilterWarning[] = [];
 
-  for (const [columnId, model] of entries) {
+  for (const [columnId, model] of Object.entries(columnFilters ?? {})) {
     const column = byId.get(columnId);
     if (!column) {
       warnings.push({
@@ -123,13 +89,10 @@ export const processColumnFilters = <TRow>({
     expressions.push(predicateExpression(column.column.field as Field<TRow>, normalized));
   }
 
-  const nextColumnFilters =
-    Object.keys(normalizedFilters).length > 0 ? normalizedFilters : undefined;
-  const output: ProcessColumnFiltersOutput<TRow> = {
-    columnFilters: nextColumnFilters,
+  const filter = allOf([programmaticFilter, allOf(expressions)]);
+  return ok({
+    columnFilters: expressions.length > 0 ? normalizedFilters : undefined,
     warnings,
-  };
-  const filter = mergeFilters(expressions, programmaticFilter);
-  if (filter !== undefined) output.filter = filter;
-  return ok(output);
+    ...(filter && { filter }),
+  });
 };

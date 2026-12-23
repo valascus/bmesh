@@ -198,6 +198,10 @@ const touchesFacet = <TRow>(input: SetViewQueryInput<TRow>, base: QueryState<TRo
   (input.hasGroupBy === true && input.groupBy !== base.viewQuery.groupBy) ||
   (input.hasAggregations === true && input.aggregations !== base.viewQuery.aggregations);
 
+/** Of the warnings of a query: a dropped filter shows more rows, a dropped sort the same. */
+export const isFilterLost = (warnings: readonly ColumnFilterWarning[]): boolean =>
+  warnings.some(({ kind }) => kind !== "single-sort");
+
 export const createQueryController = <TRow>(
   deps: QueryControllerDeps<TRow>,
 ): GridQueryController<TRow> => {
@@ -232,15 +236,19 @@ export const createQueryController = <TRow>(
     target: PrepareTarget<TRow> = {},
   ): AdapterResult<PreparedQuery<TRow>> => {
     const { programmaticFilter } = filters;
+    const { capabilities } = target.adapter ?? ctx.adapter();
     const processed = processColumnFilters({
       ...filters,
       columns: target.columns ?? columns.columns(),
-      capabilities: (target.adapter ?? ctx.adapter()).capabilities,
+      capabilities,
     });
     if (!processed.ok) return processed;
     const { filter, columnFilters, warnings } = processed.value;
+    // An adapter that takes one sort gets the first, and what is lost is said (INV-5).
+    const sort = capabilities.sorting.multi ? facets.sort : facets.sort?.slice(0, 1);
+    const lost = facets.sort?.slice(sort!.length) ?? [];
     const state = target.state ?? desiredState?.surface;
-    const viewQuery = viewFacets({ ...facets, filter });
+    const viewQuery = viewFacets({ ...facets, sort, filter });
     // Without a query surface the query is what it is given.
     const resolved: AdapterResult<ResolvedQuery<TRow>> =
       surface?.resolve(viewQuery, state!, committedState?.viewQuery, {
@@ -253,7 +261,14 @@ export const createQueryController = <TRow>(
       ? ok({
           programmaticFilter,
           columnFilters,
-          warnings,
+          warnings: [
+            ...warnings,
+            ...lost.map(({ field }) => ({
+              kind: "single-sort" as const,
+              columnId: field,
+              message: `The sort by "${field}" was dropped.`,
+            })),
+          ],
           surface: state,
           key: key.value,
           // As it was asked: a search that became a filter is still one.
@@ -572,7 +587,7 @@ export const createQueryController = <TRow>(
     clearInitialWarnings() {
       pendingInitialWarnings = [];
     },
-    lostFilters: () => pendingInitialWarnings.length > 0,
+    lostFilters: () => isFilterLost(pendingInitialWarnings),
     dispose() {
       cancelPending();
     },

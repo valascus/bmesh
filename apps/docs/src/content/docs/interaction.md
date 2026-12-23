@@ -231,7 +231,9 @@ off();
 
 The kinds of a warning are `column-filter-dropped`, `adapter-pinned-rows-unsupported`, `action-failed`,
 `action-confirm-dismissed` and `state-url-restore-failed`. The context menu events are under
-[Actions and context menu](../actions-context-menu/).
+[Actions and context menu](../actions-context-menu/). `column-filter-dropped` also tells of a sort that is lost, with the
+`reason` `"single-sort"`: the adapter takes one (`sorting.multi`), and a state, a link or `setSort` had more. The first
+one stays.
 
 A focused cell is a `FocusedCell`, a `CellRef` (`rowId`, `columnId`). A cell range is a `RangeSelection` with
 an `anchor` and a `focus` cell. `api.scrollToRow(rowId, options)` takes `ScrollToRowOptions`: `align` is

@@ -38,7 +38,7 @@ import type { LegacyProjection } from "../projection/projection";
 import type { ScopedSelectionStore } from "../selection/selection-store";
 import { startQueryState } from "../store/grid-store";
 import type { ColumnValuesModule } from "../values/column-values";
-import type { GridQueryController } from "./query-controller";
+import { isFilterLost, type GridQueryController } from "./query-controller";
 import type { SurfaceState } from "./query-surface-model";
 import { extractStateRefs, programmaticFilterFieldIds, queryNames } from "./state-refs";
 
@@ -224,7 +224,7 @@ export const createApplyState = <TRow>(
     const announceSelection = selection.change(
       commit,
       saved?.value,
-      prepared.value.warnings.length > 0,
+      isFilterLost(prepared.value.warnings),
     );
     store.update(({ columnFilters: _before, ...s }) => ({
       ...s,

@@ -337,7 +337,8 @@ const createViewStateController = <TRow>(
       return error;
     };
     const noComputed = surface ? staged!.dropped : (wanted.computedColumns ?? []).map((c) => c.id);
-    const { grouping } = ctx.capabilities();
+    const { grouping, sorting } = ctx.capabilities();
+    let sorts = 0;
     // A column that the view was saved without is as it is defined.
     const asDefined = withHiddenDefaults(wanted.columns, columns.columns());
     const hiddenFirst = defaultColumnsState(columns.columns()).hidden;
@@ -347,7 +348,9 @@ const createViewStateController = <TRow>(
         return column !== undefined && isSystemColumn(column);
       },
       isLocked: (id) => defOf(id)?.lockVisible === true && !hiddenFirst.includes(id),
-      canSort: (id) => deps.api()._sortField(id) !== undefined,
+      // One adapter takes one sort: the first that it can have stays.
+      canSort: (id) =>
+        deps.api()._sortField(id) !== undefined && (sorting.multi || (sorts += 1) === 1),
       canGroup: (id, level) =>
         grouping.enabled &&
         level < (grouping.maxDepth ?? Infinity) &&
