@@ -471,7 +471,7 @@ const BodyRowsImpl = <TRow,>({
   );
 
   // One keyed array for window rows AND the retained row: a focused row crossing the window edge
-  // keeps its element (React moves it by key), so DOM focus survives (INV-12).
+  // keeps its element, in its place, so DOM focus survives (INV-12).
   const items: ReactNode[] = rows.map((row, index) => {
     const absoluteIndex = firstIndex + index;
     const top = startOffset + (rowMetrics.offsets[index] ?? 0);
@@ -621,15 +621,18 @@ const BodyRowsImpl = <TRow,>({
   if (retained !== undefined) {
     const { row, index } = retained;
     const { totalHeight } = rowMetrics;
+    // In the order of the list. Then what two windows share never changes its order, and React moves no
+    // element: a move takes the focus away for a moment, which ends a composition and closes a select.
+    const place = index < firstIndex ? "unshift" : "push";
     const top = offsetOutside(
       index,
       { first: firstIndex, count: rows.length, start: startOffset, height: totalHeight },
       rowHeight,
     );
     if (row.kind === "child" && row.status !== undefined) {
-      items.push(statusRow(row, index, top, rowHeight));
+      items[place](statusRow(row, index, top, rowHeight));
     } else if (row.kind !== "group") {
-      items.push(
+      items[place](
         <VirtualRow
           key={row.rowId}
           rowId={row.rowId}
@@ -641,7 +644,7 @@ const BodyRowsImpl = <TRow,>({
         />,
       );
     } else if (groupEnv !== undefined) {
-      items.push(
+      items[place](
         <GroupRow
           key={row.rowId}
           env={groupEnv}

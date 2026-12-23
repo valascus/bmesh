@@ -235,6 +235,110 @@ test("T-ED-06 an IME: Enter ends the composition, the next one saves; a click du
   await expect(cell(page, 2, "version")).toHaveText("2");
 });
 
+/** Scrolls as a wheel does: each step leaves rows of the last one in the window. */
+const scrollBy = async (page: Page, steps: readonly number[]): Promise<void> => {
+  for (const step of steps) {
+    await page.locator(".bmesh-viewport").evaluate(async (element, by) => {
+      const frame = () => new Promise((done) => requestAnimationFrame(done));
+      element.scrollTop += by;
+      await frame();
+      await frame();
+    }, step);
+  }
+};
+const times = (count: number, step: number): number[] => Array.from({ length: count }, () => step);
+
+test("T-ED-07 an IME: the composition goes on when its row is scrolled out of sight and back", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "only Chromium can be told to compose");
+  await load(page);
+  const cdp = await page.context().newCDPSession(page);
+  const compose = (text: string): Promise<unknown> =>
+    cdp.send("Input.imeSetComposition", {
+      text,
+      selectionStart: text.length,
+      selectionEnd: text.length,
+    });
+  await cell(page, 2, "payee").dblclick();
+  await page.keyboard.press("ControlOrMeta+a");
+  await compose("に");
+  await scrollBy(page, times(8, 200));
+  await expect(cell(page, 2, "payee")).not.toBeInViewport();
+  await compose("にほん");
+  await scrollBy(page, times(8, -200));
+  await cdp.send("Input.insertText", { text: "日本" });
+  await expect(editor(page)).toHaveValue("日本");
+});
+
+test("T-ED-07 a list of options stays open when its row is scrolled out of sight and back", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "only Chromium tells that a list is open");
+  await load(page);
+  await cell(page, 2, "status").dblclick();
+  const list = host(page).locator("select");
+  await list.evaluate((element) => (element as HTMLSelectElement).showPicker());
+  const isOpen = (): Promise<boolean> => list.evaluate((element) => element.matches(":open"));
+  expect(await isOpen()).toBe(true);
+  await scrollBy(page, times(8, 200));
+  await expect(cell(page, 2, "status")).not.toBeInViewport();
+  expect(await isOpen()).toBe(true);
+  await scrollBy(page, times(8, -200));
+  expect(await isOpen()).toBe(true);
+});
+
+test("T-ED-07 the row of an editor never moves in the document: out above, out below, across, and back", async ({
+  page,
+}) => {
+  await load(page);
+  const viewport = page.locator(".bmesh-viewport");
+  await scrollBy(page, times(20, 200));
+  const rowId = await viewport.evaluate((element) => {
+    const { top, height } = element.getBoundingClientRect();
+    const rows = [...element.querySelectorAll<HTMLElement>("[data-bmesh-row-id]")];
+    return rows.find((row) => row.getBoundingClientRect().top > top + height / 2)!.dataset[
+      "bmeshRowId"
+    ]!;
+  });
+  const row = Number(rowId.slice(4));
+  await cell(page, row, "payee").dblclick();
+  await expect(editor(page)).toBeFocused();
+  await page.evaluate((id) => {
+    const seen = { blurs: 0, moves: 0 };
+    Object.assign(window, { seen });
+    document.addEventListener("focusout", () => (seen.blurs += 1), true);
+    const element = document.querySelector(`[data-bmesh-row-id="${id}"]`)!;
+    new MutationObserver((records) => {
+      for (const { removedNodes } of records) {
+        for (const node of removedNodes) if (node.contains(element)) seen.moves += 1;
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  }, rowId);
+  /** Every row in the document stands where the order of the list says (what a screen reader reads). */
+  const outOfPlace = (): Promise<number> =>
+    viewport.evaluate((element) => {
+      const at = [...element.querySelectorAll("[aria-rowindex][data-bmesh-row-id]")].map((each) =>
+        Number(each.getAttribute("aria-rowindex")),
+      );
+      return at.filter((index, i) => i > 0 && index <= at[i - 1]!).length;
+    });
+  for (const steps of [
+    times(8, 200), // out above the window
+    times(16, -200), // back, and out below it
+    times(8, 200),
+    [2_000, -4_000, 4_000, -2_000], // from above to below in one jump, and back
+  ]) {
+    await scrollBy(page, steps);
+    expect(await outOfPlace()).toBe(0);
+    const seen = await page.evaluate(() => (window as unknown as { seen: unknown }).seen);
+    expect(seen).toEqual({ blurs: 0, moves: 0 });
+  }
+  await expect(editor(page)).toBeFocused();
+});
+
 test("T-ED-10 cut and paste between editors: the text of the editor, not the cells of the grid", async ({
   page,
 }) => {

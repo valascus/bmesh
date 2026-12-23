@@ -19,9 +19,9 @@ const sameRetained = <TRow,>(
  * expand, collapse or load. Rows with an open editor join in P12 (INV-20). Row elements are never
  * cached.
  *
- * The caller renders the retained row in the SAME keyed array as the window rows, so a row that
- * re-enters the window (or leaves it) is the same element: React moves it by key instead of
- * unmounting it, and DOM focus is never dropped to `<body>` on the way (INV-12).
+ * The caller renders the retained row in the SAME keyed array as the window rows, in the order of the
+ * list, so a row that re-enters the window (or leaves it) is the same element and stays where it is in
+ * the document: DOM focus is never dropped to `<body>` on the way (INV-12).
  */
 export const useRetainedRow = <TRow,>(
   api: GridApi<TRow>,
