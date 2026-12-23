@@ -1,6 +1,6 @@
 import type { SortClause } from "../adapter/query";
 import { getColumnValue, isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
-import { parseDecimal, rescaleMinor, MAX_DECIMAL_SCALE } from "./money";
+import { readDecimal, rescaleMinor, MAX_DECIMAL_SCALE } from "./money";
 
 /**
  * Column value model resolution (master plan §7.15, D-24, R-PRO-03). Each column role resolves to
@@ -57,8 +57,8 @@ const toSortKey = (value: unknown, decimal: boolean): SortKey => {
   if (value instanceof Date) return toSortKey(value.getTime(), decimal);
   if (typeof value === "string") {
     if (decimal) {
-      const parsed = parseDecimal(value);
-      if (parsed.ok) return rescaleMinor(parsed.value.minor, parsed.value.scale, MAX_DECIMAL_SCALE);
+      const parts = readDecimal(value);
+      if (parts) return rescaleMinor(parts.minor, parts.scale, MAX_DECIMAL_SCALE);
     }
     return value;
   }

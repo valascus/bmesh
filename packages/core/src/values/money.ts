@@ -1,4 +1,4 @@
-import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
+import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { DecimalString, DimensionedAggregate } from "../aggregates/aggregates";
 
 /**
@@ -25,6 +25,19 @@ const isScale = (scale: number): boolean =>
   Number.isInteger(scale) && scale >= 0 && scale <= MAX_DECIMAL_SCALE;
 
 /**
+ * A decimal string as minor units, by the rules of `parseDecimal`; undefined for anything else. The grid
+ * asks this one: only an app reads why a text is no decimal.
+ */
+export const readDecimal = (input: unknown): DecimalParts | undefined => {
+  const match = typeof input === "string" ? DECIMAL_PATTERN.exec(input.trim()) : null;
+  if (!match) return undefined;
+  const [, sign, whole = "", fraction = ""] = match;
+  if (fraction.length > MAX_DECIMAL_SCALE) return undefined;
+  const magnitude = BigInt(whole + fraction);
+  return { minor: sign ? -magnitude : magnitude, scale: fraction.length };
+};
+
+/**
  * Parses a decimal string into BigInt minor units (master plan §7.10, INV-10). The input must be a
  * string of the form `-?digits(.digits)?` with at most 10 fractional digits; surrounding
  * whitespace is ignored. JS numbers ("floats"), exponent notation, separators and other garbage
@@ -33,32 +46,24 @@ const isScale = (scale: number): boolean =>
  */
 export function parseDecimal(input: unknown, scale?: number): AdapterResult<DecimalParts> {
   if (typeof input !== "string") {
-    return err(
-      gridError(
-        "validation",
-        `Expected a decimal string, got ${typeof input === "number" ? "a JS number (floats are not exact)" : typeof input}.`,
-      ),
+    return invalid(
+      `Expected a decimal string, got ${typeof input === "number" ? "a JS number (floats are not exact)" : typeof input}.`,
     );
   }
   if (scale !== undefined && !isScale(scale)) {
-    return err(gridError("validation", `Scale must be an integer from 0 to ${MAX_DECIMAL_SCALE}.`));
+    return invalid(`Scale must be an integer from 0 to ${MAX_DECIMAL_SCALE}.`);
   }
-  const match = DECIMAL_PATTERN.exec(input.trim());
-  if (!match) {
-    return err(gridError("validation", `"${input}" is not a decimal string.`));
-  }
-  const [, sign, whole = "0", fraction = ""] = match;
-  if (fraction.length > MAX_DECIMAL_SCALE) {
-    return err(
-      gridError("validation", `"${input}" has more than ${MAX_DECIMAL_SCALE} decimal places.`),
+  const parts = readDecimal(input);
+  if (!parts) {
+    return invalid(
+      DECIMAL_PATTERN.test(input.trim())
+        ? `"${input}" has more than ${MAX_DECIMAL_SCALE} decimal places.`
+        : `"${input}" is not a decimal string.`,
     );
   }
-  if (scale !== undefined && fraction.length > scale) {
-    return err(gridError("validation", `"${input}" has more than ${scale} decimal places.`));
-  }
-  const targetScale = scale ?? fraction.length;
-  const magnitude = BigInt(whole + fraction.padEnd(targetScale, "0"));
-  return ok({ minor: sign ? -magnitude : magnitude, scale: targetScale });
+  if (scale === undefined) return ok(parts);
+  if (parts.scale > scale) return invalid(`"${input}" has more than ${scale} decimal places.`);
+  return ok({ minor: rescaleMinor(parts.minor, parts.scale, scale), scale });
 }
 
 const AMOUNT_PATTERN = /^([+-]?)(\d*)\.?(\d*)(?:e([+-]?\d{1,3}))?$/i;
@@ -171,10 +176,10 @@ export function formatMoney(
   options: FormatMoneyOptions,
 ): string {
   if (value == null || value.trim() === "") return EMPTY_MONEY;
-  const parsed = parseDecimal(value);
-  if (!parsed.ok) return value;
+  const parts = readDecimal(value);
+  if (!parts) return value;
   const scale = options.scale ?? currencyScale(options.currency, options.scales);
-  const minor = rescaleMinor(parsed.value.minor, parsed.value.scale, scale);
+  const minor = rescaleMinor(parts.minor, parts.scale, scale);
   return formatMinor(minor, scale, options.locale);
 }
 
