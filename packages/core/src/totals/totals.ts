@@ -185,12 +185,7 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
     clear({ status: "unavailable" });
   };
   /** Rows of the query are on screen, and none that the server has yet are kept from it. */
-  const isShown = (): boolean => {
-    const { queryState } = store.getSnapshot();
-    return (
-      queryState.kind === "success" && queryState.viewQueryKey === query.rowKey() && !isStale()
-    );
-  };
+  const isShown = (): boolean => store.getSnapshot().queryState.kind === "success" && !isStale();
   const land = (key: string, response: GetRowsResponse<TRow>, isLast: boolean): void => {
     const { aggregates = {}, totalCount } = response;
     const given = clauses.filter(({ as }) => aggregates[as] !== undefined);

@@ -26,9 +26,9 @@ export const paymentColumns: readonly ColumnDef<Payment>[] = [
   { id: "id", field: "id", type: "string" },
   { id: "account", field: "account", type: "string" },
   { id: "currency", field: "currency", type: "string" },
-  { id: "amount", field: "amount", type: "money" },
-  { id: "fee", field: "fee", type: "money" },
-] as ColumnDef<Payment>[];
+  { id: "amount", field: "amount", type: "currency", currency: "GBP" },
+  { id: "fee", field: "fee", type: "currency", currency: "GBP" },
+];
 
 export const payment = (id: string, over: Partial<Payment> = {}): Payment => ({
   id,
@@ -139,6 +139,11 @@ export class PaymentServer {
   }
   insert(row: Payment, index = 0): void {
     this.write([...this.rows.slice(0, index), row, ...this.rows.slice(index)]);
+  }
+  move(id: string, to: number): void {
+    const row = this.rows.find((own) => own.id === id)!;
+    const others = this.rows.filter((own) => own !== row);
+    this.write([...others.slice(0, to), row, ...others.slice(to)]);
   }
   remove(id: string): void {
     this.write(this.rows.filter((row) => row.id !== id));

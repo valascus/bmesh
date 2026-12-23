@@ -195,7 +195,13 @@ describe("totals of all rows that match", () => {
   it("T-AG-10 a computed column: summed while hidden, and showing one asks for no totals", async () => {
     const columns = [
       ...paymentColumns,
-      { id: "net", field: "net", type: "money", source: { kind: "computed", expression: "net" } },
+      {
+        id: "net",
+        field: "net",
+        type: "currency",
+        currency: "GBP",
+        source: { kind: "computed", expression: "net" },
+      },
       { id: "word", field: "word", type: "string", source: { kind: "computed", expression: "w" } },
     ] as unknown as ColumnDef<Payment>[];
     const adapter = new InMemoryAdapter<Payment>({
@@ -395,6 +401,29 @@ describe("T-AG-09 live changes", () => {
     h.grid.destroy();
   });
 
+  it("an answer from before a change is shown as old, until the next one", async () => {
+    const h = await openPayments(rows);
+    h.grid.refresh();
+    await h.settle(50);
+    h.server.set("a", { amount: "20.10" });
+    await h.settle(TOTALS_MS);
+    expect(h.state().status).toBe("loading");
+    await h.settle();
+    expect(h.state().status).toBe("ready");
+    expect(h.sums()).toBe("EUR 5.00,GBP 19.90,JPY 1200");
+    h.grid.destroy();
+  });
+
+  it("rows that only change places ask for nothing", async () => {
+    const h = await openPayments(rows);
+    h.asked();
+    h.server.move("a", 3);
+    await h.settle();
+    expect(h.grid.getSnapshot().rows[3]!.rowId).toBe("a");
+    expect(h.asked()).toBe(0);
+    h.grid.destroy();
+  });
+
   it("a stream of changes asks at most twice a second, moves on, and ends", async () => {
     const h = await openPayments(rows);
     h.asked();
@@ -487,6 +516,26 @@ describe("T-AG-09 live changes", () => {
     await h.settle();
     expect(h.state().status).toBe("ready");
     expect(h.sums()).toBe("EUR 5.00,GBP 19.90,JPY 1200");
+    h.grid.destroy();
+  });
+
+  it("trying again while changes wait: no request whose answer could not be shown", async () => {
+    const h = await openPayments(rows, held);
+    h.server.failTotals = true;
+    h.grid.setFilter(inAccount("A"));
+    await h.settle();
+    h.server.failTotals = false;
+    h.server.set("a", { amount: "20.10" });
+    await h.settle();
+    expect(h.state().status).toBe("error");
+    h.asked();
+    h.grid.retry();
+    await h.settle();
+    expect(h.asked()).toBe(0);
+    expect(h.state().status).toBe("unavailable");
+    void h.grid.applyPending();
+    await h.settle();
+    expect(h.sums()).toBe("GBP 20.10,JPY 1200");
     h.grid.destroy();
   });
 

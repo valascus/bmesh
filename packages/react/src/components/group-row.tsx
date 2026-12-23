@@ -224,7 +224,7 @@ const GroupRowImpl = <TRow,>({
       const place = placeById.get(id);
       const value = aggregates[id];
       if (place === undefined || place === first || value === null || value === undefined) continue;
-      cells.push({ place, content: aggregateText(value) });
+      cells.push({ place, content: api._totalText?.(value) ?? aggregateText(value) });
     }
     if (cells.length > 1) cells.sort((a, b) => a.place.index - b.place.index);
     content = (

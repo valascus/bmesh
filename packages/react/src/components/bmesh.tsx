@@ -72,10 +72,12 @@ const BMeshComposed = <TRow,>({
       <BMeshParts.Grid {...gridAria}>
         <BMeshParts.Header<TRow> {...headerProps} />
         <BMeshParts.Body<TRow> {...definedBodyProps} />
-        {footer === undefined ? null : typeof footer === "function" ? (
+        {typeof footer === "string" ? (
+          <BMeshParts.Footer<TRow> mode={footer} />
+        ) : typeof footer === "function" ? (
           <BMeshParts.Footer<TRow> renderFooter={footer} />
         ) : (
-          <BMeshParts.Footer<TRow> mode={footer} />
+          footer
         )}
       </BMeshParts.Grid>
       {overlay === undefined ? null : <BMeshParts.Overlay>{overlay}</BMeshParts.Overlay>}

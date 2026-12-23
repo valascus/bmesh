@@ -61,7 +61,7 @@ describe("BMesh slots", () => {
       </>,
     );
 
-    expect(screen.getByRole("status").textContent).toBe("No rows match.");
+    expect(screen.getByRole("status").textContent).toBe("No rows yet.");
   });
 
   it("uses consumer-provided slots before defaults", () => {

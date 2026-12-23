@@ -40,7 +40,7 @@ import {
  * - controlled by value (compared structurally; an equal value does nothing, a changed one is
  *   applied in place): `density`, `look`, `live`, `totals`, `selectionPolicy`, and the scalar
  *   members of `interaction`. While supplied, the setter returns `validation`/`controlled-option`.
- *   Of `live` (`deferredLive()`) only `mode` can change later.
+ *   Of `live` (`deferredLive()`) only `mode` can change later, of `totals` (`totals()`) what it sums.
  */
 export type UseGridApiOptions<TRow> = Omit<
   CreateGridOptions<TRow>,
@@ -141,8 +141,6 @@ const splitOptions = <TRow>(options: UseGridApiOptions<TRow>) => {
     enabled,
     density,
     look,
-    live,
-    totals,
     selectionPolicy,
     interaction,
     clock,
@@ -159,8 +157,6 @@ const splitOptions = <TRow>(options: UseGridApiOptions<TRow>) => {
   const channel: GridOptionValues<TRow> = {
     density,
     look,
-    live,
-    totals,
     selectionPolicy,
     interaction,
     clock,
@@ -180,10 +176,8 @@ const viewStateKey = <TRow>({ viewState }: UseGridApiOptions<TRow>): string =>
 const createHolder = <TRow>(options: UseGridApiOptions<TRow>): GridHolder<TRow> => {
   const { gridOptions, channel } = splitOptions(options);
   // Side-effect free (INV-2): the grid is started by the layout effect, never during render.
-  const { live } = channel;
   const api = createGrid<TRow>({
     ...gridOptions,
-    ...(live && { live }),
     // Also for `selection: undefined`: a grid of this hook always selects.
     selection: gridOptions.selection ?? scopedSelection(options.selectionPolicy),
     enabled: false,
@@ -253,6 +247,12 @@ const syncChannelOptions = <TRow>(
   for (const name of LATEST_REF_OPTIONS) latest[name] = options[name];
   channel.setLatest(latest as never);
   if (options.live) api.setLiveMode(options.live.mode, true);
+  if (options.totals) {
+    const result = api.setTotals(options.totals.spec, true);
+    if (!result.ok && typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
+      warnOnce(holder, "totals", result.error.message);
+    }
+  }
 };
 
 /** Applies `columns` in place unless they equal (shallowly) what the grid already has. */
