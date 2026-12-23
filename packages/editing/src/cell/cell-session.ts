@@ -849,6 +849,7 @@ export const createEditSession = <TRow>(
   };
   /** The grid runs, and the session listens: what was answered before is looked after now. */
   const resume = (): void => {
+    leaving.clear(); // the list is read again; nobody told whether the row came back meanwhile
     for (const cell of cells.values()) {
       // What was handed over in the last frame before a stop never got to the grid.
       if (ledger.isQueued(cell.rowId)) doubted.add(cell.rowId);
@@ -1554,7 +1555,7 @@ export const createEditSession = <TRow>(
       if (isDeferred() && isOnScreen(rowId)) leaving.add(rowId);
       else rowRemoved(rowId);
     }
-    return passed;
+    return isDeferred() ? passed.map((patch) => ledger.withSaved(patch)) : passed;
   };
   /** The save on its way that this patch can be the echo of: its answer hands the row over (A). */
   const echoed = (

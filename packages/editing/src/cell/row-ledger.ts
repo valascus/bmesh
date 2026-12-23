@@ -69,6 +69,12 @@ export interface RowLedger<TRow> {
    * is on its way: it is an echo.
    */
   isEcho(patch: LivePatch<TRow>, own: string | undefined): boolean;
+  /**
+   * While live changes wait the grid shows `previousValue` until the user applies. That of a late echo is
+   * the value from before the save, and it can come while the row is not loaded, so that `isEcho` cannot
+   * tell: here it gets what the save told. When nothing else is new in it, it is the save's own.
+   */
+  withSaved(patch: LivePatch<TRow>): LivePatch<TRow>;
   /** A patch of the adapter, that goes to the grid unless it `isEcho`; returns what it puts in doubt. */
   patch(patch: LivePatch<TRow>, isEcho: boolean): Disputed;
   /**
@@ -199,6 +205,26 @@ export const createRowLedger = <TRow>(
         const last = said.get(field);
         return own !== undefined || (last !== undefined && isSame(field, last.value, value));
       });
+    },
+    withSaved(patch) {
+      if (patch.kind !== "cell-update" && patch.kind !== "row-update") return patch;
+      const record = records.get(patch.rowId);
+      const isTold = ([field, value]: [string, unknown]): boolean =>
+        [record?.told.get(field), record?.said.get(field)].every(
+          (each) => each !== undefined && isSame(field, each.value, value),
+        );
+      if (patch.kind === "cell-update") {
+        if (!isTold([patch.field, patch.value])) return patch;
+        return { ...patch, previousValue: patch.value, origin: "save" };
+      }
+      const values = Object.entries(patch.row as Fields);
+      const saved = values.filter(isTold);
+      if (saved.length === 0) return patch;
+      const previousRow = { ...patch.previousRow, ...Object.fromEntries(saved) } as TRow;
+      const isNews = values.some(
+        ([field, value]) => !sameValue((previousRow as Fields)[field], value),
+      );
+      return { ...patch, previousRow, ...(isNews ? {} : { origin: "save" as const }) };
     },
     patch(patch, isEcho) {
       if (patch.kind === "group-update" || patch.kind === "row-move") return NONE;

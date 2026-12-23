@@ -358,8 +358,10 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
           .filter(({ at }) => at >= Math.max(own.get(key) ?? 0, told.get(key) ?? 0))
           .map(({ value }) => value),
       ],
+      // At rest the rows of the next publication count: a row that just left is not saved unseen.
       isVisible:
-        isVisible(rowId) &&
+        (h.api._displayRows().indexOf(rowId) !== undefined ||
+          (isVisible(rowId) && !/^(success|error)$/.test(h.api.getSnapshot().queryState.kind))) &&
         h.api.getSnapshot().columnLayout.visibleMain.some(({ id }) => id === key.split(".")[1]),
     };
   };
@@ -1082,6 +1084,7 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
         h.api.stop();
       } else {
         log.push("start");
+        leaving.clear(); // the list is read again, and may have the row
         h.api.start();
       }
     },

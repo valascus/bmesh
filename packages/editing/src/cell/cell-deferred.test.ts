@@ -112,6 +112,68 @@ describe("a save while live changes wait", () => {
     }
   });
 
+  it("T-ED-11 an echo that comes while another query loads does not bring the old value back", async () => {
+    for (const isWhole of [false, true]) {
+      const h = await mount();
+      h.server.stream = false;
+      save(h, "r1", "amount", "50");
+      const previousRow = h.server.rows[1]!;
+      const row = h.saves[0]!.handle();
+      h.saves[0]!.answer(row);
+      await h.settle();
+      const show = (value: string): void =>
+        void h.api.setFilter({
+          kind: "predicate",
+          predicate: { field: "status", op: Operator.Eq, value },
+        } as never);
+      show("matched");
+      await h.settle();
+      h.holdReads = true;
+      show("open");
+      await h.settle();
+      expect(h.api.getRow("r1")).toBeUndefined();
+      h.emit([
+        isWhole
+          ? { kind: "row-update", rowId: "r1", row, previousRow }
+          : {
+              kind: "cell-update",
+              rowId: "r1",
+              field: "amount",
+              value: "50",
+              previousValue: "2.00",
+            },
+      ]);
+      h.holdReads = false;
+      while (h.reads.length > 0) h.reads[0]!.answer();
+      await h.settle();
+      expect({ isWhole, amount: h.api.getRow("r1")?.amount, ...live(h) }).toEqual({
+        isWhole,
+        amount: "50",
+        stale: false,
+        pendingCount: 0,
+      });
+    }
+  });
+
+  it("T-ED-16 a row that was deleted, and came back while the grid was stopped, is not removed", async () => {
+    const h = await mount();
+    const row = h.server.rows[1]!;
+    h.server.rows.splice(1, 1);
+    h.emit([{ kind: "row-delete", rowId: "r1", row, index: 1 }]);
+    await h.settle();
+    h.api.stop();
+    h.server.rows.splice(1, 0, row);
+    h.api.start();
+    await h.settle();
+    h.edit("r1", "amount", "9");
+    h.api.setFilter({
+      kind: "predicate",
+      predicate: { field: "status", op: Operator.Eq, value: "matched" },
+    } as never);
+    await h.settle();
+    expect(h.session.getEditing().map(({ error }) => error)).toEqual([undefined]);
+  });
+
   it("T-ED-13 a change of the cell from before the save is over; one from after it goes over it with the apply", async () => {
     // Known order: it waits already when the user saves, and the answer has the user's value.
     const h = await mount();
