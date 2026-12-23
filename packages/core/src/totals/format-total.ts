@@ -1,4 +1,6 @@
 import type { AggregateValue } from "../aggregates/aggregates";
+import type { BMeshMessages } from "../i18n/messages";
+import { formatGridMessage } from "../i18n/resolve-message";
 import {
   compareDimensions,
   currencyScale,
@@ -79,3 +81,17 @@ export const formatTotal = (
         : text;
     });
 };
+
+/** @internal {@link formatTotal} with the texts of the grid. */
+export const formatTotalIn = (
+  messages: BMeshMessages | undefined,
+  total: AggregateValue,
+  locale = "en-US",
+  showCode = false,
+): readonly string[] =>
+  formatTotal(total, {
+    locale,
+    emptyLabel: formatGridMessage(messages, "bmesh.group.empty", locale),
+    unknownLabel: formatGridMessage(messages, "totals.unknown", locale),
+    showCode,
+  });

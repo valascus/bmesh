@@ -601,6 +601,6 @@ export type {
 export type { ChildRowsOptions } from "./rows/child-rows";
 export type { ChildRowsApi, ChildRowsModel, ChildRowsState } from "./rows/child-rows-model";
 export { totals } from "./totals/totals";
-export { formatTotal } from "./totals/format-total";
+export { formatTotal, formatTotalIn } from "./totals/format-total";
 export type { FormatTotalOptions } from "./totals/format-total";
 export type { TotalsApi, TotalsModel, TotalsSpec, TotalsState } from "./totals/totals-model";

@@ -29,12 +29,11 @@ import { valueOrThrow } from "../grid/grid-config-error";
 import { definedProps } from "../grid/internal/defined-props";
 import { createTaskScope } from "../grid/internal/task-scope";
 import { deepValueEquals } from "../grid/state-codec";
-import { formatGridMessage } from "../i18n/resolve-message";
 import { namesField } from "../live/names-field";
 import type { LivePatch } from "../live/patch";
 import { canonicalQueryKey } from "../query/canonical-key";
 import { programmaticFilterFieldIds } from "../query/state-refs";
-import { formatTotal, markUnknown } from "./format-total";
+import { formatTotalIn, markUnknown } from "./format-total";
 import type { TotalsDeps, TotalsModel, TotalsSpec, TotalsState } from "./totals-model";
 
 /** One query is summed at most this often, whatever happens. */
@@ -513,13 +512,8 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
       const others = query.committed().aggregations ?? [];
       const isOwn = ({ as }: AggregationClause<TRow>): boolean => as === columnId;
       if (!clauses.some(isOwn) || others.some(isOwn)) return undefined;
-      const { locale = "en-US", messages } = store.getSnapshot();
-      return formatTotal(value, {
-        locale,
-        emptyLabel: formatGridMessage(messages, "bmesh.group.empty", locale),
-        unknownLabel: formatGridMessage(messages, "totals.unknown", locale),
-        showCode: true,
-      }).join(", ");
+      const { locale, messages } = store.getSnapshot();
+      return formatTotalIn(messages, value, locale, true).join(", ");
     },
   } satisfies Partial<TotalsDeps<TRow>["api"]>);
 
