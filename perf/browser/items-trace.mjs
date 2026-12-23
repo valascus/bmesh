@@ -3,7 +3,7 @@
  *
  *   cd apps/examples && OTHER_GRID_ROOT=none bun x vite build --config vite.perf.config.ts --minify false
  *   node perf/browser/items-trace.mjs --dirs new=apps/examples/dist-perf[,base=<other build>] \
- *     [--do down,sideways,tick,all,mount] [--rounds 5] [--turn 1] [--no-floor | --only-floor] [--profile down] [--out file.json]
+ *     [--do down,sideways,tick,all,mount] [--rounds 5] [--turn 1] [--width 1440] [--no-floor | --only-floor] [--profile down] [--out file.json]
  *
  * Counts as scroll-trace.mjs does: CPU ms of the main thread per frame, by kind of work. A tick, a select-all
  * and a mount take more than one frame, and are counted from the act to the paint that shows it.
@@ -35,6 +35,8 @@ const ACTS = opt("do", "down,sideways,tick,all,mount").split(",");
 const TURN = Number(opt("turn", 1));
 const ROUNDS = Number(opt("rounds", 5));
 const THROTTLE = Number(opt("throttle", 4));
+/** At 1920 px all columns of the page fit, and nothing scrolls sideways. */
+const WIDTH = Number(opt("width", 1440));
 const FRAMES = { down: 60, sideways: 56, tick: 8, all: 8, mount: 3 };
 const hasFloor = !argv.includes("--no-floor");
 /** For what a rule of CSS costs the browser, with `?css=` pages. */
@@ -199,7 +201,7 @@ const browser = await chromium.launch();
 let shown = 0;
 /** An empty page; `show` puts the page of a build into a frame of it, in the place of the one before. */
 const open = async () => {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const context = await browser.newContext({ viewport: { width: WIDTH, height: 900 } });
   const page = await context.newPage();
   await page.route(`${origin}/`, (route) =>
     route.fulfill({
