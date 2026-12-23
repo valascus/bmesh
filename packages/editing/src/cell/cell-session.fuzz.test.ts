@@ -179,6 +179,8 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
   const own = new Map<string, number>();
   const told = new Map<string, number>();
   const answered = new Map<string, number>();
+  /** Since the last frame: core reads the rows again, and drops the patches of that frame. */
+  let isInvalidated = false;
   /** Patches that wait until the user applies them. */
   let waitingTold: [string, number][] = [];
   /** What becomes of the edits of a row whose delete waits. */
@@ -507,7 +509,11 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
         reach("a late patch after the answer");
       }
       // About a query that was undone: core reads again instead of taking the value.
-      if (isOtherQuery()) return;
+      if (isInvalidated || isOtherQuery()) {
+        isInvalidated = true;
+        arriving = []; // and what is in the queue with it
+        return;
+      }
       const isLoading = h.api.getSnapshot().queryState.kind !== "success";
       if (isLoading && (churned.has(row.id) || gone.has(row.id))) return;
       if (h.api.getRow(row.id) === undefined || h.api.status !== "running") return;
@@ -1099,6 +1105,7 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
     else h.scheduler.tick();
     log.push(isAll ? "settle" : "frame");
     churned.clear();
+    isInvalidated = false;
     if (!now) return;
     arriving = arriving.filter((entry) => !patches.includes(entry));
     for (const [key, at] of patches) told.set(key, Math.max(told.get(key) ?? 0, at));

@@ -605,6 +605,9 @@ export const createEditSession = <TRow>(
     const row = api.getRow(cell.rowId) ?? cell.row;
     return cell.saved ? cell.saved.value : row && valueIn(cell, row);
   };
+  /** Listed, or still on screen from the query before. */
+  const isOnScreen = (rowId: string): boolean =>
+    isShown(rowId) || api.getSnapshot().rowIdByIndex.includes(rowId);
   /** Live changes wait until the user applies them: until then the list stays as it is. */
   const isDeferred = (): boolean => api.getSnapshot().live?.mode === "defer";
 
@@ -642,6 +645,7 @@ export const createEditSession = <TRow>(
     own: ReadonlySet<PropertyKey>,
     since = ledger.tick(),
   ): void => {
+    if (!channel.isConnected()) return; // a doubt then, that is read when the grid starts
     // What the grid has: it reads from the difference which fields changed (counts, matches).
     const previousRow = (api.getRow(rowId) ?? row) as Record<string, unknown>;
     const fields = Object.entries(row).filter(
@@ -1548,7 +1552,7 @@ export const createEditSession = <TRow>(
     });
     // A delete that waits is not in the list yet: see `published`.
     for (const rowId of removed) {
-      if (isDeferred() && isShown(rowId)) leaving.add(rowId);
+      if (isDeferred() && isOnScreen(rowId)) leaving.add(rowId);
       else rowRemoved(rowId);
     }
     return passed;
@@ -1613,7 +1617,7 @@ export const createEditSession = <TRow>(
     for (const cell of cells.values()) settleCell(cell);
     if (!isAtRest()) return;
     for (const rowId of leaving) {
-      if (isShown(rowId)) continue;
+      if (isOnScreen(rowId)) continue;
       leaving.delete(rowId);
       rowRemoved(rowId);
     }

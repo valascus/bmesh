@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { gridError, Operator, type LivePatch } from "@bmesh/core";
 import {
   flush,
+  itemColumns,
   mountCells,
   type CellHarness,
   type HarnessOptions,
@@ -192,6 +193,31 @@ describe("a save while live changes wait", () => {
     expect(ids(h)).toBe("r0,r2,r3,r4");
     expect(h.session.getEditing()).toEqual([]);
   });
+});
+
+it("T-ED-11 grouped: an echo after a save that was answered while the grid was stopped is passed on", async () => {
+  const h = await mountCells({
+    rows: 3,
+    live: true,
+    columns: [...itemColumns, { ...itemColumns[2]!, id: "payable" }],
+  });
+  h.api.setGroupBy([{ field: "status" }] as never);
+  h.api.expandAllGroups();
+  await h.settle();
+  h.server.stream = false;
+  save(h, "r1", "amount", "50");
+  h.saves[0]!.handle();
+  h.api.stop();
+  h.saves[0]!.answer();
+  await h.settle();
+  h.failReads = true; // only the patch tells
+  h.api.start();
+  await h.settle();
+  h.emit([
+    { kind: "cell-update", rowId: "r1", field: "amount", value: "50", previousValue: "2.00" },
+  ]);
+  await h.settle();
+  expect(h.shown("r1", "payable")).toBe("50");
 });
 
 describe("the user applies while an editor is open", () => {
