@@ -1,7 +1,7 @@
 name: CI
 
-# Every part runs on its own runner and at the same time as the others. The browser suite has 593 tests
-# (500 in Chromium, 93 in Firefox) of about 5 s each on a laptop; the numbers of parts aim at 5 to 10
+# Every part runs on its own runner and at the same time as the others. The browser suite has about 600
+# tests (500 in Chromium, 90 in Firefox) of about 5 s each on a laptop; the numbers of parts aim at 5 to 10
 # minutes for each. The bundle gates (PF-BUNDLE*), the @perf specs and the timings are in perf.yml.
 # T-DOC-01 (every export has a page) is a unit test, so it runs in one of the unit parts.
 

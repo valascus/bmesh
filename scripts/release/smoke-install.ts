@@ -4,6 +4,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
@@ -23,6 +24,7 @@ import { runOrThrow } from "./run-command.ts";
  *
  *   --oldest           the lowest version of each peer that the ranges allow, instead of the newest
  *   --tarballs <dir>   the tarballs of this folder, instead of packing the workspace
+ *   --keep             leaves the project there; after a failure it always stays
  */
 
 /** Style sheets only: its module is empty on purpose. */
@@ -208,6 +210,9 @@ const main = async (): Promise<void> => {
   process.stdout.write(
     `install smoke OK: ${entries.modules.length} modules with types, ${entries.styles.length} style sheets, ${oldest ? "oldest" : "newest"} peers\n`,
   );
+  if (!process.argv.includes("--keep")) {
+    rmSync(workdir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
 };
 
 if (import.meta.main) await main();
