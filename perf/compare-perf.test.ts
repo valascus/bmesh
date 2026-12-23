@@ -1,13 +1,17 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { PERF_BUDGETS, budgetById, type PerfBudget } from "./budgets.ts";
 import {
+  buildsIn,
   budgetsInForce,
   bundleBaselineMetrics,
   comparePerf,
   formatTable,
   parseArgs,
 } from "./compare-perf.ts";
-import type { MetricEntry, PerfSnapshot } from "./metrics.ts";
+import { extractMetrics, type MetricEntry, type PerfSnapshot } from "./metrics.ts";
 
 const measured = (values: Record<string, number>): MetricEntry => ({
   status: "measured",
@@ -111,11 +115,31 @@ describe("budgets data", () => {
     });
   });
 
-  it("PF-MOUNT has a regression gate and no absolute limit until the lock rule runs", () => {
+  it("PF-MOUNT has a regression gate, and the limits of council r8 (Z2) on a quiet computer", () => {
     const mount = budgetById("PF-MOUNT")!;
     expect(mount.gating).toBe(true);
     expect(mount.regressionKey).toBe("ms");
-    expect(mount.limits).toEqual({});
+    expect(mount.limits).toEqual({ ms: 100, toFirstRowsCommitMs: 60 });
+  });
+
+  it("the timing budgets are the ones that need a quiet computer", () => {
+    const quiet = PERF_BUDGETS.filter((budget) => budget.quietGate).map((budget) => budget.id);
+    expect(quiet.sort()).toEqual(
+      ["PF-SCROLL", "PF-HSCROLL", "PF-FOCUS", "PF-SELECT", "PF-GROUP", "PF-MOUNT"].sort(),
+    );
+  });
+
+  it("holds the opening of a group with rows to council r8 (Z1), and no time to paint of PF-SELECT", () => {
+    expect(budgetById("PF-GROUP")!.limits).toEqual({
+      groupsExpandWorkMs: 16,
+      groupsCollapseWorkMs: 16,
+      rowsExpandWorkMs: 60,
+      rowsExpandOverReference: 1.15,
+      rowsCollapseOverFloor: 2,
+      cellsLeftOut: 0,
+    });
+    expect(budgetById("PF-SELECT")!.limits).toEqual({ scriptingMs: 4, selectAllScriptingMs: 4 });
+    expect(budgetById("PF-SELECT")!.regressionKey).toBeNull();
   });
 
   it("pins the P1 fetch counts exactly", () => {
@@ -284,6 +308,95 @@ describe("exact counts (10.4)", () => {
   });
 });
 
+describe("--quiet", () => {
+  const quietBudgets: readonly PerfBudget[] = [
+    { ...budgets[1]!, id: "PF-QUIET", limits: { p95: 10, p50: 5 }, quietGate: true },
+    { ...budgets[0]!, id: "PF-BOTH", limits: { p95: 10 }, quietGate: true },
+  ];
+  const run = (current: Record<string, Record<string, number>>, quiet: boolean) =>
+    comparePerf(
+      snapshot({ "PF-BOTH": measured({ p95: 11 }) }),
+      Object.fromEntries(Object.entries(current).map(([id, values]) => [id, measured(values)])),
+      { maxRegression: 0.15, budgets: quietBudgets, quiet },
+    );
+  const good = { "PF-QUIET": { p95: 9, p50: 4 }, "PF-BOTH": { p95: 9 } };
+
+  it("passes when every limit has a number and is met", () => {
+    const result = run(good, true);
+    expect(result.failures).toEqual([]);
+    expect(result.rows.map((row) => row.gate)).toEqual(["gating", "gating"]);
+  });
+
+  it("makes the limits binding, and without it they warn", () => {
+    const slow = { ...good, "PF-QUIET": { p95: 12, p50: 4 } };
+    expect(run(slow, true).failures).toEqual(["PF-QUIET: p95 12 exceeds budget 10"]);
+    const loud = run(slow, false);
+    expect(loud.failures).toEqual([]);
+    expect(loud.warnings).toEqual(["PF-QUIET: p95 12 exceeds budget 10"]);
+    expect(loud.rows[0]).toMatchObject({ gate: "quiet only", status: "warn" });
+  });
+
+  it("fails on a missing number and on a missing metric, only with the flag", () => {
+    const gaps = { "PF-QUIET": { p95: 9 }, "PF-BOTH": { p95: 9 } };
+    expect(run(gaps, true).failures).toEqual(["PF-QUIET: p50 was not measured (limit 5)"]);
+    expect(run(gaps, false).failures).toEqual([]);
+    const { "PF-QUIET": _, ...without } = good;
+    expect(run(without, true).failures).toEqual(["PF-QUIET: gating metric has no current data"]);
+    expect(run(without, false).failures).toEqual([]);
+  });
+
+  it("keeps the regression check of a gating budget without the flag, and warns of its limit", () => {
+    const over = run({ ...good, "PF-BOTH": { p95: 12 } }, false);
+    expect(over.failures).toEqual([]);
+    expect(over.warnings).toEqual(["PF-BOTH: p95 12 exceeds budget 10"]);
+    expect(over.rows[1]).toMatchObject({ gate: "regression", status: "warn" });
+    const worse = run({ ...good, "PF-BOTH": { p95: 13 } }, false);
+    expect(worse.failures).toEqual([expect.stringContaining("p95 regressed +18.18%")]);
+    expect(worse.rows[1]?.status).toBe("REGRESSION");
+  });
+});
+
+describe("PF-GROUP from a grouped run", () => {
+  const extract = (grouped: unknown) => {
+    const dir = mkdtempSync(join(tmpdir(), "bmesh-group-"));
+    try {
+      writeFileSync(join(dir, "browser-finance-split-grouped.json"), JSON.stringify(grouped));
+      const entry = extractMetrics(dir)["PF-GROUP"]!;
+      if (entry.status !== "measured") throw new Error("not measured");
+      return entry;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const groupsOfRows = {
+    expand: { workMs: 48, cells: 351 },
+    collapse: { workMs: 20, cells: 0 },
+    floor: { workMs: 20, cells: 351 },
+  };
+
+  it("compares with the reference build that the council named, and with no other", () => {
+    const of = (commit: string) =>
+      extract({ group: { groupsOfRows }, reference: { commit, rowsExpandWorkMs: 40 } }).values;
+    expect(of("d8fbb8ddb56959629758bd760681d6c835e26454").rowsExpandOverReference).toBe(1.2);
+    expect(of("9b2cba4").rowsExpandOverReference).toBeUndefined();
+    expect(extract({ group: { groupsOfRows } }).values.rowsExpandOverReference).toBeUndefined();
+  });
+
+  it("reports the floor, its ratio with the target, and the cells", () => {
+    const { values, flags } = extract({ group: { groupsOfRows } });
+    expect(values).toMatchObject({ rowsExpandOverFloor: 2.4, floorWorkMs: 20, cells: 351 });
+    expect(values).toMatchObject({ rowsCollapseOverFloor: 1, cellsLeftOut: 0 });
+    expect(flags).toEqual(["rows-open-above-2x-floor-target"]);
+  });
+
+  it("takes the ratio of the rounds when a quiet run has it", () => {
+    const overFloor = { expand: 1.9, collapse: 0.9 };
+    const { values, flags } = extract({ group: { groupsOfRows, overFloor } });
+    expect(values).toMatchObject({ rowsExpandOverFloor: 1.9, rowsCollapseOverFloor: 0.9 });
+    expect(flags).toBeUndefined();
+  });
+});
+
 describe("parseArgs", () => {
   it("parses the documented CLI flags", () => {
     expect(
@@ -293,6 +406,11 @@ describe("parseArgs", () => {
       bundleBaseline: "perf/bundle-baseline.json",
       current: "res",
       maxRegression: 0.2,
+      quiet: false,
+    });
+    expect(parseArgs(["--quiet", "--current", "res"])).toMatchObject({
+      quiet: true,
+      current: "res",
     });
   });
 
@@ -327,12 +445,25 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
     expect(run({ bCoreOnlyGzipBytes: 44_880, aTypicalGzipBytes: 83_640 }).failures).toEqual([]);
   });
 
-  it("fails a product page over its cap of 117 KB (council r7, X3)", () => {
+  it("fails a product page over its ceiling of 129 KB (council r8, Z3)", () => {
     const ok = { bCoreOnlyGzipBytes: 44_000, aTypicalGzipBytes: 82_000 };
-    expect(run(ok, 2_400, 130, 117 * 1024).failures).toEqual([]);
-    const { failures } = run(ok, 2_400, 130, 117 * 1024 + 1);
+    expect(run(ok, 2_400, 130, 129 * 1024).failures).toEqual([]);
+    const { failures } = run(ok, 2_400, 130, 129 * 1024 + 1);
     expect(failures).toHaveLength(1);
     expect(failures[0]).toContain("productPageGzipBytes");
+  });
+
+  it("holds search and live updates of the page to 3% over what the council measured (r8, Z3)", () => {
+    const part = (values: Record<string, number>) =>
+      comparePerf(
+        bundleBaseline,
+        { "PF-BUNDLE-PAGE": measured({ productPageGzipBytes: 130_000, ...values }) },
+        { maxRegression: 0.15, budgets: [budgetById("PF-BUNDLE-PAGE")!] },
+      );
+    expect(part({ search: 3_796, "live-updates": 7_383, "saved-views": 9_999 }).failures).toEqual(
+      [],
+    );
+    expect(part({ search: 3_797, "live-updates": 7_384 }).failures).toHaveLength(2);
   });
 
   it("fails a PR that adds more than 2% over the baseline", () => {
@@ -395,5 +526,25 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
     );
     expect(loaded["PF-BUNDLE"]?.status).toBe("measured");
     expect(loaded["PF-BUNDLE-CANARY"]?.status).toBe("measured");
+  });
+});
+
+describe("the builds that the timing results name", () => {
+  it("finds results of two builds in one directory", () => {
+    const dir = mkdtempSync(join(tmpdir(), "bmesh-builds-"));
+    const write = (file: string, build: unknown) =>
+      writeFileSync(join(dir, file), JSON.stringify({ build }));
+    try {
+      expect(buildsIn(dir)).toEqual([]);
+      write("browser-bmesh.json", { name: "now", commit: "1111111" });
+      write("scroll-trace.json", { name: "now", commit: "1111111" });
+      expect(buildsIn(dir)).toEqual(["now, commit 1111111"]);
+      write("scroll-trace.json", { name: "before", commit: "2222222" });
+      expect(buildsIn(dir)).toHaveLength(2);
+      write("scroll-trace.json", undefined);
+      expect(buildsIn(dir)).toEqual(["now, commit 1111111", "a build without a name"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

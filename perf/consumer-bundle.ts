@@ -21,9 +21,12 @@
  *   a-typical      createGrid + InMemoryAdapter (core) and BMesh + useGridApi (react), one grid rendered
  *   b-core-only    createGrid + InMemoryAdapter
  *   g-core-features b-core-only with the opt-in features turned on (report only)
- *   p-product-page  what a real page uses of core and react (council r5, V1: report only until P5,
- *                  P7-a and P8-c have landed, then a gate). Without a server adapter
- *   r-product-totals p with the totals option and its footer row (report only)
+ *   p-product-page  what a real page uses of core and react (PF-BUNDLE-PAGE: council r5 V1, r8 Z3).
+ *                  Without a server adapter
+ *   p-without-*    the same page without one of its parts: the difference is what the part costs
+ *                  (report only)
+ *   r-product-totals the same page with totals and their footer row (report only). Totals join the page
+ *                  together with the checkbox column: council r8 (Z3) gives one ceiling for both
  *   q-product-ui   p with the filter, chip, bulk and select-all parts of base-ui; `@base-ui/react` is
  *                  left out (report only)
  *   d-canary       `import { useGridApi } from "@bmesh/react"` alone, core bundled in (report only: it can
@@ -58,26 +61,67 @@ export interface ScenarioSize {
   readonly brotliBytes: number;
 }
 
+interface PagePart {
+  /** What the page imports for it, by package. */
+  readonly core?: string;
+  readonly react?: string;
+  /** What it passes to `useGridApi`. */
+  readonly option: string;
+  /** A statement after `useGridApi`. */
+  readonly use?: string;
+}
+
 /**
- * What a real page uses of core and react (council r5, V1). Search, deferred live updates, the
- * checkbox column and totals join when they land.
+ * The optional parts of the product page (council r5, V1). The checkbox column joins when it lands, and
+ * totals with it (r8, Z3: one ceiling for both); until then `r-product-totals` measures them.
+ * `unused-parts.test.ts` fails when a part has landed and is not here.
  */
-const productPage = (imports: string, parts: string, options = "", props = ""): string => `
+const PAGE_PARTS = {
+  "child-rows": { core: "childRows", option: "childRows: childRows()" },
+  "saved-views": {
+    core: "viewState",
+    react: "useViewState",
+    option: "viewState: viewState()",
+    use: "globalThis.__view = useViewState(api);",
+  },
+  search: { core: "querySurface", option: "querySurface: querySurface()" },
+  "live-updates": { core: "deferredLive", option: "live: deferredLive()" },
+} as const satisfies Readonly<Record<string, PagePart>>;
+
+/** The scenario of the page without each part. */
+export const WITHOUT_PART: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.keys(PAGE_PARTS).map((part) => [part, `p-without-${part}`]),
+);
+
+/** What a real page uses of core and react, with elements of its own before the grid. */
+const productPage = (
+  imports = "",
+  elements = "",
+  without?: string,
+  more: { readonly options?: string; readonly props?: string } = {},
+): string => {
+  const parts: readonly PagePart[] = Object.entries(PAGE_PARTS)
+    .filter(([name]) => name !== without)
+    .map(([, part]) => part);
+  const names = (key: "core" | "react", own: string) =>
+    [own, ...parts.flatMap((part) => part[key] ?? [])].join(", ");
+  return `
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { childRows, InMemoryAdapter, viewState } from "@bmesh/core";
-import { BMesh, useGridApi, useViewState } from "@bmesh/react";
+import { ${names("core", "InMemoryAdapter")} } from "@bmesh/core";
+import { ${names("react", "BMesh, useGridApi")} } from "@bmesh/react";
 ${imports}
 const columns = [{ id: "id", field: "id", header: "Id" }, { id: "name", field: "name", header: "Name" }];
 const getRowId = (row) => String(row.id);
 const adapter = new InMemoryAdapter({ rows: [{ id: 1, name: "a" }], columns, getRowId });
 const App = () => {
-  const api = useGridApi({ adapter, getRowId, childRows: childRows(), viewState: viewState(), ${options}});
-  globalThis.__view = useViewState(api);
-  return createElement("main", null, ${parts}createElement(BMesh, { api, ${props}}));
+  const api = useGridApi({ adapter, getRowId, ${parts.map((part) => part.option).join(", ")}, ${more.options ?? ""} });
+  ${parts.map((part) => part.use ?? "").join("")}
+  return createElement("main", null, ${elements}createElement(BMesh, { api, ${more.props ?? ""} }));
 };
 createRoot(document.getElementById("app")).render(createElement(App));
 `;
+};
 
 const ENTRIES: Readonly<Record<string, string>> = {
   "a-typical": `
@@ -111,12 +155,18 @@ const adapter = new InMemoryAdapter({ rows: [{ id: 1 }], columns, getRowId });
 const options = { childRows: childRows(), selection: scopedSelection(), viewState: viewState() };
 globalThis.__grid = createGrid({ adapter, getRowId, ...options });
 `,
-  "p-product-page": productPage("", ""),
+  "p-product-page": productPage(),
   "r-product-totals": productPage(
     `import { totals } from "@bmesh/core"; import { TotalsFooter } from "@bmesh/react";`,
     "",
-    `totals: totals({ columns: ["id"] })`,
-    `footer: createElement(TotalsFooter)`,
+    undefined,
+    {
+      options: `totals: totals({ columns: ["id"] })`,
+      props: `footer: createElement(TotalsFooter)`,
+    },
+  ),
+  ...Object.fromEntries(
+    Object.entries(WITHOUT_PART).map(([part, scenario]) => [scenario, productPage("", "", part)]),
   ),
   "q-product-ui": productPage(
     `import { BMeshBulkToolbar, BMeshColumnHeaderControls, BMeshSelectAllBanner, DefaultFilterChipBar } from "@bmesh/base-ui";`,
@@ -287,6 +337,22 @@ const wholeDistBytes = (
   wholeDistReactGzipBytes: entryGzipBytes(join(root, "packages/react/dist/index.js")),
 });
 
+/** Gzip bytes that each part adds to the product page: the page less the page without it. */
+export const partSizes = (
+  sizes: readonly Pick<ScenarioSize, "scenario" | "gzipBytes">[],
+): Readonly<Record<string, number>> => {
+  const gzip = (scenario: string) => sizes.find((size) => size.scenario === scenario)?.gzipBytes;
+  const page = gzip("p-product-page");
+  const withTotals = gzip("r-product-totals");
+  return Object.fromEntries([
+    ...Object.entries(WITHOUT_PART).flatMap(([part, scenario]) => {
+      const rest = gzip(scenario);
+      return page === undefined || rest === undefined ? [] : [[part, page - rest]];
+    }),
+    ...(page === undefined || withTotals === undefined ? [] : [["totals", withTotals - page]]),
+  ]);
+};
+
 const kb = (bytes: number): string => (bytes / 1024).toFixed(1);
 
 const main = async (): Promise<number> => {
@@ -299,11 +365,16 @@ const main = async (): Promise<number> => {
   const sizes = await measureConsumerBundles(root);
 
   process.stdout.write(`consumer bundle cost (minified, tree-shaken, production) for ${root}\n`);
-  process.stdout.write("scenario        min KB   gzip KB  brotli KB\n");
+  process.stdout.write("scenario                min KB   gzip KB  brotli KB\n");
   for (const s of sizes) {
     process.stdout.write(
-      `${s.scenario.padEnd(14)} ${kb(s.minBytes).padStart(7)} ${kb(s.gzipBytes).padStart(9)} ${kb(s.brotliBytes).padStart(10)}\n`,
+      `${s.scenario.padEnd(22)} ${kb(s.minBytes).padStart(7)} ${kb(s.gzipBytes).padStart(9)} ${kb(s.brotliBytes).padStart(10)}\n`,
     );
+  }
+
+  process.stdout.write("parts of p-product-page (gzip bytes, the page less the page without it)\n");
+  for (const [part, bytes] of Object.entries(partSizes(sizes))) {
+    process.stdout.write(`  ${part.padEnd(14)} ${String(bytes).padStart(6)}  ${kb(bytes)} KB\n`);
   }
 
   const jsonFile = valueOf("--json");

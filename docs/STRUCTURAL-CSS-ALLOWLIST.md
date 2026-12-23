@@ -93,7 +93,8 @@ Custom properties prefixed with `--bmesh-` are allowed. Structural layout, sizin
 ## Positioner hosts (ADR-0014)
 
 `.bmesh-row-positioner` and `.bmesh-pinned-row-positioner` are private virtualization hosts.
-They own `transform`/`block-size`/`position`/`inset` (some via inline style in JSX) and receive
+They own `transform`/`block-size`/`position`/`inset` (some via inline style in JSX; a data row has its
+place in `top`, the other rows in `transform`) and receive
 no consumer classes/styles. The public semantic boxes (`.bmesh-row`, `.bmesh-pinned-row`,
 `.bmesh-group-row`, `.bmesh-detail-row`, `.bmesh-cell`) carry conditional classes/styles.
 

@@ -170,10 +170,10 @@ export const domProblems = (view: View, loose = false): string[] => {
       out.push(`${id}: mounted, not on display`);
       continue;
     }
-    const top = /translateY\((.*)px\)/.exec(
-      element.closest<HTMLElement>(".bmesh-row-positioner")!.style.transform,
-    )?.[1];
-    if (Number(top) !== index * ROW) out.push(`${id}: at ${top}px, index ${index}`);
+    const { top: inset, transform } = element.closest<HTMLElement>(".bmesh-row-positioner")!.style;
+    // Data rows have an inset, the others a transform.
+    const top = parseFloat(inset || transform.replace("translateY(", ""));
+    if (top !== index * ROW) out.push(`${id}: at ${top}px, index ${index}`);
     if (Number(element.getAttribute("aria-rowindex")) !== index + 2)
       out.push(`${id}: aria-rowindex ${element.getAttribute("aria-rowindex")}, index ${index}`);
     const w = want.get(id);

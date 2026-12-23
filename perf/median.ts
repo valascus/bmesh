@@ -4,26 +4,31 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 
-const [output, ...inputs] = process.argv.slice(2) as [string, ...string[]];
-const runs = inputs.map((file) => JSON.parse(readFileSync(file, "utf8")) as unknown);
+/** The middle value; of an even number of values the higher of the two. */
+export const medianOf = (values: readonly number[]): number =>
+  [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? Number.NaN;
 
-const merge = (values: unknown[]): unknown => {
-  const first = values[0];
-  if (typeof first === "number") {
-    const numbers = values.filter((v): v is number => typeof v === "number").sort((a, b) => a - b);
-    return numbers[Math.floor(numbers.length / 2)];
-  }
-  if (first && typeof first === "object" && !Array.isArray(first)) {
-    const out: Record<string, unknown> = {};
-    for (const key of Object.keys(first)) {
-      out[key] = merge(values.map((v) => (v as Record<string, unknown> | null)?.[key]));
-    }
-    return out;
-  }
-  return first;
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * One result with the median of every number of `runs`; anything else comes from the first run. A number
+ * that some runs do not have (a scenario that failed) is the median of the others.
+ */
+export const mergeRuns = (runs: readonly unknown[]): unknown => {
+  const numbers = runs.filter((value) => typeof value === "number");
+  if (numbers.length > 0) return medianOf(numbers);
+  const records = runs.filter(isRecord);
+  if (records.length === 0) return runs[0];
+  const keys = new Set(records.flatMap((record) => Object.keys(record)));
+  return Object.fromEntries(
+    [...keys].map((key) => [key, mergeRuns(records.map((record) => record[key]))]),
+  );
 };
 
-writeFileSync(
-  output,
-  `${JSON.stringify({ ...(merge(runs) as object), runs: runs.length }, null, 2)}\n`,
-);
+if (import.meta.main) {
+  const [output, ...inputs] = process.argv.slice(2) as [string, ...string[]];
+  const runs = inputs.map((file) => JSON.parse(readFileSync(file, "utf8")) as unknown);
+  const merged = { ...(mergeRuns(runs) as object), runs: runs.length };
+  writeFileSync(output, `${JSON.stringify(merged, null, 2)}\n`);
+}
