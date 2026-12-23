@@ -1,7 +1,7 @@
 ---
 title: Search, filter slots and computed columns
 summary: Quick search with a debounce in core, named filter slots, query parameters and columns the server computes. One change of the query is one request.
-group: guides
+group: features
 order: 8
 ---
 

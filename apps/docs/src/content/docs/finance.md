@@ -7,7 +7,7 @@ order: 18
 
 `@bmesh/finance` draws three kinds of cell: a status badge, a signed difference and a confidence bar. It needs
 `@bmesh/core`, `@bmesh/react` and React; the grid works without it. The bars and captions of a close summary are
-on [their own page](./finance-progress).
+on [their own page](../finance-progress/).
 
 ## Columns
 

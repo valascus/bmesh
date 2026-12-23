@@ -6,7 +6,7 @@ order: 14
 ---
 
 `useUrlState` keeps sort, filters, grouping and column layout in the URL hash, so that a reload or a copied
-link shows the same list. To save and share what a user sees as a named view, use [View state](./view-state).
+link shows the same list. To save and share what a user sees as a named view, use [View state](../view-state/).
 
 ## In React
 
@@ -34,7 +34,7 @@ What happens:
 - On `popstate` and `hashchange` the entry is applied again.
 - An entry that cannot be read or applied is removed from the URL, and the grid emits one warning,
   `state-url-restore-failed`, with a `reason`: `"oversize"`, `"version"`, `"decode"`, `"parse"` or
-  `"apply"`. See [Diagnostics](./diagnostics).
+  `"apply"`. See [Diagnostics](../diagnostics/).
 
 The entry is applied with `applyState(patch, { partial: true, onUnknownRef: "drop" })`. A column that is gone is
 dropped from the sort, the grouping and the column layout. A filter on such a column is not dropped, because
@@ -68,7 +68,7 @@ if (restored.ok) api.applyState(restored.value, { partial: true, onUnknownRef: "
 
 ## Limits
 
-- The state has no search, filter slots, params, computed columns or density. [View state](./view-state) holds
+- The state has no search, filter slots, params, computed columns or density. [View state](../view-state/) holds
   filter slots, computed columns and density.
 - At present, Back does not undo everything. An entry is applied as a patch: a filter or a grouping that the
   older entry does not name stays. A URL without the entry changes nothing.

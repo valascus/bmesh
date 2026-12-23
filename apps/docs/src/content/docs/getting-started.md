@@ -54,4 +54,4 @@ export const Example = () => {
 
 That grid is fully functional and headless. Add `@bmesh/themes` CSS imports and the
 `@bmesh/base-ui` controls when you want a styled, batteries-included experience —
-see [Headless vs batteries-included](./headless-vs-batteries).
+see [Headless vs batteries-included](../headless-vs-batteries/).

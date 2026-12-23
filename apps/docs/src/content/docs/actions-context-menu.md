@@ -74,7 +74,7 @@ const Items = () => {
 - `onClick` of a row action gets the row and an `ActionContext`: `gridApi`, `refresh()`, which reads the loaded
   rows again, and `closeMenu()`.
 - `tone` (`danger`, `success`, `warning`, `info`, `neutral`) puts `bmesh-cell-tone-<tone>` on the button; see
-  [Conditional formatting](./conditional-formatting).
+  [Conditional formatting](../conditional-formatting/).
 - While the promise of `onClick` runs, its button is busy and does not run it again. A rejected promise gives the
   warning `action-failed`.
 - **Confirm.** A row action with `requiresConfirm` waits for `requestConfirm`. Pass it to `BMesh` and to
@@ -85,7 +85,7 @@ const Items = () => {
   keeps the one that is open. A listener of your own sets `event.preventDefault = true` to keep the menu of the
   browser away. `BMeshContextMenu` draws a menu for rows, cells and group rows; a header keeps the
   menu of the browser. Whether a right-click selects the row is
-  [an interaction option](./interaction).
+  [an interaction option](../interaction/).
 
 `resolveRowActionState` and `resolveBulkActionState` of `@bmesh/core` say whether an action is visible and
 disabled, for controls of your own.
@@ -137,7 +137,7 @@ const api = useGridApi<Row>({
 ## Bulk actions
 
 `onClick` of a bulk action gets the `Selection`, which describes the rows without listing them; see
-[Selection](./selection-v2/). `materialiseSelection` reads the rows when an action needs them. A bulk action works
+[Selection](../selection-v2/). `materialiseSelection` reads the rows when an action needs them. A bulk action works
 on the saved rows. With [cell editing](../editing/), check `session.getEditing()` before it starts: a value that is
 typed, on its way or refused is not in them.
 

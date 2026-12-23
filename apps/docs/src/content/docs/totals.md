@@ -1,7 +1,7 @@
 ---
 title: Totals
 summary: Exact sums per currency over all rows that match, in a footer row that follows the columns. One request per question.
-group: guides
+group: features
 order: 9
 ---
 
@@ -69,7 +69,7 @@ have changed the data, and nothing waits that one of them has and the other does
   again. An answer for an older query is dropped.
 - If the request fails, the rows stay and the footer offers "Try again". That is `api.retry()`, which
   reads the rows again only if they failed too. With the keyboard: arrow down from the header, then Enter.
-- With [deferred live updates](./live-updates.md) a change that waits is not in the totals. The server
+- With [deferred live updates](../live-updates/) a change that waits is not in the totals. The server
   has it already, so an answer that may contain it is not shown: the footer shows the count until
   `applyPending()`. The same goes for a save while other changes wait.
 

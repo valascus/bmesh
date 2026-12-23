@@ -12,7 +12,7 @@ one step.
 It needs `capabilities.selectAllAcrossPages`. Without it, Ctrl/Cmd+A selects the loaded rows.
 
 What happens to a select-all when the filter changes is the selection policy: it is dropped by
-default (`narrow`), or it can follow the new filter (`follow`). See [Selection](./selection-v2.md)
+default (`narrow`), or it can follow the new filter (`follow`). See [Selection](../selection-v2/)
 for policies, counts and bulk actions.
 
 ## A banner above the grid
