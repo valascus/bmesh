@@ -16,7 +16,7 @@ import { ExampleShell, GridFrame } from "./example-shell";
  * columns / grouping) to the URL hash under `#demo=`, so the view is shareable and survives
  * reloads. The hash is orthogonal to the `?example=` query param the router reads. Clicking a
  * sortable header lands the sort in the hash. Covered by bmesh-url-state.spec. DEV globals exposed
- * (incl. `patchRow`).
+ * (incl. `patchRow`). With `&history=push` each change is an entry of the history.
  */
 export const UrlStateExample = () => {
   const [adapter] = useState(() => makeAdapter({ rows: sampleRows, columns }));
@@ -24,7 +24,8 @@ export const UrlStateExample = () => {
   const api = useGridApi<Row>({ adapter, getRowId });
 
   // `namespace: "demo"` is the hash key. Orthogonal to the `?example=` router param.
-  useUrlState(api, { namespace: "demo" });
+  const isPush = new URLSearchParams(window.location.search).get("history") === "push";
+  useUrlState(api, { namespace: "demo", history: isPush ? "push" : "replace" });
 
   useEffect(() => {
     if (!import.meta.env.DEV) return;
