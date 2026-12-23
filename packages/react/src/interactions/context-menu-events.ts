@@ -1,5 +1,6 @@
 import type { GridApi } from "@bmesh/core";
 import type { MouseEvent } from "react";
+import { selectForMenu } from "./use-grid-interactions";
 
 const anchorOf = (event: MouseEvent<HTMLElement>, element: Element = event.currentTarget) => {
   const rect = element.getBoundingClientRect();
@@ -11,9 +12,7 @@ export const handleRowContextMenu = <TRow>(
   rowId: string,
   event: MouseEvent<HTMLElement>,
 ): void => {
-  // Right-click on a genuinely unselected row selects it; a select-all that already includes this
-  // id is left untouched so the bulk scope is not demoted.
-  if (!api.isRowSelected(rowId)) api.selectRows([rowId], { replace: true });
+  selectForMenu(api, rowId);
   const handled = api._notifyContextMenu({ target: "row", rowId, anchor: anchorOf(event) });
   if (handled) event.preventDefault();
 };
@@ -27,7 +26,7 @@ export const handleCellContextMenu = <TRow>(
    *  handler passes the resolved cell element). */
   cellElement?: Element,
 ): void => {
-  if (!api.isRowSelected(rowId)) api.selectRows([rowId], { replace: true });
+  selectForMenu(api, rowId);
   const handled = api._notifyContextMenu({
     target: "cell",
     rowId,

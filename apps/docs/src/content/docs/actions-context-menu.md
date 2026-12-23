@@ -157,8 +157,8 @@ being read.
 
 A row in markup of your own reports a right-click with `handleRowContextMenu(api, rowId, event)`,
 `handleCellContextMenu(api, rowId, columnId, event)` or `handleHeaderContextMenu(api, columnId, event)`. They
-emit the event of `api.events`, and keep the menu of the browser away when a listener asks for that. At present
-the row and cell handlers also select a row that is not selected, whatever `contextMenuSelection` says.
+emit the event of `api.events`, and keep the menu of the browser away when a listener asks for that. The row
+and cell handlers select a row only when [`contextMenuSelection`](../interaction/) says so, as the grid does.
 
 | Type                        | What it is                                                                                                                            |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |

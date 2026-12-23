@@ -1,6 +1,7 @@
 import { Sel } from "@bmesh/core";
 import { describe, expect, it, vi } from "vitest";
-import type { GridApi, Selection } from "@bmesh/core";
+import type { GridApi, InteractionOptions, Selection } from "@bmesh/core";
+import { initGridOptions } from "../hooks/grid-options";
 import {
   handleCellContextMenu,
   handleHeaderContextMenu,
@@ -10,13 +11,6 @@ import {
 interface Row {
   id: string;
 }
-
-const makeApi = (selection: Selection<Row>, notify: ReturnType<typeof vi.fn>) =>
-  ({
-    isRowSelected: (rowId: string) => Sel.isSelected(selection, rowId, null),
-    selectRows: vi.fn(),
-    _notifyContextMenu: notify,
-  }) as unknown as GridApi<Row>;
 
 const rect = { x: 5, y: 7, width: 10, height: 12 };
 const event = (preventDefault: () => void, stopPropagation: () => void = () => {}) =>
@@ -28,10 +22,62 @@ const event = (preventDefault: () => void, stopPropagation: () => void = () => {
     stopPropagation,
   }) as unknown as React.MouseEvent<HTMLElement>;
 
+const makeApi = (
+  selection: Selection<Row>,
+  notify: ReturnType<typeof vi.fn>,
+  interaction?: InteractionOptions<Row>,
+) => {
+  const api = {
+    isRowSelected: (rowId: string) => Sel.isSelected(selection, rowId, null),
+    selectRows: vi.fn(),
+    getRow: (id: string) => ({ id }),
+    _notifyContextMenu: notify,
+  } as unknown as GridApi<Row>;
+  if (interaction) initGridOptions(api, { interaction } as never);
+  return api;
+};
+const selecting = { contextMenuSelection: "select-if-unselected" } as const;
+
+describe("contextMenuSelection", () => {
+  const press = {
+    row: (api: GridApi<Row>) =>
+      handleRowContextMenu(
+        api,
+        "a",
+        event(() => {}),
+      ),
+    cell: (api: GridApi<Row>) =>
+      handleCellContextMenu(
+        api,
+        "a",
+        "col1",
+        event(() => {}),
+      ),
+  };
+  for (const [name, handle] of Object.entries(press)) {
+    it(`D-22 a right-click on a ${name} keeps the selection, unless the option says otherwise`, () => {
+      for (const interaction of [undefined, {}, { contextMenuSelection: "preserve" } as const]) {
+        const notify = vi.fn(() => true);
+        const api = makeApi(Sel.fromIds(["b", "c"]), notify, interaction);
+        handle(api);
+        expect(api.selectRows).not.toHaveBeenCalled();
+        expect(notify).toHaveBeenCalledTimes(1);
+      }
+    });
+
+    it(`does not select a ${name} that the app locks out`, () => {
+      const isRowSelectable = (row: Row) => row.id !== "a";
+      const api = makeApi(Sel.fromIds([]), vi.fn(), { ...selecting, isRowSelectable });
+      handle(api);
+      expect(api.selectRows).not.toHaveBeenCalled();
+    });
+  }
+});
+
 describe("handleRowContextMenu", () => {
-  it("selects an unselected row before emitting and calls preventDefault when a listener handled it", () => {
+  it("with `select-if-unselected` selects an unselected row before emitting, and calls preventDefault when a listener handled it", () => {
     const notify = vi.fn(() => true);
-    const api = makeApi(Sel.fromIds([]), notify);
+    const api = makeApi(Sel.fromIds([]), notify, selecting);
     const preventDefault = vi.fn();
     handleRowContextMenu(api, "a", event(preventDefault));
     expect(api.selectRows).toHaveBeenCalledWith(["a"], { replace: true });
@@ -47,7 +93,7 @@ describe("handleRowContextMenu", () => {
 
   it("does not re-select a row already in an explicit selection", () => {
     const notify = vi.fn(() => false);
-    const api = makeApi(Sel.fromIds(["a"]), notify);
+    const api = makeApi(Sel.fromIds(["a"]), notify, selecting);
     handleRowContextMenu(
       api,
       "a",
@@ -58,7 +104,7 @@ describe("handleRowContextMenu", () => {
 
   it("does not demote an all-matching selection that already includes the row", () => {
     const notify = vi.fn(() => false);
-    const api = makeApi(Sel.selectAll(Sel.empty({}, [])), notify);
+    const api = makeApi(Sel.selectAll(Sel.empty({}, [])), notify, selecting);
     handleRowContextMenu(
       api,
       "a",
@@ -69,9 +115,9 @@ describe("handleRowContextMenu", () => {
 });
 
 describe("handleCellContextMenu", () => {
-  it("emits a cell payload, selects the unselected row, preventDefaults, and stops propagation", () => {
+  it("with `select-if-unselected` emits a cell payload, selects the unselected row, preventDefaults, and stops propagation", () => {
     const notify = vi.fn(() => true);
-    const api = makeApi(Sel.fromIds([]), notify);
+    const api = makeApi(Sel.fromIds([]), notify, selecting);
     const preventDefault = vi.fn();
     const stopPropagation = vi.fn();
     handleCellContextMenu(api, "a", "col1", event(preventDefault, stopPropagation));
@@ -92,7 +138,7 @@ describe("handleCellContextMenu", () => {
 
   it("does not re-select a row already in the explicit selection", () => {
     const notify = vi.fn(() => false);
-    const api = makeApi(Sel.fromIds(["a"]), notify);
+    const api = makeApi(Sel.fromIds(["a"]), notify, selecting);
     handleCellContextMenu(
       api,
       "a",
@@ -104,7 +150,7 @@ describe("handleCellContextMenu", () => {
 
   it("does not preventDefault when no listener handled the cell event but still stops propagation", () => {
     const notify = vi.fn(() => false);
-    const api = makeApi(Sel.fromIds(["a"]), notify);
+    const api = makeApi(Sel.fromIds(["a"]), notify, selecting);
     const preventDefault = vi.fn();
     const stopPropagation = vi.fn();
     handleCellContextMenu(api, "a", "col1", event(preventDefault, stopPropagation));
