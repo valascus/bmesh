@@ -147,11 +147,18 @@ export const createColumnValues = <TRow>(
     now: () => ctx.scheduler.now(),
   };
 
+  /** The last layout and what it was made of: each focus move asks for the visible columns. */
+  let known: readonly [unknown, unknown, ColumnLayoutState<TRow>] | undefined;
   const layoutOf = (
     state: ColumnsState<TRow> = columnsState,
     columns: readonly NormalizedColumn<TRow>[] = normalized,
-  ): ColumnLayoutState<TRow> =>
-    computeColumnLayout(columns, state, { defaultWidth: DEFAULT_COLUMN_WIDTH });
+  ): ColumnLayoutState<TRow> => {
+    if (known?.[0] !== state || known[1] !== columns) {
+      const layout = computeColumnLayout(columns, state, { defaultWidth: DEFAULT_COLUMN_WIDTH });
+      known = [state, columns, layout];
+    }
+    return known[2];
+  };
 
   const validateVisible = (
     state: ColumnsState<TRow>,

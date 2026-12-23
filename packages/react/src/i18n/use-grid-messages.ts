@@ -30,8 +30,18 @@ const useFormatter = <TRow, K extends string>(
   const contextApi = useContext(BMeshContext)?.api as GridApi<TRow> | undefined;
   const api = apiOverride ?? contextApi;
   const subscribe = useCallback(
-    (onChange: () => void) =>
-      typeof api?.subscribe === "function" ? api.subscribe(onChange) : noopSubscribe(),
+    (onChange: () => void) => {
+      if (typeof api?.subscribe !== "function") return noopSubscribe();
+      // Every header cell listens, and most publications (a focus move) change neither: React's own
+      // check of a store costs more. The values are kept, not the snapshot: `setLocale` writes into it.
+      let { messages: seen, locale: seenLocale } = api.getSnapshot();
+      return api.subscribe(() => {
+        const next = api.getSnapshot();
+        if (next.messages === seen && next.locale === seenLocale) return;
+        ({ messages: seen, locale: seenLocale } = next);
+        onChange();
+      });
+    },
     [api],
   );
   const messages = useSyncExternalStore<BMeshMessages | undefined>(
