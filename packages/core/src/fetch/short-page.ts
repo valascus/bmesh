@@ -34,8 +34,8 @@ const endingHere = <TRow>(response: GetRowsResponse<TRow>, end: number): GetRows
 /**
  * Completes the last block of a page that was cut short. `ask` sends one more request, once: when
  * it brings nothing the data ends there; when it still stops short the answer is an error. When the
- * server counts otherwise by then, a row at the seam may be missing or there twice, and that one would
- * never load: the page is asked for again, at most `tries` times.
+ * server counts otherwise by then, or a row is in both parts, a row at the seam may be missing or there
+ * twice, and that one would never load: the page is asked for again, at most `tries` times.
  */
 export const completePage = async <TRow>(
   response: GetRowsResponse<TRow>,
@@ -43,6 +43,8 @@ export const completePage = async <TRow>(
   blockSize: number,
   count: number | undefined,
   ask: (rest: Range) => Promise<GetRowsResult<TRow>>,
+  /** Not while live changes wait: for them such a row says that the list is another one. */
+  idOf: false | ((row: TRow) => string),
   tries = 3,
 ): Promise<GetRowsResult<TRow>> => {
   const got = itemsOf(response).length;
@@ -59,12 +61,16 @@ export const completePage = async <TRow>(
   const answer = await ask(rest);
   if (!answer.ok) return answer;
   const more = answer.value;
-  if (tries > 0 && count !== undefined && (countOf(more) ?? count) !== count) {
+  const items = [...itemsOf(response), ...itemsOf(more)];
+  // A row that moved from the one part to the other.
+  const isTwice =
+    idOf && more.kind === "flat" && new Set((items as TRow[]).map(idOf)).size < items.length;
+  if (tries > 0 && (isTwice || (count !== undefined && (countOf(more) ?? count) !== count))) {
     const again = await ask(range);
     const now = again.ok ? countOf(again.value) : undefined;
     // The list may end in it by now: without a cursor "the rest" would be the start of the list.
     return again.ok && isCutShort(again.value, range, now)
-      ? completePage(again.value, range, blockSize, now, ask, tries - 1)
+      ? completePage(again.value, range, blockSize, now, ask, idOf, tries - 1)
       : again;
   }
   if (itemsOf(more).length === 0 && range.kind === "offset") {
@@ -80,7 +86,6 @@ export const completePage = async <TRow>(
   }
   // The second page decides what follows: without a cursor of its own, nothing does.
   const { nextCursor: _first, ...head } = response;
-  const items = [...itemsOf(response), ...itemsOf(more)];
   return ok({
     ...head,
     ...more,

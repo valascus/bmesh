@@ -547,11 +547,14 @@ export const createFetchScheduler = <TRow>(
       return result;
     };
     // A page that a server cut short inside a block: one more request brings the rest of it.
-    const whole = (answer: GetRowsResult<TRow>, of: Range = range) => {
+    const whole = (
+      answer: GetRowsResult<TRow>,
+      of: Range = range,
+    ): GetRowsResult<TRow> | Promise<GetRowsResult<TRow>> => {
       if (blockSize === undefined || !answer.ok) return answer;
       const count = exactCount(answer.value, expectedCount);
       if (!isCutShort(answer.value, of, count)) return answer;
-      return completePage(answer.value, of, blockSize, count, askRest);
+      return completePage(answer.value, of, blockSize, count, askRest, !list && ctx.getRowId);
     };
     // While live changes wait, the list on screen is not the one of the server.
     const list =
