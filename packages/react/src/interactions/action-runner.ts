@@ -33,53 +33,43 @@ export const createActionRunner = <TRow>(
   options: ActionRunnerOptions<TRow>,
 ): ActionRunner<TRow> => {
   const pending = new Set<string>();
-  const emitWarning = (event: GridWarningEvent): void => {
-    (options.api as unknown as WarningEmitter)._emitWarning?.(event);
-  };
-
-  const buildContext = (closeMenu: () => void): ActionContext<TRow> => ({
-    gridApi: options.api,
-    refresh: () => options.api.refetch(),
-    closeMenu,
-  });
-
-  const run = async (
-    action: { id: string; scope: "row" | "bulk" },
-    invoke: (ctx: ActionContext<TRow>) => void | Promise<void>,
+  const { api, onPendingChange } = options;
+  /** `target`: the row, or the selection. */
+  const run = async <TTarget>(
+    action: {
+      id: string;
+      scope: "row" | "bulk";
+      onClick: (target: TTarget, ctx: ActionContext<TRow>) => void | Promise<void>;
+    },
+    target: TTarget,
     closeMenu: () => void,
   ): Promise<boolean> => {
     if (pending.has(action.id)) return false;
     pending.add(action.id);
-    options.onPendingChange(action.id, true);
+    onPendingChange(action.id, true);
     try {
-      await invoke(buildContext(closeMenu));
+      await action.onClick(target, { gridApi: api, refresh: () => api.refetch(), closeMenu });
       return true;
     } catch {
-      emitWarning({
+      (api as unknown as WarningEmitter)._emitWarning?.({
         kind: "action-failed",
         actionId: action.id,
         scope: action.scope,
         reason: "rejected",
-        message: formatApiMessage(options.api, "bmesh.action.failed", { actionId: action.id }),
+        message: formatApiMessage(api, "bmesh.action.failed", { actionId: action.id }),
       });
       return false;
     } finally {
       pending.delete(action.id);
-      options.onPendingChange(action.id, false);
+      onPendingChange(action.id, false);
     }
   };
 
   return {
-    runRow(action, row, closeMenu) {
-      return run(action, (ctx) => action.onClick(row, ctx), closeMenu);
-    },
-    async runBulk(action, selection, closeMenu) {
-      // A Shift-range is being read: these are the rows from before it.
-      if (options.api.getSnapshot().rangeResolving) return false;
-      return run(action, (ctx) => action.onClick(selection, ctx), closeMenu);
-    },
-    isPending(actionId) {
-      return pending.has(actionId);
-    },
+    runRow: run,
+    // While a Shift-range is being read, these are the rows from before it.
+    runBulk: async (action, selection, closeMenu) =>
+      !api.getSnapshot().rangeResolving && run(action, selection, closeMenu),
+    isPending: (actionId) => pending.has(actionId),
   };
 };

@@ -296,13 +296,11 @@ const attachCheckboxes = <TRow,>(
     return place && isOwn(place) && boxIn(place) ? place : undefined;
   };
   let isPressed = false;
-  const stop = listen(
-    grid,
-    Object.entries({
-      pointerdown(event: PointerEvent) {
-        isPressed = placeOf(event) !== undefined;
-      },
-      click(event: MouseEvent) {
+  const stop = listen(grid, [
+    ["pointerdown", (event) => void (isPressed = placeOf(event) !== undefined), true],
+    [
+      "click",
+      (event: MouseEvent) => {
         const place = placeOf(event);
         // Not a click on the row: it neither opens it nor selects it alone. Nor is a press that slipped
         // from a box into the next cell (`detail` is 0 for a click without a press).
@@ -325,12 +323,17 @@ const attachCheckboxes = <TRow,>(
           else box.checked = isTicked(place.closest(`[${ROW_ID}]`)!);
         });
       },
-      /** Two quick ticks are no double click on the row. */
-      dblclick(event: MouseEvent) {
+      true,
+    ],
+    // Two quick ticks are no double click on the row.
+    [
+      "dblclick",
+      (event: MouseEvent) => {
         if (placeOf(event)) event.stopPropagation();
       },
-    }).map(([type, listener]) => [type, listener, true]),
-  );
+      true,
+    ],
+  ]);
 
   if (headerBox) {
     setAttr(headerBox, "data-testid", options.testId("select-all"));

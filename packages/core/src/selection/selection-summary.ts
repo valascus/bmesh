@@ -12,7 +12,7 @@ import type { DecimalString, DimensionedAggregate } from "../aggregates/aggregat
 import { isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
 import type { GridApi } from "../grid/grid-api";
 import { aggregateByDimension } from "../grouping/aggregate-by-dimension";
-import { compareDimensions, DecimalAccumulator, parseDecimal } from "../values/money";
+import { compareDimensions, DecimalAccumulator, readDecimal } from "../values/money";
 import { needsMaterialisation, toFilter, type Selection } from "./sel";
 import { peekSelectionHost, selectionHostOf, type SelectionHost } from "./selection-host";
 
@@ -91,12 +91,12 @@ const merge = (
     }
     let value: DecimalString | number;
     if (typeof base.value === "string" && typeof change.value === "string") {
-      const a = parseDecimal(base.value);
-      const b = parseDecimal(change.value);
-      if (!a.ok || !b.ok) return undefined;
+      const a = readDecimal(base.value);
+      const b = readDecimal(change.value);
+      if (!a || !b) return undefined;
       const sum = new DecimalAccumulator();
-      sum.add(a.value);
-      sum.add({ minor: BigInt(sign) * b.value.minor, scale: b.value.scale });
+      sum.add(a);
+      sum.add({ minor: BigInt(sign) * b.minor, scale: b.scale });
       value = sum.value();
     } else if (typeof base.value === "number" && typeof change.value === "number") {
       value = base.value + sign * change.value;

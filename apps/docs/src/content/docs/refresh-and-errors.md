@@ -5,7 +5,7 @@ group: reference
 order: 32
 ---
 
-The grid fetches rows in blocks (see [Block cache](./block-cache/)). Refresh and errors work per
+The grid fetches rows in blocks (see [Block cache](../block-cache/)). Refresh and errors work per
 block, so a refresh never empties the screen and a failed block never takes the whole grid down
 (D-27, D-28, INV-14, INV-15; ADR-0016).
 
@@ -104,4 +104,4 @@ superseded it, `destroy()`) is never public error state: the block returns to `m
 failure.
 
 `destroy()` aborts the grid's in-flight requests and calls `requestScheduler.cancelOwner` for the
-grid, so a shared [request scheduler](./request-scheduler/) frees its slots for the other grids.
+grid, so a shared [request scheduler](../request-scheduler/) frees its slots for the other grids.

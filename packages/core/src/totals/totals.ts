@@ -35,7 +35,7 @@ import { deepValueEquals } from "../grid/state-codec";
 import { lifecycleErr } from "../lifecycle/lifecycle";
 import { namedBy, queryNames, type QueryNames } from "../live/names-field";
 import type { LivePatch } from "../live/patch";
-import { canonicalQueryKey } from "../query/canonical-key";
+import { queryKeyOf } from "../query/canonical-key";
 import { programmaticFilterFieldIds } from "../query/state-refs";
 import { formatTotalIn, markUnknown } from "./format-total";
 import type { TotalsDeps, TotalsModel, TotalsSpec, TotalsState } from "./totals-model";
@@ -212,7 +212,7 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
       ...definedProps({ filter, search, params, computedColumns: computedFor(view) }),
       aggregations: clauses,
     } as Omit<Query<TRow>, "range">;
-    const key = canonicalQueryKey(of, { for: "totals" });
+    const key = queryKeyOf(of, "totals");
     if (!key.ok) return undefined;
     // The sums, and the columns they are split by, which may be named by their id.
     const summed = clauses.flatMap(({ field, by }) => [

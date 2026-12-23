@@ -11,23 +11,27 @@ npm install @bmesh/core
 ## Minimal example
 
 ```ts
-import { createGrid, InMemoryAdapter } from "@bmesh/core";
+import { createGrid, InMemoryAdapter, type ColumnDef } from "@bmesh/core";
 
 interface Row {
   id: string;
   amount: number;
 }
 
-const columns = [{ id: "amount", field: "amount", type: "number" as const }];
+const columns: ColumnDef<Row>[] = [{ id: "amount", field: "amount", type: "number" }];
+const getRowId = (row: Row) => row.id;
+const adapter = new InMemoryAdapter<Row>({ rows: [{ id: "1", amount: 42 }], columns, getRowId });
 
-const adapter = new InMemoryAdapter<Row>({
-  rows: [{ id: "1", amount: 42 }],
-  columns,
-  getRowId: (row) => row.id,
+// The grid starts at once. Pass `enabled: false` to call `grid.start()` yourself.
+const grid = createGrid<Row>({ adapter, getRowId });
+
+const unsubscribe = grid.subscribe(() => {
+  console.log(grid.getLoadedRows());
 });
 
-const grid = createGrid<Row>({ adapter, getRowId: (row) => row.id });
-grid.start();
+// When you are done with the grid:
+// unsubscribe();
+// grid.destroy();
 ```
 
 ## Docs

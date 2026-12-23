@@ -63,20 +63,11 @@ const MIN_ONE: ReadonlySet<keyof BlockCachePolicy> = /* @__PURE__ */ new Set([
   "flingVelocity",
 ]);
 
-/**
- * Merges `partial` over {@link DEFAULT_BLOCK_CACHE_POLICY} and validates it. Every field must be a
- * finite integer (`blockSize`, `maxBlocks`, `maxConcurrent` and `flingVelocity` at least 1, the rest
- * at least 0), and `blockSize` must divide `maxRowsPerRequest` when the adapter declares one.
- * Returns a `"validation"` error otherwise.
- */
-export const resolveBlockCachePolicy = (
-  partial: Partial<BlockCachePolicy> | undefined,
-  ctx: ResolveBlockCachePolicyContext = {},
+/** `resolveBlockCachePolicy` without the page cap: a grid fits its blocks to that by itself. */
+export const mergeBlockCachePolicy = (
+  partial: Partial<BlockCachePolicy>,
 ): AdapterResult<BlockCachePolicy> => {
-  const merged: BlockCachePolicy = {
-    ...DEFAULT_BLOCK_CACHE_POLICY,
-    ...definedProps(partial ?? {}),
-  };
+  const merged: BlockCachePolicy = { ...DEFAULT_BLOCK_CACHE_POLICY, ...definedProps(partial) };
   for (const field of Object.keys(DEFAULT_BLOCK_CACHE_POLICY) as (keyof BlockCachePolicy)[]) {
     const value = merged[field];
     const min = MIN_ONE.has(field) ? 1 : 0;
@@ -89,16 +80,32 @@ export const resolveBlockCachePolicy = (
       );
     }
   }
+  return ok(Object.freeze(merged));
+};
+
+/**
+ * Merges `partial` over {@link DEFAULT_BLOCK_CACHE_POLICY} and validates it. Every field must be a
+ * finite integer (`blockSize`, `maxBlocks`, `maxConcurrent` and `flingVelocity` at least 1, the rest
+ * at least 0), and `blockSize` must divide `maxRowsPerRequest` when the adapter declares one.
+ * Returns a `"validation"` error otherwise.
+ */
+export const resolveBlockCachePolicy = (
+  partial: Partial<BlockCachePolicy> | undefined,
+  ctx: ResolveBlockCachePolicyContext = {},
+): AdapterResult<BlockCachePolicy> => {
+  const merged = mergeBlockCachePolicy(partial ?? {});
+  if (!merged.ok) return merged;
+  const { blockSize } = merged.value;
   const max = ctx.maxRowsPerRequest;
-  if (max !== undefined && (max < merged.blockSize || max % merged.blockSize !== 0)) {
+  if (max !== undefined && (max < blockSize || max % blockSize !== 0)) {
     return err(
       gridError(
         "validation",
-        `blockCache.blockSize (${merged.blockSize}) must divide the adapter's maxRowsPerRequest (${max})`,
+        `blockCache.blockSize (${blockSize}) must divide the adapter's maxRowsPerRequest (${max})`,
       ),
     );
   }
-  return ok(Object.freeze(merged));
+  return merged;
 };
 
 // ─── Block math ────────────────────────────────────────────────────────────────

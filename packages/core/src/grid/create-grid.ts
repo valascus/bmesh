@@ -29,7 +29,7 @@ import { migrateGridState } from "./grid-state";
 import { deepValueEquals } from "./state-codec";
 import { createGridExport } from "../export/grid-export";
 import { createFetchScheduler } from "../fetch/fetch-scheduler";
-import { resolveBlockCachePolicy } from "../fetch/block-cache";
+import { mergeBlockCachePolicy } from "../fetch/block-cache";
 import { attachedInteractionOf } from "../interaction/open-row";
 import { attachedEditSeamsOf } from "../editing/edit-seams";
 import { createApplyState } from "../query/apply-state";
@@ -90,7 +90,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   // Fetch overscan: the blocks pinned around the visible rows cover `prefetchRows` (the DOM
   // overscan stays `overscanRows`).
   const blockPolicy = valueOrThrow(
-    resolveBlockCachePolicy({
+    mergeBlockCachePolicy({
       overscanRows: prefetchRows,
       ...blockCacheOverrides,
     }),

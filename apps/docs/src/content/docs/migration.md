@@ -20,4 +20,4 @@ seam, so an existing DevExtreme backend keeps working without server changes.
 
 The grid is headless first: step 3 already gives you sorting, filtering, virtualization, and
 keyboard navigation. Themes and BaseUI controls are additive — see
-[Headless vs batteries-included](./headless-vs-batteries).
+[Headless vs batteries-included](../headless-vs-batteries/).

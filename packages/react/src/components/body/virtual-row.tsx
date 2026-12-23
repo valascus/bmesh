@@ -73,12 +73,6 @@ export interface BodyContextValue<TRow> {
 
 export const BodyContext = /*#__PURE__*/ createContext<BodyContextValue<unknown> | null>(null);
 
-const useBodyContext = <TRow,>(): BodyContextValue<TRow> => {
-  const ctx = useContext(BodyContext);
-  if (ctx === null) throw new Error("VirtualRow must render inside BodyRows.");
-  return ctx as BodyContextValue<TRow>;
-};
-
 /** Plan §3 contract: the only props of a row. */
 export interface VirtualRowProps {
   readonly rowId: string;
@@ -105,7 +99,7 @@ const VirtualRowImpl = ({
   columnWindow,
   tree,
 }: VirtualRowProps) => {
-  const ctx = useBodyContext<unknown>();
+  const ctx = useContext(BodyContext)!; // only BodyRows draws rows
   const { api, source, layoutColumns, rowMap, textPanes } = ctx;
   const ref = useRef<HTMLDivElement>(null);
   const composerRef = useRef<RowComposer | undefined>(undefined);

@@ -1,5 +1,6 @@
 import type { RowAction } from "@bmesh/core";
 import type { ActionRunner } from "./action-runner";
+import { ROW_MENU } from "./focus-controller";
 
 /** Tone presented to a confirm dialog; mirrors `ActionBase.tone` but as a closed union. */
 export type ConfirmTone = "danger" | "success" | "warning" | "info" | "neutral";
@@ -35,7 +36,7 @@ export interface RunRowActionOptions<TRow> {
  * `requiresConfirm` and a `requestConfirm` callback is provided (ADR-0007). Shared by `ActionsCell`
  * (inline buttons / kebab) and `BMeshContextMenu` (right-click menu) so both confirm consistently.
  */
-export const runRowActionWithConfirm = <TRow>({
+export const runRowActionWithConfirm = async <TRow>({
   runner,
   action,
   row,
@@ -43,26 +44,20 @@ export const runRowActionWithConfirm = <TRow>({
   closeMenu,
   requestConfirm,
   confirming,
-}: RunRowActionOptions<TRow>): void => {
-  const execute = () => {
-    void runner.runRow(action, row, closeMenu);
-  };
+}: RunRowActionOptions<TRow>): Promise<void> => {
+  const { id: actionId, label, tone } = action;
   if (action.requiresConfirm && requestConfirm) {
-    if (runner.isPending(action.id) || confirming?.has(action.id)) return;
-    confirming?.add(action.id);
-    void requestConfirm({
-      actionId: action.id,
-      label: action.label,
-      rowId,
-      ...(action.tone ? { tone: action.tone } : {}),
-    })
-      .then((confirmed) => {
-        if (confirmed) execute();
-      })
-      .finally(() => {
-        confirming?.delete(action.id);
-      });
-    return;
+    if (runner.isPending(actionId) || confirming?.has(actionId)) return;
+    confirming?.add(actionId);
+    // Not only `closeMenu`, which takes the focus away with the item. This gives it back to the button of the
+    // menu first, so the dialog finds it there, and leaves it there. No other popover: the grid can be in one.
+    document.activeElement?.closest<HTMLElement>(ROW_MENU)?.hidePopover?.();
+    closeMenu();
+    try {
+      if (!(await requestConfirm({ actionId, label, rowId, ...(tone ? { tone } : {}) }))) return;
+    } finally {
+      confirming?.delete(actionId);
+    }
   }
-  execute();
+  void runner.runRow(action, row, closeMenu);
 };

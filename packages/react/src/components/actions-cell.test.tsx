@@ -154,4 +154,51 @@ describe("ActionsCell", () => {
     });
     expect(onClick).toHaveBeenCalledTimes(1);
   });
+
+  it("closes the menu before it asks for a confirmation: the menu is above the dialog", () => {
+    const requestConfirm = vi.fn(() => new Promise<boolean>(() => {}));
+    render(
+      <ActionsCell
+        api={api}
+        row={{ id: "a" }}
+        rowId="a"
+        actions={[action("one", { requiresConfirm: true }), action("two")]}
+        displayMax={1}
+        requestConfirm={requestConfirm}
+      />,
+    );
+    const more = screen.getByRole("button", { name: /more actions/i });
+    act(() => more.click());
+    act(() => screen.getByRole("menuitem", { name: "one" }).click());
+    expect(requestConfirm).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("a confirm of a button in the row leaves the popover of the app open that the grid is in", () => {
+    const hidden = vi.fn();
+    Object.assign(HTMLElement.prototype, { hidePopover: hidden });
+    try {
+      render(
+        <div popover="manual">
+          <ActionsCell
+            api={api}
+            row={{ id: "a" }}
+            rowId="a"
+            actions={[action("one", { requiresConfirm: true })]}
+            displayMax={1}
+            requestConfirm={() => new Promise<boolean>(() => {})}
+          />
+        </div>,
+      );
+      const button = document.querySelector<HTMLElement>("[data-bmesh-action-id]")!;
+      act(() => {
+        button.focus();
+        button.click();
+      });
+      expect(hidden).not.toHaveBeenCalled();
+    } finally {
+      delete (HTMLElement.prototype as Partial<HTMLElement>).hidePopover;
+    }
+  });
 });
