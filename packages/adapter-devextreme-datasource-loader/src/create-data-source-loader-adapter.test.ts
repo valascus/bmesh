@@ -346,4 +346,41 @@ describe("createDataSourceLoaderAdapter", () => {
       vi.useRealTimers();
     }
   });
+
+  it("INV-5 the sums over all rows of a grouped query arrive, or are refused", async () => {
+    // What a DataSourceLoader answers: the summary of all rows only for a `totalSummary`.
+    const store = stubStore(({ totalSummary }) => ({
+      data: [{ key: "break", count: 2, items: null, summary: [50] }],
+      totalCount: 2,
+      groupCount: 1,
+      ...(totalSummary ? { summary: [50] } : {}),
+    }));
+    const adapter = createDataSourceLoaderAdapter<Row>({
+      store,
+      columns,
+      capabilities: {
+        grouping: { enabled: true },
+        aggregations: { enabled: true, functions: ["sum"] },
+      },
+    });
+    const result = await adapter.getRows({
+      range: { kind: "offset", offset: 0, limit: 10 },
+      groupBy: [{ field: "status" }],
+      aggregations: [{ field: "amount", function: "sum", as: "total" }],
+    });
+    // The in-memory and the REST adapter have them beside the groups.
+    if (result.ok) expect(result.value.aggregates).toEqual({ total: 50 });
+  });
+
+  it("says that an answer is no JSON, which another try does not change", async () => {
+    // The page of a proxy or a login, with status 200.
+    const store = createHttpDataSourceLoaderStore({
+      url: "http://api/load",
+      fetch: async () => new Response("<html>Sign in</html>"),
+    });
+    const adapter = createDataSourceLoaderAdapter<Row>({ store, columns });
+    const result = await adapter.getRows({ range: { kind: "offset", offset: 0, limit: 10 } });
+    expect(result).toMatchObject({ ok: false, error: { kind: "adapter" } });
+    expect(!result.ok && result.error.retryable).not.toBe(true);
+  });
 });

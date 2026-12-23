@@ -1,4 +1,11 @@
-import { createGrid, Operator, querySurface, type ColumnDef, type Query } from "@bmesh/core";
+import {
+  createGrid,
+  Operator,
+  querySurface,
+  viewState,
+  type ColumnDef,
+  type Query,
+} from "@bmesh/core";
 import { describe, expect, it, vi } from "vitest";
 import { createRestAdapter, type RestAdapterConfig } from "./create-rest-adapter";
 import { flattenFilterParams, planRequest } from "./request-plan";
@@ -462,6 +469,52 @@ describe("createRestAdapter", () => {
       vi.useRealTimers();
     }
   });
+
+  it.each(["applyState", "a saved view"])(
+    "INV-23 %s with two sorts does not end in an error where the adapter takes one",
+    async (way) => {
+      const saved = {
+        version: 1,
+        columns: { order: [], widths: {}, hidden: [], pinned: {} },
+        sort: [
+          { columnId: "status", direction: "asc" },
+          { columnId: "amount", direction: "desc" },
+        ],
+        groupBy: [],
+        filters: {},
+      };
+      const grid = createGrid<Row>({
+        adapter: createRestAdapter<Row>({
+          url: "http://api/rest/rows",
+          columns,
+          capabilities: { sorting: { enabled: true }, totalCount: "exact" },
+          fetch: async () =>
+            jsonResponse({ rows: [{ id: "1", status: "open", amount: 1 }], totalCount: 1 }),
+        }),
+        getRowId: (row) => row.id,
+        initialViewport: { containerHeight: 300, rowHeight: 30 },
+        viewState: viewState(),
+      });
+      /** The error beside the rows of before, or in place of all rows. */
+      const settled = () =>
+        vi.waitFor(() => {
+          const { queryState } = grid.getSnapshot();
+          const error = "error" in queryState ? queryState.error : undefined;
+          const failure = error ?? ("blockError" in queryState ? queryState.blockError : undefined);
+          expect(queryState.kind === "success" || failure !== undefined).toBe(true);
+          return failure?.message;
+        });
+      grid.start();
+      expect(await settled()).toBeUndefined();
+      // The view may lose its second sort or be refused as a whole. The list must stay.
+      if (way === "applyState") {
+        const sort = saved.sort.map(({ columnId, direction }) => ({ field: columnId, direction }));
+        grid.applyState({ sort } as Parameters<typeof grid.applyState>[0], { partial: true });
+      } else grid.applyViewState(saved);
+      expect(await settled()).toBeUndefined();
+      grid.destroy();
+    },
+  );
 });
 
 describe("a planRequest that wraps the default one", () => {
