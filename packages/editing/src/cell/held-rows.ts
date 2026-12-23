@@ -188,6 +188,8 @@ const create = <TRow>(
    * `index`: where one was that changes its place, for the view must not follow it.
    */
   const before = new Map<string, { readonly index: number | undefined; row: RenderRow<TRow> }>();
+  /** Rows that have another id now, by the old one, until nothing is drawn under it. */
+  const renamed = new Map<string, string>();
   const pages = new Set<Page>();
   /** A view whose blocks are gone is read anew when it comes back: nothing of before is in its rows. */
   const forget = (): void => {
@@ -239,7 +241,10 @@ const create = <TRow>(
       ...kept.map(({ rowId }) => rowId),
       ...viewNow().moved.keys(),
       // What is read while it is drawn apart, or not loaded, may have it or not. Its answer tells: `unsure`.
-      ...saving().filter((rowId) => !apart.has(rowId) && locate(rowId)),
+      // The same for one that is read under another id, and is edited or saved under the old one.
+      ...[...saving(), ...[...renamed.keys()].filter(owner.isBusy)].filter(
+        (rowId) => !apart.has(rowId) && locate(rowId),
+      ),
     ]);
 
   // ── What is drawn apart ──
@@ -284,6 +289,24 @@ const create = <TRow>(
       version += 1;
     }
     return next;
+  };
+  /** What is drawn apart under an old id gets the new one, once it is not edited or saved any more. */
+  const rename = (): boolean => {
+    const was = version;
+    for (const [rowId, next] of renamed) {
+      if (!apart.has(rowId) && !locate(rowId)) renamed.delete(rowId);
+      const row = cache.row(next);
+      if (!apart.has(rowId) || owner.isBusy(rowId) || !row) continue;
+      const all = [...apart];
+      apart.clear();
+      for (const [id, own] of all) {
+        if (id !== rowId) apart.set(id, own);
+        else apart.set(next, { ...own, row: { ...own.row, rowId: next, row } });
+      }
+      renamed.delete(rowId);
+      version += 1;
+    }
+    return version > was;
   };
   const ownerOf = (row: RenderRow<TRow>): string =>
     ("parentRowId" in row ? row.parentRowId : undefined) ?? row.rowId ?? "";
@@ -450,6 +473,7 @@ const create = <TRow>(
       for (const [rowId, at] of own) if (at <= since) own.delete(rowId);
     }
     version += 1;
+    rename();
     show(() => deps.projection().republish());
   };
   /** What is edited or saved is drawn where it is, whatever is read; not when a page by cursor is due. */
@@ -725,7 +749,8 @@ const create = <TRow>(
         const slot = slotOf(rowId);
         return slot ? [{ ...slot, row }] : [];
       });
-      const away = new Set(slots.map(({ row }) => row.rowId));
+      // Also under its new id.
+      const away = new Set(slots.flatMap(({ row }) => [row.rowId, renamed.get(row.rowId)]));
       const placed = under.place(
         all.filter((row) => !away.has(ownerOf(row))),
         start,
@@ -797,6 +822,7 @@ const create = <TRow>(
     published() {
       before.clear(); // the rows are where they went now: the view goes by that from here on
       under.published();
+      if (rename()) return deps.projection().republish();
       // Over, and out of view: they go without a request, for the blocks have them where they are.
       const isOver = [...apart.keys()].filter((rowId) => !owner.isBusy(rowId));
       if (isOver.length === 0 || reading || pending().size > 0 || isOver.some(isInView)) return;
@@ -805,10 +831,13 @@ const create = <TRow>(
     patch: (rowId, change) => write(rowId, change) ?? under.patch?.(rowId, change),
     heard(patch) {
       under.heard?.(patch);
-      if (patch.kind === "row-update") write(patch.rowId, () => patch.row);
-      else if (patch.kind === "cell-update") {
-        write(patch.rowId, (row) => ({ ...row, [patch.field]: patch.value }));
-      }
+      if (patch.kind !== "row-update" && patch.kind !== "cell-update") return;
+      const { rowId } = patch;
+      const change = (row: TRow): TRow =>
+        patch.kind === "row-update" ? patch.row : { ...row, [patch.field]: patch.value };
+      const row = write(rowId, change) ?? cache.row(rowId);
+      const next = row && ctx.getRowId(change(row));
+      if (next !== undefined && next !== rowId) renamed.set(rowId, next);
     },
     landed(all, offset) {
       under.landed?.(all, offset);
@@ -847,6 +876,7 @@ const create = <TRow>(
           older.set(block, { landed: block.landed, by: byOf(block) + kept.length });
       }
       before.clear();
+      renamed.clear();
       apart.clear();
       kept = [];
       reading = undefined;

@@ -279,7 +279,8 @@ export const mountHeld = async (
         saves.set(rowId, {
           ok() {
             saves.delete(rowId);
-            server.change(rowId, { [columnId]: value } as Partial<Row>);
+            // It can have another id by now: then the save made nothing new.
+            if (server.row(rowId)) server.change(rowId, { [columnId]: value } as Partial<Row>);
             resolve(server.row(rowId));
           },
           fail(error = new Error("lost")) {
