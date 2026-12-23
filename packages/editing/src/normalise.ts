@@ -33,7 +33,7 @@ export const normaliseText = (
   if (trimmed.length <= cap) return { ok: true, value: trimmed };
   let end = cap;
   const last = trimmed.charCodeAt(end - 1);
-  if (end > 0 && last >= 0xd800 && last <= 0xdbff) end -= 1;
+  if (last >= 0xd800 && last <= 0xdbff) end -= 1;
   return { ok: true, value: trimmed.slice(0, end) };
 };
 
@@ -73,7 +73,6 @@ export const normaliseNumber = (text: string, locale: string = "en-GB"): Normali
     if (sign[1] !== "+") negative = true;
     body = body.slice(sign[0].length);
   }
-  if (body === "") return FAIL_NUMBER;
 
   // Whitespace and apostrophe groupings (fr, de-CH) are interchangeable spellings of one separator.
   let group = info.group;
@@ -90,19 +89,15 @@ export const normaliseNumber = (text: string, locale: string = "en-GB"): Normali
   const fraction = pieces[1] ?? "";
   const [last, other] = info.sizes;
   const separator = escapeRegExp(group);
-  const wholePattern =
-    group === ""
-      ? /^\d*$/
-      : new RegExp(
-          `^(?:\\d+|\\d{1,${other}}(?:${separator}\\d{${other}})*${separator}\\d{${last}})$`,
-        );
+  const wholePattern = new RegExp(
+    `^(?:\\d+|\\d{1,${other}}(?:${separator}\\d{${other}})*${separator}\\d{${last}})$`,
+  );
   if (whole !== "" && !wholePattern.test(whole)) return FAIL_NUMBER;
   if (!/^\d*$/.test(fraction) || (whole === "" && fraction === "")) return FAIL_NUMBER;
-  if (fraction.length > 10) return FAIL_NUMBER;
 
-  const digits = group === "" ? whole : whole.split(group).join("");
+  const digits = whole.split(group).join("");
   const canonical = `${negative ? "-" : ""}${digits === "" ? "0" : digits}${fraction ? `.${fraction}` : ""}`;
-  const parsed = parseDecimal(canonical);
+  const parsed = parseDecimal(canonical); // refuses more than 10 decimals
   if (!parsed.ok) return FAIL_NUMBER;
   return { ok: true, value: formatDecimal(parsed.value.minor, parsed.value.scale) };
 };

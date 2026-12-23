@@ -39,9 +39,7 @@ const SelectField = <TRow,>({
   fieldProps: FieldProps;
 }): ReactElement => {
   const { options } = column;
-  const index = cell.isBroken
-    ? -1
-    : options.findIndex((option) => sameValue(option.value, cell.value));
+  const index = options.findIndex((option) => sameValue(option.value, cell.value));
   const onChange = (event: ChangeEvent<HTMLSelectElement>): void => {
     const { value } = event.currentTarget;
     if (value === "?") return;
@@ -84,7 +82,6 @@ const DraftFieldImpl = <TRow,>({
       (listener: () => void) => session.subscribeCell(draftId, column.id, listener),
       [session, draftId, column.id],
     ),
-    () => session.getCell(draftId, column.id),
     () => session.getCell(draftId, column.id),
   );
   const { error, isLocked, text } = cell;

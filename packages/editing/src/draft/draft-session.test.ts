@@ -281,6 +281,26 @@ describe("create", () => {
     expect(a).not.toBe(b);
   });
 
+  it("T-CR-10 a refused field that is changed is right again, and no other one", async () => {
+    const t = await mountDrafts();
+    const id = t.add({ name: "One", amount: "5" });
+    void t.session.create();
+    const errors = [
+      { draftId: id, field: "title", message: "Taken" },
+      { draftId: id, field: "amount", message: "Too much" },
+    ];
+    await t.creates[0]!.answer({ created: [], errors });
+    const words = (): unknown[] =>
+      ["name", "amount"].map((column) => t.session.getCell(id, column).error);
+    expect(words()).toEqual(["Taken", "Too much"]);
+    t.session.setText(id, "due", "2026-04-03");
+    expect(words()).toEqual(["Taken", "Too much"]);
+    t.session.setValue(id, "amount", "4");
+    expect(words()).toEqual(["Taken", undefined]);
+    t.session.paste({ rowId: id, columnId: "name" }, "Other\t5");
+    expect(words()).toEqual([undefined, undefined]);
+  });
+
   it("T-CR-11, E-92 says how many the query hides", async () => {
     const t = await mountDrafts();
     t.api.setFilter({

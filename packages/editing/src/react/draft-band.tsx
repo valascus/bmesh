@@ -88,7 +88,6 @@ const DraftRowImpl = <TRow,>({
       [session, draftId],
     ),
     () => session.getRow(draftId),
-    () => session.getRow(draftId),
   );
   const id = `${prefix}-${draftId}`;
   const element = useRef<HTMLDivElement>(null);
@@ -202,8 +201,6 @@ const DraftRowImpl = <TRow,>({
 };
 const DraftRow = /*#__PURE__*/ memo(DraftRowImpl) as typeof DraftRowImpl;
 
-const isMultiline = (element: Element): boolean => element.tagName === "TEXTAREA";
-
 /** The rows, in the element between the header and the list. */
 const DraftRows = <TRow,>({
   session,
@@ -213,11 +210,8 @@ const DraftRows = <TRow,>({
   readonly host: BandHost;
 }): ReactElement => {
   const api = useGridApiContext<TRow>();
-  const { draftIds, columns } = useSyncExternalStore(
-    session.subscribe,
-    session.getView,
-    session.getView,
-  );
+  // No snapshot for a server here and below: the band is drawn after the grid has mounted.
+  const { draftIds, columns } = useSyncExternalStore(session.subscribe, session.getView);
   const { widths, totalWidth } = useColumnLayout(api);
   const height = useGridSelector(
     api,
@@ -294,8 +288,8 @@ const DraftRows = <TRow,>({
     }
     if (event.key !== "Enter" || event.altKey || field === undefined) return;
     const { element } = field;
-    if (element.tagName === "SELECT" || (event.shiftKey && isMultiline(element))) return;
-    if (!element.matches("input,textarea")) return; // a custom editor has its own keys
+    // A list and a custom editor have their own keys.
+    if (!element.matches(event.shiftKey ? "input" : "input,textarea")) return;
     event.preventDefault();
     const next = draftIds[draftIds.indexOf(field.draftId) + 1];
     if (next !== undefined) host.focus({ draftId: next, columnId: field.columnId });

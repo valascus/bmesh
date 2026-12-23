@@ -25,10 +25,10 @@ test.describe("copying", () => {
     await cell(page, 2, "currency").hover();
     await cell(page, 3, "status").hover();
     await page.mouse.up();
-    await page.keyboard.press("Control+c");
+    await page.keyboard.press("ControlOrMeta+c");
     await expect(said(page)).toHaveText("Copied 12 cells");
     await page.getByLabel("Paste here").focus();
-    await page.keyboard.press("Control+v");
+    await page.keyboard.press("ControlOrMeta+v");
     await expect(page.getByLabel("Paste here")).toHaveValue(
       [
         "Acme Ltd\t-1000.00\tGBP\tTo do",
@@ -55,10 +55,10 @@ test.describe("copying", () => {
       const { focus } = api.getSnapshot().cellRanges[0]!;
       api.setCellRanges([{ anchor: { rowId: "PAY-00002", columnId: "amount" }, focus }]);
     });
-    await page.keyboard.press("Control+c");
+    await page.keyboard.press("ControlOrMeta+c");
     await expect(said(page)).toHaveText("Copied 3,004 cells", { timeout: 15_000 });
     await page.getByLabel("Paste here").focus();
-    await page.keyboard.press("Control+v");
+    await page.keyboard.press("ControlOrMeta+v");
     const lines = (await page.getByLabel("Paste here").inputValue()).split("\n");
     expect(lines).toEqual(
       Array.from({ length: 3_004 }, (_, i) => {
@@ -85,11 +85,11 @@ test.describe("copying", () => {
           ),
       );
       await page.getByLabel("Paste here").focus();
-      await page.keyboard.press("Control+v");
+      await page.keyboard.press("ControlOrMeta+v");
       return seen;
     };
     await cell(page, 2, "amount").click();
-    await page.keyboard.press("Control+c");
+    await page.keyboard.press("ControlOrMeta+c");
     await expect(said(page)).toHaveText("Copied 1 cells");
     expect(await paste()).toEqual(["1001.07", "1"]);
     // The same characters from somewhere else.
@@ -101,7 +101,7 @@ test.describe("copying", () => {
     await cell(page, 2, "amount").click();
     await page.keyboard.press("Control+Shift+End");
     await expect(page.locator('[data-bmesh-row-id="PAY-12000"]')).toBeVisible();
-    await page.keyboard.press("Control+c");
+    await page.keyboard.press("ControlOrMeta+c");
     await expect(said(page)).toHaveText("Copy up to 5,000 rows at a time");
   });
 
@@ -111,15 +111,15 @@ test.describe("copying", () => {
       const label = document.querySelector("label:has(textarea)")!.firstChild!;
       getSelection()!.setBaseAndExtent(label, 0, label, label.textContent!.length);
     });
-    await page.keyboard.press("Control+c");
+    await page.keyboard.press("ControlOrMeta+c");
     await page.getByLabel("Paste here").focus();
-    await page.keyboard.press("Control+v");
+    await page.keyboard.press("ControlOrMeta+v");
     await expect(page.getByLabel("Paste here")).toHaveValue("Paste here");
     await expect(said(page)).toHaveText("Nothing yet");
     // A click on a cell is about the cell again.
     await page.getByLabel("Paste here").fill("");
     await cell(page, 2, "id").click();
-    await page.keyboard.press("Control+c");
+    await page.keyboard.press("ControlOrMeta+c");
     await expect(said(page)).toHaveText("Copied 1 cells");
   });
 });
@@ -131,7 +131,7 @@ test("T-EX-05 says when the browser refuses the clipboard", async ({ page }) => 
   });
   await open(page);
   await cell(page, 1, "id").click();
-  await page.keyboard.press("Control+c");
+  await page.keyboard.press("ControlOrMeta+c");
   await expect(said(page)).toHaveText("Copy was blocked by the browser");
   await expect(page.locator(".bmesh-status")).toHaveText("Copy was blocked by the browser");
 });

@@ -152,9 +152,11 @@ No request for a re-render, a resize, a column move or a selection; no duplicate
 
 The council asked for it before row mode. Go through the sessions branch by branch, **the session of new items first**, because row mode has a source of drafts as it has. Take out only what a test shows to be dead or double. A branch that a review brought stays, unless the test of that finding passes without it. An independent reviewer reads each removal. The new module of 5.1 (about 8.9 KB minified) is part of the hunt.
 
+**Done for the session of new items** (2026-12-23): 1,712 B minified and 328 B gzip less, with the fixes of the review in it. Still to do: the session of cells with the module of 5.1.
+
 ### 5.3 Row mode of `@bmesh/editing`
 
-Give row mode a bundle scenario of its own, estimate its size, and take the price to the council **before** building it.
+The design is in [`row-mode.md`](./row-mode.md), the price and the council's decision in [`row-mode-council.md`](./row-mode-council.md): 16,400 B gzip, provisional. Before it is built: the owner answers the questions of the design, the split of the texts (on the branch of 5.1) lands, and two small trials are done: late checks, and a scroll with 200 open rows.
 
 **What it is for:** a form that shows its lines in a grid. The form library (for example react-hook-form) owns the values and the validation; the grid shows them and edits a row as a whole.
 
@@ -218,7 +220,11 @@ The owner wants these fixed before the rest of 5.4 (2026-12-23).
 | With `deferredLive()`, a row whose new id waits, and that is not loaded yet, shows the new id and value as soon as the user scrolls there, before the apply                                                                                                                                                                                                                                                      | no test yet                                           |
 | T-ED-07, "pressing the scrollbar does not leave the editor": failed once in a full run. The text was kept as "not saved yet" and nothing was sent, but the editor closed. 110 repeats passed, 80 of them under heavy load. Look at `leaving()` in `cell-surface.ts`                                                                                                                                              | not reproduced                                        |
 
-Tests that failed once or twice on a very busy computer and pass alone: "a change of one column renders each row once" (`column-model.test.tsx`), T-EX-01 and T-EX-05 (`cell-copy.test.tsx`, order of announcements), T-CP-22 in Firefox, T-CR-18 (timing). Make each wait for its result rather than for a time.
+Found on 2026-12-23, also open:
+
+- In a custom editor of a new item that is a plain `div`, the grid takes Enter, Space, Home and the down arrow (`use-grid-interactions.ts`, where it asks whether a control has the focus). No test yet.
+
+Tests that failed once or twice on a very busy computer and pass alone: "a change of one column renders each row once" (`column-model.test.tsx`), T-EX-01 and T-EX-05 (`cell-copy.test.tsx`, order of announcements), T-CR-18 (timing). Make each wait for its result rather than for a time.
 
 ## 6. Open test IDs
 

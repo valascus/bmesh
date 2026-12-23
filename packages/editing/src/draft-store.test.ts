@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createDraftStore } from "./draft-store";
+import type { PasteGridResult } from "./types";
 
 type Row = { amount: string | null; account: string | null; currency: string | null };
 const empty = (): Row => ({ amount: null, account: null, currency: null });
@@ -46,6 +47,15 @@ describe("createDraftStore", () => {
     if (!a.ok) throw new Error("add failed");
     expect(store.duplicate(a.value)).toBe("");
     expect(store.insert?.(0, empty())).toBe("");
+  });
+
+  it("insert takes any index: before the first, after the last, and none at all", () => {
+    const store = createDraftStore<Row>({ empty });
+    const at = (index: number): number => {
+      const id = store.insert(index, empty());
+      return store.getRowIds().indexOf(id);
+    };
+    expect([0, 9, -3, 1.7, NaN, Infinity].map(at)).toEqual([0, 1, 0, 1, 0, 5]);
   });
 
   it("subscribeRow notifies only that row; get returns a new object per change", () => {
@@ -171,5 +181,45 @@ describe("createDraftStore", () => {
         .applied,
     ).toBe(0);
     expect(list).not.toHaveBeenCalled();
+  });
+
+  it("T-CR-07 a paste of wrong cells takes as long in wide rows as in many", () => {
+    /**
+     * How often the errors of a row are put down, for the same 40,000 errors: a copy of them for each new one
+     * has to be put down each time. Counted, because the time of a wide row is not the same on every computer.
+     */
+    const writesOf = (rows: number, columns: number): number => {
+      const columnIds = Array.from({ length: columns }, (_, at) => `c${at}`);
+      const result: PasteGridResult = {
+        rows: Array.from({ length: rows }, () => columnIds.map(() => null)),
+        columnIds,
+        truncated: false,
+        skippedColumns: [],
+        droppedCells: 0,
+        errors: Array.from({ length: rows }, (_, row) =>
+          columnIds.map((columnId) => ({
+            code: "invalid-number" as const,
+            row,
+            columnId,
+            value: "x",
+            message: `No ${columnId}`,
+          })),
+        ).flat(),
+      };
+      const store = createDraftStore();
+      const first = store.add();
+      if (!first.ok) throw new Error("add failed");
+      const set = vi.spyOn(Map.prototype, "set");
+      store.applyPaste(result, { startDraftId: first.value });
+      const writes = set.mock.calls.length;
+      set.mockRestore();
+      const [last] = store.getRowIds().slice(-1);
+      expect(Object.keys(store.getErrors(last!))).toHaveLength(columns);
+      expect(store.getErrors(last!)).toMatchObject({ c0: "No c0" });
+      return writes;
+    };
+    // The errors of each row, and the drafts that the paste makes.
+    expect(writesOf(400, 100)).toBeLessThanOrEqual(2 * 400);
+    expect(writesOf(100, 400)).toBeLessThanOrEqual(2 * 100);
   });
 });

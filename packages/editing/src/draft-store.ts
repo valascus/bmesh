@@ -1,5 +1,6 @@
 import { err, gridError, ok, type AdapterResult } from "@bmesh/core";
 import { editingMessage, type EditingMessageOptions } from "./messages";
+import { positiveInt } from "./paste";
 import type { DraftSource, PasteGridResult } from "./types";
 
 export const DEFAULT_MAX_DRAFTS = 500;
@@ -78,11 +79,7 @@ const isBlank = (value: unknown): boolean => value === null || value === undefin
 export function createDraftStore<TRow extends object = Record<string, unknown>>(
   options: DraftStoreOptions<TRow> = {},
 ): DraftStore<TRow> {
-  const requested = options.maxDrafts;
-  const maxDrafts =
-    typeof requested === "number" && Number.isFinite(requested) && requested >= 0
-      ? Math.floor(requested)
-      : DEFAULT_MAX_DRAFTS;
+  const maxDrafts = positiveInt(options.maxDrafts, DEFAULT_MAX_DRAFTS);
   const makeEmpty = options.empty ?? ((): TRow => ({}) as TRow);
 
   const records = new Map<string, Record_<TRow>>();
@@ -100,13 +97,10 @@ export function createDraftStore<TRow extends object = Record<string, unknown>>(
     pasteErrors: NO_ERRORS,
     merged: NO_ERRORS,
   });
+  /** `merged` is the only one of the three that leaves the store. */
   const merge = (record: Record_<TRow>): void => {
-    const errors = record.errors;
-    const paste = record.pasteErrors;
-    record.merged =
-      errors === NO_ERRORS && paste === NO_ERRORS
-        ? NO_ERRORS
-        : Object.freeze({ ...errors, ...paste });
+    const merged = { ...record.errors, ...record.pasteErrors };
+    record.merged = Object.keys(merged).length === 0 ? NO_ERRORS : Object.freeze(merged);
   };
 
   /** One state commit: invalidate caches, then notify each changed row once and the store once. */
@@ -137,16 +131,7 @@ export function createDraftStore<TRow extends object = Record<string, unknown>>(
     for (const [field, message] of Object.entries(all)) {
       if (record.touched.has(field) || field in record.errors) kept[field] = message;
     }
-    record.errors = Object.keys(kept).length === 0 ? NO_ERRORS : Object.freeze(kept);
-  };
-
-  const without = (
-    errors: Readonly<Record<string, string>>,
-    field: string,
-  ): Readonly<Record<string, string>> => {
-    if (!(field in errors)) return errors;
-    const { [field]: _dropped, ...rest } = errors;
-    return Object.keys(rest).length === 0 ? NO_ERRORS : Object.freeze(rest);
+    record.errors = kept;
   };
 
   /**
@@ -161,8 +146,9 @@ export function createDraftStore<TRow extends object = Record<string, unknown>>(
   ): void => {
     record.row = applyDependencies(before, written);
     const [was, now] = [before, record.row] as Record<string, unknown>[];
-    const left = Object.entries(errors).filter(([field]) => Object.is(was![field], now![field]));
-    record.pasteErrors = left.length === 0 ? NO_ERRORS : Object.freeze(Object.fromEntries(left));
+    record.pasteErrors = Object.fromEntries(
+      Object.entries(errors).filter(([field]) => Object.is(was![field], now![field])),
+    );
     revalidate(record);
     merge(record);
   };
@@ -170,13 +156,14 @@ export function createDraftStore<TRow extends object = Record<string, unknown>>(
   const fieldKeys = (record: Record_<TRow>): Set<string> =>
     new Set([...Object.keys(record.row), ...Object.keys(makeEmpty())]);
 
-  const create = (id: string, row: TRow, index: number, start?: TRow): void => {
+  const create = (row: TRow, index: number, start?: TRow): string => {
+    const id = `draft-${nextId++}`;
     records.set(id, fresh(row, start));
     const next = [...order];
     next.splice(index, 0, id);
     order = next;
+    return id;
   };
-  const newId = (): string => `draft-${nextId++}`;
 
   const store: DraftStore<TRow> = {
     limits: { max: maxDrafts },
@@ -197,24 +184,21 @@ export function createDraftStore<TRow extends object = Record<string, unknown>>(
           ),
         );
       }
-      const id = newId();
       const row = { ...makeEmpty(), ...seed };
-      create(id, row, order.length, row);
+      const id = create(row, order.length, row);
       commit([id]);
       return ok(id);
     },
     insert: (index, row) => {
       if (order.length >= maxDrafts) return "";
-      const id = newId();
-      create(id, row, Math.min(Math.max(0, Math.trunc(index) || 0), order.length));
+      const id = create(row, Math.max(0, index)); // `splice` takes care of the rest
       commit([id]);
       return id;
     },
     duplicate: (draftId) => {
       const source = records.get(draftId);
       if (!source || order.length >= maxDrafts) return "";
-      const id = newId();
-      create(id, { ...source.row }, order.indexOf(draftId) + 1, source.start);
+      const id = create({ ...source.row }, order.indexOf(draftId) + 1, source.start);
       commit([id]);
       return id;
     },
@@ -225,30 +209,21 @@ export function createDraftStore<TRow extends object = Record<string, unknown>>(
       order = order.filter((id) => records.has(id));
       commit(gone);
     },
-    discard: () => {
-      if (order.length === 0) return;
-      const gone = order;
-      records.clear();
-      order = [];
-      commit(gone);
-    },
+    discard: () => store.removeAll(order),
 
     setField: (draftId, columnId, value) => {
       const record = records.get(draftId);
       if (!record) return;
       record.touched.add(columnId);
       const row = { ...record.row, [columnId]: value };
-      settle(record, row, [columnId], without(record.pasteErrors, columnId));
+      const { [columnId]: _over, ...paste } = record.pasteErrors;
+      settle(record, row, [columnId], paste);
       commit([draftId]);
     },
     restoreRow: (draftId, snapshot) => {
       const record = records.get(draftId);
       if (!record) return;
-      record.row = snapshot;
-      record.touched = new Set();
-      record.errors = NO_ERRORS;
-      record.pasteErrors = NO_ERRORS;
-      merge(record);
+      records.set(draftId, fresh(snapshot, record.start));
       commit([draftId]);
     },
     isEmpty: (draftId) => {
@@ -300,13 +275,12 @@ export function createDraftStore<TRow extends object = Record<string, unknown>>(
         return { applied: 0, createdIds, updatedIds, truncated: result.truncated };
       }
       let truncated = result.truncated;
-      let applied = 0;
-      const errorsByRow = new Map<number, PasteGridResult["errors"][number][]>();
-      for (const error of result.errors) {
-        if (error.row === null || error.columnId === null) continue;
-        const list = errorsByRow.get(error.row);
-        if (list) list.push(error);
-        else errorsByRow.set(error.row, [error]);
+      const errorsByRow = new Map<number, Record<string, string>>();
+      for (const { row, columnId, message } of result.errors) {
+        if (row === null || columnId === null) continue;
+        let own = errorsByRow.get(row);
+        if (own === undefined) errorsByRow.set(row, (own = {}));
+        own[columnId] = message;
       }
       for (const [offset, cells] of result.rows.entries()) {
         const position = start + offset;
@@ -317,8 +291,7 @@ export function createDraftStore<TRow extends object = Record<string, unknown>>(
             truncated = true;
             break;
           }
-          id = newId();
-          create(id, makeEmpty(), order.length);
+          id = create(makeEmpty(), order.length);
           isNew = true;
         }
         const record = records.get(id) as Record_<TRow>;
@@ -333,23 +306,19 @@ export function createDraftStore<TRow extends object = Record<string, unknown>>(
           record.touched.add(columnId);
           delete paste[columnId];
         }
-        for (const error of errorsByRow.get(offset) ?? []) {
-          if (error.columnId !== null) paste[error.columnId] = error.message;
-        }
-        settle(record, next as TRow, written, paste);
+        settle(record, next as TRow, written, { ...paste, ...errorsByRow.get(offset) });
         (isNew ? createdIds : updatedIds).push(id);
-        applied += 1;
       }
-      if (applied > 0) commit([...updatedIds, ...createdIds]);
-      return { applied, createdIds, updatedIds, truncated };
+      const changed = [...updatedIds, ...createdIds];
+      if (changed.length > 0) commit(changed);
+      return { applied: changed.length, createdIds, updatedIds, truncated };
     },
   };
 
   /** Validates every field of one record; true when it has errors. */
   function validateInto(record: Record_<TRow>): boolean {
     record.touched = fieldKeys(record);
-    const found = options.validate ? options.validate(record.row, record.touched) : NO_ERRORS;
-    record.errors = Object.keys(found).length === 0 ? NO_ERRORS : Object.freeze({ ...found });
+    record.errors = { ...options.validate?.(record.row, record.touched) };
     merge(record);
     return record.merged !== NO_ERRORS;
   }
