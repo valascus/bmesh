@@ -41,6 +41,8 @@ interface Overlay<TRow> {
   row: DataRenderRow<TRow>;
   /** The rows around it, the nearest first; the first of them that is loaded says where it is drawn. */
   readonly beside: readonly { readonly rowId: string; readonly isAfter: boolean }[];
+  /** The rows of the block that it was drawn in, to count from its neighbour. */
+  drawn?: readonly RenderRow<TRow>[];
 }
 interface Page {
   answer?: AdapterResult<unknown>;
@@ -249,8 +251,6 @@ const create = <TRow>(
   };
   const ownerOf = (row: RenderRow<TRow>): string =>
     ("parentRowId" in row ? row.parentRowId : undefined) ?? row.rowId ?? "";
-  /** The rows of the block that each one was drawn in, to count from its neighbour. */
-  const drawnIn = new Map<string, readonly RenderRow<TRow>[]>();
 
   // ── Reading the list again ──
 
@@ -300,7 +300,10 @@ const create = <TRow>(
   const align = (landing: readonly TRow[]): void => {
     const first = landing[0] === undefined ? "" : ctx.getRowId(landing[0]);
     const offset = offsets.get(first);
-    offsets.delete(first);
+    // With the rest of a page that was cut short.
+    for (const [rowId, at] of offsets) {
+      if (at >= offset! && at < offset! + landing.length) offsets.delete(rowId);
+    }
     // Without live patches `mend()` knows which edges are not sure.
     if (offset === undefined || ctx.adapter().subscribe === undefined) return;
     const end = offset + landing.length;
@@ -554,18 +557,21 @@ const create = <TRow>(
       if (!reading) {
         const answer = await read();
         owner.loaded();
-        const got = answer.ok && (answer.value as Partial<FlatGetRowsResponse<TRow>>).rows?.[0];
-        if (got && range.kind === "offset") offsets.set(ctx.getRowId(got), range.offset);
         // A save went out meanwhile: the page is from before it or after it.
         const isPast = blocks().length > 0 && [...pending()].some((rowId) => !before.has(rowId));
         const isMore = blocks().length > 0;
         for (const rowId of saving()) {
           if (apart.has(rowId) || (isMore && !locate(rowId))) unsure.add(rowId);
         }
-        if (reading || signal?.aborted || !isPast) {
-          return signal?.aborted ? cancelled() : answer;
+        if (signal?.aborted) return cancelled();
+        if (!reading && isPast && release(range.kind === "offset")) return cancelled();
+        const got = answer.ok && (answer.value as Partial<FlatGetRowsResponse<TRow>>).rows?.[0];
+        if (got && range.kind === "offset") {
+          const rowId = ctx.getRowId(got);
+          offsets.set(rowId, range.offset);
+          signal?.addEventListener("abort", () => offsets.delete(rowId)); // it does not land
         }
-        return release(range.kind === "offset") ? cancelled() : answer;
+        return answer;
       }
       const page: Page = {};
       reading.asked += 1;
@@ -635,7 +641,7 @@ const create = <TRow>(
         // Behind the rows that belong to the neighbour, and before it in the order they came.
         if (isAfter) while (++at < placed.length && ownerOf(placed[at]!) === rowId);
         placed.splice(at, 0, row);
-        drawnIn.set(row.rowId, placed);
+        apart.get(row.rowId)!.drawn = placed;
       }
       return placed;
     },
@@ -644,7 +650,7 @@ const create = <TRow>(
       const slot = slotOf(rowId);
       if (slot === undefined) return under.top?.(rowId);
       const beside = deps.projection().indexOf(slot.rowId);
-      const drawn = drawnIn.get(rowId) ?? [];
+      const drawn = apart.get(rowId)?.drawn ?? [];
       const at = drawn.findIndex((each) => each.rowId === rowId);
       const from = drawn.findIndex((each) => each.kind === "data" && each.rowId === slot.rowId);
       return beside === undefined || at < 0
