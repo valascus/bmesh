@@ -86,7 +86,6 @@ interface MaterializedRows<TRow> {
 
 interface MaterializedCacheEntry<TRow> {
   key: string;
-  version: number;
   value: MaterializedRows<TRow>;
 }
 
@@ -130,7 +129,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   #lastQuery: Query<TRow> | undefined;
   /** The view of `#lastQuery`, and what came, went and moved in it: a cursor follows these steps. */
   #view = { key: "", first: 0, steps: [] as Patch<TRow>[] };
-  /** Bumped on every change to `#rows`; cached views are only valid for their own version. */
+  /** Bumped on every change to `#rows`, for the cursors of before; the cached views go with it. */
   #dataVersion = 0;
   /** Most recently used first. */
   #materializeCache: MaterializedCacheEntry<TRow>[] = [];
@@ -507,13 +506,10 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
 
     const cacheKey = this.#queryShapesRows(query) ? this.#materializeKey(query) : undefined;
     if (cacheKey !== undefined) {
-      const index = this.#materializeCache.findIndex(
-        (entry) => entry.key === cacheKey && entry.version === this.#dataVersion,
-      );
-      if (index !== -1) {
-        const [hit] = this.#materializeCache.splice(index, 1);
-        this.#materializeCache.unshift(hit as MaterializedCacheEntry<TRow>);
-        return ok((hit as MaterializedCacheEntry<TRow>).value);
+      const hit = this.#materializeCache.find((entry) => entry.key === cacheKey);
+      if (hit) {
+        this.#remember(hit);
+        return ok(hit.value);
       }
     }
 
@@ -540,14 +536,14 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
         Record<string, AggregateValue>
       >;
     }
-    if (cacheKey !== undefined) {
-      this.#materializeCache.unshift({ key: cacheKey, version: this.#dataVersion, value });
-      this.#materializeCache.length = Math.min(
-        this.#materializeCache.length,
-        MATERIALIZE_CACHE_CAPACITY,
-      );
-    }
+    if (cacheKey !== undefined) this.#remember({ key: cacheKey, value });
     return ok(value);
+  }
+
+  /** Puts a view first in the cache; the one used longest ago goes. */
+  #remember(view: MaterializedCacheEntry<TRow>): void {
+    const others = this.#materializeCache.filter((entry) => entry !== view);
+    this.#materializeCache = [view, ...others].slice(0, MATERIALIZE_CACHE_CAPACITY);
   }
 
   /** Canonical view key, or undefined when not cacheable. */
@@ -710,10 +706,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
 
     const search = this.#activeSearch(query.search);
     if (search) {
-      const supported = this.capabilities.search;
-      if (!supported) {
-        return invalid("Search is not supported by this adapter.");
-      }
+      const supported = this.capabilities.search!; // `mergeCapabilities` always gives one
       for (const field of search.fields) {
         const resolved = values.get(field);
         if (!resolved) {
