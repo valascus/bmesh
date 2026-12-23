@@ -97,7 +97,7 @@ Only a message of the adapter tells of these for sure:
 
 - Without an exact count: a row that is missing between two pages, because a row before it was deleted between the two requests.
 - With an exact count: an insert and a delete between two pages of one refresh, when the total stays the same and no row comes twice.
-- Without this option, and when the server cuts its pages short without `maxPageSize`: an insert and a delete between the two parts of one page, when the total stays the same. The row at the seam is then missing, or is there twice and its second place does not load until the next refresh. With another total the page is asked for again (T-BC-43), with this option also when it repeats a row.
+- Without this option, and when the server cuts its pages short without `maxPageSize`: an insert and a delete between the two parts of one page, when the total stays the same. The row at the seam is then missing. With another total, or when a row is in both parts, the page is asked for again (T-BC-43).
 - An action that reads its rows in several pages: a selected row that moves from the pages to come to one that was read, while another row goes and one comes. The total and the row at the seam stay the same, and the row is missing.
 - A cursor refresh that fails on its way can leave rows of two states on screen. The list is marked.
 - A value that changed without a message, until its row is read again.
