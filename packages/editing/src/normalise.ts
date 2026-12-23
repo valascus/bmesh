@@ -45,6 +45,18 @@ export const normaliseOption = (text: string, options: readonly string[]): Norma
   return match === undefined ? { ok: false, code: "unknown-option" } : { ok: true, value: match };
 };
 
+let lastPattern: { readonly key: string; readonly pattern: RegExp } | undefined;
+/** The digits before the decimal separator. The last one is kept: a paste asks for the same one per cell. */
+const wholePattern = (group: string, [last, other]: readonly [number, number]): RegExp => {
+  const key = `${group}${last},${other}`;
+  if (lastPattern?.key !== key) {
+    const separator = escapeRegExp(group);
+    const grouped = `\\d{1,${other}}(?:${separator}\\d{${other}})*${separator}\\d{${last}}`;
+    lastPattern = { key, pattern: new RegExp(`^(?:\\d+|${grouped})$`) };
+  }
+  return lastPattern.pattern;
+};
+
 const FAIL_NUMBER: NormaliseResult = { ok: false, code: "invalid-number" };
 const SPACES = /[\u00a0\u2007\u2009\u202f]/g;
 
@@ -87,12 +99,7 @@ export const normaliseNumber = (text: string, locale: string = "en-GB"): Normali
   if (pieces.length > 2) return FAIL_NUMBER;
   const whole = pieces[0] ?? "";
   const fraction = pieces[1] ?? "";
-  const [last, other] = info.sizes;
-  const separator = escapeRegExp(group);
-  const wholePattern = new RegExp(
-    `^(?:\\d+|\\d{1,${other}}(?:${separator}\\d{${other}})*${separator}\\d{${last}})$`,
-  );
-  if (whole !== "" && !wholePattern.test(whole)) return FAIL_NUMBER;
+  if (whole !== "" && !wholePattern(group, info.sizes).test(whole)) return FAIL_NUMBER;
   if (!/^\d*$/.test(fraction) || (whole === "" && fraction === "")) return FAIL_NUMBER;
 
   const digits = whole.split(group).join("");

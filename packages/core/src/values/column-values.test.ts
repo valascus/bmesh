@@ -149,7 +149,10 @@ const standalone = (numberFormat: Intl.NumberFormatOptions) => {
     now: () => 0,
     messages: {},
     store,
-    row: (id) => rows.find((r) => r.id === id),
+    projection: () => ({
+      row: (id) => rows.find((r) => r.id === id),
+      project: (snapshot) => snapshot,
+    }),
     isDestroyed: () => false,
     stateRefs: () => ({ sortIds: [], filterIds: [], groupIds: [], aggIds: [] }),
   });

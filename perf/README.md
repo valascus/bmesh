@@ -42,6 +42,11 @@ one thread, so it can be used on a computer that is in use. Results: [items-page
 unthrottled: a minute gives a standard error of 0.4 ms at 1x. `--page bare` takes the bare grid, `new=<build>?grids=one`
 the reference page with one grid, `--throttle 4` the limits' terms, and `--parts <label>` a CPU profile by part (build with `--sourcemap`).
 
+`node perf/browser/editing-trace.mjs --dirs base=<build>,new=<build>,copy=<the first again>` compares a key in a field of a new
+item and a paste of 500 rows (PF-TYPE, PF-PASTE), in turns in one browser. Its `task` is all work of the main thread. The
+`scriptMs` of the limits is `ScriptDuration`, which leaves out what runs in a microtask: there React draws a paste.
+`--profile <label>` lists the functions, and `--items 500` types with that many items.
+
 ## The quiet run
 
 The limits of PF-SCROLL, PF-HSCROLL, PF-FOCUS, PF-SELECT, PF-GROUP, PF-PATCH and PF-MOUNT mean something only on a quiet computer
