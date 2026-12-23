@@ -201,7 +201,8 @@
 }
 
 @container bmesh-viewport not scroll-state(scrollable: inline) {
-  .bmesh-pane {
+  /* Not the empty ones: a grid without pinned columns does not pay for the question. */
+  .bmesh-pane:not(:empty) {
     position: relative;
   }
 }
