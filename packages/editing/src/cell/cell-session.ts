@@ -372,14 +372,10 @@ export const createEditSession = <TRow>(
 ): EditSession<TRow> => {
   const { api, channel } = options;
   const seams = editSeamsOf(api);
-  const ledger = createRowLedger(
-    api,
-    (field, a, b) => {
-      const column = api.getNormalizedColumns().find((each) => fieldOf(each) === field);
-      return (column && rulesOf(column))?.same(a, b) === true;
-    },
-    channel.isLive,
-  );
+  const ledger = createRowLedger(api, (field, a, b) => {
+    const column = api.getNormalizedColumns().find((each) => fieldOf(each) === field);
+    return (column && rulesOf(column))?.same(a, b) === true;
+  });
   const cells = new Map<string, Cell<TRow>>();
   /** What was left when the adapter was replaced: there is no cell for it any more. */
   const lost = new Map<string, Lost>();
@@ -644,20 +640,32 @@ export const createEditSession = <TRow>(
     changed(cell.rowId, cell.columnId);
     readAgain(cell.rowId);
   };
-  /** The columns that show these fields: more than one can, and one without a field of its own. */
-  const showing = (rowId: string, fields: Disputed, other: Partial<TRow>): Column<TRow>[] => {
+  /** The fields that a column shows: a `valueGetter` is watched while it reads the row. */
+  const fieldsIn = (column: Column<TRow>, row: TRow): ReadonlySet<PropertyKey> => {
+    const field = fieldOf(column);
+    if (field !== undefined) return new Set([field]);
+    const used = new Set<PropertyKey>();
+    const get = (target: object, key: PropertyKey): unknown => {
+      used.add(key);
+      return Reflect.get(target, key);
+    };
+    try {
+      valueIn({ column }, new Proxy(row as object, { get }) as TRow);
+      return used;
+    } catch {
+      return new Set(Object.keys(row as object)); // it does not say: any of them
+    }
+  };
+  /** The columns that show one of these fields. */
+  const showing = (rowId: string, fields: Disputed): Column<TRow>[] => {
     if (fields.size === 0) return [];
-    const before = { ...ledger.latest(rowId), ...Object.fromEntries(fields) } as TRow;
-    const said = Object.entries(other).filter(([field]) => fields.has(field));
-    const after = { ...before, ...Object.fromEntries(said) };
-    return api.getNormalizedColumns().filter((column) => {
-      const field = fieldOf(column);
-      if (field !== undefined) return fields.has(field);
-      return !sameValue(valueIn({ column }, before), valueIn({ column }, after));
-    });
+    const row = { ...ledger.latest(rowId), ...Object.fromEntries(fields) } as TRow;
+    return api
+      .getNormalizedColumns()
+      .filter((column) => [...fieldsIn(column, row)].some((field) => fields.has(String(field))));
   };
   /** D: marks the cells of these fields, below a draft or a save that they have. */
-  const dispute = (rowId: string, fields: Disputed, columns: readonly Column<TRow>[]): void => {
+  const dispute = (rowId: string, fields: Disputed, columns = showing(rowId, fields)): void => {
     if (fields.size === 0) return;
     const row = { ...ledger.latest(rowId), ...Object.fromEntries(fields) } as TRow;
     let isMarked = false;
@@ -684,7 +692,9 @@ export const createEditSession = <TRow>(
       ({ doubt: each, out, quietSince }) => each && out.size === 0 && quietSince < startedAt, // B, C
     );
     const isNeeded = waiting.length > 0 || doubted.has(rowId);
-    const doubts = new Set(waiting.map(({ column }) => fieldOf(column) ?? ""));
+    const doubts = new Set(
+      waiting.flatMap(({ column }) => [...fieldsIn(column, read)].map((field) => String(field))),
+    );
     const { row, disputed, isOpen } = ledger.read(
       rowId,
       read,
@@ -692,8 +702,8 @@ export const createEditSession = <TRow>(
       isNeeded ? doubts : undefined,
     );
     if (!isNeeded) return false;
-    const left = showing(rowId, disputed, read);
-    const ending = waiting.filter(({ column }) => !left.includes(column)); // B
+    const left = new Set(showing(rowId, disputed).map(({ id }) => id));
+    const ending = waiting.filter(({ columnId }) => !left.has(columnId)); // B
     if (!isOpen) doubted.delete(rowId);
     // The grid may drop this answer, or have an older patch to come.
     push(rowId, row, undefined, startedAt);
@@ -903,7 +913,7 @@ export const createEditSession = <TRow>(
       const field = fieldOf(column);
       const said = answer ?? ((field === undefined ? {} : { [field]: commit.value }) as TRow);
       const { row, disputed } = ledger.answer(rowId, said, flight.sentAt, base, field);
-      const inDispute = showing(rowId, disputed, said);
+      const inDispute = showing(rowId, disputed);
       // Without a field and without a row nobody knows what the column shows now.
       const wasPast = isPast();
       const wanted = wasPast ? cell.doubt : { value: commit.value, isOwn: true };
@@ -913,7 +923,7 @@ export const createEditSession = <TRow>(
       const isGone = flight.isGone && !isShown(rowId);
       const inDoubt =
         !isGone &&
-        (inDispute.includes(column) ||
+        (inDispute.some(({ id }) => id === columnId) ||
           flight.isGone ||
           flight.isUnsure ||
           cell.out.size > 0 || // C
@@ -945,7 +955,7 @@ export const createEditSession = <TRow>(
       dispute(
         rowId,
         disputed,
-        inDispute.filter((each) => each !== column),
+        inDispute.filter(({ id }) => id !== columnId),
       );
       if (!isLast) fly(cell, follower!);
       else if (!inDoubt) {
@@ -1435,10 +1445,13 @@ export const createEditSession = <TRow>(
       // Of several in one batch the last one counts.
       if (patch.kind === "row-delete") removed.add(rowId);
       else {
-        if (patch.kind === "row-insert") removed.delete(rowId);
-        const said =
-          patch.kind === "cell-update" ? { [patch.field]: patch.value } : (patch.row as object);
-        dispute(rowId, disputed, showing(rowId, disputed, said as Partial<TRow>));
+        if (patch.kind === "row-insert") {
+          removed.delete(rowId);
+          for (const { flying } of cellsOf(rowId)) {
+            if (flying !== undefined) flying.isGone = false; // it is back
+          }
+        }
+        dispute(rowId, disputed);
         const row = ledger.latest(rowId);
         if (outside.has(rowId) && row && !leavesFilter(row)) setOutside(rowId, undefined);
         if (open?.rowId === rowId) rowChanged();

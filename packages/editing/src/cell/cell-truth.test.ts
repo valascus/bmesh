@@ -384,7 +384,7 @@ const mountGrouped = async (live: boolean) => {
 };
 
 describe("a grouped view", () => {
-  it("T-ED-11 a save of a flat field reads the groups once, also when the server echoes it first", async () => {
+  it("T-ED-11 a save of a flat field reads the groups once, and once more for its echo", async () => {
     for (const live of [false, true]) {
       const g = await mountGrouped(live);
       g.api.expandAllGroups();
@@ -401,7 +401,7 @@ describe("a grouped view", () => {
       g.sent[0]!.resolve(row);
       await g.settle();
       const tops = g.asked.filter((kind) => kind.startsWith("rows")).length;
-      expect({ live, tops, asked: g.asked }).toMatchObject({ live, tops: 1 });
+      expect({ live, tops, asked: g.asked }).toMatchObject({ live, tops: live ? 2 : 1 });
     }
   });
 
@@ -518,7 +518,7 @@ describe("the requests of one save in a grouped view", () => {
   const echo = (h: H, row: Item, before: Item): void =>
     h.emit([{ kind: "row-update", rowId: row.id, row, previousRow: before }]);
 
-  it("T-ED-11 the list of groups once and each open group once; once more for a late echo", async () => {
+  it("T-ED-11 the list of groups once and each open group once; once more for an echo", async () => {
     const once = ["top", "invalidate", "invalidate"];
     for (const [field, value] of [
       ["name", "x"], // the query does not use it: core reads all the same
@@ -534,12 +534,11 @@ describe("the requests of one save in a grouped view", () => {
         await h.settle();
         h.saves[0]!.answer(row);
         await h.settle();
-        expect({ field, echoed, asked: h.grouped }).toEqual({ field, echoed, asked: once });
-        if (echoed === "after the answer") {
-          echo(h, row, before); // core reads for every patch, also for one that says nothing new
-          await h.settle();
-          expect(h.grouped).toEqual([...once, ...once]);
-        }
+        if (echoed === "after the answer") echo(h, row, before);
+        await h.settle();
+        // Core reads for every patch, and the answer always is one (rule A).
+        const asked = echoed === "never" ? once : [...once, ...once];
+        expect({ field, echoed, asked: h.grouped }).toEqual({ field, echoed, asked });
         expect(h.api.getRow("r0")?.[field]).toBe(value);
         expect(h.session.getView().marks).toEqual([]);
       }

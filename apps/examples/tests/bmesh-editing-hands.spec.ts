@@ -1,4 +1,4 @@
-/** Fourth review of cell mode: fast hands, the last column, a scroll, an IME, a paste, right to left. */
+/** Cell mode under real hands: fast keys, the last column, a scroll, an IME, a paste, right to left. */
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const cell = (page: Page, row: number, column: string): Locator =>
@@ -16,7 +16,7 @@ const load = async (page: Page): Promise<void> => {
   await expect(cell(page, 1, "amount")).toHaveText("£0.00");
 };
 
-test("R4-B1 type fast, Enter, and on to the next row at once: every value on its own row", async ({
+test("T-ED-04 type fast, Enter, and on to the next row at once: every value on its own row", async ({
   page,
 }) => {
   await load(page);
@@ -35,7 +35,7 @@ test("R4-B1 type fast, Enter, and on to the next row at once: every value on its
   await expect(page.locator("[data-bmesh-edit]")).toHaveCount(0);
 });
 
-test("R4-B2 the same cell three times, each before the last answer: the newest value stays", async ({
+test("T-ED-13 the same cell three times, each before the last answer: the newest value stays", async ({
   page,
 }) => {
   await load(page);
@@ -53,7 +53,7 @@ test("R4-B2 the same cell three times, each before the last answer: the newest v
   await expect(cell(page, 2, "amount")).toHaveText("£333.00");
 });
 
-test("R4-B3 Tab through a row with a custom editor in the last column, and on to the next row", async ({
+test("T-ED-04 Tab through a row with a custom editor in the last column, and on to the next row", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 620, height: 600 });
@@ -81,7 +81,7 @@ test("R4-B3 Tab through a row with a custom editor in the last column, and on to
   await expect(cell(page, 1, "priority")).toHaveText("3");
 });
 
-test("R4-B4 many arrow keys without a pause, then F2: the editor is on the row that the keys lead to", async ({
+test("T-ED-04 many arrow keys without a pause, then F2: the editor is on the row that the keys lead to", async ({
   page,
 }) => {
   await load(page);
@@ -100,7 +100,7 @@ test("R4-B4 many arrow keys without a pause, then F2: the editor is on the row t
   ).toHaveAccessibleName("Priority of PAY-0045");
 });
 
-test("R4-B4b Tab over the edge of the window, without a pause: no key is lost", async ({
+test("T-ED-04 Tab over the edge of the window, without a pause: no key is lost", async ({
   page,
 }) => {
   await load(page);
@@ -132,7 +132,7 @@ for (const [pause, slower] of [
   [40, 1],
   [40, 6],
 ] as const) {
-  test(`R4-B4c a column filled in with Tab, ${pause} ms between keys, page ${slower} times slower: every amount is the one that was typed`, async ({
+  test(`T-ED-04 a column filled in with Tab, ${pause} ms between keys, page ${slower} times slower: every amount is the one that was typed`, async ({
     page,
     browserName,
   }) => {
@@ -175,7 +175,7 @@ for (const [pause, slower] of [
   });
 }
 
-test("R4-B5 the row is scrolled away under its editor, and another cell is clicked: nothing is sent", async ({
+test("T-ED-07 the row is scrolled away under its editor, and another cell is clicked: nothing is sent", async ({
   page,
 }) => {
   await load(page);
@@ -200,17 +200,11 @@ test("R4-B5 the row is scrolled away under its editor, and another cell is click
     "aria-busy",
     /./,
   );
-  console.log(
-    "R4-B5",
-    JSON.stringify(state),
-    await cell(page, 3, "amount").getAttribute("aria-label"),
-    await cell(page, 3, "version").textContent(),
-  );
   await expect(cell(page, 3, "amount")).toHaveAttribute("data-bmesh-edit", "draft");
   await expect(cell(page, 3, "version")).toHaveText("1");
 });
 
-test("R4-B6 an IME: Enter ends the composition, the next one saves; a click during one saves its text", async ({
+test("T-ED-06 an IME: Enter ends the composition, the next one saves; a click during one saves its text", async ({
   page,
   browserName,
 }) => {
@@ -250,7 +244,7 @@ test("R4-B6 an IME: Enter ends the composition, the next one saves; a click duri
   await expect(cell(page, 2, "version")).toHaveText("2");
 });
 
-test("R4-B7 cut and paste between editors: the text of the editor, not the cells of the grid", async ({
+test("T-ED-10 cut and paste between editors: the text of the editor, not the cells of the grid", async ({
   page,
 }) => {
   await load(page);
@@ -269,7 +263,7 @@ test("R4-B7 cut and paste between editors: the text of the editor, not the cells
   await expect(cell(page, 5, "version")).toHaveText("2");
 });
 
-test("R4-B8 a cell copied in a spreadsheet, with its line end, goes into one cell", async ({
+test("T-ED-08 a cell copied in a spreadsheet, with its line end, goes into one cell", async ({
   page,
 }) => {
   await load(page);
@@ -297,7 +291,7 @@ test("R4-B8 a cell copied in a spreadsheet, with its line end, goes into one cel
   await expect(cell(page, 5, "version")).toHaveText("3");
 });
 
-test("R4-B9 right to left: Tab to the last column and back, the editor is on its cell and on screen", async ({
+test("T-ED-06 right to left: Tab to the last column and back, the editor is on its cell and on screen", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -328,7 +322,7 @@ test("R4-B9 right to left: Tab to the last column and back, the editor is on its
   await expect(cell(page, 2, "amount")).toBeInViewport({ ratio: 0.9 });
 });
 
-test("R4-B10 the same words twice are two announcements", async ({ page }) => {
+test("T-ED-14 the same words twice are two announcements", async ({ page }) => {
   await load(page);
   await answerAfter(page, "0 s");
   await said(page).evaluate((region) => {

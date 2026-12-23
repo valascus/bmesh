@@ -30,8 +30,6 @@ interface Said {
   readonly at: number;
   readonly value: unknown;
   readonly isPatch?: boolean;
-  /** It contradicts what was said before: nothing older can agree with it. */
-  readonly isUnclear?: boolean;
 }
 
 interface RowRecord {
@@ -42,7 +40,7 @@ interface RowRecord {
    * when one that says the same came before it: that need not have been the echo. Gone once such a
    * patch was confirmed by a read: then the patches have passed the save, and later ones are news.
    */
-  readonly told: Map<string, unknown>;
+  readonly told: Map<string, Said>;
   /** On its way through the grid's queue of patches, which is flushed on the next frame. */
   readonly queued: Map<string, Said>;
   readonly off: () => void;
@@ -93,8 +91,6 @@ export const createRowLedger = <TRow>(
   api: Pick<GridApi<TRow>, "getRow" | "subscribeRow">,
   /** Two spellings of one value ("12.5", "12.50"). */
   sameIn: (field: string, a: unknown, b: unknown) => boolean,
-  /** Without live patches nothing older can come. */
-  isLive: () => boolean,
 ): RowLedger<TRow> => {
   const records = new Map<string, RowRecord>();
   let clock = 0;
@@ -102,18 +98,15 @@ export const createRowLedger = <TRow>(
   const isSame = (field: string, a: unknown, b: unknown): boolean =>
     sameValue(a, b) || sameIn(field, a, b);
 
-  const disputed = (
-    record: RowRecord | undefined,
-    values: Fields,
-    since: number,
-    isRead = false,
-  ): Disputed => {
+  /** Two statements are kept of a field, the last one and what a save told: either can disagree. */
+  const disputed = (record: RowRecord, values: Fields, since: number): Disputed => {
     const found = new Map<string, unknown>();
-    for (const [field, { at, value, isPatch, isUnclear }] of record?.said ?? []) {
-      if (at <= since || !(field in values)) continue;
-      // A patch and the answer that say the same agree: it is the echo of this save.
-      const isOpen = isUnclear && (isRead || !isPatch);
-      if (isOpen || !isSame(field, value, values[field])) found.set(field, value);
+    for (const each of [record.said, record.told]) {
+      for (const [field, { at, value }] of each) {
+        if (at > since && field in values && !isSame(field, value, values[field])) {
+          found.set(field, value);
+        }
+      }
     }
     return found;
   };
@@ -164,10 +157,10 @@ export const createRowLedger = <TRow>(
       const values: Fields =
         patch.kind === "cell-update" ? { [patch.field]: patch.value } : (patch.row as Fields);
       for (const [field, value] of Object.entries(values)) {
-        const isUnclear = told.has(field) && !isSame(field, told.get(field), value);
-        said.set(field, { at, value, isPatch: true, isUnclear });
+        said.set(field, { at, value, isPatch: true });
         queued.set(field, { at, value });
-        if (isUnclear) doubts.set(field, told.get(field));
+        const known = told.get(field);
+        if (known && !isSame(field, known.value, value)) doubts.set(field, known.value);
       }
       return doubts;
     },
@@ -176,15 +169,11 @@ export const createRowLedger = <TRow>(
       const doubts = disputed(record, answer as Fields, sentAt);
       const at = tick();
       for (const [field, value] of Object.entries(answer)) {
-        const isUnclear = doubts.has(field);
-        record.said.set(field, {
-          at,
-          value: isUnclear ? doubts.get(field) : value,
-          isUnclear,
-        });
+        const isDisputed = doubts.has(field);
+        record.said.set(field, { at, value: isDisputed ? doubts.get(field) : value });
         const isChanged =
           own === undefined || field === own || !isSame(field, (base as Fields)[field], value);
-        if (isLive() && (isChanged || isUnclear)) record.told.set(field, value);
+        if (isChanged || isDisputed) record.told.set(field, { at, value });
       }
       const row = { ...latest(rowId), ...answer, ...Object.fromEntries(doubts) } as TRow;
       return { row, disputed: doubts };
@@ -194,17 +183,22 @@ export const createRowLedger = <TRow>(
       if (record === undefined) return { row: read, disputed: NONE, isOpen: false };
       const { said, told, queued } = record;
       const known = latest(rowId) as Fields | undefined;
-      const ignored = disputed(record, read as Fields, startedAt, true);
+      const ignored = disputed(record, read as Fields, startedAt);
       for (const [field, value] of Object.entries(read as Fields)) {
         if (ignored.has(field)) continue;
         const last = said.get(field);
-        const isPassed = last?.isPatch && last.isUnclear && isSame(field, last.value, value);
-        if (told.has(field) && isPassed) told.delete(field);
+        const save = told.get(field);
+        const isPassed =
+          save !== undefined &&
+          last?.isPatch &&
+          isSame(field, last.value, value) &&
+          !isSame(field, save.value, value);
+        if (isPassed) told.delete(field);
         else if (
-          told.has(field) ||
-          (isLive() && doubts && (doubts.has(field) || !isSame(field, known?.[field], value)))
+          save !== undefined ||
+          (doubts && (doubts.has(field) || !isSame(field, known?.[field], value)))
         ) {
-          told.set(field, value);
+          told.set(field, { at: startedAt, value });
         }
         if (last === undefined || last.at < startedAt) said.set(field, { at: startedAt, value });
         // News, which the grid gets by itself.
