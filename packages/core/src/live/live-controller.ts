@@ -81,7 +81,6 @@ export const createLiveController = <TRow>(
   deps: LiveControllerDeps<TRow>,
 ): LiveController<TRow> => {
   const { ctx, fetch, projection, query, store } = deps;
-  const queueOptions = deps.patchQueue ?? {};
 
   // Transient per-(rowId, field) live-update delta ledger. Never serialized.
   const lastChangeByCell = new Map<string, LastChange>();
@@ -171,6 +170,7 @@ export const createLiveController = <TRow>(
   };
 
   const patchQueue = createPatchQueue<TRow>({
+    ...deps.patchQueue,
     scheduler: ctx.scheduler,
     onFlush: (patches) => {
       if (deps.isDestroyed()) return;
@@ -201,19 +201,9 @@ export const createLiveController = <TRow>(
     onDiagnostic: (event) => {
       ctx.events.diagnostic.emit(event);
       if (event.kind === "patch-queue-overwhelmed") {
-        ctx.events.liveBackpressure.emit({
-          reason: "patch-queue-overwhelmed",
-          rawCount: event.details.rawCount,
-          coalescedCount: event.details.coalescedCount,
-          structuralCount: event.details.structuralCount,
-        });
+        ctx.events.liveBackpressure.emit({ reason: event.kind, ...event.details });
       }
     },
-    ...(queueOptions.maxQueueSize !== undefined ? { maxQueueSize: queueOptions.maxQueueSize } : {}),
-    ...(queueOptions.maxQueueAge !== undefined ? { maxQueueAge: queueOptions.maxQueueAge } : {}),
-    ...(queueOptions.maxStructuralPerTick !== undefined
-      ? { maxStructuralPerTick: queueOptions.maxStructuralPerTick }
-      : {}),
   });
 
   let adapterUnsubscribe: (() => void) | undefined;

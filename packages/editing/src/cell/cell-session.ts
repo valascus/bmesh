@@ -240,7 +240,10 @@ export interface EditSession<TRow> {
   getView(): CellEditView<TRow>;
   subscribe(listener: () => void): () => void;
   onEvent(listener: (event: EditSessionEvent) => void): () => void;
-  /** Detaches, forgets everything that is not saved, and aborts the signals of the saves on their way. */
+  /**
+   * Detaches, forgets everything that is not saved, and aborts the signals of the saves on their way. The
+   * server can store such a save all the same: without live patches the grid shows it after a refresh.
+   */
   destroy(): void;
 }
 
@@ -608,6 +611,11 @@ export const createEditSession = <TRow>(
   /** Listed, or still on screen from the query before. */
   const isOnScreen = (rowId: string): boolean =>
     isShown(rowId) || api.getSnapshot().rowIdByIndex.includes(rowId);
+  /** The last read of the groups failed, perhaps the one after a save: an echo reads them again. */
+  const hasFailedGroups = (): boolean => {
+    const { queryState } = api.getSnapshot();
+    return isGrouped() && (queryState.kind === "error" || "blockError" in queryState);
+  };
   /** Live changes wait until the user applies them: until then the list stays as it is. */
   const isDeferred = (): boolean => api.getSnapshot().live?.mode === "defer";
 
@@ -743,7 +751,8 @@ export const createEditSession = <TRow>(
         // Or the list does not have the save yet that this read is newer than.
         .filter(
           (cell) =>
-            isMine(cell, valueIn(cell, row)) || !cell.rules.same(cell.doubt!.value, inList(cell)),
+            isMine(cell, valueIn(cell, row)) ||
+            (isMine(cell, cell.doubt!.value) && !cell.rules.same(cell.doubt!.value, inList(cell))),
         )
         .flatMap(({ column }) => [...fieldsIn(column, row)]),
     );
@@ -823,14 +832,13 @@ export const createEditSession = <TRow>(
     if (isAnswered) missing.add(rowId);
     const isLeft = doubted.has(rowId) || cellsOf(rowId).some((cell) => cell.doubt !== undefined);
     if (!isLeft || (isAnswered && !isShown(rowId))) forgetMissing();
-    else if (!isDeferred())
-      api.refresh(); // the next answer that has the row ends the doubt
-    else if (isAnswered)
-      api.markStale(); // a refresh would show what waits: the user decides
-    else {
+    else if (!isAnswered && (isDeferred() || !isShown(rowId))) {
+      // No list that is read has the row, or it would show what waits.
       tries.set(rowId, (tries.get(rowId) ?? 1) + 1);
       readAgain(rowId);
-    }
+    } else if (isDeferred())
+      api.markStale(); // a refresh would show what waits: the user decides
+    else api.refresh(); // the next answer that has the row ends the doubt
   };
   /** The server has no such row and the grid shows none: nothing is left to find out. */
   const forgetMissing = (): void => {
@@ -942,6 +950,19 @@ export const createEditSession = <TRow>(
     doubt(cell, value);
   };
 
+  /** The echo that was kept for the answer goes to the grid as a change of the server: it can wait. */
+  const passEcho = ({ rowId, column }: Cell<TRow>, flight: Flight): void => {
+    const field = fieldOf(column);
+    if (!flight.isEchoed || field === undefined) return;
+    flight.isEchoed = false;
+    const previousValue = (api.getRow(rowId) as Record<string, unknown> | undefined)?.[field];
+    const { value } = flight;
+    ledger.queue(rowId, { [field]: value } as Partial<TRow>, ledger.tick());
+    channel.push([
+      { kind: "cell-update", rowId, field: field as Field<TRow>, value, previousValue },
+    ]);
+  };
+
   const fly = (cell: Cell<TRow>, commit: Commit): void => {
     const { rowId, columnId, rules, column } = cell;
     const flight: Flight = {
@@ -1033,18 +1054,8 @@ export const createEditSession = <TRow>(
 
     const failed = (error: unknown): void => {
       const isUnclear = !isRefusal(error) || flight.isEchoed;
-      const field = fieldOf(column);
-      if (flight.isEchoed && field !== undefined) {
-        // Not as the answer of a save: it waits, when changes wait.
-        const previousValue = (api.getRow(rowId) as Record<string, unknown> | undefined)?.[field];
-        const { value } = commit;
-        flight.isEchoed = false;
-        cell.isUnsure = true;
-        ledger.queue(rowId, { [field]: value } as Partial<TRow>, ledger.tick());
-        channel.push([
-          { kind: "cell-update", rowId, field: field as Field<TRow>, value, previousValue },
-        ]);
-      }
+      if (flight.isEchoed) cell.isUnsure = true;
+      passEcho(cell, flight);
       if (!isUnclear) cell.mine = cell.mine.filter((each) => each !== commit);
       const wasPast = isPast();
       if (isUnclear && !cell.out.has(flight)) {
@@ -1234,9 +1245,11 @@ export const createEditSession = <TRow>(
     const { value } = parsed;
     // The value the server has, or is about to have. After a failure or in doubt nobody knows it, so
     // then even the old value is sent.
-    const pending = before?.next ?? before?.flying;
+    const pending = before?.next ?? before?.flying ?? before?.saved;
     const isKnown = pending !== undefined || !(before?.failed ?? before?.doubt);
-    const last = pending ? pending.value : valueIn(editor, row);
+    // What waits for the apply is not on screen: the user who enters the same value means a save.
+    const shown = (isDeferred() ? api.getRow(rowId) : undefined) ?? row;
+    const last = pending ? pending.value : valueIn(editor, shown);
     if (isKnown && rules.same(value, last)) {
       if (before !== undefined) before.draft = undefined;
       return finish();
@@ -1515,7 +1528,7 @@ export const createEditSession = <TRow>(
       // again, and where changes wait it would be counted.
       const isCostly = isGrouped() || isDeferred();
       const flight = isCostly ? echoed(patch) : undefined;
-      const isEcho = isCostly && ledger.isEcho(patch, flight?.field);
+      const isEcho = isCostly && !hasFailedGroups() && ledger.isEcho(patch, flight?.field);
       if (isEcho && flight) flight.flying.isEchoed = true;
       let disputed = ledger.patch(patch, isEcho);
       if (patch.kind === "group-update") return true;
@@ -1910,6 +1923,8 @@ export const createEditSession = <TRow>(
     },
     destroy() {
       detach?.();
+      // No answer is heard from here on.
+      for (const cell of cells.values()) if (cell.flying) passEcho(cell, cell.flying);
       generation += 1;
       for (const each of controllers) each.abort();
       controllers.clear();

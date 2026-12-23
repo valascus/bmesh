@@ -173,9 +173,14 @@ the selection asks the server about the changed row, leaves it unticked, and giv
 rows that match.
 
 The server's own `row-move` for a saved row is not applied either: the next query places it. In a list of
-several blocks (`blockSize`) the rows between the two places are one off until then, and the parts that load
-later can leave one of them out. Use `"move"` where every row has to be found by scrolling. Every other live
-insert, delete and move happens at once, also under an open editor, which goes along with its row.
+several blocks (`blockSize`) the rows between the two places are one off until then.
+
+**Known limit of `hold`:** after a save that moves the row past what is loaded, one row can be missing further
+down the list, with or without live patches, until the next sort, filter, search or refresh. Use `"move"`
+where every row has to be found by scrolling.
+
+Every other live insert, delete and move happens at once, also under an open editor, which goes along with
+its row.
 
 With `"move"` the row goes to its new place: by the server's own patch, or by one refresh when the adapter
 has no live patches, and never while an editor is open.
@@ -185,7 +190,11 @@ a row, whichever field it was, because it cannot tell which counts and totals ch
 costs one request for the list of groups and one for each open group on screen, and with it the row goes to
 its place; the next editor stays open and goes along. A server that also sends the writer's own change as a
 live patch costs nothing more: the session does not pass on an echo that says nothing new. For a field that the grouping, the sort,
-the filter and the totals do not use, nothing moves on screen.
+the filter and the totals do not use, nothing moves on screen. When the groups could not be read after a
+save, the echo reads them again.
+
+The counts and totals are those of the moment after the answer. A server that works them out later has to say
+so, with a `group-update` patch or an invalidate: the echo of the saved row does not make the grid ask twice.
 
 ### While live changes wait
 
@@ -197,6 +206,7 @@ user saves does not:
   what the server has" and its row is read.
 - That row can then be newer than the list around it: a value that nothing had told yet shows at once, and
   what waits goes on waiting.
+- Entering the value that waits is a save like any other: the user has not seen it in the list yet.
 - An open editor starts from the value in the list. When a newer one waits, it says "Changed by someone else:
   now …". A delete, a move or a lock of its row takes effect when the user applies: the editor goes along
   with a move, and becomes an unsent draft when its row goes or is locked.

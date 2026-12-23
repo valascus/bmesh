@@ -87,17 +87,8 @@ test("T-ED-04 many arrow keys without a pause, then F2: the editor is on the row
   await load(page);
   await cell(page, 1, "priority").click();
   for (let row = 1; row < 45; row += 1) await page.keyboard.press("ArrowDown");
-  // The keys have landed. Which row that is, is up to the grid: under load it can lose one.
-  const focused = (): Promise<string> =>
-    page.evaluate(
-      () =>
-        document.activeElement?.closest("[data-bmesh-row-id]")?.getAttribute("data-bmesh-row-id") ??
-        "",
-    );
-  await expect.poll(focused).toMatch(/^PAY-004[45]$/);
-  const row = await focused();
   await page.keyboard.press("F2");
-  await expect(host(page).getByRole("radiogroup")).toHaveAccessibleName(`Priority of ${row}`);
+  await expect(host(page).getByRole("radiogroup")).toHaveAccessibleName("Priority of PAY-0045");
 });
 
 test("T-ED-04 Tab over the edge of the window, without a pause: no key is lost", async ({
