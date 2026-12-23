@@ -103,13 +103,12 @@ describe("one moment", () => {
     if (result.status !== "ready") throw new Error(JSON.stringify(result));
     const amounts = new Map(splitCopied(result.text).map((c) => [c[0], pastedCell(c[2]!)]));
     const pair = [amounts.get("r1"), amounts.get("r1500")];
-    const isBefore = pair[0] === "-1001.01" && pair[1] === "2500.00";
-    const isAfter = pair[0] === "0.00" && pair[1] === "9999.00";
-    expect({
-      pair,
-      isTold: result.newerThanScreen ?? false,
-      ok: isBefore || isAfter,
-    }).toMatchObject({ ok: true });
+    // Both of before, or both of after.
+    expect([
+      ["-1001.01", "2500.00"],
+      ["0.00", "9999.00"],
+    ]).toContainEqual(pair);
+    expect(result.newerThanScreen).toBeUndefined();
   });
 
   it("deferred live: a transfer while it reads", async () => {
