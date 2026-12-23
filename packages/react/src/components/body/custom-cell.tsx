@@ -1,5 +1,5 @@
 import { memo, useCallback, useReducer, useSyncExternalStore } from "react";
-import type { CSSProperties, PointerEvent, ReactNode } from "react";
+import type { PointerEvent, ReactNode } from "react";
 import type {
   ActionsColumnDef,
   BMeshMessages,
@@ -154,8 +154,7 @@ export interface CustomCellProps<TRow> {
   rowId: string;
   column: NormalizedColumn<TRow>;
   ariaColIndex: number;
-  /** Main-pane position (absolute); undefined for pinned panes. Primitives keep memo effective. */
-  left: number | undefined;
+  /** Set in a pinned pane; in the main pane the cell fills its positioner. */
   width: number | undefined;
   interactions: GridInteractionHandlers;
   registry: CustomRendererRegistry<TRow>;
@@ -187,7 +186,6 @@ const CustomCellImpl = <TRow,>({
   rowId,
   column,
   ariaColIndex,
-  left,
   width,
   interactions,
   registry,
@@ -223,12 +221,7 @@ const CustomCellImpl = <TRow,>({
   const isInRangeSelection = (flags & 4) !== 0;
   const portalAttrs = isLive ? portalInteractionAttrs(api, interactions) : undefined;
 
-  const style: CSSProperties | undefined =
-    left === undefined
-      ? width === undefined
-        ? undefined
-        : { inlineSize: width }
-      : { position: "absolute", insetInlineStart: left, inlineSize: width, blockSize: "100%" };
+  const style = width === undefined ? undefined : { inlineSize: width };
   const common = {
     ref: composer.ref,
     role: "gridcell",

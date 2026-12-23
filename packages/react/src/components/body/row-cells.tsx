@@ -101,7 +101,6 @@ export const renderPaneCells = <TRow,>(
           rowId={rowId}
           column={column}
           ariaColIndex={ariaColIndex}
-          left={undefined}
           width={pane === "main" ? undefined : ctx.widths[column.id]}
           interactions={ctx.interactions}
           registry={ctx.registry}

@@ -178,6 +178,16 @@ export const createGridStoreApi = <TRow>(
 ): ApiFragment<TRow, GridStoreApiKeys> => {
   const { store, events, isDestroyed } = deps;
   const highlights = createHighlightStore();
+  /** Takes the request out of the snapshot, unless a newer one is there. */
+  const acknowledges =
+    (key: "pendingScrollRequest" | "pendingFocusRequest") =>
+    (id: number): void =>
+      store.update((s) => {
+        if (s[key]?.id !== id) return s;
+        const rest = { ...s };
+        delete rest[key];
+        return rest;
+      });
   const api: Pick<GridApi<TRow>, GridStoreApiKeys> = {
     subscribe: (listener, o) =>
       o?.render === true ? store.subscribeRender(listener) : store.subscribe(listener),
@@ -244,22 +254,8 @@ export const createGridStoreApi = <TRow>(
       if (isDestroyed()) return;
       events.warning.emit(event);
     },
-    _ackScrollRequest(id) {
-      store.update((s) => {
-        if (s.pendingScrollRequest?.id !== id) return s;
-        const { pendingScrollRequest, ...rest } = s;
-        void pendingScrollRequest;
-        return rest as GridSnapshot<TRow>;
-      });
-    },
-    _ackFocusRequest(id) {
-      store.update((s) => {
-        if (s.pendingFocusRequest?.id !== id) return s;
-        const { pendingFocusRequest, ...rest } = s;
-        void pendingFocusRequest;
-        return rest as GridSnapshot<TRow>;
-      });
-    },
+    _ackScrollRequest: acknowledges("pendingScrollRequest"),
+    _ackFocusRequest: acknowledges("pendingFocusRequest"),
   };
   return { api };
 };

@@ -380,11 +380,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     patchQueue: options.patchQueue,
     query,
     fetch,
-    projection: {
-      onRowDeleted: (rowId) => projection.onRowDeleted(rowId),
-      republish: () => projection.republish(),
-      patchRow: (rowId, patch) => projection.patchRow(rowId, patch),
-    },
+    projection,
     notePatch(patch) {
       selection.notePatch(patch);
       openRow()?.notePatch(patch);
