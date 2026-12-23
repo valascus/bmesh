@@ -1,0 +1,43 @@
+# Group tree, expansion by level, and child rows
+
+Status: Accepted (2026-12-23, phase v2-04). Amends ADR-0003 and ADR-0007 where they speak of groups. Source: master plan `the v2 plan` D-9, D-25, D-20 (subtotals), §7.2, §7.9; phase plan `docs/plans/2026-12-21-phase-v2-04-group-tree.md` with DV-04-1 to 50. Lines under a row are an option (`childRows()`), accepted by the owner's rule that a grid does not carry what it does not use.
+
+The first grid kept its open groups as a list of ids, dropped from that list whatever an answer did not contain, and cut a group off at 500 rows. So a refresh could close groups, an evicted block could lose an open one, and the end of a large group was not there. Expand-all wrote every id into the list. Finance also saves per level whether groups are open, which one list cannot say.
+
+## Decision
+
+### Groups are a tree of nodes with paged children
+
+- A node is known by its **path** (field and value of each level), not by the id an adapter gives it. The id stays public and opaque: `toggleGroup`, `rowId` and saved states use it.
+- The children of every node are paged in blocks like the rows of a flat view, through the same code: the same rules for late answers, failures, refreshes and the end of a list (ADR-0016). There is no limit of 500.
+- A group that is collapsed takes one row of the index space. An open one takes one row and its children, or a loading row while their number is not known. The size of the whole is therefore known or honestly not known: `aria-rowcount` is -1 until it is.
+- Empty groups, and those the server marks as not real, keep their place in the server's order and are never drawn.
+
+### Open and closed is a default per level, plus exceptions
+
+- `expansionDefaults` says per level whether groups are open; the last entry holds for all deeper levels. What the user opens or closes is an exception to it. Expand-all changes the defaults and clears the exceptions: it costs the same for ten groups and for ten thousand, and asks only for what is on screen.
+- An exception outlives a refresh, an eviction and a group that goes and comes back. A change of `groupBy` drops the exceptions and defaults from the lowest changed level down.
+
+### What the grid does not do itself
+
+- Order, membership and sums of groups are the adapter's. A live value is shown in the rows on screen at once and the groups are read again; an adapter that knows better sends a `group-update`.
+- `Adapter.getGroupChildren` is optional. Without it the grid asks `getRows` with a scoped query, so a wrapper that only forwards `getRows` keeps working.
+
+### Lines under a row are not groups
+
+- A row can have child rows (`kind: "child"`), read when it is opened (`Adapter.getChildren`), kept for 50 parents. They live inside the place of their parent, so the offsets of the rows stay those of the server.
+- They are never part of the query, the selection, counts or totals.
+
+## Rejected
+
+- **A list of open ids, pruned by each answer**: it forgets what the user did.
+- **One default for all levels**: it cannot hold the saved views of finance. It is the case of a list with one entry.
+- **Groups flattened by the server**: every opening would be a new list, and the position of the user would be lost.
+- **Child rows as a last level of grouping**: they would be counted, summed and selected.
+
+## Consequences
+
+- Opening and closing keeps the first visible row in place, and focus goes to the group that now stands for a row it hides.
+- The number of rows of a view with groups that were not loaded is a lower bound; scrolling to the end of an expand-all can grow it.
+- Opening a group draws the rows on screen in one commit. That costs at most 60 ms of work at 4x throttle and 1.15 times the reference build (council v2-budgets r8, Z1); twice the time of plain DOM stays the target and is just missed (2.1). What is left is mostly React creating the cells.
+- The pieces for rows kept on top (`setHeldRows`) are in the tree and wait for P12.
