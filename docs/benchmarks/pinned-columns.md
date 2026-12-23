@@ -50,6 +50,8 @@ is a stacking context, and all panes lie over all strips. The strips come first 
 Without a pinned column (8 rounds): layerize -0.2, better in 8 of 8; the frame -0.5, better in 4 of 8, which is noise. The same build
 twice differed by -1.9 to +6.5 in single rounds.
 
+Horizontal scroll (6 rounds, 12 px per frame): p50 -0.1 without and -0.6 with a pinned column, better in 5 of 6 each; p95 the same.
+
 Over its own floor, as the gate counts (limit 1.75 from the release on; X4):
 
 | | p50 | p95 |
