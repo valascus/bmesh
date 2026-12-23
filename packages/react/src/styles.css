@@ -710,6 +710,14 @@
   z-index: 1;
 }
 
+/* Both colours: a page whose buttons take the colour of the text around them has light words in a dark
+   theme, on the face of a button, which stays light. */
+.bmesh-actions-kebab,
+.bmesh-actions-kebab-menu button {
+  background: var(--bmesh-color-surface, Canvas);
+  color: var(--bmesh-color-text, CanvasText);
+}
+
 /* Header height follows the density (`setDensity` writes --bmesh-header-height on Root). */
 .bmesh-header {
   block-size: var(--bmesh-header-height, auto);

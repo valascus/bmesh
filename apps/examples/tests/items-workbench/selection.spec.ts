@@ -400,6 +400,12 @@ for (const theme of ["light", "dark"]) {
     await expect(actions.getByRole("menuitem", { name: "View details" })).toBeVisible();
     const { violations } = await new AxeBuilder({ page }).include(".bmesh-actions-cell").analyze();
     expect(violations.map(({ id }) => id)).toEqual([]);
+    // Axe leaves out a text of one sign, the button of the menu.
+    const [sign, face] = await actions.locator(".bmesh-actions-kebab").evaluate((element) => {
+      const { color, backgroundColor } = getComputedStyle(element);
+      return [color, backgroundColor].map((value) => Number(/\d+/.exec(value)![0]));
+    });
+    expect(Math.abs(sign! - face!)).toBeGreaterThan(150);
   });
 }
 
