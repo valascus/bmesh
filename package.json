@@ -25,14 +25,16 @@
     "build": "bun run build:packages && bun --filter './apps/*' build",
     "ci": "bun run lint && bun run typecheck && bun run test && bun run build",
     "changeset": "changeset",
+    "release:pack": "bun scripts/release/pack-packages.ts",
+    "release:publish": "bun scripts/release/publish-packages.ts",
     "release:list": "bun scripts/release/list-publishable-packages.ts",
     "check:metadata": "bun scripts/release/check-package-metadata.ts",
     "check:peer-boundary": "bun scripts/release/check-peer-boundary.ts",
     "publint": "bun scripts/release/run-publint.ts",
     "smoke-install": "bun scripts/release/smoke-install.ts",
     "changeset:status": "changeset status --verbose",
-    "release:gate": "bun run build && bun run check:metadata && bun run check:peer-boundary && bun run publint && bun run smoke-install && bun run test:browser:dist",
-    "release": "bun run release:gate && changeset publish"
+    "release:gate": "bun run build && bun run check:metadata && bun run check:peer-boundary && bun run publint && bun run smoke-install && bun run smoke-install --oldest && bun run test:browser:dist",
+    "release": "bun run release:gate && bun run release:publish"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.0",

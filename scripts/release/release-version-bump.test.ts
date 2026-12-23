@@ -28,8 +28,8 @@ interface ChangesetConfig {
  *   1. `.changeset/config.json` sets
  *      `___experimentalUnsafeOptions_WILL_CHANGE_IN_PATCH.onlyUpdatePeerDependentsWhenOutOfRange`
  *      so peer dependents only escalate to major when they truly leave range.
- *   2. Internal `@bmesh/*` peer ranges use an always-satisfying range (`*`) rather
- *      than `workspace:*`, so the lockstep bump never leaves the peer range.
+ *   2. Internal `@bmesh/*` peer ranges are `*` in the repo, so the lockstep bump never leaves
+ *      them. `pack-packages.ts` publishes `^<version>` in their place.
  *
  * Together these keep the first public release at `0.1.0`.
  */
@@ -41,15 +41,15 @@ describe("release version bump", () => {
     }
   });
 
-  it("declares no @bmesh/* peer dependency with a workspace: range", () => {
+  it("declares every @bmesh/* peer dependency as `*`, which the pack step replaces", () => {
     for (const pkg of listPublishablePackages()) {
       const manifest = JSON.parse(readFileSync(join(pkg.dir, "package.json"), "utf8")) as Manifest;
       for (const [dep, range] of Object.entries(manifest.peerDependencies ?? {})) {
         if (dep.startsWith("@bmesh/")) {
           expect(
-            range.startsWith("workspace:"),
-            `${pkg.name} peerDependency "${dep}" must not use a workspace: range (escalates the lockstep bump to major)`,
-          ).toBe(false);
+            range,
+            `${pkg.name} peerDependency "${dep}": any real range escalates the lockstep bump to major`,
+          ).toBe("*");
         }
       }
     }

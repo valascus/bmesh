@@ -47,10 +47,10 @@
     "build": "cd ../.. && BMESH_TSDOWN_PACKAGE=editing bun run build:packages"
   },
   "dependencies": {
-    "@bmesh/core": "workspace:*"
+    "@bmesh/core": "workspace:^"
   },
   "devDependencies": {
-    "@bmesh/react": "workspace:*"
+    "@bmesh/react": "workspace:^"
   },
   "peerDependencies": {
     "@bmesh/react": "*",

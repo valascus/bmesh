@@ -27,13 +27,14 @@ A new scoped package cannot have package-level trust configured until the packag
 2. Build all packages: `bun run build`.
 3. For each shipped package, publish the initial public version once (creates the package so trust can be attached):
    ```bash
-   npm publish --workspace @bmesh/core --access public
-   # ...repeat per shipped package, or loop over `bun run release:list`
+   bun run release:publish --dry-run   # packs everything and lists what would go out
+   bun run release:publish
    ```
+   Do not use `npm publish` in a package folder or `changeset publish`: both leave `workspace:` ranges in the manifest, and npm cannot install such a package. `release:publish` publishes the tarballs of `scripts/release/pack-packages.ts`, in which each range between the packages is `^<version>`.
 4. In the npm web UI (or `npm trust github` if on npm ≥ 11.10.0), configure a **per-package trusted publisher** for each shipped package pointing at this repo's `.github/workflows/release.yml` (GitHub Actions OIDC). After this, CI publishes tokenlessly — no `NPM_TOKEN`.
 
 ## Ongoing releases (CI, tokenless)
 
 1. Land feature PRs, each carrying a Changeset (`bun run changeset`).
 2. Changesets opens/updates a "Version Packages" release PR. Merging it bumps all packages in lockstep and updates changelogs.
-3. The merge triggers `.github/workflows/release.yml`, which runs the release gate and then `changeset publish` over OIDC (no token, no `--provenance` flag — provenance auto-generates for eligible public packages).
+3. The merge triggers `.github/workflows/release.yml`, which runs the release gate and then `bun run release:publish` over OIDC (no token, no `--provenance` flag — provenance auto-generates for eligible public packages).

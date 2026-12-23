@@ -50,6 +50,7 @@ jobs:
         uses: changesets/action@v1
         with:
           version: bun run changeset version
-          publish: npm exec changeset publish
+          # Not `changeset publish`: it leaves `workspace:` ranges in the packages (scripts/release/pack-packages.ts).
+          publish: bun run release:publish
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

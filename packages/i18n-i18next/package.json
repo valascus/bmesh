@@ -41,7 +41,7 @@
     "build": "tsdown src/index.ts --format esm --platform neutral --dts --clean --out-dir dist --sourcemap"
   },
   "dependencies": {
-    "@bmesh/core": "workspace:*"
+    "@bmesh/core": "workspace:^"
   },
   "peerDependencies": {
     "i18next": "^26.3.0"
