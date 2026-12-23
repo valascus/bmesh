@@ -282,6 +282,22 @@ describe("createDataSourceLoaderAdapter", () => {
       expect(await adapter.getRows({ range })).toMatchObject(timeout);
     });
 
+    it("keeps the status of an error whose body does not come in time", async () => {
+      const store = createHttpDataSourceLoaderStore({
+        url: "http://api/load",
+        fetch: (async (request: Request) => {
+          const response = new Response("{", { status: 401 });
+          response.json = () => hangs(request.signal);
+          return response;
+        }) as typeof globalThis.fetch,
+      });
+      const adapter = createDataSourceLoaderAdapter<Row>({ store, columns, timeoutMs: 10 });
+      expect(await adapter.getRows({ range })).toMatchObject({
+        ok: false,
+        error: { kind: "auth", status: 401 },
+      });
+    });
+
     it("INV-14 an abort of the caller stays an abort", async () => {
       const store: DataSourceLoaderStore = { load: (_, ctx) => hangs(ctx?.signal) };
       const adapter = createDataSourceLoaderAdapter<Row>({ store, columns, timeoutMs: 1000 });

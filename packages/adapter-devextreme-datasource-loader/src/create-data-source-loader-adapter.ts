@@ -123,7 +123,7 @@ export const createDataSourceLoaderAdapter = <TRow>(
         const result = await config.store.load(loadOptions, loadCtx);
         return mapResult<TRow>(result, query);
       } catch (cause) {
-        if (!signal?.aborted && cause instanceof DataSourceLoaderHttpError) {
+        if (!ctx.signal?.aborted && cause instanceof DataSourceLoaderHttpError) {
           return err(mapHttpError({ status: cause.status }, cause.body));
         }
         return err(mapRequestError(cause, { caller: ctx.signal, signal }));

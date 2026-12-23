@@ -144,8 +144,9 @@ export const createRestAdapter = <TRow>(config: RestAdapterConfig<TRow>): Adapte
           let body: unknown;
           try {
             body = await httpResponse.json();
-          } catch (cause) {
-            if (signal?.aborted) return err(mapRequestError(cause, signals));
+          } catch {
+            // The status is known: what is missing is only what the server says about it.
+            if (ctx.signal?.aborted) return err(mapRequestError(undefined, signals));
             body = undefined;
           }
           return err(

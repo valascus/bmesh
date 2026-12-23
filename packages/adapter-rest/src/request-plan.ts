@@ -19,7 +19,7 @@ export interface PlanRequestContext<TRow> {
   encodeFilter: (filter: FilterExpr<TRow>) => unknown;
   /** Without one the search is sent as it is. */
   encodeSearch?: (search: SearchSpec) => unknown;
-  /** Without one the params are sent as they are. */
+  /** Without one the default plan leaves the params out: a `planRequest` that wraps it adds them itself. */
   encodeParams?: (params: NonNullable<Query<TRow>["params"]>) => unknown;
 }
 
@@ -46,7 +46,7 @@ export const planRequest = <TRow>(
   query: Query<TRow>,
   ctx: PlanRequestContext<TRow>,
 ): RequestPlan => {
-  const params = paramsOf(query);
+  const params = ctx.encodeParams && paramsOf(query);
   const needsBody =
     query.range.kind !== "offset" ||
     query.filter !== undefined ||
@@ -80,7 +80,7 @@ export const planRequest = <TRow>(
   if (query.search !== undefined) {
     body.search = ctx.encodeSearch ? ctx.encodeSearch(query.search) : query.search;
   }
-  if (params !== undefined) body.params = ctx.encodeParams ? ctx.encodeParams(params) : params;
+  if (params !== undefined) body.params = ctx.encodeParams!(params);
   if (query.sort?.length) body.sort = query.sort;
   if (query.groupBy?.length) body.groupBy = query.groupBy;
   if (query.aggregations?.length) body.aggregations = query.aggregations;

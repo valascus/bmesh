@@ -395,9 +395,9 @@ describe("createRestAdapter", () => {
       });
     });
 
-    it.each([200, 500])("INV-14 also while the body of a %i is read", async (status) => {
+    it("INV-14 also while the body of an answer is read", async () => {
       const adapter = setup(async (input) => {
-        const response = new Response("{", { status });
+        const response = new Response("{");
         response.json = () => until((input as Request).signal);
         return response;
       });
@@ -508,6 +508,27 @@ describe("what ended a request", () => {
         )) as typeof fetch,
     });
     const result = await adapter.getRows({ range: { kind: "offset", offset: 0, limit: 10 } });
-    expect(result).toMatchObject({ ok: false, error: { kind: "validation" } });
+    expect(result).toMatchObject({ ok: false, error: { kind: "auth", status: 401 } });
+  });
+
+  it("INV-14 is an abort when the caller ends it while the body of an error is read", async () => {
+    const controller = new AbortController();
+    const adapter = createRestAdapter<Row>({
+      url: "http://api/rows",
+      columns,
+      fetch: async () => {
+        const response = new Response("{", { status: 401 });
+        response.json = () => {
+          controller.abort();
+          return Promise.reject(new DOMException("ended", "AbortError"));
+        };
+        return response;
+      },
+    });
+    const range = { kind: "offset", offset: 0, limit: 10 } as const;
+    expect(await adapter.getRows({ range }, { signal: controller.signal })).toMatchObject({
+      ok: false,
+      error: { kind: "aborted" },
+    });
   });
 });

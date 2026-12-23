@@ -72,7 +72,8 @@ const adapter = createRestAdapter<Row>({
 - The answer is `{ rows, totalCount? }`, or `{ groups, groupCount?, totalCount? }` for a grouped query, with
   `nextCursor` and `prevCursor` for cursor pages (`mode: "cursor"`).
 - `RestAdapterConfig` can replace each step: `planRequest`, `encodeFilter`, `mapResponse`, `fetch`. A
-  `planRequest` of your own gets the whole query, with the search and the params: nothing is refused for it then.
+  `planRequest` of your own gets the whole query, with the search and the params: nothing is refused for it then. The default plan that it may
+  call leaves `params` out unless `encodeParams` is set, so a plan of your own can add them to the URL.
 - A status that is not a success and a failed request are errors of the result. After `timeoutMs` it is a `timeout`
   error with `retryable: true`; an abort is `aborted`.
 
