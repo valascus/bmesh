@@ -52,7 +52,7 @@ test("T-ED-04 Tab goes through the editable cells and on to the next row; no key
   page,
 }) => {
   await cell(page, 1, "payee").dblclick();
-  await page.keyboard.press("Control+a"); // a text of several lines is added to, not replaced
+  await page.keyboard.press("ControlOrMeta+a"); // a text of several lines is added to, not replaced
   await page.keyboard.type("Ann");
   await page.keyboard.press("Tab");
   await page.keyboard.type("5");
@@ -301,7 +301,7 @@ test("T-ED-10 Ctrl+C held on a failed cell while the page is busy: the grid keep
   await editor(page).press("Enter");
   await expect(target).toHaveAttribute("aria-invalid", "true");
   await expect(target).toBeFocused();
-  await page.keyboard.down("Control");
+  await page.keyboard.down("ControlOrMeta");
   await page.evaluate(
     () =>
       void setTimeout(() => {
@@ -312,7 +312,7 @@ test("T-ED-10 Ctrl+C held on a failed cell while the page is busy: the grid keep
   await page.waitForTimeout(60);
   await Promise.all([page.keyboard.down("c"), page.keyboard.down("c"), page.keyboard.down("c")]);
   await page.keyboard.up("c");
-  await page.keyboard.up("Control");
+  await page.keyboard.up("ControlOrMeta");
   expect(await formatted()).toBe(before);
   if (canRead) {
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("£4,321.00");

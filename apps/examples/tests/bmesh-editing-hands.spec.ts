@@ -43,7 +43,7 @@ test("T-ED-13 the same cell three times, each before the last answer: the newest
   await cell(page, 2, "amount").click();
   for (const value of ["1", "22", "333"]) {
     await page.keyboard.press("F2");
-    await page.keyboard.press("Control+a");
+    await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.type(value);
     await page.keyboard.press("Enter");
   }
@@ -210,7 +210,7 @@ test("T-ED-06 an IME: Enter ends the composition, the next one saves; a click du
       selectionEnd: text.length,
     });
   await cell(page, 1, "payee").dblclick();
-  await page.keyboard.press("Control+a");
+  await page.keyboard.press("ControlOrMeta+a");
   await compose("に");
   await compose("にほん");
   await cdp.send("Input.dispatchKeyEvent", {
@@ -228,7 +228,7 @@ test("T-ED-06 an IME: Enter ends the composition, the next one saves; a click du
   await expect(cell(page, 1, "version")).toHaveText("2");
 
   await cell(page, 2, "payee").dblclick();
-  await page.keyboard.press("Control+a");
+  await page.keyboard.press("ControlOrMeta+a");
   await compose("東京");
   await cell(page, 5, "id").click();
   await expect(cell(page, 2, "payee")).toHaveText("東京");
@@ -242,11 +242,11 @@ test("T-ED-10 cut and paste between editors: the text of the editor, not the cel
   await answerAfter(page, "0 s");
   await cell(page, 2, "amount").dblclick();
   await page.keyboard.type("1,234.50");
-  await page.keyboard.press("Control+a");
-  await page.keyboard.press("Control+c");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ControlOrMeta+c");
   await page.keyboard.press("Escape");
   await cell(page, 5, "amount").dblclick();
-  await page.keyboard.press("Control+v");
+  await page.keyboard.press("ControlOrMeta+v");
   await expect(editor(page)).toHaveValue("1,234.50");
   await page.keyboard.press("Enter");
   await expect(cell(page, 5, "amount")).toHaveText("£1,234.50");
@@ -264,7 +264,7 @@ test("T-ED-08 a cell copied in a spreadsheet, with its line end, goes into one c
     ["payee", "Acme Ltd\r\n", "Acme Ltd"],
   ] as const) {
     await cell(page, 5, column).dblclick();
-    await page.keyboard.press("Control+a");
+    await page.keyboard.press("ControlOrMeta+a");
     await editor(page).evaluate((element, value) => {
       // What a browser does with a paste, after its event.
       const data = new DataTransfer();
@@ -306,7 +306,7 @@ test("T-ED-06 right to left: Tab to the last column and back, the editor is on i
   await page.keyboard.press("1");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
-  await page.keyboard.press("Control+a");
+  await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("42");
   await page.keyboard.press("Enter");
   await expect(cell(page, 2, "amount")).toHaveText("£42.00");
