@@ -52,30 +52,41 @@ export interface GridEventChannels<TRow> {
   viewApplied?: Channel<AppliedView>;
 }
 
+const NAMES = [
+  "rowClick",
+  "rowFocus",
+  "scroll",
+  "selectionChange",
+  "selectionNarrowed",
+  "selectionPruned",
+  "rangeSelect",
+  "cellRangesChange",
+  "sortChange",
+  "groupByChange",
+  "aggregationsChange",
+  "groupExpansionChange",
+  "detailExpansionChange",
+  "columnsChange",
+  "liveBackpressure",
+  "diagnostic",
+  "warning",
+  "cellContextMenu",
+  "rowContextMenu",
+  "groupContextMenu",
+  "headerContextMenu",
+] as const;
+/** `never`, so nothing can be returned below, while a channel has no name in the list. */
+type AllOf<TRow, TName> =
+  Exclude<keyof GridEventChannels<TRow>, TName | "viewApplied"> extends never
+    ? GridEventChannels<TRow>
+    : never;
+
 /** Creates the grid's event channels (zero-cost when no subscribers). */
-export const createGridEventChannels = <TRow>(): GridEventChannels<TRow> => ({
-  rowClick: createChannel<RowClickEvent>(),
-  rowFocus: createChannel<RowFocusEvent<TRow>>(),
-  scroll: createChannel<GridScrollEvent>(),
-  selectionChange: createChannel<SelectionChangeEvent<TRow>>(),
-  selectionNarrowed: createChannel<SelectionNarrowedEvent>(),
-  selectionPruned: createChannel<SelectionPrunedEvent>(),
-  rangeSelect: createChannel<RangeSelectEvent>(),
-  cellRangesChange: createChannel<CellRangesChangeEvent>(),
-  sortChange: createChannel<SortChangeEvent<TRow>>(),
-  groupByChange: createChannel<GroupByChangeEvent<TRow>>(),
-  aggregationsChange: createChannel<AggregationsChangeEvent<TRow>>(),
-  groupExpansionChange: createChannel<GroupExpansionChangeEvent>(),
-  detailExpansionChange: createChannel<DetailExpansionChangeEvent>(),
-  columnsChange: createChannel<ColumnsChangeEvent>(),
-  liveBackpressure: createChannel<LiveBackpressureEvent>(),
-  diagnostic: createChannel<GridDiagnosticEvent>(),
-  warning: createChannel<GridWarningEvent>(),
-  cellContextMenu: createChannel<CellContextMenuEvent>(),
-  rowContextMenu: createChannel<RowContextMenuEvent>(),
-  groupContextMenu: createChannel<RowContextMenuEvent>(),
-  headerContextMenu: createChannel<HeaderContextMenuEvent>(),
-});
+export const createGridEventChannels = <TRow>(): GridEventChannels<TRow> =>
+  Object.fromEntries(NAMES.map((name) => [name, createChannel<never>()])) as unknown as AllOf<
+    TRow,
+    (typeof NAMES)[number]
+  >;
 
 /** The read-only `GridApi["events"]` view of the channels. */
 export const gridEventObservables = <TRow>(

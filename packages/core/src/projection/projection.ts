@@ -223,6 +223,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     if (query.isGrouped()) return groups().renderRow(rowId) ?? held.get(rowId);
     const at = locate(rowId);
     return (
+      children?.top?.(rowId)?.row ??
       (at && projectBlock(at.block).renderRows.find((row) => getRenderRowId(row) === rowId)) ??
       held.get(rowId)
     );
@@ -264,7 +265,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       version: block.version,
       expandedDetail,
       childVersion,
-      renderRows: children?.place(renderRows) ?? renderRows,
+      renderRows: children?.place(renderRows, block.start) ?? renderRows,
       metricsVersion: -1,
       metrics: undefined,
     };
@@ -369,7 +370,8 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     const seen = new Set<string>();
     const isOldCopy = (block: Block<TRow>, rowId: string): boolean => {
       const copies = cache.locate(rowId);
-      return copies.length > 1 && copies.at(-1)!.block.key !== block.key;
+      // A row on top is not of this block, so it is no copy.
+      return copies.at(-1)?.block.key !== block.key && block.ids.includes(rowId);
     };
     let cursor = window.firstIndex;
     walkBlocks((block, entryRows, start) => {
@@ -444,9 +446,9 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
 
   const indexOf = (rowId: string): number | undefined => {
     if (query.isGrouped()) return groups().indexOf(rowId);
-    let found: number | undefined;
+    let found = children?.top?.(rowId)?.index;
     const at = locate(rowId);
-    if (!at) return undefined;
+    if (!at || found !== undefined) return found;
     walkBlocks((block, rows, start) => {
       if (block.key !== at.block.key) return true;
       const local = rows.findIndex((row) => getRenderRowId(row) === rowId);
@@ -607,7 +609,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     scrollExtent,
     settle: () => held.clear(),
     patchRow(rowId, patch) {
-      const grouped = deps.groups.patchRow(rowId, patch);
+      const grouped = deps.groups.patchRow(rowId, patch) ?? children?.patch?.(rowId, patch);
       const kept = held.get(rowId);
       if (kept?.kind !== "data") return grouped;
       const row = patch(kept.row);
@@ -634,15 +636,12 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       return previous;
     },
     onRowDeleted(rowId) {
+      children?.heard?.({ kind: "row-delete", rowId });
       if (!expandedDetail.includes(rowId)) return;
-      const previousExpandedDetail = expandedDetail;
+      const previous = expandedDetail;
       expandedDetail = expandedDetail.filter((id) => id !== rowId);
       heights.deleteMeasured(`detail:${rowId}`);
-      ctx.events.detailExpansionChange.emit({
-        expandedDetail,
-        previousExpandedDetail,
-        source: "state",
-      });
+      emitDetailExpansionIfChanged(previous, "state");
     },
     reset(kind) {
       // An invalidated view keeps what is on screen until the answer replaces it.
@@ -663,7 +662,9 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
           // The query is the new one already: a row with a level was in a group of the last one.
           const { rowId, level } = row;
           const latest =
-            level === undefined ? cache.row(rowId) : deps.groups.patchRow(rowId, (own) => own);
+            level === undefined
+              ? (cache.row(rowId) ?? children?.row(rowId))
+              : deps.groups.patchRow(rowId, (own) => own);
           held.set(rowId, { ...row, row: latest ?? row.row });
         }
       }

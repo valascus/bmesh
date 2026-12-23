@@ -82,6 +82,8 @@ export interface CellEditor<TRow> {
   seed(value: unknown, ctx: TextContext): string;
   /** What was entered and is not saved, as text in the locale of `ctx`. */
   textOf(draft: unknown, ctx: TextContext): string;
+  /** The exact value, without the rules of the row (`required`, decimals, length). */
+  read(draft: unknown, ctx: TextContext): ParsedCell;
   /** Typed text (`LocalText`), or a value that a custom editor set. */
   parse(draft: unknown, row: TRow, ctx: TextContext): ParsedCell;
   same(a: unknown, b: unknown): boolean;
@@ -250,6 +252,7 @@ export const cellEditorOf = <TRow>(
       if (numeric) return parseDecimal(typeof value === "number" ? String(value) : value).ok;
       return kind === "select" || typeof value !== "object";
     },
+    read,
     seed,
     textOf(draft, ctx) {
       if (draft instanceof PickedOption) return draft.label;

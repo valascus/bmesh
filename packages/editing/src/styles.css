@@ -216,3 +216,157 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Items that are being created: rows between the header and the list, in a scroller of their own. It goes
+   left and right with the list (react/draft-host.ts). */
+.bmesh > .bmesh-drafts {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scroll-padding-block: 2px;
+  border-block-end: 2px solid var(--bmesh-color-accent, Highlight);
+  background: var(--bmesh-color-surface, Canvas);
+  color: var(--bmesh-color-text, CanvasText);
+}
+
+/* The list has a scrollbar where the drafts have none. */
+.bmesh-draft-rows {
+  box-sizing: content-box;
+  padding-inline-end: var(--bmesh-draft-gutter, 0px);
+}
+
+/* Many drafts: one that is out of sight costs no layout. */
+.bmesh-draft-row {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto var(--bmesh-row-height, 32px);
+  background: inherit;
+  border-block-end: 1px solid var(--bmesh-color-border, GrayText);
+}
+
+.bmesh-draft-rows {
+  background: inherit;
+}
+
+.bmesh-draft-cells,
+.bmesh-draft-main {
+  display: flex;
+  background: inherit;
+}
+
+.bmesh-draft-main {
+  flex: 1 0 auto;
+}
+
+.bmesh-drafts .bmesh-pane-end {
+  inset-inline-end: var(--bmesh-draft-gutter, 0px);
+}
+
+.bmesh-draft-cell {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: stretch;
+  min-inline-size: 0;
+  overflow: hidden;
+  border-inline-end: 1px solid var(--bmesh-color-border, GrayText);
+}
+
+.bmesh-draft-input {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  min-inline-size: 0;
+  inline-size: 100%;
+  margin: 0;
+  padding-block: 0;
+  padding-inline: var(--bmesh-cell-padding-inline, 8px);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  resize: none;
+}
+
+.bmesh-draft-input:focus-visible {
+  outline: 2px solid var(--bmesh-color-accent, Highlight);
+  outline-offset: -2px;
+}
+
+.bmesh-draft-input[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1px var(--bmesh-tone-danger-border, CanvasText);
+  background: var(--bmesh-tone-danger-bg, Canvas);
+  color: var(--bmesh-tone-danger-fg, CanvasText);
+}
+
+/* The mark of a field with an error. Its words are for the pointer and the screen reader; they show below
+   the field while it has the focus (`explain` in react/draft-host.ts). */
+.bmesh-draft-error {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  inline-size: 12px;
+  block-size: 12px;
+  overflow: hidden;
+  background: var(--bmesh-tone-danger-border, CanvasText);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  color: transparent;
+  font-size: 1px;
+}
+
+.bmesh-draft-row[aria-busy="true"] .bmesh-draft-cells {
+  opacity: 0.6;
+}
+
+.bmesh-draft-text {
+  align-self: center;
+  overflow: hidden;
+  padding-inline: var(--bmesh-cell-padding-inline, 8px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bmesh-draft-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: auto;
+  padding-inline: 2px;
+}
+
+.bmesh-draft-actions > button {
+  box-sizing: border-box;
+  inline-size: 24px;
+  block-size: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.bmesh-draft-actions > button:hover {
+  background: var(--bmesh-color-surface-raised, ButtonFace);
+}
+
+.bmesh-draft-message {
+  position: sticky;
+  inset-inline-start: 0;
+  box-sizing: border-box;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  padding: 2px var(--bmesh-cell-padding-inline, 8px) 4px;
+  color: var(--bmesh-tone-danger-fg, CanvasText);
+  font-size: 12px;
+}
+
+/* On top until the next query or refresh. */
+.bmesh-row-created {
+  box-shadow: inset 3px 0 0 var(--bmesh-color-accent, Highlight);
+}

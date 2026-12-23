@@ -133,6 +133,8 @@ export interface SelectionStoreDeps<TRow> {
     "child" | "group" | "isListed" | "renderRow" | "tree"
   >;
   readonly projection: Pick<LegacyProjection<TRow>, "row" | "renderRow">;
+  /** Rows that show above the list, whether they match its query or not (`keepOnTop()`). */
+  readonly topIds?: (() => readonly string[]) | undefined;
   readonly tasks: TaskScope;
   /** `lifecycle` error unless the grid is running. */
   guard(operation: string): AdapterResult<void> | undefined;
@@ -212,7 +214,7 @@ const createSelectionStore = <TRow>(
   let landedAt = 0;
   /**
    * Rows that the grid shows and the view does not vouch for: a patch may have moved them out of the
-   * query, or they are pinned. What the server said of each: does it match the query?
+   * query, or they are pinned, or on top. What the server said of each: does it match the query?
    */
   const told = new Map<string, boolean | undefined>();
   /** Those of them to ask about. */
@@ -517,6 +519,7 @@ const createSelectionStore = <TRow>(
   const checkMatches = async (signal: AbortSignal): Promise<boolean> => {
     const { pinnedTop = [], pinnedBottom = [] } = store.getSnapshot();
     const pinned = new Set([...pinnedTop, ...pinnedBottom].map(ctx.getRowId));
+    for (const id of deps.topIds?.() ?? []) pinned.add(id);
     for (const id of told.keys()) {
       if (pinned.has(id) || slotOf(id)) continue;
       told.delete(id);

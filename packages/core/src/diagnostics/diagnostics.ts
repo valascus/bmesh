@@ -182,23 +182,10 @@ export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsCo
   };
 
   const fetchEvent = (
-    r: TrackedRequest,
+    { dedupeKey: _key, resident: _resident, startedAt: _at, ...request }: TrackedRequest,
     phase: FetchDiagnostic["phase"],
-    outcome?: FetchOutcome,
-    durationMs?: number,
-  ): FetchDiagnostic => {
-    const base = {
-      requestId: r.requestId,
-      gridId,
-      reason: r.reason,
-      queryKey: r.queryKey,
-      scope: r.scope,
-      block: r.block,
-      priority: r.priority,
-      phase,
-    };
-    return outcome === undefined ? base : { ...base, outcome, durationMs: durationMs ?? 0 };
-  };
+    ended?: { readonly outcome: FetchOutcome; readonly durationMs: number },
+  ): FetchDiagnostic => ({ ...request, gridId, phase, ...ended });
 
   let disposed = false;
   const api: DiagnosticsApi = {
@@ -267,7 +254,8 @@ export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsCo
         blocks.set(r.dedupeKey, outcome === "ok" ? RESIDENT : EVICTED);
       }
       if (listeners.size === 0) return;
-      emit(fetchEvent(r, "end", outcome, r.startedAt === 0 ? 0 : now() - r.startedAt));
+      const durationMs = r.startedAt && now() - r.startedAt;
+      emit(fetchEvent(r, "end", { outcome, durationMs }));
     },
     noteEvicted(dedupeKey) {
       if (blocks.get(dedupeKey) === RESIDENT) blocks.set(dedupeKey, EVICTED);

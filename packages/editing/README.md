@@ -1,6 +1,6 @@
 # @bmesh/editing
 
-**Tier: Optional integration.** Cell editing for bmesh: open a cell with the keyboard or a double click, validate, save to the server, and show pending and failed saves, with answers that may come late or out of order. Also a bounded, locale-aware paste parser, per-cell normalisers, commit-time validators and an in-memory draft store for create-items. The main entry depends on `@bmesh/core` only; `@bmesh/editing/react` draws the editors and needs `@bmesh/react` and `@bmesh/editing/styles.css`. Creating items and row editing land later in phase P12.
+**Tier: Optional integration.** Cell editing for bmesh: open a cell with the keyboard or a double click, validate, save to the server, and show pending and failed saves, with answers that may come late or out of order. Also a bounded, locale-aware paste parser, per-cell normalisers, commit-time validators and creating items in rows above the list, typed or pasted from a sheet and saved together. The main entry depends on `@bmesh/core` only; `@bmesh/editing/react` draws the editors and needs `@bmesh/react` and `@bmesh/editing/styles.css`. Editing whole rows lands later in phase P12.
 
 ## Install
 
@@ -21,6 +21,23 @@ const api = useGridApi({ adapter, getRowId });
 const session = useCellEditing({ api, channel, onCellEdit: savePayment });
 
 <BMesh api={api} aria-label="Payments" overlay={<CellEditing session={session} />} />;
+```
+
+## Create items
+
+```tsx
+import { keepOnTop } from "@bmesh/core";
+import { createDraftStore } from "@bmesh/editing";
+import { DraftBand, useDraftSession } from "@bmesh/editing/react";
+
+const [drafts] = useState(() => createDraftStore<Payment>({ empty: emptyPayment }));
+const [options] = useState(() => ({ keepOnTop: keepOnTop() }));
+const api = useGridApi({ adapter, getRowId, ...options });
+const session = useDraftSession({ api, source: drafts, onCreate: createPayments });
+
+<button onClick={() => session.addDraft()}>New item</button>
+<button onClick={() => session.create()}>Create</button>
+<BMesh api={api} aria-label="Payments" overlay={<DraftBand session={session} />} />;
 ```
 
 ## Parse a paste

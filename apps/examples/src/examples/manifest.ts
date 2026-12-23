@@ -7,6 +7,7 @@ import { ColumnUiExample } from "./column-ui";
 import { ColumnsExample } from "./columns";
 import { ConditionalExample } from "./conditional";
 import { DetailExample } from "./detail";
+import { CreateItemsExample } from "./create-items";
 import { EditingExample } from "./editing";
 import { ExportExample } from "./export";
 import { FilteringExample } from "./filtering";
@@ -136,6 +137,13 @@ export const examples: ExampleManifest = [
     summary: "Edit a cell in place and save it to a slow server that sometimes refuses.",
     usesBatteries: true,
     component: EditingExample,
+  },
+  {
+    id: "create-items",
+    title: "Create items",
+    summary: "New items above the list, typed or pasted from a sheet, and saved together.",
+    usesBatteries: true,
+    component: CreateItemsExample,
   },
   {
     id: "live",
