@@ -70,6 +70,14 @@ const adapter = createRestAdapter<Row>({
   `timeoutMs`.
 - A status that is not a success and a failed request are errors of the result.
 
+To change a step of the REST adapter and keep the rest, call the default from yours. `planRequest` gets a
+`PlanRequestContext` (`url`, `encodeFilter`) and returns a `RequestPlan` (`method`, `url`, `headers`, `body`).
+`defaultEncodeFilter` sends the filter as it is. `defaultMapResponse(raw, query)` reads the answer into a
+`RestResponseEnvelope` (`rows` or `groups`, the counts and cursors). `flattenFilterParams(filter)` turns a
+filter into parameters such as `filter.status.eq=open`, for a server that reads no body. It takes one condition
+or an `and` of them. It leaves out `or` and `not` without an error, which would give more rows: check the filter
+before you use it.
+
 ## DevExtreme DataSourceLoader
 
 ```ts
@@ -91,6 +99,88 @@ const adapter = createDataSourceLoaderAdapter<Row>({
 The query becomes `LoadOptions`; the store posts them as JSON and reads the `LoadResultObject`. A
 `DataSourceLoaderStore` of your own replaces the HTTP one. A filter that cannot be said in this form is a
 `validation` error, never left out.
+
+The config is a `DataSourceLoaderAdapterConfig`: `store`, `columns`, `capabilities` and `timeoutMs`. The HTTP
+store takes `HttpDataSourceLoaderStoreOptions`: `url`, `fetch`, `headers` and `timeoutMs`. It throws a
+`DataSourceLoaderHttpError` (`status`, `body`) for a status that is not a success; a store of your own can do
+the same, and the adapter then maps the status.
+
+A store of your own that does not speak JSON over HTTP can use the two translations: `translateQuery(query)`
+gives the `LoadOptions`, and `mapResult(result, query)` the response of the grid. The parts of the options are
+`SortDescriptor` (`selector`, `desc`), `GroupDescriptor` (also `isExpanded`), `SummaryDescriptor` (`selector`,
+`summaryType`, a `SummaryType`) and the filter array `LoadFilter`. A grouped answer is made of `GroupItem`
+(`key`, `count`, `summary`, `items`); `isGroupItem(item)` tells one from a row.
+
+## What an adapter says and returns
+
+`capabilities` is an `AdapterCapabilities`. Its parts:
+
+| Field                                        | Type                      | What it says                                               |
+| -------------------------------------------- | ------------------------- | ---------------------------------------------------------- |
+| `pagination`                                 | `PaginationMode`          | `"offset"` or `"cursor"`.                                  |
+| `filtering`                                  | `FilteringCapabilities`   | `enabled`, and the `operators`.                            |
+| `sorting`                                    | `SortingCapabilities`     | `enabled`, `multi`, optionally `nulls`.                    |
+| `grouping`                                   | `GroupingCapabilities`    | `enabled`, optionally `maxDepth`.                          |
+| `aggregations`                               | `AggregationCapabilities` | `enabled`, the `functions` (`AggregationFunction`), and more. |
+| `totalCount`                                 | `TotalCountPrecision`     | `"exact"`, `"approximate"` or `"none"`.                    |
+| `exportFormats`                              | `ExportFormat` list       | What `exportRows` can make.                                |
+| `mutations`                                  | `MutationCapabilities`    | `writeCells`, `insertRows`, `deleteRows`.                  |
+
+`allOperators` of `@bmesh/core` is the list of all filter operators, and `validOperatorsByColumnType` says which
+a column type takes (`isOperatorValidForColumnType(type, operator)`). `defaultInMemoryCapabilities(pagination)`
+is what `InMemoryAdapter` declares when you give none.
+
+`getRows` resolves to a `GetRowsResult`: an `AdapterResult` of a `GetRowsResponse`. That is a `FlatGetRowsResponse` or a
+`GroupedGetRowsResponse`; both have the fields of `GetRowsResponseBase`: `totalCount`, `groupCount`,
+`nextCursor`, `prevCursor`, `pinnedTop`, `pinnedBottom` and `aggregates`. Aggregates of a group are an
+`AggregationResult`, keyed by the `as` of each clause; a plain value is an `AggregationValue`. The `range` of a
+query is a `Range`: an `OffsetRange` (`offset`, `limit`) or a `CursorRange` (`cursor`, `direction`, `limit`).
+One condition of a filter is a `Predicate`: `field`, `op`, `value`.
+
+An error is made with `gridError(kind, message, cause)`. The `GridErrorKind` is `network`, `adapter`,
+`validation`, `aborted`, `unknown`, `lifecycle`, `timeout`, `auth`, `forbidden` or `not-found`.
+
+```ts
+import { err, gridError } from "@bmesh/core";
+
+const refused = err(gridError("forbidden", "You may not read these rows."));
+```
+
+`InMemoryAdapter` takes `InMemoryAdapterOptions`: `rows`, `columns`, `getRowId`, and optionally
+`capabilities`, `pagination`, `nullSortPolicy`, `pinnedTop`, `pinnedBottom`, `groupChildren` and
+`computedColumns`.
+
+## An adapter of your own, in more detail
+
+An adapter that holds some rows itself can use the logic of the in-memory one:
+
+```ts
+import { aggregateRows, defaultInMemoryCapabilities, evaluateFilter, groupRows } from "@bmesh/core";
+
+const context = { columns, capabilities: defaultInMemoryCapabilities(), getRowId };
+declare const all: Row[];
+
+const matching = all.filter((row) => evaluateFilter(filter, row, context));
+const groups = groupRows(matching, [{ field: "status" }], [], columns);
+const totals = aggregateRows(matching, [{ field: "amount", fn: "sum", as: "total" }], columns);
+```
+
+A `group` of `getGroupChildren` names its place with `path`, a list of `GroupScopePart` (`field`, `key`).
+`GroupChildren` are the rows or groups under a group. In `exportRows`, `isSelectionRequest(request)` and
+`isAllFilteredRequest(request)` say which `scope` the request has; a selection is an `ExportSelectionPayload`,
+either the `rowIds`, or "all that match" without the `excludedRowIds`.
+
+`@bmesh/adapter-kit` has the steps that the shipped adapters share:
+
+| Function                                   | What it does                                                                                             |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `resolveOffsetWindow(range)`               | `{ skip, take }` of an `OffsetRange`.                                                                    |
+| `resolveCursorWindow(range, decode)`       | `skip`, `take` and `basis` of a `CursorRange`; a `prev` page goes back by the limit, not below 0.        |
+| `encodeOffsetCursor`, `decodeOffsetCursor` | A cursor that holds an offset.                                                                           |
+| `buildGroupRows(nodes, keys)`              | The groups of a response from a plain tree of `GroupNode` (`field`, `key`, `rowCount`, `aggregations`, `children`, `rows`). |
+| `rekeyAggregations(raw, clauses)`          | The sums of a server under the `as` names (`AggregationKeyClause`); a missing one is `null`.             |
+| `mapHttpError(response, body)`             | An `HttpErrorResponse` (`status`) as a `GridError`: 408, 429 and 5xx `network`, other 4xx `validation`.  |
+| `composeSignals(signals, timeoutMs)`       | One `AbortSignal` of several, with an optional timeout.                                                  |
 
 ## Paging groups
 
