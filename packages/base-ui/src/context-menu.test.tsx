@@ -94,6 +94,41 @@ describe("BMeshContextMenu", () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
+  it("refuses the act when the row got locked while the menu was open", async () => {
+    let isLocked = false;
+    const { result } = renderHook(() =>
+      useGridApi<Row>({
+        adapter: new InMemoryAdapter<Row>({
+          rows: [],
+          columns: [{ id: "id", field: "id", type: "string" }],
+          getRowId: (r) => r.id,
+        }),
+        getRowId: (r) => r.id,
+        interaction: { isRowLocked: () => isLocked },
+      }),
+    );
+    vi.spyOn(result.current, "getRow").mockReturnValue({ id: "a" });
+    const warned = vi.fn();
+    result.current.events.warning.subscribe(warned);
+    const onSplit = vi.fn();
+    const split = unlessRowLocked<Row>(
+      { id: "split", label: "Split", scope: "row", onClick: onSplit },
+      "A closed item cannot be split",
+    );
+    render(
+      <BMeshContextMenu
+        api={result.current}
+        menu={menu}
+        close={vi.fn()}
+        resolveRowActions={() => [split]}
+      />,
+    );
+    isLocked = true;
+    screen.getByRole("menuitem", { name: "Split" }).click();
+    await vi.waitFor(() => expect(warned).toHaveBeenCalledTimes(1));
+    expect(onSplit).not.toHaveBeenCalled();
+  });
+
   it("opens in the container of the grid's popups, where its theme is", () => {
     const container = document.body.appendChild(document.createElement("div"));
     const adapter = new InMemoryAdapter<Row>({
