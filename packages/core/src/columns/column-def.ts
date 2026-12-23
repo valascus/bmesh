@@ -126,10 +126,17 @@ export interface RowAction<TRow> extends ActionBase {
   onClick: (row: TRow, ctx: ActionContext<TRow>) => void | Promise<void>;
 }
 
+/** Whether an action is disabled, and why: "Only approved accounts can be closed" (R-PRO-13). */
+export interface DisabledState {
+  readonly disabled: boolean;
+  /** Said by the button while it is disabled. Then it can still be focused. */
+  readonly reason?: string | undefined;
+}
+
 export interface BulkAction<TRow> extends ActionBase {
   scope: "bulk";
   visible?: (selection: Selection<TRow>, ctx: ActionContext<TRow>) => boolean;
-  disabled?: (selection: Selection<TRow>, ctx: ActionContext<TRow>) => boolean;
+  disabled?: (selection: Selection<TRow>, ctx: ActionContext<TRow>) => boolean | DisabledState;
   onClick: (selection: Selection<TRow>, ctx: ActionContext<TRow>) => void | Promise<void>;
 }
 

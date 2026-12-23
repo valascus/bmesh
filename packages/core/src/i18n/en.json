@@ -184,6 +184,7 @@
   "toolbar.noFilters": "No filters",
   "toolbar.removeFilter": "Remove filter: {label}",
   "toolbar.clear": "Clear filters",
+  "toolbar.columnFilter": "{label}: {value}",
   "toolbar.pageFilter": "Filter of the page",
   "toolbar.sort": "Sort",
   "toolbar.sortAsc": "{label}, ascending",

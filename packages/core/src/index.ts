@@ -105,6 +105,7 @@ export type {
   ActionsColumnDef,
   BooleanColumnDef,
   BulkAction,
+  DisabledState,
   ColumnDef,
   ColumnSource,
   ColumnType,

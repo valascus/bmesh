@@ -38,7 +38,7 @@ import {
 } from "../filtering/column-filter-model";
 import { processColumnFilters, type ColumnFilterWarning } from "../filtering/column-filter-process";
 import type { NormalizedColumn } from "../grid/column-overlay";
-import { GridConfigError, valueOrThrow } from "../grid/grid-config-error";
+import { valueOrThrow } from "../grid/grid-config-error";
 import type { FilterChangeOptions, GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import type { SavedGridState } from "../grid/grid-state";

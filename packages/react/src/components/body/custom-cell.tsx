@@ -163,8 +163,8 @@ export interface CustomCellProps<TRow> {
   rowId: string;
   column: NormalizedColumn<TRow>;
   ariaColIndex: number;
-  /** Main-pane position (absolute); undefined for pinned panes. Primitives keep memo effective. */
-  left: number | undefined;
+  /** Its positioner has the place of a cell in the main pane. */
+  left?: undefined;
   width: number | undefined;
   interactions: GridInteractionHandlers;
   registry: CustomRendererRegistry<TRow>;
@@ -196,7 +196,6 @@ const CustomCellImpl = <TRow,>({
   rowId,
   column,
   ariaColIndex,
-  left,
   width,
   interactions,
   registry,
@@ -233,12 +232,7 @@ const CustomCellImpl = <TRow,>({
   const isInRangeSelection = (flags & 4) !== 0;
   const portalAttrs = isLive ? portalInteractionAttrs(api, interactions) : undefined;
 
-  const style: CSSProperties | undefined =
-    left === undefined
-      ? width === undefined
-        ? undefined
-        : { inlineSize: width }
-      : { position: "absolute", insetInlineStart: left, inlineSize: width, blockSize: "100%" };
+  const style: CSSProperties | undefined = width === undefined ? undefined : { inlineSize: width };
   const common = {
     ref: composer.ref,
     role: "gridcell",
@@ -247,7 +241,7 @@ const CustomCellImpl = <TRow,>({
     style,
     "data-bmesh-column-id": column.id,
     "data-bmesh-column-type": columnTypeOf(column),
-    ...(isTruncateColumn(column) ? { "data-bmesh-truncate": "" } : {}),
+    "data-bmesh-truncate": isTruncateColumn(column) ? "" : undefined,
     ...portalAttrs,
   } as const;
 

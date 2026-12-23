@@ -175,6 +175,7 @@ renders nothing of the grid.
 
 ```tsx
 import {
+  BMeshToolbarColumnFilter,
   BMeshToolbarCustomise,
   BMeshToolbarFilters,
   BMeshToolbarGroups,
@@ -183,11 +184,17 @@ import {
 } from "@bmesh/base-ui";
 import { useToolbarModel } from "@bmesh/react";
 
+const statuses = [
+  { value: "open", label: "Open" },
+  { value: "closed", label: "Closed" },
+];
+
 const Toolbar = ({ api }) => {
   const model = useToolbarModel(api);
   return (
     <div role="toolbar" aria-label="Accounts">
       <BMeshToolbarSearch api={api} model={model} />
+      <BMeshToolbarColumnFilter api={api} columnId="status" values={statuses} />
       <BMeshToolbarFilters api={api} model={model} />
       <BMeshToolbarGroups api={api} model={model} />
       <BMeshToolbarSort api={api} model={model} />
@@ -202,6 +209,14 @@ const Toolbar = ({ api }) => {
   );
 };
 ```
+
+- `BMeshToolbarColumnFilter` is a chip for the values of one column. Ticks write its column filter (`in`), one
+  request each, so the Filters part, the chips and saved views know it. The button says "Status: Open", or
+  "Status: 2" for more. `label` is the header of the column unless you give one.
+- `BMeshToolbarClearFilters` is "Clear filters" alone, for a toolbar without the Filters part, which has its own.
+  It is there while a filter or a search is active; after the click the focus is in the grid.
+- `BMeshToolbarPopover` is the button with its dialog that the parts use, for a chip of your own. Its props
+  (`BMeshToolbarPopoverProps`) are `api`, `label` (the button), `title` (the name of the dialog) and `children`.
 
 | Part of `ToolbarModel` | Data                                                                                                   | Acts                              |
 | ---------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------- |
@@ -224,5 +239,5 @@ const Toolbar = ({ api }) => {
 - `run` writes one file at a time for each grid, and refuses a second one meanwhile. It returns the file. Save it with `downloadBlob`.
 - When a button goes away with its own act, such as "Remove filter", the parts move the focus to the
   next control. Do the same in your own.
-- Props of the parts: `BMeshToolbarPartProps` and `BMeshToolbarCustomiseProps`. `BMeshColumnInsertProps`
+- Props of the parts: `BMeshToolbarPartProps`, `BMeshToolbarColumnFilterProps` and `BMeshToolbarCustomiseProps`. `BMeshColumnInsertProps`
   has the header context.
