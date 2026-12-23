@@ -300,6 +300,8 @@ export interface LiveController<TRow> extends Resettable {
   flushNow(): void;
   /** Applies patches that waited, as one flush. */
   apply(patch: LivePatch<TRow>): void;
+  /** Writes a new value in every copy of its row, and asks for nothing. */
+  applyValue(patch: Extract<LivePatch<TRow>, { kind: "cell-update" | "row-update" }>): void;
   /** Tells the rows kept outside the cache (selected ids, the open row) of a patch. */
   notePatch(patch: LivePatch<TRow>): void;
   /** The row is gone from the list: from the selection and the detail rows too. */

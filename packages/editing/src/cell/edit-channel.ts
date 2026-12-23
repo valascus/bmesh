@@ -54,9 +54,10 @@ export const createEditChannel = <TRow>(): EditChannel<TRow> => {
       const own = { observer, adapter };
       current = own;
       const off = adapter.subscribe?.({
-        onPatches(patches) {
+        onPatches(patches, query) {
           const passed = activeTap === undefined ? patches : activeTap.filter(patches);
-          if (passed.length > 0) observer.onPatches?.(passed);
+          // An empty push has a meaning of its own; one that the session has emptied has none.
+          if (passed.length > 0 || patches.length === 0) observer.onPatches?.(passed, query);
         },
         onInvalidate: (reason) => observer.onInvalidate?.(reason),
       });

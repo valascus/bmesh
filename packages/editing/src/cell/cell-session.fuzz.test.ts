@@ -23,6 +23,7 @@ import {
   type ColumnDef,
   type GroupRow,
   type LivePatch,
+  type Query,
 } from "@bmesh/core";
 import {
   itemColumns,
@@ -474,6 +475,15 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       previousValue: before[field],
     }));
   };
+  const isOtherQuery = (): boolean => {
+    const { sort, groupBy } = h.api.getState();
+    const partsOf = (query: Pick<Query<Item>, "sort" | "filter" | "groupBy">): string =>
+      JSON.stringify([query.sort ?? [], query.filter ?? null, query.groupBy ?? []]);
+    const filter = h.api.getEffectiveFilter();
+    return (
+      h.asked === undefined || partsOf(h.asked) !== partsOf({ sort, groupBy, filter } as never)
+    );
+  };
   /** A patch that says what a cell is now reaches the grid, at once or with the delayed ones. */
   const deliver = (row: Item, field: FieldName): void => {
     const at = clock;
@@ -482,6 +492,8 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       if (at < (own.get(key) ?? 0) && flightOn(key) === undefined) {
         reach("a late patch after the answer");
       }
+      // About a query that was undone: core reads again instead of taking the value.
+      if (isOtherQuery()) return;
       const isLoading = h.api.getSnapshot().queryState.kind !== "success";
       if (isLoading && (churned.has(row.id) || gone.has(row.id))) return;
       if (h.api.getRow(row.id) === undefined || h.api.status !== "running") return;

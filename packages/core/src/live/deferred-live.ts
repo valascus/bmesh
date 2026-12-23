@@ -41,6 +41,7 @@ import type {
   LiveState,
   WaitingPatch,
 } from "./live-model";
+import { isSaved, type ValuePatch } from "./live-controller";
 import type { LivePatch } from "./patch";
 import { outOfOrder } from "./structural-steps";
 import {
@@ -968,6 +969,48 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     if (mode === "apply" && !taken) void applyPending();
     return true;
   };
+  /**
+   * The user's own save: the list has it at once, and what waits from before it for the same fields is
+   * over. The rows of an insert or a delete that waits get it too: they can come back into the list.
+   */
+  const show = (patch: ValuePatch<TRow>): void => {
+    const { rowId } = patch;
+    const fields = patch.kind === "cell-update" ? { [patch.field]: patch.value } : patch.row;
+    const withSaved = (row: TRow): TRow => ({ ...row, ...fields }) as TRow;
+    for (const of of [waiting, taken]) {
+      if (!of) continue;
+      for (const [key, entry] of of.values) {
+        const { patch: old } = entry;
+        if (old.kind === "group-update" || old.rowId !== rowId) continue;
+        if (old.kind === "cell-update") {
+          if (old.field in (fields as object)) of.values.delete(key);
+          continue;
+        }
+        if (old.kind !== "row-update") continue;
+        const [row, previousRow] = [withSaved(old.row), withSaved(old.previousRow)];
+        if (sameRow(row, previousRow)) of.values.delete(key);
+        else entry.patch = { ...old, row, previousRow };
+      }
+      of.log = of.log.map((change) => {
+        const { patch: old, row } = change;
+        if (old.rowId !== rowId) return change;
+        return {
+          ...change,
+          patch: old.kind === "row-move" ? old : { ...old, row: withSaved(old.row) },
+          row: row && withSaved(row),
+        };
+      });
+      if (isEmpty(of)) of.since = undefined;
+    }
+    if (query.isGrouped() && stateNow().stale) {
+      // Reading the groups again would show what waits: the row stays in its group until the apply.
+      selection.announced(patch, true);
+      live.notePatch(patch);
+      live.applyValue(patch);
+      waiting.reread ??= "marked";
+    } else live.apply(patch);
+    publish();
+  };
   /** `refresh()` or `invalidate()`: once its answer has landed, nothing has to wait. */
   const rereads = (): void => {
     if (ctx.isLive() && (mode === "defer" || !isEmpty(waiting) || taken)) take();
@@ -1017,7 +1060,13 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       publish();
       return {
         onPatches(patches) {
-          if (!takes(patches)) observer.onPatches!(patches);
+          if (!waits()) {
+            observer.onPatches!(patches);
+            return;
+          }
+          const others = patches.filter((patch) => !isSaved(patch));
+          if (others.length > 0 || patches.length === 0) takes(others);
+          patches.filter(isSaved).forEach(show);
         },
         onInvalidate(reason) {
           if (!waits()) {

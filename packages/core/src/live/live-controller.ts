@@ -69,9 +69,13 @@ export interface LiveControllerDeps<TRow> {
 }
 
 type Fields = Record<string, unknown>;
-type ValuePatch<TRow> = Extract<LivePatch<TRow>, { kind: "cell-update" | "row-update" }>;
+export type ValuePatch<TRow> = Extract<LivePatch<TRow>, { kind: "cell-update" | "row-update" }>;
 const isValuePatch = <TRow>(patch: LivePatch<TRow>): patch is ValuePatch<TRow> =>
   patch.kind === "cell-update" || patch.kind === "row-update";
+
+/** The user's own save: it says nothing about places. */
+export const isSaved = <TRow>(patch: LivePatch<TRow>): patch is ValuePatch<TRow> =>
+  "origin" in patch && patch.origin !== undefined;
 
 export const createLiveController = <TRow>(
   deps: LiveControllerDeps<TRow>,
@@ -242,7 +246,8 @@ export const createLiveController = <TRow>(
           const isOther = query.shows?.(of ?? fetch.askedFor?.()) === false;
           if (
             isOther &&
-            (patches.length === 0 || patches.some((patch) => namesField(patch, query.rowKey())))
+            (patches.length === 0 ||
+              patches.some((patch) => !isSaved(patch) && namesField(patch, query.rowKey())))
           ) {
             target.onInvalidate!();
           } else target.onPatches!(patches);
@@ -263,6 +268,7 @@ export const createLiveController = <TRow>(
       deps.announced(patch);
       applyPatchToCache(patch);
     },
+    applyValue,
     forgetRow,
     notePatch: deps.notePatch,
     queryChanged() {

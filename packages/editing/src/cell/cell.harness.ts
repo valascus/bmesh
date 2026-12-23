@@ -5,6 +5,7 @@
 import {
   createGrid,
   defaultInMemoryCapabilities,
+  deferredLive,
   editSeamsOf,
   err,
   evaluateFilter,
@@ -101,6 +102,8 @@ export interface CellHarness {
   readonly reads: PendingRead[];
   /** Row requests since the grid was mounted. */
   readonly requests: Query<Item>[];
+  /** The query that the grid asked for last: a push of the server is about that one. */
+  asked: Query<Item> | undefined;
   /** Requests of a grouped view: "top" for the list of groups, else the reason. */
   readonly grouped: string[];
   readonly said: string[];
@@ -133,6 +136,8 @@ export interface HarnessOptions extends Partial<
   readonly columns?: readonly ColumnDef<Item>[];
   readonly attach?: boolean;
   readonly frozen?: boolean;
+  /** Live changes wait until `api.applyPending()`. */
+  readonly deferred?: boolean;
   /** The field that a column writes, when it is not the one with its name. */
   readonly sources?: Readonly<Record<string, keyof Item>>;
 }
@@ -155,6 +160,7 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     columns,
     attach = true,
     frozen = false,
+    deferred = false,
     sources = {},
     ...rest
   } = options;
@@ -190,7 +196,8 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     return out;
   };
 
-  const harness: Pick<CellHarness, "holdReads" | "failReads" | "delayed"> = {
+  const harness: Pick<CellHarness, "asked" | "holdReads" | "failReads" | "delayed"> = {
+    asked: undefined,
     holdReads: false,
     failReads: false,
     delayed: null,
@@ -198,6 +205,7 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
   const failure = () => Promise.resolve(err(gridError("network", "The server is down.")));
   const getRows = (query: Query<Item>): Promise<AdapterResult<never> | GetRowsResult<Item>> => {
     requests.push(query);
+    if (query.filter?.kind !== "id-in") harness.asked = query;
     if (harness.failReads) return failure();
     const { range } = query;
     const offset = range.kind === "offset" ? range.offset : 0;
@@ -241,6 +249,7 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
   let lastGroups: Query<Item> | undefined;
   const topGroups = (query: Query<Item>): Promise<GetRowsResult<Item>> => {
     grouped.push("top");
+    harness.asked = query;
     lastGroups = query;
     return harness.failReads ? failure() : memory().getRows(query);
   };
@@ -272,6 +281,7 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     scheduler,
     locale: "en-GB",
     selection: scopedSelection(),
+    ...(deferred ? { live: deferredLive() } : {}),
   });
   const emit = (patches: readonly LivePatch<Item>[]): void => {
     if (harness.delayed !== null) harness.delayed.push(patches);

@@ -62,8 +62,15 @@ export interface RowLedger<TRow> {
   queue(rowId: string, fields: Partial<TRow>, at: number): void;
   /** The grid does not show yet what was handed to it, in this field or in any. */
   isQueued(rowId: string, field?: string): boolean;
-  /** A patch on its way to the grid; returns what it puts in doubt. */
-  patch(patch: LivePatch<TRow>): Disputed;
+  /** This value of the field is on its way to the grid, or waits for the user to apply it. */
+  isWaiting(rowId: string, field: string, value: unknown): boolean;
+  /**
+   * The patch says nothing that the grid does not have, or gets with the answer of a save of `own` that
+   * is on its way: it is an echo.
+   */
+  isEcho(patch: LivePatch<TRow>, own: string | undefined): boolean;
+  /** A patch of the adapter, that goes to the grid unless it `isEcho`; returns what it puts in doubt. */
+  patch(patch: LivePatch<TRow>, isEcho: boolean): Disputed;
   /**
    * The answer of a save that was sent at `sentAt`, when the row was `base`. `row` is what the grid
    * gets: where something is disputed the value that was known.
@@ -159,7 +166,29 @@ export const createRowLedger = <TRow>(
       const off = api.subscribeRow(rowId, () => void waiting(rowId, true));
       records.set(rowId, { said: new Map(), told: new Map(), queued: new Map(), off });
     },
-    patch(patch) {
+    isWaiting(rowId, field, value) {
+      const next = waiting(rowId)?.get(field);
+      const row = api.getRow(rowId) as Fields | undefined;
+      return (
+        next !== undefined && isSame(field, next.value, value) && !sameValue(row?.[field], value)
+      );
+    },
+    isEcho(patch, own) {
+      if (patch.kind !== "cell-update" && patch.kind !== "row-update") return false;
+      const said = records.get(patch.rowId)?.said;
+      const row = latest(patch.rowId) as Fields | undefined;
+      if (said === undefined || row === undefined) return false;
+      const values: Fields =
+        patch.kind === "cell-update" ? { [patch.field]: patch.value } : (patch.row as Fields);
+      return Object.entries(values).every(([field, value]) => {
+        if (field === own) return true;
+        if (!isSame(field, row[field], value)) return false;
+        // Without a save on its way it has to be said, or an older patch could be in the grid's queue.
+        const last = said.get(field);
+        return own !== undefined || (last !== undefined && isSame(field, last.value, value));
+      });
+    },
+    patch(patch, isEcho) {
       if (patch.kind === "group-update" || patch.kind === "row-move") return NONE;
       const record = records.get(patch.rowId);
       if (record === undefined) return NONE;
@@ -169,7 +198,7 @@ export const createRowLedger = <TRow>(
       const doubts = new Map<string, unknown>();
       const values: Fields =
         patch.kind === "cell-update" ? { [patch.field]: patch.value } : (patch.row as Fields);
-      enqueue(patch.rowId, values, at, patch.kind === "row-insert");
+      if (!isEcho) enqueue(patch.rowId, values, at, patch.kind === "row-insert");
       for (const [field, value] of Object.entries(values)) {
         said.set(field, { at, value, isPatch: true });
         const known = told.get(field);

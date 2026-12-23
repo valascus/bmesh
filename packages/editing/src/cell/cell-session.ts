@@ -295,6 +295,11 @@ interface Flight extends Commit {
   isUnsure: boolean;
   /** The row went while the save was on its way. */
   isGone: boolean;
+  /**
+   * A live patch said the same value, and was kept until the save ends: the answer hands it over, or
+   * else `failed` does. A refusal does not deny it.
+   */
+  isEchoed: boolean;
   /** The adapter was replaced: the entry in `lost` that stands for the save. */
   orphan: Lost | undefined;
 }
@@ -395,6 +400,8 @@ export const createEditSession = <TRow>(
   const reading = new Map<string, object>();
   /** How often in a row a read did not count. */
   const tries = new Map<string, number>();
+  /** Rows whose delete waits until the user applies it. */
+  const leaving = new Set<string>();
   /** Rows that a read did not find on the server. */
   const missing = new Set<string>();
   /** Rows with a doubt about a field that no cell can be marked for. */
@@ -490,7 +497,7 @@ export const createEditSession = <TRow>(
         ...rest,
         phase: "outside",
         message,
-        value: knownOf(cell),
+        value: shownIn(cell),
       };
     }
     return saved && { ...rest, phase: "saved", value: saved.value };
@@ -591,11 +598,13 @@ export const createEditSession = <TRow>(
 
   const formatted = (cell: Cell<TRow>, value: unknown): string =>
     cell.rules.format(value, ledger.latest(cell.rowId) ?? cell.row ?? ({} as TRow), context());
-  /** What the server has in a cell, as far as it told. */
-  const knownOf = (cell: Cell<TRow>): unknown => {
-    const row = ledger.latest(cell.rowId) ?? cell.row;
-    return row && valueIn(cell, row);
+  /** What the user sees in a cell when nothing of theirs is over it. */
+  const shownIn = (cell: Cell<TRow>): unknown => {
+    const row = api.getRow(cell.rowId) ?? cell.row;
+    return cell.saved ? cell.saved.value : row && valueIn(cell, row);
   };
+  /** Live changes wait until the user applies them: until then the list stays as it is. */
+  const isDeferred = (): boolean => api.getSnapshot().live?.mode === "defer";
 
   // ── What the server has: rules A to D of `row-ledger.ts` ──
 
@@ -618,23 +627,35 @@ export const createEditSession = <TRow>(
     if (options.afterEdit !== "move") setOutside(rowId, leavesFilter(row) ? columnId : undefined);
   };
 
-  /** Hands a row to the grid, which shows it with the next frame. */
-  const push = (rowId: string, row: TRow, field?: string, since = ledger.tick()): void => {
+  /**
+   * Hands a row to the grid, which shows it with the next frame; at once when changes wait. `own`: the
+   * fields that the user saved. Of the others a change that waits and says the same goes on waiting.
+   */
+  const push = (
+    rowId: string,
+    row: Partial<TRow>,
+    own: ReadonlySet<PropertyKey>,
+    since = ledger.tick(),
+  ): void => {
     // What the grid has: it reads from the difference which fields changed (counts, matches).
-    const previousRow = api.getRow(rowId) ?? row;
-    const valueOf = (from: TRow): unknown => (from as Record<string, unknown>)[field!];
-    ledger.queue(rowId, field === undefined ? row : ({ [field]: valueOf(row) } as TRow), since);
-    channel.push([
-      field === undefined
-        ? { kind: "row-update", rowId, row, previousRow }
-        : {
+    const previousRow = (api.getRow(rowId) ?? row) as Record<string, unknown>;
+    const fields = Object.entries(row).filter(
+      ([field, value]) => !isDeferred() || own.has(field) || !ledger.isWaiting(rowId, field, value),
+    );
+    ledger.queue(rowId, Object.fromEntries(fields) as Partial<TRow>, since);
+    const isWhole = fields.length > 1 && !isDeferred();
+    channel.push(
+      isWhole
+        ? [{ kind: "row-update", rowId, row, previousRow, origin: "save" } as LivePatch<TRow>]
+        : fields.map(([field, value]) => ({
             kind: "cell-update",
             rowId,
             field: field as Field<TRow>,
-            value: valueOf(row),
-            previousValue: valueOf(previousRow),
-          },
-    ]);
+            value,
+            previousValue: previousRow[field],
+            origin: "save",
+          })),
+    );
   };
 
   const doubt = (cell: Cell<TRow>, value: unknown, isOwn = false): void => {
@@ -708,15 +729,29 @@ export const createEditSession = <TRow>(
     const left = new Set(showing(rowId, disputed).map(({ id }) => id));
     const ending = waiting.filter(({ columnId }) => !left.has(columnId)); // B
     if (!isOpen) doubted.delete(rowId);
+    const own = new Set(
+      ending
+        .filter((cell) => isMine(cell, valueIn(cell, row)))
+        .flatMap(({ column }) => [...fieldsIn(column, row)]),
+    );
+    const isLater = (cell: Cell<TRow>): boolean =>
+      isDeferred() &&
+      [...fieldsIn(cell.column, row)].some(
+        (field) =>
+          !own.has(field) &&
+          ledger.isWaiting(rowId, String(field), (row as Record<PropertyKey, unknown>)[field]),
+      );
+    // Known before the grid has it.
+    const later = new Set(ending.filter(isLater));
     // The grid may drop this answer, or have an older patch to come.
-    push(rowId, row, undefined, startedAt);
+    push(rowId, row, own, startedAt);
     for (const cell of ending) {
       const { isOwn, value: wanted } = cell.doubt!;
       const value = valueIn(cell, row);
       const isTop = topOf(cell)?.phase === "unknown";
       cell.doubt = undefined;
       if (cell.failed === undefined) cell.isUnsure = false; // else the user decides first: C
-      cell.saved = { value };
+      cell.saved = later.has(cell) ? undefined : { value };
       const now = { previous: value, seen: value };
       if (isMine(cell, value)) startFrom(cell, now);
       else if (!isOwn && isMine(cell, wanted)) startFrom(cell, now, { value: wanted }); // it was not stored
@@ -772,9 +807,15 @@ export const createEditSession = <TRow>(
     }
     if (isAnswered) missing.add(rowId);
     const isLeft = doubted.has(rowId) || cellsOf(rowId).some((cell) => cell.doubt !== undefined);
-    // The next answer that has the row ends the doubt.
-    if (isLeft && (!isAnswered || isShown(rowId))) api.refresh();
-    else forgetMissing();
+    if (!isLeft || (isAnswered && !isShown(rowId))) forgetMissing();
+    else if (!isDeferred())
+      api.refresh(); // the next answer that has the row ends the doubt
+    else if (isAnswered)
+      api.markStale(); // a refresh would show what waits: the user decides
+    else {
+      tries.set(rowId, (tries.get(rowId) ?? 1) + 1);
+      readAgain(rowId);
+    }
   };
   /** The server has no such row and the grid shows none: nothing is left to find out. */
   const forgetMissing = (): void => {
@@ -893,6 +934,7 @@ export const createEditSession = <TRow>(
       sentAt: ledger.tick(),
       isUnsure: detach === undefined,
       isGone: false,
+      isEchoed: false,
       orphan: undefined,
     };
     cell.out.add(flight);
@@ -954,7 +996,10 @@ export const createEditSession = <TRow>(
       if (inDoubt) doubt(cell, (wanted ?? commit).value, isLast && wanted?.isOwn);
       // A. Without a row in the answer only the field is known.
       if (isGone) settleCell(cell);
-      else push(rowId, row, answer === undefined ? field : undefined);
+      else {
+        const isWhole = answer !== undefined || flight.isEchoed;
+        push(rowId, isWhole ? row : said, new Set(fieldsIn(column, row)));
+      }
       dispute(
         rowId,
         disputed,
@@ -972,14 +1017,26 @@ export const createEditSession = <TRow>(
     };
 
     const failed = (error: unknown): void => {
-      const isUnclear = !isRefusal(error);
+      const isUnclear = !isRefusal(error) || flight.isEchoed;
+      const field = fieldOf(column);
+      if (flight.isEchoed && field !== undefined) {
+        // Not as the answer of a save: it waits, when changes wait.
+        const previousValue = (api.getRow(rowId) as Record<string, unknown> | undefined)?.[field];
+        const { value } = commit;
+        flight.isEchoed = false;
+        cell.isUnsure = true;
+        ledger.queue(rowId, { [field]: value } as Partial<TRow>, ledger.tick());
+        channel.push([
+          { kind: "cell-update", rowId, field: field as Field<TRow>, value, previousValue },
+        ]);
+      }
       if (!isUnclear) cell.mine = cell.mine.filter((each) => each !== commit);
       const wasPast = isPast();
       if (isUnclear && !cell.out.has(flight)) {
         cell.isUnsure = true;
         // The user went on, and it may have been stored after all.
         if (cell.flying !== undefined && cell.flying !== flight) cell.flying.isUnsure = true;
-        if (wasPast) doubt(cell, cell.doubt?.value ?? knownOf(cell));
+        if (wasPast) doubt(cell, cell.doubt?.value ?? shownIn(cell));
       }
       if (wasPast) return;
       startFrom(cell, commit, commit);
@@ -1095,7 +1152,7 @@ export const createEditSession = <TRow>(
 
   /** Why a cell cannot be saved now, whoever locked it. */
   const lockOf = (rowId: string, columnId: string): string | undefined => {
-    const row = ledger.latest(rowId);
+    const row = isDeferred() ? api.getRow(rowId) : ledger.latest(rowId);
     const isLocked =
       /^(row-locked|column-not-editable)$/.test(String(seams.rejectReason(rowId, columnId))) ||
       (row !== undefined && options.isRowLocked?.(row) === true);
@@ -1266,8 +1323,9 @@ export const createEditSession = <TRow>(
     if (cell?.draft?.checked) cell.draft = { ...cell.draft, checked: undefined };
     const pending = cell?.next ?? cell?.flying;
     const kept = cell?.draft ?? pending ?? cell?.failed;
-    const shown = pending ?? cell?.doubt; // what the user sees on the cell
-    const previous = shown ? shown.value : valueIn({ column }, row);
+    // What the user sees on the cell.
+    const shown = pending ?? cell?.doubt ?? cell?.saved;
+    const previous = shown ? shown.value : valueIn({ column }, api.getRow(rowId) ?? row);
     const ctx = context();
     const start =
       typed !== undefined ? new LocalText(typed, ctx.locale) : (kept?.draft ?? previous);
@@ -1422,7 +1480,8 @@ export const createEditSession = <TRow>(
       changed(cell.rowId, cell.columnId);
     }
     needsMove = false;
-    for (const set of [held, outside, reading, doubted, tries, missing, ledger]) set.clear();
+    for (const set of [held, outside, reading, doubted, tries, leaving, missing, ledger])
+      set.clear();
     if (isLoss) announce(editingMessage("editing.discarded", {}, context()));
   };
 
@@ -1432,7 +1491,13 @@ export const createEditSession = <TRow>(
     const passed = patches.filter((patch) => {
       const isLate = patch.kind === "row-insert" && !isAtRest();
       const before = isLate ? ledger.latest(patch.rowId) : undefined;
-      let disputed = ledger.patch(patch);
+      // It costs nothing in a flat list that shows changes at once. In a grouped one it reads the groups
+      // again, and where changes wait it would be counted.
+      const isCostly = isGrouped() || isDeferred();
+      const flight = isCostly ? echoed(patch) : undefined;
+      const isEcho = isCostly && ledger.isEcho(patch, flight?.field);
+      if (isEcho && flight) flight.flying.isEchoed = true;
+      let disputed = ledger.patch(patch, isEcho);
       if (patch.kind === "group-update") return true;
       // While a query loads core shows a row that went and came back as it was: read it.
       if (isLate && before !== undefined && ledger.isFollowed(patch.rowId)) {
@@ -1442,14 +1507,17 @@ export const createEditSession = <TRow>(
       }
       const { rowId } = patch;
       // "hold" (OD-6): the place of a saved row is not asked for and not taken, until the next query.
+      // One that waits for the user has to be passed on: the later ones build on it.
       if (patch.kind === "row-move") {
-        return isGrouped() || options.afterEdit === "move" || !(held.has(rowId) || isSaving(rowId));
+        const isHeld = options.afterEdit !== "move" && (held.has(rowId) || isSaving(rowId));
+        return !isHeld || isGrouped() || isDeferred();
       }
       // Of several in one batch the last one counts.
       if (patch.kind === "row-delete") removed.add(rowId);
       else {
         if (patch.kind === "row-insert") {
           removed.delete(rowId);
+          leaving.delete(rowId);
           for (const { flying } of cellsOf(rowId)) {
             if (flying !== undefined) flying.isGone = false; // it is back
           }
@@ -1459,10 +1527,28 @@ export const createEditSession = <TRow>(
         if (outside.has(rowId) && row && !leavesFilter(row)) setOutside(rowId, undefined);
         if (open?.rowId === rowId) rowChanged();
       }
-      return true;
+      return !isEcho;
     });
-    removed.forEach(rowRemoved);
+    // A delete that waits is not in the list yet: see `published`.
+    for (const rowId of removed) if (isDeferred()) leaving.add(rowId);
+    if (!isDeferred()) removed.forEach(rowRemoved);
     return passed;
+  };
+  /** The save on its way that this patch can be the echo of: its answer hands the row over (A). */
+  const echoed = (
+    patch: LivePatch<TRow>,
+  ): { readonly flying: Flight; readonly field: string } | undefined => {
+    if (patch.kind !== "cell-update" && patch.kind !== "row-update") return undefined;
+    const values: Partial<Record<string, unknown>> =
+      patch.kind === "cell-update" ? { [patch.field]: patch.value } : (patch.row as object);
+    for (const { flying, column, rules } of cellsOf(patch.rowId)) {
+      const field = fieldOf(column);
+      if (flying === undefined || field === undefined || !(field in values)) continue;
+      // Another column that shows the field has no mark: it gets the value now.
+      const isAlone = showing(patch.rowId, new Map([[field, undefined]])).length === 1;
+      if (isAlone && rules.same(flying.value, values[field])) return { flying, field };
+    }
+    return undefined;
   };
 
   // ── What the user sees ──
@@ -1503,6 +1589,11 @@ export const createEditSession = <TRow>(
     if (cells.size === 0 && open === undefined && lost.size === 0) return;
     for (const cell of cells.values()) settleCell(cell);
     if (!isAtRest()) return;
+    for (const rowId of leaving) {
+      if (isShown(rowId)) continue;
+      leaving.delete(rowId);
+      rowRemoved(rowId);
+    }
     forgetMissing();
     const hidden = hiddenOf();
     const keys = hidden.map(({ id, phase }) => id + phase).join();
@@ -1724,7 +1815,7 @@ export const createEditSession = <TRow>(
         startFrom(cell, next, next);
       } else if (failed !== undefined) {
         cell.failed = undefined;
-        if (cell.isUnsure || out.size > 0) cell.doubt ??= { value: knownOf(cell), isOwn: false };
+        if (cell.isUnsure || out.size > 0) cell.doubt ??= { value: shownIn(cell), isOwn: false };
       } else {
         out.clear();
         reading.delete(rowId);
@@ -1798,7 +1889,8 @@ export const createEditSession = <TRow>(
       for (const cell of cells.values()) cell.release();
       cells.clear();
       lost.clear();
-      for (const set of [held, outside, reading, doubted, tries, missing, ledger]) set.clear();
+      for (const set of [held, outside, reading, doubted, tries, leaving, missing, ledger])
+        set.clear();
       view = undefined;
     },
   };
