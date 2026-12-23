@@ -243,6 +243,86 @@ describe("rows that a refresh did not read", () => {
     }
   }
 
+  // The place was asked for once, but the user has been elsewhere since.
+  for (const pagination of ["cursor", "offset"] as const) {
+    it(`${pagination}: a place that the user comes back to is asked for again`, async () => {
+      const g = await openGrid(300, { live: deferredLive() }, pagination);
+      const isGap = () => g.screen().length === 0 || g.screen().includes("placeholder");
+      g.giveUpFrom(100);
+      await g.scroll(120);
+      expect(isGap()).toBe(true);
+      g.giveUpFrom(Infinity);
+      await g.scroll(0);
+      expect(g.screen()[0]).toBe("r0");
+      await g.scroll(120);
+      expect(isGap()).toBe(false);
+      g.grid.destroy();
+    });
+  }
+
+  // Opening a group is an act of the user, and no scroll. The rows of the second one never came.
+  it("two groups that are opened at one place, each after an invalidate, both load (soak seed 70000003)", async () => {
+    const g = await openGrid(80, { live: deferredLive() }, "offset", (i) => `g${i % 4}`);
+    g.grid.setGroupBy([{ field: "g" }]);
+    await g.clock.run(1_000);
+    const groups = g.grid.getSnapshot().rows.map(({ rowId }) => rowId);
+    for (const id of [groups[3]!, groups[2]!]) {
+      g.invalidate();
+      await g.clock.run(200);
+      expect(g.grid.toggleGroup(id).ok).toBe(true);
+      await g.clock.run(5_000);
+      expect(g.screen()).not.toContain("placeholder");
+    }
+    g.grid.destroy();
+  });
+
+  it("a window that gets taller has rows in its new part", async () => {
+    const options = { live: deferredLive(), overscanRows: 0, prefetchRows: 0 };
+    const g = await openGrid(300, options, "offset");
+    g.invalidate();
+    await g.clock.run(100);
+    await g.scroll(100);
+    expect(g.screen()).not.toContain("placeholder");
+    g.invalidate();
+    await g.clock.run(100);
+    g.grid.setViewport({ containerHeight: ROW * 80 });
+    await g.clock.run(3_000);
+    expect(g.grid.getSnapshot().rows.map(({ kind }) => kind)).not.toContain("placeholder");
+    g.grid.destroy();
+  });
+
+  // Every row that comes is a new reason, and with a cursor it is also what outdates the page.
+  for (const pagination of ["cursor", "offset"] as const) {
+    for (const at of [95, 105, 150]) {
+      it(`${pagination}, at ${at}: rows that keep coming do not make it ask without end`, async () => {
+        const g = await openGrid(300, { live: deferredLive() }, pagination);
+        g.giveUpFrom(100);
+        await g.scroll(at);
+        g.reasons.length = 0;
+        for (let i = 0; i < 100; i += 1) {
+          g.change((rows) => [{ id: `new${i}`, n: 0, g: "a" }, ...rows]);
+          await g.clock.run(100);
+        }
+        expect(g.reasons.length).toBeLessThan(40);
+        g.grid.destroy();
+      });
+    }
+  }
+
+  // Older than the change to one read for each place. "Apply" then does nothing until a scroll.
+  it("an apply whose page is given up ends", async () => {
+    const g = await openGrid(300, { live: deferredLive() }, "offset");
+    await g.scroll(120);
+    g.invalidate();
+    await g.clock.run(100);
+    let isDone = false;
+    g.giveUpNext();
+    void g.grid.applyPending().then(() => (isDone = true));
+    await g.clock.run(10_000);
+    expect(isDone).toBe(true);
+    g.grid.destroy();
+  });
+
   it("closed groups: none of them stays on screen", async () => {
     const name = (i: number): string => `g${String(i).padStart(3, "0")}`;
     const g = await openGrid(300, { live: deferredLive() }, "cursor", name);

@@ -819,4 +819,78 @@ describe("INV-20 a row that gets a new id while its editor is open", () => {
     await h.settled();
     expect(input()?.value).toBe("half a wo");
   });
+
+  /** `r1` is `real` on the server from now on. */
+  const rename = (h: CellHarness): void => {
+    const previousRow = h.server.rows[1]!;
+    const row = { ...previousRow, id: "real" };
+    h.server.rows[1] = row;
+    h.emit([{ kind: "row-update", rowId: "r1", row, previousRow }]);
+  };
+  const type = (text: string): void => {
+    open("r1", "name");
+    fireEvent.input(input(), { target: { value: text } });
+  };
+
+  it("grouped: the editor stays, with what was typed", async () => {
+    const h = await mount({ rows: 5, live: true });
+    act(() => void h.api.setGroupBy([{ field: "status" }]));
+    await h.settled();
+    act(() => void h.api.expandAllGroups());
+    await h.settled();
+    type("half a wo");
+    rename(h);
+    await h.settled();
+    expect(input()?.value).toBe("half a wo");
+  });
+
+  // Any other read brings the new id as well: one that a live list makes all the time.
+  it("a row that comes meanwhile does not close it either", async () => {
+    const h = await mount({ rows: 5, live: true });
+    type("half a wo");
+    rename(h);
+    await h.settled();
+    const row = { ...h.server.rows[4]!, id: "other" };
+    h.server.rows.splice(3, 0, row);
+    h.emit([{ kind: "row-insert", rowId: "other", row, index: 3 }]);
+    await h.settled();
+    expect(input()?.value).toBe("half a wo");
+  });
+
+  it("Escape: the list is read once, and the row has its new id", async () => {
+    const h = await mount({ rows: 5, live: true });
+    type("a word");
+    rename(h);
+    await h.settled();
+    const sent = h.requests.length;
+    fireEvent.keyDown(input(), { key: "Escape" });
+    await h.settled();
+    expect(h.api.getCellValue("real", "name")).toBe("Item 1");
+    expect(h.requests.length - sent).toBe(1);
+  });
+
+  // The read waits for the mark of the save, and the mark for a value that only the read brings.
+  const answers: Record<string, (row: Item) => Item | undefined> = {
+    "the row under its new id": (row) => row,
+    "the row under its old id": (row) => ({ ...row, id: "r1" }),
+    "no row": () => undefined,
+  };
+  for (const [name, answer] of Object.entries(answers)) {
+    for (const isTold of [true, false]) {
+      if (!isTold && name !== "the row under its new id") continue;
+      it(`a save answered with ${name}${isTold ? "" : ", which nobody told before"}: the row has its new id after it`, async () => {
+        const h = await mount({ rows: 5, live: true });
+        type("a word");
+        if (isTold) rename(h);
+        await h.settled();
+        fireEvent.keyDown(input(), { key: "Enter" });
+        const row = { ...h.server.rows[1]!, id: "real", name: "a word" };
+        h.server.rows[1] = row;
+        await act(async () => h.saves[0]!.answer(answer(row)));
+        for (let i = 0; i < 5; i += 1) await h.settled();
+        expect(h.api.getSnapshot().rowIdByIndex).toContain("real");
+        expect(h.api.getCellValue("real", "name")).toBe("a word");
+      });
+    }
+  }
 });

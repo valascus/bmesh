@@ -3,11 +3,13 @@
  * change of the list and no new value: the list is read again, once, with the reason "row id".
  */
 import { describe, expect, it } from "vitest";
+import { editSeamsOf } from "../editing/edit-seams";
 import { open, type Item } from "../fetch/soak.harness";
-import type { CreateGridOptions } from "../grid/grid-api";
+import type { CreateGridOptions, GridApi } from "../grid/grid-api";
 import type { RowRemovedEvent } from "../interaction/track-open-row";
 import { trackOpenRow } from "../interaction/track-open-row";
 import { keepOnTop } from "../rows/keep-on-top";
+import { materialiseSelection } from "../selection/materialise";
 import { scopedSelection } from "../selection/selection-store";
 import { deferredLive } from "./deferred-live";
 import type { LivePatch } from "./patch";
@@ -316,6 +318,231 @@ describe("a new id next to other changes", () => {
     await g.clock.run(1_000);
     expect(values(g)[2]).toBe("r2=8");
     expect(gone).not.toContain("r2");
+    g.grid.destroy();
+  });
+});
+
+const remove = (g: Opened, rowId: string): LivePatch<Item> => {
+  const index = g.server.rows.findIndex(({ id }) => id === rowId);
+  const [row] = g.server.rows.splice(index, 1);
+  return { kind: "row-delete", rowId, row: row!, index };
+};
+/** An editor of the row, as an editing package opens it. */
+const edit = (grid: GridApi<Item>, rowId: string) => {
+  const seams = editSeamsOf(grid);
+  const attached = seams.attachEditController({
+    canEdit: () => true,
+    activate: () => true,
+  } as never);
+  if (!attached.ok) throw new Error("not attached");
+  const set = (state: unknown) => seams.setCellEditState(rowId, "v", state as never);
+  set({ status: "editing" });
+  return { close: () => set(undefined), detach: attached.value };
+};
+
+describe("a mark goes with the row, and to no other one (INV-6)", () => {
+  // The numbers of the lines of an order: line 2 goes, and those after it move up. Right steps.
+  for (const deferred of [false, true]) {
+    const mode = deferred ? "deferred" : "apply";
+    const opened = () => start(deferred ? { live: deferredLive() } : {});
+    const push = async (g: Opened, patches: readonly LivePatch<Item>[]) => {
+      g.server.emit(patches);
+      await g.clock.run(100);
+      if (deferred) void g.grid.applyPending();
+      await g.clock.run(3_000);
+    };
+    it(`${mode}: a row that gets the id of one deleted before it in the batch stays ticked`, async () => {
+      const g = await opened();
+      g.grid.selectRows(["r3"]);
+      await push(g, [remove(g, "r2"), change(g, "r3", { id: "r2" })]);
+      expect([...g.grid.getSelection().include.keys()]).toEqual(["r2"]);
+      g.grid.destroy();
+    });
+    it(`${mode}: and stays left out of a select-all`, async () => {
+      const g = await opened();
+      g.grid.selectAllMatching();
+      g.grid.deselectRows(["r3"]);
+      await push(g, [remove(g, "r2"), change(g, "r3", { id: "r2" })]);
+      expect(g.grid.isRowSelected("r2")).toBe(false);
+      g.grid.destroy();
+    });
+    it(`${mode}: rows that are numbered anew, told in the order of the list, keep their marks`, async () => {
+      const g = await opened();
+      g.grid.selectAllMatching();
+      g.grid.deselectRows(["r2"]);
+      const before = g.server.rows.map((row) => ({ ...row }));
+      const patches = [2, 3, 4].map((i): LivePatch<Item> => {
+        const previousRow = before[i]!;
+        return {
+          kind: "row-update",
+          rowId: `r${i}`,
+          previousRow,
+          row: { ...previousRow, id: i === 4 ? "last" : `r${i + 1}` },
+        };
+      });
+      for (const [k, i] of [2, 3, 4].entries()) {
+        g.server.rows[i] = (patches[k] as { row: Item }).row;
+      }
+      await push(g, patches);
+      const out = ["r3", "r4", "last"].filter((id) => !g.grid.isRowSelected(id));
+      expect(out).toEqual(["r3"]);
+      g.grid.destroy();
+    });
+  }
+
+  it("deferred: an action on 'all but this one' leaves the row out while its new id waits", async () => {
+    const g = await start({ live: deferredLive() });
+    g.grid.selectAllMatching();
+    g.grid.deselectRows(["r2"]);
+    g.server.emit([change(g, "r2", { id: "real" })]);
+    await g.clock.run(1_000);
+    const pending = materialiseSelection(g.grid, { limit: 100 });
+    await g.clock.run(1_000);
+    const result = await pending;
+    // Refused would do as well: the server cannot be told which row was meant.
+    const taken = result.status === "ready" ? result.rows.map(({ id }) => id) : [];
+    expect(taken).not.toContain("real");
+    g.grid.destroy();
+  });
+
+  it("the row shows as left out for as long as it is there under its old id", async () => {
+    const g = await start();
+    const editor = edit(g.grid, "r2");
+    g.grid.selectAllMatching();
+    g.grid.deselectRows(["r2"]);
+    g.server.emit([change(g, "r2", { id: "real" })]);
+    await g.clock.run(1_000);
+    expect(g.shown()[2]).toBe("r2");
+    expect(g.grid.isRowSelected("r2")).toBe(false);
+    editor.close();
+    await g.clock.run(1_000);
+    expect(g.shown()[2]).toBe("real");
+    expect(g.grid.isRowSelected("real")).toBe(false);
+    g.grid.destroy();
+  });
+
+  it("grouped: a ticked row that gets a new id and another group is recorded in that group", async () => {
+    const g = await open(
+      Array.from({ length: 40 }, (_, i) => ({ region: i < 20 ? "R0" : "R1" })),
+      { groupBy: ["region"], maxPage: 500 },
+      { selection: scopedSelection() },
+    );
+    g.grid.expandAllGroups();
+    await g.clock.run(1_000);
+    g.grid.selectRows(["r2"]);
+    await g.clock.run(1_000);
+    const was = g.grid.getSelection().include.get("r2");
+    g.grid.collapseAllGroups();
+    await g.clock.run(1_000);
+    g.server.emit([change(g, "r2", { id: "real", region: "R1" })]);
+    await g.clock.run(5_000);
+    expect(g.grid.getSelection().include.get("real")).toBe(was!.replace("R0", "R1"));
+    g.grid.destroy();
+  });
+});
+
+describe("the read for a new id", () => {
+  const rowIdReads = (g: Opened, from: number) =>
+    g.log.slice(from).filter(({ reason }) => (reason as { detail?: string }).detail === "row id");
+
+  it("waits for the editor, and is made when the editing is taken off the grid", async () => {
+    const g = await start();
+    const editor = edit(g.grid, "r2");
+    g.server.emit([change(g, "r2", { id: "real" })]);
+    await g.clock.run(1_000);
+    expect(g.shown()[2]).toBe("r2");
+    editor.detach();
+    await g.clock.run(3_000);
+    expect(g.shown()[2]).toBe("real");
+    g.grid.destroy();
+  });
+
+  it("is made once when the editor closes, and not at all after a refresh that had it", async () => {
+    const g = await start();
+    const editor = edit(g.grid, "r2");
+    g.server.emit([change(g, "r2", { id: "real" })]);
+    await g.clock.run(1_000);
+    g.grid.refresh({ mode: "revalidate" });
+    await g.clock.run(1_000);
+    expect(g.shown()[2]).toBe("real");
+    const sent = g.log.length;
+    editor.close();
+    await g.clock.run(3_000);
+    expect(g.log.length - sent).toBe(0);
+    g.grid.destroy();
+  });
+
+  it("closing the editor of a grid that is gone or stopped asks for nothing", async () => {
+    for (const end of ["destroy", "stop"] as const) {
+      const g = await start();
+      const editor = edit(g.grid, "r2");
+      g.server.emit([change(g, "r2", { id: "real" })]);
+      await g.clock.run(1_000);
+      const sent = g.log.length;
+      g.grid[end]();
+      editor.close();
+      await g.clock.run(3_000);
+      expect(g.log.length - sent).toBe(0);
+      if (end === "stop") g.grid.destroy();
+    }
+  });
+
+  it("the same news again and again asks for nothing: the row is there under its new id", async () => {
+    const g = await start();
+    const patch = change(g, "r2", { id: "real" });
+    g.server.emit([patch]);
+    await g.clock.run(3_000);
+    expect(g.shown()[2]).toBe("real");
+    const sent = g.log.length;
+    for (let i = 0; i < 10; i += 1) {
+      g.server.emit([patch]);
+      await g.clock.run(500);
+    }
+    expect(g.log.length - sent).toBe(0);
+    g.grid.destroy();
+  });
+
+  it("many rows get new ids in a second: one read at a time, and all of them land", async () => {
+    const g = await start();
+    const sent = g.log.length;
+    for (let i = 0; i < 20; i += 1) {
+      g.server.emit([change(g, `r${i}`, { id: `x${i}` })]);
+      await g.clock.run(50);
+    }
+    const during = g.shown().slice(0, 12);
+    await g.clock.run(3_000);
+    // One after the other, as fast as this server answers: ten answers fit into the second.
+    expect(rowIdReads(g, sent).length).toBeLessThanOrEqual(11);
+    expect(during).toContain("x5");
+    expect(g.shown().slice(0, 3)).toEqual(["x0", "x1", "x2"]);
+    g.grid.destroy();
+  });
+
+  it("a server that keeps the old id a little longer is not asked again", async () => {
+    const g = await start();
+    const previousRow = g.server.rows[2]!;
+    const sent = g.log.length;
+    g.server.emit([
+      { kind: "row-update", rowId: "r2", previousRow, row: { ...previousRow, id: "real" } },
+    ]);
+    await g.clock.run(10_000);
+    expect(g.log.length - sent).toBe(1);
+    expect(g.shown()[2]).toBe("r2");
+    g.grid.destroy();
+  });
+
+  it("a read that fails is said, and the row stays until the next one", async () => {
+    const g = await start();
+    g.net.result = "error";
+    g.server.emit([change(g, "r2", { id: "real" })]);
+    await g.clock.run(3_000);
+    expect(g.shown()[2]).toBe("r2");
+    const { queryState } = g.grid.getSnapshot();
+    expect(JSON.stringify(queryState)).toContain("HTTP 500");
+    g.net.result = "ok";
+    g.grid.retry();
+    await g.clock.run(3_000);
+    expect(g.shown()[2]).toBe("real");
     g.grid.destroy();
   });
 });
