@@ -21,16 +21,46 @@ export interface StyleComposer {
 
 const FLASH_ATTR = "data-bmesh-cell-flash";
 
+/**
+ * The flashes that one task starts end together, on one timer: a stream of patches would otherwise set
+ * and clear one per cell. Without flashes left the timer goes too.
+ */
+interface FlashBatch {
+  readonly durationMs: number;
+  readonly ends: Set<() => void>;
+  readonly timer: ReturnType<typeof setTimeout>;
+}
+let openBatch: FlashBatch | undefined;
+const batchFor = (durationMs: number): FlashBatch => {
+  if (openBatch?.durationMs === durationMs) return openBatch;
+  const ends = new Set<() => void>();
+  const timer = setTimeout(() => {
+    for (const end of ends) end();
+  }, durationMs);
+  const batch = { durationMs, ends, timer };
+  openBatch = batch;
+  queueMicrotask(() => {
+    if (openBatch === batch) openBatch = undefined;
+  });
+  return batch;
+};
+
 export const createStyleComposer = (element: HTMLElement): StyleComposer => {
   let ownedClasses = new Set<string>();
   let ownedStyleKeys = new Set<string>();
-  let flashTimer: ReturnType<typeof setTimeout> | undefined;
+  let batch: FlashBatch | undefined;
 
-  const clearFlash = (): void => {
-    if (flashTimer !== undefined) {
-      clearTimeout(flashTimer);
-      flashTimer = undefined;
+  const leaveBatch = (): void => {
+    if (batch === undefined) return;
+    batch.ends.delete(clearFlash);
+    if (batch.ends.size === 0) {
+      clearTimeout(batch.timer);
+      if (openBatch === batch) openBatch = undefined;
     }
+    batch = undefined;
+  };
+  const clearFlash = (): void => {
+    leaveBatch();
     element.removeAttribute(FLASH_ATTR);
   };
 
@@ -56,12 +86,10 @@ export const createStyleComposer = (element: HTMLElement): StyleComposer => {
       ownedStyleKeys = nextKeys;
     },
     flash(direction, durationMs) {
-      if (flashTimer !== undefined) clearTimeout(flashTimer);
+      leaveBatch();
       element.setAttribute(FLASH_ATTR, direction);
-      flashTimer = setTimeout(() => {
-        flashTimer = undefined;
-        element.removeAttribute(FLASH_ATTR);
-      }, durationMs);
+      batch = batchFor(durationMs);
+      batch.ends.add(clearFlash);
     },
     clearFlash,
     recycle() {

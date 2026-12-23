@@ -307,6 +307,8 @@ const placeCells = (
 interface HostCell {
   readonly element: HTMLElement;
   readonly text: Text;
+  /** What `text` holds. Nobody else writes it, and reading it back from the DOM is not free. */
+  shown: string;
   /** Undefined when the cell always keeps its clip (format rules). */
   readonly fitKey: string | undefined;
   fits: boolean;
@@ -370,12 +372,7 @@ export const createHostCellWriter = <TRow,>(
 
   const decide = (columnId: string, cell: HostCell): void => {
     if (fit === undefined || geometry === undefined || cell.fitKey === undefined) return;
-    const fits = fit.fits(
-      cell.fitKey,
-      cell.text.nodeValue ?? "",
-      geometry.widths[columnId],
-      geometry.height,
-    );
+    const fits = fit.fits(cell.fitKey, cell.shown, geometry.widths[columnId], geometry.height);
     if (fits === cell.fits) return;
     cell.fits = fits;
     if (fits) cell.element.setAttribute(FITS_ATTR, "");
@@ -397,7 +394,8 @@ export const createHostCellWriter = <TRow,>(
 
   const write = (columnId: string, cell: HostCell, flash: boolean): void => {
     const next = api.getFormattedCellValue(rowId, columnId);
-    if (cell.text.nodeValue !== next) {
+    if (cell.shown !== next) {
+      cell.shown = next;
       cell.text.nodeValue = next;
       decide(columnId, cell);
     }
@@ -434,6 +432,7 @@ export const createHostCellWriter = <TRow,>(
         const cell: HostCell = {
           element,
           text,
+          shown: text.nodeValue ?? "",
           fitKey:
             element.getAttribute(HOST_TEXT_ATTR) === "" ? fitKeyOf(columnId, side) : undefined,
           fits: element.hasAttribute(FITS_ATTR),
@@ -442,7 +441,7 @@ export const createHostCellWriter = <TRow,>(
         };
         next.set(columnId, cell);
         write(columnId, cell, false);
-        if (text.nodeValue === "") decide(columnId, cell);
+        if (cell.shown === "") decide(columnId, cell);
       };
       for (const { side: paneSide, element: pane, template } of panes) {
         side = paneSide;
