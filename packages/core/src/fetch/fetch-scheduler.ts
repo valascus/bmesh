@@ -309,10 +309,9 @@ export const createFetchScheduler = <TRow>(
       const structure = blockCache.structure();
       if (walked.structure !== structure || walked.viewKey !== viewKey) {
         // Rows on top need the first block, also when the list is empty.
-        const isKept = deps.children?.()?.top !== undefined;
         const blocks = blockCache
           .blocks(viewKey, "root")
-          .filter((b) => b.rows.length > 0 || (isKept && b.start === 0 && b.landed > 0));
+          .filter((b) => b.rows[0] || (deps.children?.()?.top && !b.start && b.landed));
         walked = { viewKey, structure, blocks };
       }
       return walked.blocks;

@@ -307,10 +307,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     groupTree,
     projection: () => projection,
     rowReplaced,
-    news(patch) {
-      fetch.announced(patch);
-      selection.notePatch(patch);
-    },
+    news: (patch) => selection.notePatch(patch),
     isDestroyed,
   });
 
@@ -393,7 +390,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     notePatch(patch) {
       selection.notePatch(patch);
       openRow()?.notePatch(patch);
-      childRows?.heard?.([patch]);
+      childRows?.heard?.(patch);
     },
     store,
     updateGroup: (patch) => groupTree.update(patch),
@@ -405,10 +402,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       fetch.invalidate(reason, source);
     },
     countsStale: () => selection.countsStale(),
-    skipped: childRows?.heard,
     announced(patch) {
       fetch.announced(patch);
-      if (patch) childRows?.heard?.([patch]);
+      if (patch) childRows?.heard?.(patch);
       selection.announced(patch);
     },
     demand: (reason) => fetch.demand(reason),
@@ -617,26 +613,19 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       query.assign(nextQuery.value);
       resetData("adapter-swap");
       query.emitColumnFilterWarnings(nextQuery.value.warnings);
-      const columnFilters = query.columnFilters();
-      store.update((s) => {
-        const nextSnapshot: GridSnapshot<TRow> = {
-          ...s,
-          queryState: started
-            ? { kind: "loading", viewQueryKey: query.rowKey() }
-            : { kind: "idle" },
-          rows: [],
-          rowsStartIndex: 0,
-          rowsStartOffset: 0,
-          rowIdByIndex: [],
-          renderRowMetrics: computeRenderRowMetrics([], () => viewport.rowHeight()),
-          ...pinnedBands(),
-          viewport: { ...s.viewport, scrollTop: 0 },
-          columnLayout: columns.layout(),
-        };
-        if (columnFilters === undefined) delete nextSnapshot.columnFilters;
-        else nextSnapshot.columnFilters = columnFilters;
-        return nextSnapshot;
-      });
+      store.update(({ columnFilters: _before, ...s }) => ({
+        ...s,
+        queryState: started ? { kind: "loading", viewQueryKey: query.rowKey() } : { kind: "idle" },
+        rows: [],
+        rowsStartIndex: 0,
+        rowsStartOffset: 0,
+        rowIdByIndex: [],
+        renderRowMetrics: computeRenderRowMetrics([], () => viewport.rowHeight()),
+        ...pinnedBands(),
+        viewport: { ...s.viewport, scrollTop: 0 },
+        columnLayout: columns.layout(),
+        ...definedProps({ columnFilters: query.columnFilters() }),
+      }));
       store.notifyViewport();
       // Selection belongs to the old dataset (D-4): clear it (emits selectionChange when non-empty).
       if (options.selection) api.clearSelection();

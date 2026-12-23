@@ -106,8 +106,11 @@ const createKeepOnTop = <TRow>(
         const latest = loaded || !said ? row : { ...(said.row ?? row), ...said.fields };
         next.set(rowId, { kind: "data", rowId, row: latest });
         // The count that the grid has may be older than this row (INV-7).
-        if (loaded === undefined && !kept.has(rowId))
-          deps.news({ kind: "row-insert", rowId, row: latest, index: 0 });
+        if (loaded === undefined && !kept.has(rowId)) {
+          const patch = { kind: "row-insert", rowId, row: latest, index: 0 } as const;
+          fetch.announced(patch);
+          deps.news(patch);
+        }
       }
       if (next.size === 0) return ok(undefined);
       for (const [rowId, row] of kept) if (!next.has(rowId)) next.set(rowId, row);
@@ -191,30 +194,27 @@ const createKeepOnTop = <TRow>(
     topIds: () => ids,
     retains: (rowId) => kept.size > 0 && firstBlock()?.ids[0] === rowId,
     patch,
-    heard(patches) {
-      for (const each of patches) {
-        if (each.kind === "row-delete") {
-          if (awaiting > 0) missed.set(each.rowId, "gone");
-          if (!kept.has(each.rowId)) continue;
-          kept.delete(each.rowId);
-          set(kept);
-        } else if (each.kind === "row-update" || each.kind === "cell-update") {
-          const before = kept.get(each.rowId)?.row;
-          if (before === undefined) {
-            const said = missed.get(each.rowId);
-            if (awaiting === 0 || said === "gone") continue;
-            if (each.kind === "row-update") missed.set(each.rowId, { row: each.row, fields: {} });
-            else if (said) said.fields[each.field] = each.value;
-            else missed.set(each.rowId, { fields: { [each.field]: each.value } });
-            continue;
-          }
-          const next = patch(each.rowId, (row) =>
-            each.kind === "row-update" ? each.row : { ...row, [each.field]: each.value },
-          );
-          deps.rowReplaced(each.rowId, before, next!);
-        } else continue;
-        fetch.demand(); // the patch itself may never come to publish it
-      }
+    heard(each) {
+      if (each.kind === "row-delete") {
+        if (awaiting > 0) missed.set(each.rowId, "gone");
+        if (!kept.delete(each.rowId)) return;
+        set(kept);
+      } else if (each.kind === "row-update" || each.kind === "cell-update") {
+        const before = kept.get(each.rowId)?.row;
+        if (before === undefined) {
+          const said = missed.get(each.rowId);
+          if (awaiting === 0 || said === "gone") return;
+          if (each.kind === "row-update") missed.set(each.rowId, { row: each.row, fields: {} });
+          else if (said) said.fields[each.field] = each.value;
+          else missed.set(each.rowId, { fields: { [each.field]: each.value } });
+          return;
+        }
+        const next =
+          each.kind === "row-update" ? each.row : { ...before, [each.field]: each.value };
+        write(each.rowId, next);
+        deps.rowReplaced(each.rowId, before, next);
+      } else return;
+      fetch.demand(); // the patch itself may never come to publish it
     },
     landed(rows) {
       // Not while a part of the refresh has failed: then this may be another request, for a scroll.

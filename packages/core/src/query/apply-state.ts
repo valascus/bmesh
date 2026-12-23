@@ -236,20 +236,16 @@ export const createApplyState = <TRow>(
       saved?.value,
       prepared.value.warnings.length > 0,
     );
-    store.update((s) => {
-      const next: GridSnapshot<TRow> = {
-        ...s,
-        columnLayout: columns.layout(),
-      };
-      if (nextColumnFilters !== undefined) next.columnFilters = nextColumnFilters;
-      else delete (next as { columnFilters?: ColumnFiltersState }).columnFilters;
-      if (stateChangesViewQuery) {
-        next.queryState = startQueryState(s, query.rowKey());
-        next.pinnedTop = projection.pinnedTop();
-        next.pinnedBottom = projection.pinnedBottom();
-      }
-      return next;
-    });
+    store.update(({ columnFilters: _before, ...s }) => ({
+      ...s,
+      columnLayout: columns.layout(),
+      ...definedProps({ columnFilters: nextColumnFilters }),
+      ...(stateChangesViewQuery && {
+        queryState: startQueryState(s, query.rowKey()),
+        pinnedTop: projection.pinnedTop(),
+        pinnedBottom: projection.pinnedBottom(),
+      }),
+    }));
     query.emitColumnFilterWarnings(prepared.value.warnings);
     if (stateChangesViewQuery) deps.fetch.demand();
     columns.emitChange(previousColumns, "api");

@@ -124,7 +124,7 @@ describe("a field that waits for the focus", () => {
   const watched = new Set<() => void>();
   const near = async (): Promise<void> => {
     act(() => {
-      for (const come of [...watched]) come();
+      for (const come of Array.from(watched)) come();
     });
     await frame();
   };

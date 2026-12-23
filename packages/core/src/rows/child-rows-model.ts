@@ -52,6 +52,7 @@ export interface ChildRowsDeps<TRow> {
   readonly fetch: {
     readonly cache: Pick<BlockCacheView<TRow>, "row" | "blocks">;
     readonly aux: FetchScheduler<TRow>["aux"];
+    announced(patch: LivePatch<TRow>): void;
     /** The request path that the blocks use (`fetch/flights.ts`). */
     readonly flightDeps: FlightsDeps<TRow>;
     /** Rows are only passing by (a fling): nothing is requested. */
@@ -134,9 +135,7 @@ export interface ChildRows<TRow> {
    * What the server says of rows, when it says so: a patch can still be dropped, or cancelled by another
    * one, before the frame that applies it. The same patch may come twice.
    */
-  heard?(
-    patches: readonly (LivePatch<TRow> | { readonly kind: "row-delete"; readonly rowId: string })[],
-  ): void;
+  heard?(patch: LivePatch<TRow> | { readonly kind: "row-delete"; readonly rowId: string }): void;
   /** Flat rows are about to be loaded. */
   landed?(rows: readonly TRow[]): void;
   /** `refresh()` that keeps the rows until the new ones land. */

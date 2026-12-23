@@ -371,9 +371,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     const isOldCopy = (block: Block<TRow>, rowId: string): boolean => {
       const copies = cache.locate(rowId);
       // A row on top is not of this block, so it is no copy.
-      return (
-        copies.length > 1 && copies.at(-1)!.block.key !== block.key && block.ids.includes(rowId)
-      );
+      return copies.at(-1)?.block.key !== block.key && block.ids.includes(rowId);
     };
     let cursor = window.firstIndex;
     walkBlocks((block, entryRows, start) => {
@@ -638,16 +636,12 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       return previous;
     },
     onRowDeleted(rowId) {
-      children?.heard?.([{ kind: "row-delete", rowId }]);
+      children?.heard?.({ kind: "row-delete", rowId });
       if (!expandedDetail.includes(rowId)) return;
-      const previousExpandedDetail = expandedDetail;
+      const previous = expandedDetail;
       expandedDetail = expandedDetail.filter((id) => id !== rowId);
       heights.deleteMeasured(`detail:${rowId}`);
-      ctx.events.detailExpansionChange.emit({
-        expandedDetail,
-        previousExpandedDetail,
-        source: "state",
-      });
+      emitDetailExpansionIfChanged(previous, "state");
     },
     reset(kind) {
       // An invalidated view keeps what is on screen until the answer replaces it.
