@@ -401,10 +401,11 @@ const BodyRowsImpl = <TRow,>({
   }, [ctx, fit, isEmpty, rowHeight]);
   const visibleTop = viewport.scrollTop - rowHeight;
   const visibleBottom = viewport.scrollTop + viewport.containerHeight + rowHeight;
-  // The focused row never waits for the fill: leaving it out would drop DOM focus (INV-12).
+  // The focused row never waits for the fill: leaving it out would drop DOM focus (INV-12). Nor does one
+  // that was drawn before it got the focus: a scroll that starts before the fill would take it away.
   const focusedId = api.getSnapshot().focusedCell?.rowId;
-  if (focusedId !== undefined && !seen.has(focusedId)) {
-    seen.set(focusedId, { cold: false, filled: false });
+  if (focusedId !== undefined) {
+    seen.set(focusedId, { cold: false, filled: seen.get(focusedId)?.filled === true });
   }
   let entering = 0;
   for (const row of rows) {

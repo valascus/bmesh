@@ -70,3 +70,45 @@ it.each(["cell-update", "row-insert"])(
     expect(cells()).toBe(columns.length);
   },
 );
+
+it("INV-12 a row that gets the focus before its other columns are drawn stays when it scrolls away", async () => {
+  // A busy browser has no idle time: the fill does not come.
+  vi.stubGlobal("requestIdleCallback", () => 0);
+  vi.stubGlobal("cancelIdleCallback", () => {});
+  const viewport = stubViewportSize(640, 400);
+  const api: GridApi<Row> = createGrid<Row>({
+    adapter: new InMemoryAdapter<Row>({
+      rows: Array.from({ length: 200 }, (_, i) => ({ id: `r${i}`, name: `Name ${i}` })),
+      columns: [{ id: "name", field: "name", type: "string" }] as never,
+      getRowId: (r) => r.id,
+    }),
+    getRowId: (r) => r.id,
+  });
+  const { container } = render(<BMesh api={api} />);
+  const cell = (id: string) =>
+    container.querySelector<HTMLElement>(`[data-bmesh-row-id="${id}"] [role="gridcell"]`);
+  await vi.waitFor(async () => {
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    expect(cell("r1")).not.toBeNull();
+  });
+  const own = cell("r1")!;
+  act(() => own.focus());
+  let hasLeft = false;
+  const observer = new MutationObserver(() => (hasLeft ||= !own.isConnected));
+  observer.observe(container, { childList: true, subtree: true });
+  // Just out of sight, where a row still belongs to the window, and then far away.
+  for (const scrollTop of [150, 200, 250, 300, 3000]) {
+    await act(async () => {
+      api.setViewport({ scrollTop });
+      await new Promise((r) => setTimeout(r, 40));
+    });
+    expect([cell("r1") === own, document.activeElement === own], `at ${scrollTop}`).toEqual([
+      true,
+      true,
+    ]);
+  }
+  observer.disconnect();
+  viewport.restore();
+  expect(cell("r5")).toBeNull(); // the window did move
+  expect(hasLeft).toBe(false);
+});
