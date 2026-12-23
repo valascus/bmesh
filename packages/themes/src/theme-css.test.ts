@@ -50,7 +50,8 @@ describe("@bmesh/themes baseline CSS", () => {
     const leaves = [
       ".bmesh-actions-cell",
       ":where(.bmesh-header-cell-controls)",
-      ":where(.bmesh-header-cell-controls", // its own `:not(:has(+ ...))`
+      ":where(.bmesh-header-cell-controls",
+      ":where(.bmesh-header-cell", // no row is in a header cell
     ];
     const files = [
       "../../react/src/styles.css",
