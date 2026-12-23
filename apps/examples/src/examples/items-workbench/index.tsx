@@ -153,12 +153,19 @@ const params = () => new URLSearchParams(globalThis.location?.search);
  * items of both sides, or the bank and the ledger beside or above each other. The page owns the layout,
  * the bulk bar, the side panel and the views; everything else is the public API of the packages.
  */
-export const ItemsWorkbenchExample = () => {
-  const [server] = useState(() =>
-    createItemsServer({
-      latencyMs: Number(params().get("latency") ?? 120),
-      mode: (params().get("server") ?? "data") as ServerMode,
-    }),
+export const ItemsWorkbenchExample = ({
+  server: given,
+}: {
+  /** The perf page makes its own. */
+  server?: ItemsServer;
+}) => {
+  const [server] = useState(
+    () =>
+      given ??
+      createItemsServer({
+        latencyMs: Number(params().get("latency") ?? 120),
+        mode: (params().get("server") ?? "data") as ServerMode,
+      }),
   );
   const [requestScheduler] = useState(() => createRequestScheduler({ maxConcurrent: 6 }));
   const [remembered] = useState(() => pageStorage.load());

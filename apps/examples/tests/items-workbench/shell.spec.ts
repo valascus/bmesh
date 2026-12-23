@@ -297,6 +297,7 @@ for (const theme of ["Light", "Dark"] as const) {
   test(`T-PX-50 R-NFR-02: axe finds nothing in the ${theme.toLowerCase()} theme`, async ({
     page,
   }) => {
+    test.slow(); // five analyses
     await open(page);
     await page.getByLabel("Theme").selectOption({ label: theme });
     const check = async (state: string): Promise<void> => {
