@@ -41,7 +41,8 @@ const common: readonly Column[] = [
     creatable: false,
     header: "Notes",
     type: "custom",
-    width: 90,
+    // 20 px more than in the prototype: the controls of its header take 46 while they show (DV-09-2).
+    width: 110,
     sortValue: (item) => item.notes,
     filterValue: (item) => item.noteText,
     searchText: (item) => item.noteText,

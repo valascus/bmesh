@@ -171,7 +171,9 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       ...facets,
       status: snapshot.queryState.kind,
       totalCount: total,
-      totalCountPrecision: total === undefined ? "none" : api.getCapabilities().totalCount,
+      get totalCountPrecision() {
+        return total === undefined ? "none" : api.getCapabilities().totalCount;
+      },
       selection,
       focusedCell: stable("focusedCell", snapshot.focusedCell),
       openRowId: openRowOf(api as GridApi<unknown>),
