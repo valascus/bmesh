@@ -166,11 +166,6 @@ const isDetailExpanded = <TRow>(api: GridApi<TRow>, rowId: string): boolean =>
   api.getSnapshot().rows.some((row) => row.kind === "detail" && row.parentRowId === rowId) ||
   api.getState().expandedDetail.includes(rowId);
 
-const selectedRangeForCopy = <TRow>(api: GridApi<TRow>): RangeSelection | undefined => {
-  const { cellRanges, focusedCell: cell } = api.getSnapshot();
-  return cellRanges?.[0] ?? (cell && { anchor: cell, focus: cell });
-};
-
 const hasMultiCellRange = (ranges: readonly RangeSelection[] = []): boolean =>
   ranges.some(
     ({ anchor, focus }) => anchor.rowId !== focus.rowId || anchor.columnId !== focus.columnId,
@@ -271,8 +266,9 @@ export const createGridInteractions = <TRow>(
   const copySelection = (): void => {
     const told = (message: string) => void (disposedRef.current || announce(message));
     if (api.copyCells) return void api.copyCells({ announce: told });
-    const range = selectedRangeForCopy(api);
     const snapshot = api.getSnapshot();
+    const { cellRanges, focusedCell: cell } = snapshot;
+    const range = cellRanges?.[0] ?? (cell && { anchor: cell, focus: cell });
     const say = (what: LiveAnnouncement<TRow>) => told(formatLiveAnnouncement(what, snapshot));
     if (!range) return say({ kind: "copyEmpty" });
     const result = buildTsvForRange({ api, snapshot, range });
@@ -477,7 +473,6 @@ export const createGridInteractions = <TRow>(
   const runCommand = (
     command: GridCommand,
     target: FocusTarget,
-    event: KeyEventLike,
     snapshot: GridSnapshot<TRow>,
     model: BodyModel<TRow>,
     columnIds: readonly string[],
@@ -728,8 +723,7 @@ export const createGridInteractions = <TRow>(
     ) {
       waiting.keys.push(event);
       settlePendingMove();
-    } else
-      runCommand(command, target, event, snapshot, model, columnIds, controls, cellElement, at);
+    } else runCommand(command, target, snapshot, model, columnIds, controls, cellElement, at);
   };
 
   // ── Pointer and click ──
@@ -801,7 +795,7 @@ export const createGridInteractions = <TRow>(
     // Shift+click moves the end of the range that is there, or takes it from the focused cell.
     const { cellRanges, focusedCell } = api.getSnapshot();
     const from = event.shiftKey ? (cellRanges?.[0]?.anchor ?? focusedCell) : undefined;
-    drag.start(from && !isGroup(from.rowId) ? cellOf(from) : cell, cell, event);
+    drag.start(from && !isGroup(from.rowId) ? from : cell, cell, event);
   };
 
   // Restore after structure changes (INV-12), coalesced to one check per frame.
@@ -889,8 +883,7 @@ export const createGridInteractions = <TRow>(
         interactionOf(api).emitRowDoubleClick(cell);
       },
       contextmenu(event) {
-        if (asElement(event.target)?.closest('[role="columnheader"]')) return; // it has its own
-        const cell = cellRefOf(event.target);
+        const cell = cellRefOf(event.target); // none for a header cell, which has its own menu
         if (cell === undefined || !(isDataRow(cell.rowId) || isGroup(cell.rowId))) return;
         if (
           policy().contextMenuSelection === "select-if-unselected" &&

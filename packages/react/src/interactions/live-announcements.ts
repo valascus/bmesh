@@ -100,21 +100,13 @@ export const rangeCellCount = (
   rowIds: { indexOf(rowId: string): number },
   columnIds: readonly string[],
 ): number => {
-  const anchorRowIndex = rowIds.indexOf(range.anchor.rowId);
-  const focusRowIndex = rowIds.indexOf(range.focus.rowId);
-  const anchorColumnIndex = columnIds.indexOf(range.anchor.columnId);
-  const focusColumnIndex = columnIds.indexOf(range.focus.columnId);
-  if (
-    anchorRowIndex === -1 ||
-    focusRowIndex === -1 ||
-    anchorColumnIndex === -1 ||
-    focusColumnIndex === -1
-  ) {
-    return 1;
-  }
+  const { anchor, focus } = range;
+  /** NaN when one of them is not there. */
+  const length = (from: number, to: number): number =>
+    from < 0 || to < 0 ? NaN : Math.abs(from - to) + 1;
   return (
-    (Math.abs(anchorRowIndex - focusRowIndex) + 1) *
-    (Math.abs(anchorColumnIndex - focusColumnIndex) + 1)
+    length(rowIds.indexOf(anchor.rowId), rowIds.indexOf(focus.rowId)) *
+      length(columnIds.indexOf(anchor.columnId), columnIds.indexOf(focus.columnId)) || 1
   );
 };
 
