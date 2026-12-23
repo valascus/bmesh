@@ -57,7 +57,7 @@ describe("translateQuery", () => {
     expect(options.group).toEqual([{ selector: "status", isExpanded: false }]);
   });
 
-  it("maps aggregations to groupSummary when grouped and totalSummary when flat", () => {
+  it("maps aggregations to totalSummary, and to groupSummary too when grouped", () => {
     const grouped: Query<Row> = {
       range: { kind: "offset", offset: 0, limit: 10 },
       groupBy: [{ field: "status" }],
@@ -66,13 +66,16 @@ describe("translateQuery", () => {
     expect(translateQuery(grouped).groupSummary).toEqual([
       { selector: "amount", summaryType: "sum" },
     ]);
-    expect(translateQuery(grouped).totalSummary).toBeUndefined();
+    expect(translateQuery(grouped).totalSummary).toEqual([
+      { selector: "amount", summaryType: "sum" },
+    ]);
 
     const flat: Query<Row> = {
       range: { kind: "offset", offset: 0, limit: 10 },
       aggregations: [{ function: "count", as: "n" }],
     };
     expect(translateQuery(flat).totalSummary).toEqual([{ summaryType: "count" }]);
+    expect(translateQuery(flat).groupSummary).toBeUndefined();
   });
 
   it("starts a cursorless next page at skip 0", () => {

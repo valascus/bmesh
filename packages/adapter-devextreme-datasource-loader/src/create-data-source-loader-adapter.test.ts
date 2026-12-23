@@ -369,7 +369,26 @@ describe("createDataSourceLoaderAdapter", () => {
       aggregations: [{ field: "amount", function: "sum", as: "total" }],
     });
     // The in-memory and the REST adapter have them beside the groups.
-    if (result.ok) expect(result.value.aggregates).toEqual({ total: 50 });
+    expect(result).toMatchObject({ ok: true, value: { aggregates: { total: 50 } } });
+  });
+
+  it("INV-23 does not claim where nulls go, unless the app knows its server", () => {
+    const nullsOf = (sorting?: { enabled: true; nulls?: "last" }) =>
+      createDataSourceLoaderAdapter<Row>({
+        store: stubStore(() => ({ data: [] })),
+        columns,
+        ...(sorting ? { capabilities: { sorting } } : {}),
+      }).capabilities.sorting.nulls;
+    expect(nullsOf()).toBe("db-default");
+    expect(nullsOf({ enabled: true })).toBe("db-default");
+    expect(nullsOf({ enabled: true, nulls: "last" })).toBe("last");
+  });
+
+  it.each([null, [], { items: [] }])("says that %j is no LoadResult", async (answer) => {
+    const store: DataSourceLoaderStore = { load: async () => answer as never };
+    const adapter = createDataSourceLoaderAdapter<Row>({ store, columns });
+    const result = await adapter.getRows({ range: { kind: "offset", offset: 0, limit: 10 } });
+    expect(result).toMatchObject({ ok: false, error: { kind: "adapter" } });
   });
 
   it("says that an answer is no JSON, which another try does not change", async () => {

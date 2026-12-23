@@ -93,6 +93,8 @@ export const createDataSourceLoaderAdapter = <TRow>(
       },
     }),
     ...(search && config.encodeSearch ? { search } : {}),
+    // Load options cannot say where nulls go. An app that knows its server can declare "last".
+    sorting: { nulls: "db-default", ...own.sorting },
     aggregations: { ...own.aggregations, byDimension: false },
     computedColumns: false,
   };

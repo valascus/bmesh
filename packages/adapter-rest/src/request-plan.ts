@@ -108,7 +108,15 @@ const paramText = (value: unknown, node: unknown): string => {
   throw new UnsupportedQueryError("This filter value cannot be a query parameter.", node);
 };
 
-const predicateToParam = <TRow>({ field, op, value }: Predicate<TRow>): [string, string] => {
+/** "Is null" said as a comparison, as the grid does to open the group without a value. */
+const nullOperators: Partial<Record<Operator, Operator>> = {
+  [Operator.Eq]: Operator.IsNull,
+  [Operator.Neq]: Operator.IsNotNull,
+};
+
+const predicateToParam = <TRow>(predicate: Predicate<TRow>): [string, string] => {
+  const { field, value } = predicate;
+  const op = (value === null && nullOperators[predicate.op]) || predicate.op;
   const key = `filter.${String(field)}.${op}`;
   if (op === Operator.IsNull || op === Operator.IsNotNull) return [key, ""];
   if (!Array.isArray(value)) return [key, paramText(value, { field, op, value })];
@@ -125,9 +133,9 @@ const predicateToParam = <TRow>({ field, op, value }: Predicate<TRow>): [string,
 /**
  * Opt-in helper: flatten a filter of conditions that all have to hold into dotted query parameters
  * (`filter.status.eq=open`), for backends that prefer flat params over a JSON body. A list is joined with
- * commas. Throws an `UnsupportedQueryError` for all that has no such form, because a server that never
- * hears of it returns more rows (INV-5): `or` and `not`, `false`, `id-in`, `null` as a value, and two
- * conditions with the same field and operator. Called in a `planRequest`, the adapter answers with a
+ * commas, and `eq null` is `isNull`. Throws an `UnsupportedQueryError` for all that has no such form, because a server that never
+ * hears of it returns more rows (INV-5): `or` and `not`, `false`, `id-in`, `null` with any other operator,
+ * and two conditions with the same field and operator. Called in a `planRequest`, the adapter answers with a
  * `validation` error; use the JSON body for such a filter.
  */
 export const flattenFilterParams = <TRow>(filter: FilterExpr<TRow>): Record<string, string> => {
