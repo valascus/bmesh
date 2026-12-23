@@ -77,9 +77,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
   // ── structure ──
   let structure: StructureView<TRow> | undefined;
   let structureSnapshot: Snap | undefined;
-  let structureRows: Snap["rows"] = [];
   let notifiedStructure: StructureView<TRow> | undefined;
-  let layoutVersion = 0;
 
   const getStructure = (): StructureView<TRow> => {
     const snapshot = api.getSnapshot();
@@ -87,7 +85,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
     structureSnapshot = snapshot;
     const prev = structure;
     let windowRowIds: readonly string[] | undefined = prev?.windowRowIds;
-    if (windowRowIds === undefined || structureRows !== snapshot.rows) {
+    if (windowRowIds === undefined || prev?.rows !== snapshot.rows) {
       const ids = snapshot.rows.map((row) => row.rowId);
       if (!shallowEqual(windowRowIds, ids)) windowRowIds = ids;
     }
@@ -98,31 +96,26 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       snapshot.scrollHeight ?? (snapshot.totalCount ?? windowRowIds!.length) * rowHeight;
     const metrics =
       snapshot.renderRowMetrics ?? computeRenderRowMetrics(snapshot.rows, () => rowHeight);
-    if (
-      prev !== undefined &&
-      prev.columnLayout === snapshot.columnLayout &&
-      prev.firstIndex === firstIndex &&
-      prev.startOffset === startOffset &&
-      prev.scrollHeight === scrollHeight &&
-      prev.metrics === metrics &&
-      prev.windowRowIds === windowRowIds &&
-      sameStructuralRows(structureRows, snapshot.rows)
-    ) {
-      return prev;
-    }
-    structureRows = snapshot.rows;
-    if (prev === undefined || prev.columnLayout !== snapshot.columnLayout) layoutVersion += 1;
-    structure = {
+    const { columnLayout } = snapshot;
+    const next: StructureView<TRow> = {
       windowRowIds: windowRowIds!,
       rows: snapshot.rows,
       firstIndex,
       startOffset,
       scrollHeight,
       metrics,
-      columnLayout: snapshot.columnLayout,
-      columnLayoutVersion: layoutVersion,
+      columnLayout,
+      columnLayoutVersion:
+        (prev?.columnLayoutVersion ?? 0) + (prev?.columnLayout === columnLayout ? 0 : 1),
     };
-    return structure;
+    if (
+      prev === undefined ||
+      !shallowEqual({ ...prev, rows: next.rows }, next) ||
+      !sameStructuralRows(prev.rows, next.rows)
+    ) {
+      structure = next;
+    }
+    return structure!;
   };
 
   // ── row state (core channel over the snapshot) ──

@@ -76,6 +76,7 @@ describe("budgets data", () => {
         "PF-BUNDLE-CANARY",
         "PF-MOUNT",
         "PF-BURST",
+        "PF-SELECTALL-1M",
         "PF-FETCH-0",
         "PF-FETCH-DUP",
         "PF-FETCH-QUERY",
@@ -96,7 +97,7 @@ describe("budgets data", () => {
       if (budget.id === "PF-BUNDLE-PAGE") continue;
       // The columns page since P8-d landed (council r8, Z3).
       if (budget.id === "PF-BUNDLE-COLUMNS") continue;
-      if (!["P0", "P1", "P2", "P3"].includes(budget.gatePhase)) {
+      if (!["P0", "P1", "P2", "P3", "P5"].includes(budget.gatePhase)) {
         expect(budget.gating).toBe(false);
       }
     }

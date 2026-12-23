@@ -102,6 +102,8 @@ export const READ_AHEAD_SECONDS = 0.3;
 
 /** The scroll speed is averaged over about this long: one short or long frame hardly moves it. */
 const VELOCITY_WINDOW_MS = 100;
+/** No row came or went for this long: a count that is read now is right. */
+const COUNT_QUIET_MS = 1_000;
 
 export interface PlanBlockRunsInput {
   /** Window + overscan blocks, ascending. */
@@ -359,6 +361,8 @@ export const createFetchScheduler = <TRow>(
   interface FlatView<T> extends Extent {
     /** Issue number of the last refresh, insert or delete: an answer from before it may miscount. */
     doubt?: number;
+    /** The first count came while inserts and deletes did: it may be wrong until an answer in a quiet moment. */
+    miscounted?: boolean;
     /** The pinned bands of the latest response. */
     pinned?: Pick<GetRowsResponse<T>, "pinnedTop" | "pinnedBottom">;
     /** Cursor views: the cursor that starts a block, learnt from the answer before it. */
@@ -717,6 +721,8 @@ export const createFetchScheduler = <TRow>(
         const cutShort = isCutShort(response, range, exactCount(response));
         const view = viewOf(viewKey);
         const { nextCursor } = response;
+        const { dirty, first, count } = flight;
+        if (dirty && view.asOf === 0) view.miscounted = true;
         notePage(view, {
           issued: flight.issued,
           offset,
@@ -727,6 +733,7 @@ export const createFetchScheduler = <TRow>(
           exact: !grows() && ctx.capabilities().totalCount === "exact",
         });
         if (view.asOf === flight.issued && flight.issued > (view.doubt ?? 0)) delete view.doubt;
+        if (view.asOf === flight.issued && !dirty) view.miscounted = false;
         if (nextCursor !== undefined) {
           view.cursors.set(flight.first + Math.floor(rows.length / bs), nextCursor);
         }
@@ -753,7 +760,6 @@ export const createFetchScheduler = <TRow>(
             .reverse()
             .map((b) => blockKey(viewKey, b)),
         );
-        const { dirty, first, count } = flight;
         if (dirty) {
           staleRange(viewKey, Math.max(first, dirty.from), Math.min(first + count - 1, dirty.to));
           // An end that this answer told was read before those inserts and deletes too.
@@ -763,6 +769,21 @@ export const createFetchScheduler = <TRow>(
         } else for (const b of blocksOf(flight)) restartedBlocks.delete(b);
         o.onApplied?.();
       },
+    });
+  };
+
+  let cancelCount: (() => void) | undefined;
+  /** One request for the count, once no row came or went for a while: not one per change. */
+  const countWhenQuiet = (viewKey: string): void => {
+    cancelCount?.();
+    cancelCount = tasks.after(COUNT_QUIET_MS, () => {
+      const [block = 0] = lastVisible ?? [];
+      if (query.rowKey() !== viewKey || !viewOf(viewKey).miscounted) return;
+      // One that was sent before the last change cannot tell.
+      if ([...flights.all].length > 0) return countWhenQuiet(viewKey);
+      if (!staleRange(viewKey, block, block)) return;
+      noteReason({ kind: "invalidate", source: "row" });
+      schedulePlan();
     });
   };
 
@@ -791,6 +812,7 @@ export const createFetchScheduler = <TRow>(
       // An answer brought the change already. It may have been a full page, which tells no new end.
       if (edit.total === 0) shiftExtent(view, from);
       else if (counted && hasData()) shiftExtent(view, from, edit.total, flights.stamp());
+      if (view.miscounted) countWhenQuiet(viewKey);
     }
     recheck();
     // A cursor block starts where the one before it ended, so all that follow moved with it.
@@ -800,14 +822,18 @@ export const createFetchScheduler = <TRow>(
     const toBlock = Math.floor(to / bs);
     const drop: Flight[] = [];
     let affected = false;
+    // Without an answer there is no count to correct, and nobody can tell whether the one on its way has
+    // the change: every request is out of date then, wherever the change is.
+    const isCountOpen = patch.kind !== "row-move" && !hasData();
     for (const flight of flights.all) {
       const last = flight.first + flight.count - 1;
-      if (flight.viewKey !== viewKey || last < fromBlock || flight.first > toBlock) continue;
+      if (flight.viewKey !== viewKey) continue;
+      if (!isCountOpen && (last < fromBlock || flight.first > toBlock)) continue;
       affected = true;
       if (blocksOf(flight).some((b) => restartedBlocks.has(b))) {
         flight.dirty = {
-          from: Math.min(fromBlock, flight.dirty?.from ?? fromBlock),
-          to: Math.max(toBlock, flight.dirty?.to ?? toBlock),
+          from: Math.min(fromBlock, last, flight.dirty?.from ?? last),
+          to: Math.max(toBlock, flight.first, flight.dirty?.to ?? 0),
         };
       } else drop.push(flight);
     }

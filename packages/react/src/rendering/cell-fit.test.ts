@@ -40,10 +40,71 @@ afterEach(() => vi.unstubAllGlobals());
 const fitWith = (style: Record<string, string> = {}) => {
   stubStyle(style);
   const fit = createCellFit(() => fake);
-  fit.sample("a", document.createElement("div"));
+  const cell = document.createElement("div");
+  fit.fits("a", "", 0, 0, cell);
+  fit.settle();
   return (text: string, width: number | undefined, height = 32) =>
-    fit.fits("a", text, width, height);
+    fit.fits("a", text, width, height, cell);
 };
+
+describe("columns that are read before the first rows (T-CF-12)", () => {
+  /** A fit that has read `keys` from their probes, and a real cell. */
+  const prepared = (...keys: string[]) => {
+    let deliver: ((entries: unknown[]) => void) | undefined;
+    const observed = new Set<Element>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: (entries: unknown[]) => void) {
+          deliver = callback;
+        }
+        observe = (element: Element) => observed.add(element);
+        unobserve = (element: Element) => observed.delete(element);
+        disconnect = () => observed.clear();
+      },
+    );
+    stubStyle();
+    const fit = createCellFit(() => fake);
+    const container = document.createElement("div");
+    const cell = document.createElement("div");
+    document.body.replaceChildren(container, cell);
+    fit.observe(container);
+    for (const key of keys) fit.fits(key, "", 200, 32, document.createElement("div"), true);
+    expect(fit.settle()).toBe(true);
+    const refit = vi.fn();
+    fit.register(refit);
+    const resize = () =>
+      deliver!([{ target: cell, contentRect: { width: 1, bottom: 1 }, borderBoxSize: [] }]);
+    return { fit, cell, refit, observed, resize };
+  };
+
+  it("know their answer, and one real cell is read after its layout", () => {
+    const { fit, cell, refit, observed, resize } = prepared("main a");
+    // The template of the rows asks too: it is no real cell.
+    const model = document.createElement("div");
+    expect(fit.fits("main a", "", 46, 32, model, true)).toBe(true);
+    expect(observed.has(model)).toBe(false);
+    expect(fit.fits("main a", "abc", 46, 32, cell)).toBe(true);
+    expect(fit.settle()).toBe(false);
+    expect(observed.has(cell)).toBe(true);
+    // An app rule that matches real rows only.
+    stubStyle({ letterSpacing: "5px" });
+    resize();
+    expect(refit).toHaveBeenCalledTimes(1);
+    expect(fit.fits("main a", "abc", 46, 32, cell)).toBe(false);
+    expect(observed.has(cell)).toBe(false);
+  });
+
+  it("without a cell in the first rows cost later commits nothing, and are read when one comes", () => {
+    const { fit, cell, refit, observed } = prepared("main a", "main later");
+    fit.fits("main a", "abc", 46, 32, cell);
+    expect(fit.settle()).toBe(false);
+    expect(refit).not.toHaveBeenCalled();
+    const later = document.createElement("div");
+    fit.fits("main later", "abc", 46, 32, later);
+    expect(observed.has(later)).toBe(true);
+  });
+});
 
 describe("createCellFit", () => {
   it("adds padding, border and the safety margin to the character advances", () => {
@@ -94,8 +155,10 @@ describe("createCellFit", () => {
   it("without a canvas every cell keeps its clip", () => {
     stubStyle();
     const fit = createCellFit(() => undefined);
-    fit.sample("a", document.createElement("div"));
-    expect(fit.fits("a", "a", 1_000, 100)).toBe(false);
+    const cell = document.createElement("div");
+    fit.fits("a", "", 0, 0, cell);
+    fit.settle();
+    expect(fit.fits("a", "a", 1_000, 100, cell)).toBe(false);
   });
 
   it("the row writer decides on mount, on a patch and on a new width; format cells never fit", () => {

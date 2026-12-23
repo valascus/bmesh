@@ -386,6 +386,11 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
     { mean: burst?.mean, p99: burst?.p99 },
     "core-bench.json live patches: 5,000 cell patches (visible rows) + flush",
   );
+  add(
+    "PF-SELECTALL-1M",
+    { ms: bench.get("selectAll + count + toFilter (1M rows)")?.p99 },
+    "core-bench.json T-BN-02: selectAll + count + toFilter (1M rows), p99",
+  );
   const mountMs = num(mounts?.["flat 100k"]);
   const mountCommit = num(
     asRecord(asRecord(browser?.mountDetail)?.["flat 100k"])?.toFirstRowsCommitMs,

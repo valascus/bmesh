@@ -9,7 +9,7 @@
  *   attributes and, once a density was set, `--bmesh-row-height` / `--bmesh-header-height` /
  *   `--bmesh-group-row-height` (the theme defaults stay in force until then).
  */
-import { useCallback, useLayoutEffect, useSyncExternalStore, type RefObject } from "react";
+import { useLayoutEffect, useSyncExternalStore, type RefObject } from "react";
 import { densityOf, type GridApi, type LookValue } from "@bmesh/core";
 import { gridOptionsOf, structuralKey } from "../hooks/grid-options";
 
@@ -53,22 +53,20 @@ export const useRootDensityLook = <TRow>(
   rootRef: RefObject<HTMLElement | null>,
 ): Record<string, string> => {
   const host = densityOf(api);
-  const subscribeLook = useCallback((l: () => void) => host.subscribeLook(l), [host]);
-  const subscribeDensity = useCallback((l: () => void) => host.subscribeDensity(l), [host]);
-  const look = useSyncExternalStore(subscribeLook, host.getLook, host.getLook);
-  const density = useSyncExternalStore(subscribeDensity, host.getDensity, host.getDensity);
+  const look = useSyncExternalStore(host.subscribeLook, host.getLook, host.getLook);
+  const density = useSyncExternalStore(host.subscribeDensity, host.getDensity, host.getDensity);
 
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (root === null) return;
-    const names = ["--bmesh-row-height", "--bmesh-header-height", "--bmesh-group-row-height"];
-    if (!density.explicit) {
-      for (const name of names) root.style.removeProperty(name);
-      return;
+    for (const [name, height] of [
+      ["row", density.rowHeight],
+      ["header", density.headerHeight],
+      ["group-row", density.groupRowHeight],
+    ] as const) {
+      // An empty value removes the property.
+      root.style.setProperty(`--bmesh-${name}-height`, density.explicit ? `${height}px` : "");
     }
-    root.style.setProperty("--bmesh-row-height", `${density.rowHeight}px`);
-    root.style.setProperty("--bmesh-header-height", `${density.headerHeight}px`);
-    root.style.setProperty("--bmesh-group-row-height", `${density.groupRowHeight}px`);
   }, [rootRef, density]);
 
   return {
