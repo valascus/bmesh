@@ -242,4 +242,25 @@ describe("defaultFormatValue", () => {
       expect(show(moment.getTime())).toBe("3/5/2026");
     });
   });
+
+  it.each(["constructor", "toString", "__proto__"])(
+    "an enum value called %s has no label unless the column gives it one",
+    (value) => {
+      const show = (enumLabels: Record<string, string>) =>
+        defaultFormatValue(
+          value,
+          {},
+          {
+            kind: "schema",
+            id: "status",
+            copyable: true,
+            column: { id: "status", field: "status", type: "enum", values: [value] },
+            overlay: { id: "status", enumLabels },
+          } as unknown as NormalizedColumn<object>,
+          ctx,
+        );
+      expect(show({ open: "Open" })).toBe(value);
+      expect(show(Object.fromEntries([[value, "Own"]]))).toBe("Own");
+    },
+  );
 });

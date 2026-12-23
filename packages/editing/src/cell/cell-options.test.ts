@@ -14,6 +14,22 @@ const german = { "grid.yes": "Ja", "grid.no": "Nein" };
 const labels = (editor: { options: readonly { label: string }[] } | undefined): string[] =>
   editor!.options.map(({ label }) => label);
 
+it("the choice of an enum value called like an inherited property is its text", () => {
+  const status: NormalizedColumn<object> = {
+    kind: "schema",
+    id: "status",
+    copyable: true,
+    column: {
+      id: "status",
+      field: "status",
+      type: "enum",
+      values: ["open", "constructor"],
+    } as never,
+    overlay: { id: "status", enumLabels: { open: "Open" } },
+  };
+  expect(labels(cellEditorOf(status))).toEqual(["Open", "constructor"]);
+});
+
 describe("the choices of a boolean column", () => {
   it("T-I18N-01 are the words of the grid", () => {
     expect(labels(cellEditorOf(column()))).toEqual(["Yes", "No"]);

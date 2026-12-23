@@ -8,6 +8,7 @@ import {
   currencyScale,
   deepValueEquals,
   defaultFormatValue,
+  enumLabel,
   parseDecimal,
   rescaleMinor,
   resolveGridMessage,
@@ -141,7 +142,7 @@ const optionsOf = <TRow>(
   if (schema.type === "enum") {
     return schema.values.map((value) => ({
       value,
-      label: overlay?.enumLabels?.[String(value)] ?? String(value),
+      label: String(enumLabel(overlay?.enumLabels, value)),
     }));
   }
   if (schema.type === "boolean") {

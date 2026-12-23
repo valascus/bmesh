@@ -181,7 +181,7 @@ export type {
 export { createGrid, GridConfigError } from "./grid/create-grid";
 export type { GridLifecycleStatus, LifecycleApi, LifecycleMachine } from "./lifecycle/lifecycle";
 export { createLifecycleMachine, lifecycleError } from "./lifecycle/lifecycle";
-export { defaultFormatValue } from "./grid/default-format-value";
+export { defaultFormatValue, enumLabel } from "./grid/default-format-value";
 export {
   BMESH_MESSAGE_KEYS,
   cellEditingMessages,

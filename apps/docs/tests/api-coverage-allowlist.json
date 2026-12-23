@@ -19,6 +19,7 @@
     "computeRenderRowMetrics",
     "cycleSort",
     "deepValueEquals",
+    "enumLabel",
     "extractColumnHeader",
     "extractExportColumns",
     "extractRowValueRaw",

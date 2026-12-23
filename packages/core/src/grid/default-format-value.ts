@@ -45,6 +45,12 @@ const cached = (
 /** A day, its time and in that the time zone. Other text is no date. */
 const DATE_TEXT = /^(\d{4}-\d\d-\d\d)(T[\d:.]+(Z|[+-][\d:]+)?)?$/;
 
+/** @internal The label of an enum value, or the value: a "constructor" finds nothing that is inherited. */
+export const enumLabel = <T>(labels: Record<string, string> | undefined, value: T): string | T => {
+  const key = String(value);
+  return labels && Object.hasOwn(labels, key) ? labels[key]! : value;
+};
+
 export const defaultFormatValue = <TRow>(
   value: unknown,
   row: TRow,
@@ -103,7 +109,7 @@ export const defaultFormatValue = <TRow>(
       return typeof word === "string" ? word : value ? "Yes" : "No";
     }
     case "enum":
-      return overlay?.enumLabels?.[String(value)] ?? String(value);
+      return String(enumLabel(overlay?.enumLabels, value));
     case undefined: // these have no text without a `formatValue`, see above
     case "custom":
     case "actions":
