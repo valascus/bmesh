@@ -88,6 +88,7 @@ const setup = (size = 8, patchQueue: LiveControllerDeps<Row>["patchQueue"] = {})
     countsStale: () => {},
     announced: () => {},
     demand: () => {},
+    whenClosed: (_, run) => run(),
   });
   return {
     live,

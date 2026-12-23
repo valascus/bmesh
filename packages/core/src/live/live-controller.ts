@@ -70,6 +70,7 @@ export interface LiveControllerDeps<TRow> {
     source: Extract<FetchReason, { kind: "invalidate" }>["source"],
     paced?: boolean,
   ): unknown;
+  whenClosed(rowId: string, run: () => void): void;
   /** An invalidate that needs no request of its own: what was counted before it is out of date. */
   countsStale(): void;
   demand(reason: FetchReason): void;
@@ -168,7 +169,8 @@ export const createLiveController = <TRow>(
     if (isValue) {
       const row = applyValue(patch);
       // A change of the list, and no new value: it is read again, once for all that comes with it.
-      if (row !== undefined && ctx.getRowId(row) !== patch.rowId) deps.invalidate("row id", "row");
+      if (row !== undefined && ctx.getRowId(row) !== patch.rowId)
+        deps.whenClosed(patch.rowId, () => deps.invalidate("row id", "row"));
       return;
     }
 

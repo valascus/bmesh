@@ -413,6 +413,11 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       fetch.invalidate(reason, source, paced);
     },
     countsStale: () => selection.countsStale(),
+    whenClosed(rowId, run) {
+      const edit = attachedEditSeamsOf(api);
+      if (edit) edit.whenClosed(rowId, run);
+      else run();
+    },
     announced(patch) {
       fetch.announced(patch);
       if (patch) childRows?.heard?.(patch);
