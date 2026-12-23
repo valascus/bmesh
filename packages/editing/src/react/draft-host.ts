@@ -124,17 +124,8 @@ export const createBandHost = <TRow>(
   };
 
   // Both ways: a field that gets the focus is scrolled into view here, a gesture scrolls the list.
-  const follow = (): void => {
-    const list = viewport();
-    if (list !== null && element.scrollLeft !== list.scrollLeft) {
-      element.scrollLeft = list.scrollLeft;
-    }
-  };
-  const lead = (): void => {
-    const list = viewport();
-    if (list !== null && element.scrollLeft !== list.scrollLeft) {
-      list.scrollLeft = element.scrollLeft;
-    }
+  const align = (to: Element, from: Element): void => {
+    if (to.scrollLeft !== from.scrollLeft) to.scrollLeft = from.scrollLeft;
   };
   /** Half of the grid at most; the list needs the rest. The end panes line up with those of the list. */
   const fit = (): void => {
@@ -145,17 +136,19 @@ export const createBandHost = <TRow>(
     const bar = list.offsetWidth - list.clientWidth;
     const own = element.offsetWidth - element.clientWidth;
     element.style.setProperty("--bmesh-draft-gutter", `${Math.max(0, bar - own)}px`);
-    follow();
+    align(element, list);
   };
+  const listening = new AbortController();
+  const { signal } = listening;
   const onScroll = (event: Event): void => {
-    if (event.target === element) lead();
-    else if (event.target === viewport()) follow();
+    const list = viewport();
+    if (list !== null && event.target === element) align(list, element);
+    else if (list !== null && event.target === list) align(element, list);
     if (tip.hasAttribute("data-visible")) explain();
   };
-  grid.addEventListener("scroll", onScroll, true);
+  grid.addEventListener("scroll", onScroll, { capture: true, signal });
   // A `<select>` has no text to copy: the grid would copy its own cell.
-  const onCopy = (event: Event): void => event.stopPropagation();
-  element.addEventListener("copy", onCopy);
+  element.addEventListener("copy", (event) => event.stopPropagation(), { signal });
   /**
    * The pinned panes lie over the fields, and a browser takes a field below one for visible: it is scrolled
    * out from under it. Not by `scroll-padding`: Firefox leaves that out of account here.
@@ -185,9 +178,9 @@ export const createBandHost = <TRow>(
     reveal();
     doc.defaultView!.requestAnimationFrame(reveal);
   };
-  element.addEventListener("focusin", onArrive);
-  element.addEventListener("focusin", onFocus);
-  element.addEventListener("focusout", onFocus);
+  element.addEventListener("focusin", onArrive, { signal });
+  element.addEventListener("focusin", onFocus, { signal });
+  element.addEventListener("focusout", onFocus, { signal });
   /** The user went elsewhere, perhaps to nothing: only a field that was taken away is replaced. */
   const onLeave = (event: Event): void => {
     const field = event.target as Element;
@@ -195,14 +188,16 @@ export const createBandHost = <TRow>(
       if (field.isConnected && !element.contains(doc.activeElement)) last = undefined;
     });
   };
-  element.addEventListener("focusout", onLeave);
-  doc.defaultView!.addEventListener("scroll", onFocus, true);
+  element.addEventListener("focusout", onLeave, { signal });
+  doc.defaultView!.addEventListener("scroll", onFocus, { capture: true, signal });
   /** The user did something else: a field that is still to be drawn does not take the focus back. */
   const onAct = (event: Event): void => {
     // Other keys are for that field: they came before it was drawn.
     if (event.type === "pointerdown" || (event as KeyboardEvent).key === "Tab") wanted = undefined;
   };
-  for (const type of ["pointerdown", "keydown"]) doc.addEventListener(type, onAct, true);
+  for (const type of ["pointerdown", "keydown"]) {
+    doc.addEventListener(type, onAct, { capture: true, signal });
+  }
   const waiting = new Map<Element, () => void>();
   const near =
     typeof IntersectionObserver === "undefined"
@@ -271,14 +266,7 @@ export const createBandHost = <TRow>(
     },
     explain,
     dispose() {
-      for (const type of ["pointerdown", "keydown"]) doc.removeEventListener(type, onAct, true);
-      doc.defaultView?.removeEventListener("scroll", onFocus, true);
-      element.removeEventListener("focusin", onFocus);
-      element.removeEventListener("focusin", onArrive);
-      element.removeEventListener("focusout", onFocus);
-      element.removeEventListener("focusout", onLeave);
-      grid.removeEventListener("scroll", onScroll, true);
-      element.removeEventListener("copy", onCopy);
+      listening.abort(); // every listener
       resize?.disconnect();
       near?.disconnect();
       element.remove();
