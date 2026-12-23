@@ -153,6 +153,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   /** What the pages of the refresh told: they have to be of one state of the server. */
   let told: {
     readonly scope: string;
+    readonly block: number | null | undefined;
     /** A page that was dropped before it landed tells nothing. */
     readonly signal: AbortSignal;
     readonly count: number | undefined;
@@ -626,7 +627,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
                 ((exactly && page.count !== total) ||
                   ids.some((id) => (page.places.get(id) ?? places.get(id)) !== places.get(id))),
             ));
-        told.push({ scope, signal, count: total, places });
+        told.push({ scope, block: init.block, signal, count: total, places });
       } else {
         // Loaded rows show once, and none of them is past the end.
         const blocks = blocksNow();
@@ -914,8 +915,15 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     const error = fetchError();
     // While the rows are asked for the error can be the one from before.
     if ((opening || error) && isAsking()) return;
-    // Scrolled away before any of it landed: it goes on with the pages that are on screen now.
-    if (!error && isUntold()) return;
+    // Scrolled away before any of it landed: it goes on with the pages that are on screen now. One that
+    // was answered can still wait for the page next to it.
+    const cache = blocksNow();
+    const queryKey = cache.currentKey()!;
+    const isOut = ({ signal, scope, block }: (typeof told)[number]): boolean =>
+      signal.aborted ||
+      cache.get({ queryKey, scope: scope as BlockScope, blockIndex: block ?? -1 })?.state ===
+        "loading";
+    if (!error && told.every(isOut)) return;
     const was = taken;
     if (error) {
       giveBack(was);
