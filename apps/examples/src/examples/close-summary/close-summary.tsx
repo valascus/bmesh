@@ -224,7 +224,8 @@ export const CloseSummaryExample = () => {
     initialState,
     clock,
     querySurface: querySurface(),
-    interaction: { rowName: (row: Account) => row.name },
+    // A click does not select, as in the prototype: the checkboxes and Space do.
+    interaction: { rowClick: "none", rowName: (row: Account) => row.name },
     portalContainer: container,
   });
   const ready = useReadyToClose(api);
@@ -260,6 +261,12 @@ export const CloseSummaryExample = () => {
         }
         await server.close(chosen.rows.map(getRowId));
         api.clearSelection();
+        // The bar goes with the selection, and the focus must not go with it. A filter may have
+        // taken the row away: then the grid's tab stop has it.
+        const first = chosen.rows[0];
+        if (first !== undefined && !api.focusCell(getRowId(first), "name").ok) {
+          container?.querySelector<HTMLElement>('[role="grid"] [tabindex="0"]')?.focus();
+        }
         setMessage(`${plural(chosen.rows.length)} closed for ${PERIOD}`);
       },
     },

@@ -65,6 +65,11 @@
   border-radius: 999px;
 }
 
+/* The words of a bar sit on the line of the other cells. */
+.close-page .bmesh-cell-finance-progress {
+  vertical-align: top;
+}
+
 /* Amounts line up on their last digit. */
 .close-page [role="gridcell"][data-bmesh-column-type="currency"] {
   justify-content: flex-end;

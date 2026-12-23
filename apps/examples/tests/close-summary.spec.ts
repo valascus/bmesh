@@ -256,6 +256,28 @@ test("T-PX-44: Close after select all takes the filtered rows", async ({ page })
   );
   expect([...(await log(page)).closed[0]!].sort()).toEqual([...approved].sort());
   await expect(rows(page)).toHaveCount(0);
+  // Every closed row left the filtered view: the focus stays in the grid.
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.closest('[role="grid"]') !== null))
+    .toBe(true);
+});
+
+test("T-PX-44 in Firefox too: tick, Close and sort with the keyboard", async ({ page }) => {
+  await open(page);
+  await cell(page, "case-full", "name").click();
+  await expect(bulk(page)).toHaveCount(0);
+  await page.keyboard.press("Space");
+  await expect(row(page, "case-full")).toHaveAttribute("aria-selected", "true");
+  await closeButton(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(cell(page, "case-full", "status")).toHaveText("Closed");
+  await expect(bulk(page)).toHaveCount(0);
+  // The button is gone with the bar: the focus is in the grid again, not on the page.
+  await expect(cell(page, "case-full", "name")).toBeFocused();
+
+  await header(page, "signOff").focus();
+  await page.keyboard.press("Enter");
+  await expect(header(page, "signOff")).toHaveAttribute("aria-sort", "ascending");
 });
 
 test("T-PX-45 R-PRO-45: the match bar draws the figures that the words say", async ({ page }) => {
