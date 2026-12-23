@@ -625,4 +625,51 @@ describe("patches that an earlier answer already contained (D-P3-30)", () => {
     }
     g.grid.destroy();
   });
+
+  /** The user is at the end, and the page that starts at row 60 takes longer than the others. */
+  const slowEnd = async (view: Partial<Config>, rows: number) => {
+    const g = await open(many(rows), { maxPage: 10, ...view });
+    const slow = (): boolean => {
+      const range = g.log.at(-1)?.range;
+      return range?.kind === "offset" && range.offset === 60;
+    };
+    Object.defineProperty(g.net, "ms", { get: () => (slow() ? 200 : 20), configurable: true });
+    const deleteAt = (index: number): LivePatch<Item> => {
+      const [row] = g.server.rows.splice(index, 1);
+      return { kind: "row-delete", rowId: row!.id, row: row!, index };
+    };
+    return { g, deleteAt, toEnd: () => g.grid.setViewport({ scrollTop: 50 * ROW }) };
+  };
+  /** Nothing is missing, `asked` requests started at row 60, and none follow. */
+  const expectWhole = async (g: Awaited<ReturnType<typeof open>>, asked: number) => {
+    await g.clock.run(3000);
+    expect(g.problems()).toEqual([]);
+    expect(g.grid._displayRows().size()).toBe(61);
+    expect(g.shown().at(-1)).toBe(g.server.rows.at(-1)!.id);
+    const ends = g.log.filter((r) => r.range.kind === "offset" && r.range.offset === 60);
+    expect(ends).toHaveLength(asked);
+    const sent = g.log.length;
+    await g.clock.run(5000);
+    expect(g.log).toHaveLength(sent);
+    g.grid.destroy();
+  };
+
+  it("T-BC-36 a late delete does not hide the last row of an exact count", async () => {
+    const { g, deleteAt, toEnd } = await slowEnd({}, 62);
+    const patch = deleteAt(60);
+    toEnd();
+    await g.clock.run(100); // the other pages told 61 rows, without the deleted one
+    g.server.emit([patch]); // it leaves 60, the edge of a block, and drops the request for row 60
+    await expectWhole(g, 2);
+  });
+
+  it("T-BC-37 an empty page that was read before an insert does not end the list", async () => {
+    const { g, deleteAt, toEnd } = await slowEnd({ count: "approximate" }, 61);
+    toEnd();
+    await g.clock.run(60);
+    g.server.emit([deleteAt(60)]); // the page is asked again, and is empty now
+    await g.clock.run(60);
+    g.server.emit([changes.insert!(g.server.rows, 0)]); // before that answer lands
+    await expectWhole(g, 3);
+  });
 });

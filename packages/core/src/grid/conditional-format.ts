@@ -53,25 +53,30 @@ const pushClass = (out: string[], value: string | undefined): void => {
   }
 };
 
+type OrFrom<TArgs extends readonly unknown[], T> = T | ((...args: TArgs) => T);
+
+/** The fixed or computed class, then the class of every rule that holds for `args`. */
+const classesOf = <TArgs extends readonly unknown[]>(
+  className: OrFrom<TArgs, string | undefined>,
+  rules: Readonly<Record<string, (...args: TArgs) => boolean>> | undefined,
+  args: TArgs,
+): string[] => {
+  const out: string[] = [];
+  if (typeof className === "function") pushClass(out, className(...args));
+  else if (typeof className === "string") pushClass(out, className);
+  for (const [ruleClass, holds] of Object.entries(rules ?? {})) {
+    if (holds(...args)) pushClass(out, ruleClass);
+  }
+  return out;
+};
+
 export const deriveCellClasses = <TRow>(
   config: CellFormatConfig<TRow> | undefined,
   value: unknown,
   row: TRow,
   ctx: FormatContext,
 ): string[] => {
-  const out: string[] = [];
-  if (!config) return out;
-  if (typeof config.cellClassName === "function") {
-    pushClass(out, config.cellClassName(value, row, ctx));
-  } else if (typeof config.cellClassName === "string") {
-    pushClass(out, config.cellClassName);
-  }
-  if (config.cellClassRules) {
-    for (const [className, predicate] of Object.entries(config.cellClassRules)) {
-      if (predicate(value, row, ctx)) pushClass(out, className);
-    }
-  }
-  return out;
+  return classesOf(config?.cellClassName, config?.cellClassRules, [value, row, ctx]);
 };
 
 const mergeStyles = (parts: ReadonlyArray<CellStyleObject>): CellStyleObject | undefined => {
@@ -85,18 +90,24 @@ const mergeStyles = (parts: ReadonlyArray<CellStyleObject>): CellStyleObject | u
   return merged;
 };
 
+const styleOf = <TArgs extends readonly unknown[]>(
+  style: OrFrom<TArgs, CellStyleObject> | readonly OrFrom<TArgs, CellStyleObject>[] | undefined,
+  args: TArgs,
+): CellStyleObject | undefined => {
+  if (style === undefined) return undefined;
+  const entries = (Array.isArray(style) ? style : [style]) as OrFrom<TArgs, CellStyleObject>[];
+  return mergeStyles(
+    entries.map((entry) => (typeof entry === "function" ? entry(...args) : entry)),
+  );
+};
+
 export const deriveCellStyle = <TRow>(
   config: CellFormatConfig<TRow> | undefined,
   value: unknown,
   row: TRow,
   ctx: FormatContext,
 ): CellStyleObject | undefined => {
-  if (!config || config.cellStyle === undefined) return undefined;
-  const entries = Array.isArray(config.cellStyle) ? config.cellStyle : [config.cellStyle];
-  const resolved = entries.map((entry) =>
-    typeof entry === "function" ? entry(value, row, ctx) : entry,
-  );
-  return mergeStyles(resolved);
+  return styleOf(config?.cellStyle, [value, row, ctx]);
 };
 
 export const deriveRowClasses = <TRow>(
@@ -104,19 +115,7 @@ export const deriveRowClasses = <TRow>(
   row: TRow,
   ctx: FormatContext,
 ): string[] => {
-  const out: string[] = [];
-  if (!config) return out;
-  if (typeof config.rowClassName === "function") {
-    pushClass(out, config.rowClassName(row, ctx));
-  } else if (typeof config.rowClassName === "string") {
-    pushClass(out, config.rowClassName);
-  }
-  if (config.rowClassRules) {
-    for (const [className, predicate] of Object.entries(config.rowClassRules)) {
-      if (predicate(row, ctx)) pushClass(out, className);
-    }
-  }
-  return out;
+  return classesOf(config?.rowClassName, config?.rowClassRules, [row, ctx]);
 };
 
 export const deriveRowStyle = <TRow>(
@@ -124,8 +123,5 @@ export const deriveRowStyle = <TRow>(
   row: TRow,
   ctx: FormatContext,
 ): CellStyleObject | undefined => {
-  if (!config || config.rowStyle === undefined) return undefined;
-  const entries = Array.isArray(config.rowStyle) ? config.rowStyle : [config.rowStyle];
-  const resolved = entries.map((entry) => (typeof entry === "function" ? entry(row, ctx) : entry));
-  return mergeStyles(resolved);
+  return styleOf(config?.rowStyle, [row, ctx]);
 };

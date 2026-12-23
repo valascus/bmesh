@@ -5,6 +5,7 @@ import { resolveBulkActionState } from "@bmesh/core";
 import { createActionRunner } from "../interactions/action-runner";
 import { isWholeMatch, shownCount } from "../selection/shown-count";
 import { readMessage } from "../i18n/read-message";
+import { formatContextOf } from "../rendering/format-context";
 import { formatLiveAnnouncement } from "../interactions/live-announcements";
 import { shallowEqual, useSnapshotSelector as useGridSelector } from "../hooks/use-grid-selector";
 import { usePortalContainer } from "../hooks/use-grid-options";
@@ -69,11 +70,7 @@ export const BMeshToolbar = <TRow,>({
     messages,
     columnLayout: snapshot.columnLayout,
     // TODO: the grid's clock option (§7.6) once chip formatters read ctx.now.
-    formatContext: {
-      locale: snapshot.locale ?? "en-US",
-      messages: snapshot.messages ?? {},
-      now: () => Date.now(),
-    },
+    formatContext: formatContextOf(snapshot),
     columnFilters: snapshot.columnFilters,
     clearAllColumnFilters: () => api.clearAllColumnFilters(),
     selection,

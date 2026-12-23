@@ -65,10 +65,15 @@ export const notePage = (extent: Extent, page: PageFacts): void => {
     if (count !== undefined) extent.count = count;
   }
   if (page.exact && count !== undefined) {
-    if (newest) extent.end = extent.empty = extent.guess = undefined;
+    // The end is told, so a patch makes it a guess like any other (D-P3-33).
+    if (newest) {
+      extent.end = count;
+      extent.empty = extent.guess = undefined;
+    }
   } else if (got === 0 && offset > 0) {
     if (extent.end === undefined || (newer && offset < extent.end)) {
       const { found, back } = extent;
+      extent.told = page.issued;
       extent.empty = Math.min(offset, extent.empty ?? offset);
       // The row before it was seen: this is the end. An estimate that ends earlier is tried first.
       extent.end = found >= offset ? offset : undefined;

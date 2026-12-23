@@ -3,29 +3,6 @@ import type { GridApi } from "@bmesh/core";
 import { useSnapshotSelector as useGridSelector } from "../hooks/use-grid-selector";
 import type { RowElementMap } from "./row-element-map";
 
-const columnSelector = (columnId: string): string => {
-  const escaped = columnId
-    .replace(/\\/g, "\\\\")
-    .replace(/"/g, '\\"')
-    .replace(/\n/g, "\\A ")
-    .replace(/\r/g, "\\D ")
-    .replace(/\f/g, "\\C ");
-  return `[data-bmesh-column-id="${escaped}"]`;
-};
-
-const findCellByColumnId = (row: HTMLElement | undefined, columnId: string): HTMLElement | null => {
-  if (!row) return null;
-  try {
-    return row.querySelector<HTMLElement>(columnSelector(columnId));
-  } catch {
-    return (
-      Array.from(row.querySelectorAll<HTMLElement>("[data-bmesh-column-id]")).find(
-        (cell) => cell.dataset.bmeshColumnId === columnId,
-      ) ?? null
-    );
-  }
-};
-
 export const usePendingIntents = <TRow>(api: GridApi<TRow>, rowMap: RowElementMap): void => {
   // Own subscription: GridView no longer re-renders on every snapshot. While a scroll request is
   // pending, the projected window (`rowIdByIndex`) re-runs the scroll effect after an
@@ -61,8 +38,13 @@ export const usePendingIntents = <TRow>(api: GridApi<TRow>, rowMap: RowElementMa
   useEffect(() => {
     if (!focusRequest) return;
     const row = rowMap.get(focusRequest.rowId);
+    const { columnId } = focusRequest;
+    // Compared, not selected: a column id can hold any character.
+    const cells = row?.querySelectorAll<HTMLElement>("[data-bmesh-column-id]") ?? [];
     const target =
-      focusRequest.columnId !== undefined ? findCellByColumnId(row, focusRequest.columnId) : row;
+      columnId === undefined
+        ? row
+        : [...cells].find((cell) => cell.dataset.bmeshColumnId === columnId);
     // A group row has one cell for the columns without a value of their own.
     (target ?? row?.querySelector<HTMLElement>("[data-bmesh-group-cell]") ?? row)?.focus();
     api._ackFocusRequest(focusRequest.id);

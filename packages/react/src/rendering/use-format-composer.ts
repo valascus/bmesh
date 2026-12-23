@@ -3,10 +3,10 @@ import {
   deriveRowClasses,
   deriveRowStyle,
   type BMeshMessages,
-  type FormatContext,
   type GridApi,
   type RowFormatConfig,
 } from "@bmesh/core";
+import { formatContextOf } from "./format-context";
 import { createStyleComposer, type StyleComposer } from "./style-composer";
 
 export interface UseRowFormatComposerInput<TRow> {
@@ -61,11 +61,7 @@ export const useRowFormatComposer = <TRow>({
       composerRef.current = composer;
     }
     const row = api.getRow(current.rowId);
-    const ctx: FormatContext = {
-      locale: current.locale ?? "en-US",
-      messages: current.messages ?? {},
-      now: () => Date.now(),
-    };
+    const ctx = formatContextOf(current);
     const classes = row === undefined ? [] : deriveRowClasses(current.rowFormat, row, ctx);
     if (highlightClasses) {
       for (const className of highlightClasses) {

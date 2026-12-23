@@ -1,4 +1,5 @@
 import type { CellRef, GridSnapshot } from "@bmesh/core";
+import { visibleColumnsOf } from "../columns/column-facts";
 
 export type NavigationKey =
   | "ArrowUp"
@@ -16,11 +17,8 @@ export interface CellNavigationInput {
   metaKey?: boolean;
 }
 
-export const getVisibleColumnIds = <TRow>(snapshot: GridSnapshot<TRow>): string[] => [
-  ...snapshot.columnLayout.visibleStart.map((column) => column.id),
-  ...snapshot.columnLayout.visibleMain.map((column) => column.id),
-  ...snapshot.columnLayout.visibleEnd.map((column) => column.id),
-];
+export const getVisibleColumnIds = <TRow>(snapshot: GridSnapshot<TRow>): string[] =>
+  visibleColumnsOf(snapshot.columnLayout).map((column) => column.id);
 
 const getNavigableRowIds = <TRow>(snapshot: GridSnapshot<TRow>): readonly string[] => {
   if (snapshot.rows.length === 0) return snapshot.rowIdByIndex;

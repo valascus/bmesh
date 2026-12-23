@@ -1051,9 +1051,7 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
       const defaults: ExpansionDefault[] = [];
       for (let i = 0; i < lowest; i += 1) defaults.push(defaultAt(expansion.defaults, i));
       if (viewDefaults && viewDefaults.length > 0) {
-        for (let i = Math.min(lowest, viewDefaults.length - 1); i < viewDefaults.length; i += 1) {
-          defaults.push(viewDefaults[i] ?? "collapsed");
-        }
+        defaults.push(...viewDefaults.slice(Math.min(lowest, viewDefaults.length - 1)));
       } else defaults.push("collapsed");
       const exceptions = new Set<PathKey>();
       for (const pk of expansion.exceptions) if (levelOfKey(pk) < lowest) exceptions.add(pk);

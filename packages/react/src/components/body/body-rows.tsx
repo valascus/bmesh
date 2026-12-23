@@ -19,6 +19,7 @@ import {
   type RenderRow,
 } from "@bmesh/core";
 import { computeAriaRowIndex, resolveGridRole } from "../../aria/aria-attrs";
+import { columnTypeOf, visibleColumnsOf } from "../../columns/column-facts";
 import { useCustomRenderers, useGridApiContext } from "../../hooks/use-grid-api-context";
 import { shallowEqual, useGridSelector, useSnapshotSelector } from "../../hooks/use-grid-selector";
 import type { GridInteractionHandlers } from "../../interactions/use-grid-interactions";
@@ -36,7 +37,7 @@ import {
   useScrollXController,
   visibleColumnRange,
 } from "../horizontal-window";
-import { columnTypeOf, isComponentColumn } from "./custom-cell";
+import { isComponentColumn } from "./custom-cell";
 import { offsetOutside, useRetainedRow } from "./retained-rows";
 import {
   BodyContext,
@@ -158,7 +159,7 @@ const BodyRowsImpl = <TRow,>({
     childRows ||
     resolveGridRole({ hasDetailRows: renderDetail !== undefined, grouped: tree.grouped }) ===
       "treegrid";
-  const allColumns = [...layout.visibleStart, ...layout.visibleMain, ...layout.visibleEnd];
+  const allColumns = visibleColumnsOf(layout);
   const treeColumnId = childRows
     ? allColumns.find((column) => {
         const type = columnTypeOf(column);

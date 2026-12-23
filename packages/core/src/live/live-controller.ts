@@ -59,6 +59,7 @@ export interface LiveControllerDeps<TRow> {
   demand(reason: FetchReason): void;
 }
 
+type Fields = Record<string, unknown>;
 type ValuePatch<TRow> = Extract<LivePatch<TRow>, { kind: "cell-update" | "row-update" }>;
 const isValuePatch = <TRow>(patch: LivePatch<TRow>): patch is ValuePatch<TRow> =>
   patch.kind === "cell-update" || patch.kind === "row-update";
@@ -72,20 +73,12 @@ export const createLiveController = <TRow>(
   // Transient per-(rowId, field) live-update delta ledger. Never serialized.
   const lastChangeByCell = new Map<string, LastChange>();
   const lastChangeKey = (rowId: string, field: string): string => `${rowId}|${field}`;
-  const clearLastChangeForRow = (rowId: string): void => {
-    const prefix = `${rowId}|`;
+  const forgetRow = (rowId: string): void => {
+    const prefix = lastChangeKey(rowId, "");
     for (const key of lastChangeByCell.keys()) {
       if (key.startsWith(prefix)) lastChangeByCell.delete(key);
     }
-  };
-  const forgetRow = (rowId: string): void => {
-    clearLastChangeForRow(rowId);
     projection.onRowDeleted(rowId);
-  };
-  const recordChange = (key: string, previousValue: unknown, value: unknown): void => {
-    const merged = mergeLastChange(lastChangeByCell.get(key), previousValue, value);
-    if (merged === undefined) lastChangeByCell.delete(key);
-    else lastChangeByCell.set(key, merged);
   };
 
   /** The query changed while patches were queued: their positions are those of the old view. */
@@ -94,8 +87,10 @@ export const createLiveController = <TRow>(
   /** A changed value, in every copy of the row: loaded, in a group, or held on screen by a reset. */
   const applyValue = (patch: ValuePatch<TRow>): void => {
     const { rowId } = patch;
-    const change = (before: TRow): TRow =>
-      patch.kind === "row-update" ? patch.row : ({ ...before, [patch.field]: patch.value } as TRow);
+    const isCell = patch.kind === "cell-update";
+    const before = (isCell ? { [patch.field]: patch.previousValue } : patch.previousRow) as Fields;
+    const after = (isCell ? { [patch.field]: patch.value } : patch.row) as Fields;
+    const change = (row: TRow): TRow => (isCell ? { ...row, ...after } : patch.row);
     const held = projection.patchRow(rowId, change);
     const { row = held, awaited } = fetch.patchRow(patch, change);
     if (row === undefined) {
@@ -106,18 +101,14 @@ export const createLiveController = <TRow>(
       });
       return;
     }
-    if (patch.kind === "cell-update") {
-      recordChange(lastChangeKey(rowId, patch.field), patch.previousValue, patch.value);
-      store.notifyCell(rowId, patch.field);
-    } else {
-      // Diff fields to notify per-cell subscribers only on changed fields.
-      const before = patch.previousRow as Record<string, unknown>;
-      const after = patch.row as Record<string, unknown>;
-      for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
-        if (before[key] === after[key]) continue;
-        recordChange(lastChangeKey(rowId, key), before[key], after[key]);
-        store.notifyCell(rowId, key);
-      }
+    for (const field of Object.keys({ ...before, ...after })) {
+      // A row says which fields it changed; a cell patch is news, whatever it calls the old value.
+      if (!isCell && before[field] === after[field]) continue;
+      const key = lastChangeKey(rowId, field);
+      const merged = mergeLastChange(lastChangeByCell.get(key), before[field], after[field]);
+      if (merged === undefined) lastChangeByCell.delete(key);
+      else lastChangeByCell.set(key, merged);
+      store.notifyCell(rowId, field);
     }
     store.notifyRow(rowId);
     deps.rowPatched?.(rowId, row);

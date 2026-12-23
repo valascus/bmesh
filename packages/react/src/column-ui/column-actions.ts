@@ -4,26 +4,20 @@ import {
   type Field,
   type GridApi,
   type GridSnapshot,
-  type NormalizedColumn,
   type SortClause,
   ok,
 } from "@bmesh/core";
+import { visibleColumnsOf } from "../columns/column-facts";
 
 export interface CycleColumnSortOptions {
   multi?: boolean;
 }
 
-const visibleColumns = <TRow>(snapshot: GridSnapshot<TRow>): readonly NormalizedColumn<TRow>[] => [
-  ...snapshot.columnLayout.visibleStart,
-  ...snapshot.columnLayout.visibleMain,
-  ...snapshot.columnLayout.visibleEnd,
-];
-
 const nextVisibleColumnId = <TRow>(
   snapshot: GridSnapshot<TRow>,
   columnId: string,
 ): string | undefined => {
-  const columns = visibleColumns(snapshot);
+  const columns = visibleColumnsOf(snapshot.columnLayout);
   const index = columns.findIndex((column) => column.id === columnId);
   if (index === -1) return columns.find((column) => column.id !== columnId)?.id;
 

@@ -4,6 +4,7 @@ import {
   type FormatContext,
   type NormalizedColumn,
 } from "@bmesh/core";
+import { columnHeaderOf } from "../columns/column-facts";
 import type { MessageReader } from "../types/bmesh-props";
 
 export interface FormatChipLabelInput<TRow> {
@@ -29,11 +30,6 @@ const operatorFallbacks = {
   isNull: "Is empty",
   isNotNull: "Is not empty",
 } satisfies Record<ColumnFilterModel["op"], string>;
-
-const headerText = <TRow>(column: NormalizedColumn<TRow>): string => {
-  if (column.kind === "schema") return column.overlay?.header ?? column.column.header ?? column.id;
-  return column.overlay.header ?? column.id;
-};
 
 const withoutRowFormatter = <TRow>(column: NormalizedColumn<TRow>): NormalizedColumn<TRow> => {
   if (column.kind === "view-only") return column;
@@ -69,7 +65,7 @@ export const formatChipLabel = <TRow>({
   formatContext,
   messages,
 }: FormatChipLabelInput<TRow>): string => {
-  const columnLabel = headerText(column);
+  const columnLabel = columnHeaderOf(column);
   const operatorLabel = messages(`filter.op.${model.op}`, operatorFallbacks[model.op]);
 
   switch (model.op) {

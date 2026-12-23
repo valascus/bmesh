@@ -11,7 +11,8 @@
  * (the same layout object while no floor binds, so identity-based memoisation keeps working).
  * Floors only grow for the session.
  */
-import type { ColumnLayoutState, GridApi, GridSnapshot, NormalizedColumn } from "@bmesh/core";
+import type { ColumnLayoutState, GridApi, GridSnapshot } from "@bmesh/core";
+import { columnTypeOf, visibleColumnsOf } from "./column-facts";
 
 /** Horizontal cell padding that the autosize adds to the measured text (px). */
 const CELL_PADDING = 16;
@@ -55,10 +56,6 @@ export const effectiveWidth = (
   void columnId;
   return observedFloor !== undefined && observedFloor > viewWidth ? observedFloor : viewWidth;
 };
-
-/** The amount column type (a `currency` column, R-PRO-01). */
-const isAmountColumn = <TRow>(column: NormalizedColumn<TRow>): boolean =>
-  (column.kind === "schema" ? column.column.type : column.overlay.type) === "currency";
 
 interface FloorState {
   readonly floors: Map<string, number>;
@@ -107,8 +104,9 @@ const observe = <TRow>(api: GridApi<TRow>, snapshot: GridSnapshot<TRow>): FloorS
   state.lastRows = snapshot.rows;
   state.lastLayout = layout;
   const amountIds: string[] = [];
-  for (const column of [...layout.visibleStart, ...layout.visibleMain, ...layout.visibleEnd]) {
-    if (isAmountColumn(column)) amountIds.push(column.id);
+  for (const column of visibleColumnsOf(layout)) {
+    // The amount column type (R-PRO-01).
+    if (columnTypeOf(column) === "currency") amountIds.push(column.id);
   }
   if (amountIds.length === 0) return state;
   for (const row of snapshot.rows) {
@@ -158,7 +156,7 @@ const applyFloors = <TRow>(
   let result = layout;
   if (widths !== undefined) {
     let totalWidth = 0;
-    for (const column of [...layout.visibleStart, ...layout.visibleMain, ...layout.visibleEnd]) {
+    for (const column of visibleColumnsOf(layout)) {
       totalWidth += widths[column.id] ?? 0;
     }
     result = { ...layout, widths, totalWidth };
