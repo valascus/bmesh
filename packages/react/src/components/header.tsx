@@ -295,7 +295,7 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
         ariaColIndex={ariaColIndex}
         label={label}
         sortDirection={slotContext.sortDirection}
-        sortIndex={slotContext.sortIndex}
+        sortIndex={sort?.[1] && slotContext.sortIndex}
         width={width}
         style={style}
         controls={controls}

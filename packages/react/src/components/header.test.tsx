@@ -110,6 +110,26 @@ describe("<Header>", () => {
     ).toBe("none");
   });
 
+  it("numbers the sorted columns only when there are several (R-PRO-34)", () => {
+    const show = (sort: Parameters<typeof makeApi>[0]) =>
+      render(
+        <BMeshProvider value={{ api: makeApi(sort), customRenderers: {} } as never}>
+          <Header<Row> />
+        </BMeshProvider>,
+      );
+    show([{ field: "amount", direction: "desc" }]);
+    expect(screen.queryByLabelText(/^Sort priority/)).toBeNull();
+    cleanup();
+    show([
+      { field: "amount", direction: "desc" },
+      { field: "status", direction: "asc" },
+    ]);
+    expect(screen.getByLabelText("Sort priority 1")).toBeTruthy();
+    expect(screen.getByLabelText("Sort priority 2")).toBeTruthy();
+    // Two grids of a page show the same columns: an id would be there twice.
+    expect(document.querySelector("[id^=bmesh-sort], [aria-describedby]")).toBeNull();
+  });
+
   it("passes header slot context with a messages reader", () => {
     const slotApi = makeApi([]);
     const renderColumnHeaderControls: NonNullable<BMeshSlots<Row>["renderColumnHeaderControls"]> = (
