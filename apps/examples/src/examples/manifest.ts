@@ -24,6 +24,7 @@ import { OutputExample } from "./output";
 import { PerfMemoryExample } from "./perf-memory";
 import { PerfFinanceSplitExample, PerfFinanceSplitGroupedExample } from "./perf-finance-split";
 import { FinanceExample } from "./finance";
+import { RowModeExample } from "./row-mode";
 import { SavedViewsExample } from "./saved-views";
 import { SearchExample } from "./search";
 import { SelectAllExample } from "./select-all";
@@ -146,6 +147,13 @@ export const examples: ExampleManifest = [
     summary: "New items above the list, typed or pasted from a sheet, and saved together.",
     usesBatteries: true,
     component: CreateItemsExample,
+  },
+  {
+    id: "row-mode",
+    title: "Lines of a form",
+    summary: "The lines of a react-hook-form, edited as rows, with a rule across them and a paste.",
+    usesBatteries: true,
+    component: RowModeExample,
   },
   {
     id: "live",

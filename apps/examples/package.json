@@ -15,9 +15,9 @@
     "@bmesh/base-ui": "workspace:*",
     "@bmesh/core": "workspace:*",
     "@bmesh/editing": "workspace:*",
+    "@bmesh/finance": "workspace:*",
     "@bmesh/multi-grid": "workspace:*",
     "@bmesh/react": "workspace:*",
-    "@bmesh/finance": "workspace:*",
     "@bmesh/themes": "workspace:*",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
@@ -27,6 +27,7 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^5.0.0",
     "babel-plugin-react-compiler": "19.1.0-rc.3",
+    "react-hook-form": "^7.94.0",
     "vite": "^7.0.0"
   }
 }
