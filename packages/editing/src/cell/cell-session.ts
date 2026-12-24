@@ -1629,7 +1629,12 @@ export const createEditSession = <TRow>(
         ? stepOf(patch, isExit)
         : [patch];
     };
-    const passed = patches.flatMap(hearOne);
+    const passed = patches.flatMap((patch) => {
+      // A row that is edited or saved under its old id: what is said of the new one is about it.
+      const old = isDeferred() ? undefined : list()?.oldId((patch as { rowId?: string }).rowId);
+      const own = old === undefined ? patch : ({ ...patch, rowId: old } as LivePatch<TRow>);
+      return hearOne(own).map((each) => (each === own ? patch : each));
+    });
     // A delete that waits is not in the list yet: see `published`.
     for (const rowId of removed) {
       if (isDeferred() && isOnScreen(rowId)) leaving.add(rowId);

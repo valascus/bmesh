@@ -97,6 +97,8 @@ export interface HeldRows<TRow> {
     sentAt: readonly number[] | undefined,
     isExit: boolean,
   ): readonly LivePatch<TRow>[];
+  /** The old id of a row that has this one now, while it is still drawn under the old one. */
+  oldId(rowId: string | undefined): string | undefined;
   /** The row is gone: nothing is drawn of it. */
   drop(rowId: string): void;
   /** Without live patches: this save may have moved its row. */
@@ -284,9 +286,12 @@ const create = <TRow>(
       version += 1;
     });
   };
+  const oldId = (next: string | undefined): string | undefined =>
+    [...renamed].find(([, id]) => id === next)?.[0];
+  /** Also what is still drawn under an old id. */
   const write = (rowId: string, change: (row: TRow) => TRow): TRow | undefined => {
     let next: TRow | undefined;
-    for (const own of [before.get(rowId), apart.get(rowId)]) {
+    for (const own of [before.get(rowId), apart.get(rowId), apart.get(oldId(rowId) ?? "")]) {
       if (own?.row.kind !== "data") continue;
       own.row = { ...own.row, row: (next = change(own.row.row)) };
       version += 1;
@@ -675,6 +680,7 @@ const create = <TRow>(
       kept.push(patch);
       return [];
     },
+    oldId,
     drop(rowId) {
       if (apart.delete(rowId)) version += 1;
     },
