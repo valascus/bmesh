@@ -546,11 +546,16 @@ const create = <TRow>(
       isLanding = true;
       // An editor may have been opened in one since they were asked for.
       stay(isDue);
-      if (isFirst) noteScreen([...going, ...saving(), ...newer.keys(), ...apart.keys()]);
       // Rows load, so those go that are not edited or saved any more.
-      if (isDue || all.some((page) => page.isNeeded())) {
-        for (const rowId of over()) apart.delete(rowId);
+      const gone = isDue || all.some((page) => page.isNeeded()) ? over() : [];
+      if (isFirst) {
+        // What stays apart keeps its place beside the same rows, and the view goes by it.
+        const moving = [...going, ...saving(), ...newer.keys()].filter(
+          (rowId) => !apart.has(rowId),
+        );
+        noteScreen([...moving, ...gone]);
       }
+      for (const rowId of gone) apart.delete(rowId);
     }
     for (const page of all) page.done!(failed ?? page.answer!);
   };

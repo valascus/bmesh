@@ -462,6 +462,8 @@ const FIXED: readonly (readonly [seed: number, kind: string, readsAhead?: false]
   [120_100_994, "live, new ids"],
   // A place that was emptied at the edge of an old page was not asked for.
   [160_000_204, "polled"],
+  // The first row on screen was edited, and the view did not go by it when a row above it left.
+  [160_100_334, "polled, pages of one block"],
   // A row was in two pages, and its old place in one of them counted as filled.
   [160_000_296, "polled, a colleague, no count"],
   [160_100_174, "polled, with a colleague, reads fail"],
