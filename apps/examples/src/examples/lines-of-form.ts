@@ -165,9 +165,10 @@ export const linesOf = (
   };
 
   take(form.getValues("lines")); // calculated already, as the form starts with them
+  // Not in one literal: the form tells of `isSubmitting` too, but the type does not know it.
+  const told = { values: true, errors: true, isSubmitting: true };
   form.subscribe({
-    // `isSubmitting` is told of too, although the type does not know it.
-    formState: { values: true, errors: true, ...{ isSubmitting: true } },
+    formState: told,
     callback(state) {
       if (batched) return;
       // Our own values come back here too, and change nothing.

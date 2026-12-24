@@ -173,4 +173,5 @@ None of these loses data.
 - A row that is locked as a whole while it holds a wrong text can only be put right by what locked it, or with `cancelRow`.
 - Two pasted cells that each fill in the other: the last one written wins.
 - An error that the app sets during a check of the same line goes when that line changes before the answer.
+- `linesOf` of the example copies the lines with `structuredClone`: a function in a line throws, and an object of a class of the app becomes a plain one in the grid. Such a form copies in its own way.
 - With `form.reset(values, { keepDefaultValues: true })` only lines that it changes count as replaced.
