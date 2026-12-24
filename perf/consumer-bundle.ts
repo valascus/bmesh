@@ -32,8 +32,9 @@
  *                  with their models; `@base-ui/react` is left out (a gate of its own, council r8, Z3)
  *   t-columns-model p with `useColumnChooser` and `useToolbarModel` alone, for an app with its own
  *                  design system (report only)
- *   u-editing-*    a-typical with cell editing, with creating items, and with both (council r9, Y3; report
- *                  only: ADR-0028 caps `@bmesh/editing` by the bytes that it adds)
+ *   u-editing-*    a-typical with cell editing, with creating items, with both, with the rows of a form, and
+ *                  with all three (council r9, Y3; report only: ADR-0028 caps `@bmesh/editing` by the bytes
+ *                  that it adds)
  *   o-*            p with one of the optional parts that a page may add (PF-BUNDLE-OPT-IN)
  *   u-everything   s with all of those and all of @bmesh/editing (report only: the owner is told, r9)
  *   d-canary       `import { useGridApi } from "@bmesh/react"` alone, core bundled in (report only: it can
@@ -200,14 +201,36 @@ import { ${react.join(", ")} } from "@bmesh/editing/react";`,
   );
 };
 
+/** The lines of a form in a grid. The source, and so the form library, is the app's. */
+const ROW_IMPORTS = `import { connectRows } from "@bmesh/editing";
+import { RowEditing, useRowEditing } from "@bmesh/editing/react";`;
+const ROWS = `const rows = connectRows({ source: globalThis.__form, columns });
+const Lines = () => {
+  const api = useGridApi({ adapter: rows.adapter, getRowId: rows.getRowId });
+  const session = useRowEditing({ api, rows, newRow: () => ({ id: "", name: "" }) });
+  return createElement(BMesh, { api, overlay: createElement(RowEditing, { session }) });
+};`;
+
 /** The scenarios of `@bmesh/editing`; what they cost is their size less `a-typical`. */
-export const EDITING_SCENARIOS = ["u-editing-cells", "u-editing-items", "u-editing-both"] as const;
+export const EDITING_SCENARIOS = [
+  "u-editing-cells",
+  "u-editing-items",
+  "u-editing-both",
+  "u-editing-rows",
+  "u-editing-all",
+] as const;
 
 const ENTRIES: Readonly<Record<string, string>> = {
   "a-typical": typicalGrid(),
   "u-editing-cells": editingGrid({ cells: true }),
   "u-editing-items": editingGrid({ items: true }),
   "u-editing-both": editingGrid({ cells: true, items: true }),
+  "u-editing-rows": typicalGrid(`${ROWS}\nconst App = Lines;`, ROW_IMPORTS),
+  "u-editing-all": `${ROW_IMPORTS}
+${editingGrid({ cells: true, items: true })}
+${ROWS}
+createRoot(document.getElementById("lines")).render(createElement(Lines));
+`,
   "b-core-only": `
 import { createGrid, InMemoryAdapter } from "@bmesh/core";
 
