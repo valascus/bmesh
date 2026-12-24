@@ -151,6 +151,7 @@ export type { AggregationResult, AggregationValue } from "./grouping/aggregate";
 export { groupRows } from "./grouping/group-rows";
 export type { GroupChildren, GroupRow, GroupScopePart } from "./grouping/group-rows";
 export type { ColumnLayoutState } from "./grid/column-layout";
+export { normalizeColumns } from "./grid/column-normalization";
 export type { ColumnOverlay, FormatContext, NormalizedColumn } from "./grid/column-overlay";
 export {
   deriveCellClasses,

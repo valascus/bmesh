@@ -16,6 +16,7 @@ export interface NormalizeColumnsOptions<TRow> {
     | undefined;
 }
 
+/** @internal For the checks of `columnErrors` in `@bmesh/editing`. */
 export const normalizeColumns = <TRow>(
   options: NormalizeColumnsOptions<TRow>,
 ): AdapterResult<readonly NormalizedColumn<TRow>[]> => {

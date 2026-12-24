@@ -17,6 +17,7 @@
     "gridMessages",
     "measureText",
     "noChildRowsApi",
+    "normalizeColumns",
     "resolveGridMessage",
     "resolverOf",
     "shellMessages"
