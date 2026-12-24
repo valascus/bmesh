@@ -460,6 +460,10 @@ const FIXED: readonly (readonly [seed: number, kind: string, readsAhead?: false]
   [53, "polled, a colleague, no count, reads fail"],
   // A row with a new id was in an old page and in the new one beside it.
   [120_100_994, "live, new ids"],
+  // A place that was emptied at the edge of an old page was not asked for.
+  [160_000_204, "polled"],
+  // The end of a list without a count, with a held row as its last one.
+  [160_100_466, "polled, no count"],
   // The step of a held row came while pages were read as one: one of them was from before it.
   [120_100_690, "live, new ids"],
 ];

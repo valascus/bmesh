@@ -587,18 +587,18 @@ const create = <TRow>(
   };
   /** The places on screen that a page has: the first one, and the one behind the last. */
   const placesOf = ({ offset, limit }: OffsetRange): readonly [number, number] => {
-    const [firstIndex, lastIndex] = seen();
+    const { known } = fetch.totals();
+    const [firstIndex, seenLast] = seen();
+    // Without a count the list ends with what was read: at its end the place behind it is wanted as well, or
+    // the user could not scroll on.
+    const lastIndex = known === undefined ? seenLast + 1 : seenLast;
     const { firstVisibleIndex: first, lastVisibleIndex: last } = deps.projection().serverRange({
       firstIndex,
       lastIndex,
       firstVisibleIndex: firstIndex,
       lastVisibleIndex: lastIndex,
     });
-    const { known } = fetch.totals();
-    // Without a count the list ends with what was read: at its end the place behind it is wanted as well, or
-    // the user could not scroll on.
-    const end = known === undefined ? last + 2 : Math.min(last + 1, known);
-    return [Math.max(offset, first), Math.min(offset + limit, end)];
+    return [Math.max(offset, first), Math.min(offset + limit, last + 1, known ?? Infinity)];
   };
   /** A place on screen has no row, and this page has it. Else the grid reads ahead, or once more. */
   const isNeeded = (range: Query<TRow>["range"]): boolean => {
