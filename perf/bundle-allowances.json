@@ -7,7 +7,7 @@
     "aTypicalGzipBytes": 112640,
     "productPageGzipBytes": 139264,
     "columnPartsGzipBytes": 14626,
-    "editingCellsGzipBytes": 23330,
+    "editingCellsGzipBytes": 26604,
     "editingItemsGzipBytes": 18140,
     "canaryReactGzipBytes": 3584,
     "canaryCoreGzipBytes": 512

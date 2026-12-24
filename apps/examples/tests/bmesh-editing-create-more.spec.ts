@@ -294,3 +294,241 @@ test("T-CR-24 the list keeps its place when items come and go without the focus"
     expect(await list.evaluate((element) => element.scrollLeft)).toBe(200);
   }
 });
+
+/** React calls this hook on every commit; for the next load of the page. */
+const countCommits = (page: Page): Promise<unknown> =>
+  page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.commits = 0;
+    w.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
+      supportsFiber: true,
+      renderers: new Map(),
+      inject: () => 1,
+      onCommitFiberRoot: () => void (w.commits = (w.commits as number) + 1),
+      onCommitFiberUnmount: () => {},
+      onPostCommitFiberRoot: () => {},
+    };
+  });
+
+/** The list draws rows ahead when the browser has time, and Firefox has it late: those are other commits. */
+const atRest = (page: Page): Promise<void> =>
+  page.evaluate(async () => {
+    const w = window as unknown as { commits: number };
+    for (let before = -1, quiet = 0; quiet < 8; before = w.commits) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      quiet = w.commits === before ? quiet + 1 : 0;
+    }
+  });
+
+test("PF-PASTE 500 rows are one commit of React, the shorter list and the rows below included", async ({
+  page,
+}) => {
+  await countCommits(page);
+  await page.reload();
+  await expect(rows(page).first()).toBeVisible();
+  await button(page, "New item").click();
+  await expect(field(page, 0, "payee")).toBeFocused();
+  await atRest(page);
+  const commits = await page.evaluate(async () => {
+    const w = window as unknown as { commits: number };
+    const before = w.commits;
+    const data = new DataTransfer();
+    const lines = Array.from({ length: 500 }, (_, i) => `Payee ${i}\t${i}.5`);
+    data.setData("text/plain", lines.join("\n"));
+    const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: data });
+    document.activeElement!.dispatchEvent(event);
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    return w.commits - before;
+  });
+  await expect(drafts(page)).toHaveCount(500);
+  // Every row that shows has its fields, and the band has let go of the height that it was given.
+  const band = await page.locator(".bmesh-drafts").evaluate((element) => {
+    const { bottom } = element.getBoundingClientRect();
+    const shown = [...element.querySelectorAll("[data-bmesh-draft-id]")].filter(
+      (row) => row.getBoundingClientRect().top < bottom,
+    );
+    return {
+      height: (element as HTMLElement).style.height,
+      isDrawn: shown.every((row) => row.querySelector("[data-bmesh-draft-field]") !== null),
+    };
+  });
+  expect(band).toEqual({ height: "", isDrawn: true });
+  expect(commits).toBe(1);
+});
+
+/** What the example gives to its tests. */
+interface Shown {
+  readonly gridApi: {
+    getSnapshot(): { readonly viewport: { readonly containerHeight: number } };
+    subscribe(listener: () => void): () => void;
+  };
+  readonly draftSession: {
+    addDraft(): unknown;
+    readonly source: {
+      add(): { readonly value: string };
+      removeAll(ids: readonly string[]): void;
+    };
+  };
+}
+
+test("INV-24 a new item while the rows of a far scroll load does not say that there are no rows", async ({
+  page,
+}) => {
+  const said = await page.evaluate(async () => {
+    const { draftSession } = window as unknown as Shown;
+    const list = document.querySelector(".bmesh-viewport")!;
+    list.scrollTop = 30_000;
+    await new Promise((resolve) => list.addEventListener("scroll", resolve, { once: true }));
+    draftSession.addDraft();
+    await Promise.resolve(); // React has drawn it
+    await Promise.resolve();
+    return document.querySelector(".bmesh-empty-state")?.textContent ?? "";
+  });
+  expect(said).toBe("");
+});
+
+test("INV-24 items that come and go in one task leave no blank room below the rows", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 1600 });
+  await button(page, "New item").click();
+  await expect(field(page, 0, "payee")).toBeFocused();
+  await page.waitForTimeout(500);
+  await page.evaluate(() => {
+    const { source } = (window as unknown as Shown).draftSession;
+    source.removeAll(Array.from({ length: 30 }, () => source.add().value));
+  });
+  await page.waitForTimeout(500);
+  await expect(drafts(page)).toHaveCount(1);
+  const list = await page.locator(".bmesh-viewport").evaluate((element) => {
+    const { gridApi } = window as unknown as Shown;
+    const { bottom } = element.getBoundingClientRect();
+    const ends = [...element.querySelectorAll("[data-bmesh-row-id]")].map(
+      (row) => row.getBoundingClientRect().bottom,
+    );
+    return {
+      isTold: gridApi.getSnapshot().viewport.containerHeight === element.clientHeight,
+      blank: Math.max(0, Math.round(bottom - Math.max(...ends))),
+    };
+  });
+  expect(list).toEqual({ isTold: true, blank: 0 });
+});
+
+test("PF-PASTE items that an app adds one by one take their room once", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 1400 });
+  await button(page, "New item").click();
+  await expect(field(page, 0, "payee")).toBeFocused();
+  await page.waitForTimeout(500);
+  const lowest = await page.evaluate(async () => {
+    const { draftSession, gridApi } = window as unknown as Shown;
+    const told: number[] = [];
+    const off = gridApi.subscribe(() => {
+      told.push(gridApi.getSnapshot().viewport.containerHeight);
+    });
+    for (let i = 0; i < 8; i += 1) draftSession.source.add();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    off();
+    return Math.min(...told) - document.querySelector(".bmesh-viewport")!.clientHeight;
+  });
+  // The grid is never told of a list that is shorter than the one that it gets.
+  expect(lowest).toBeGreaterThanOrEqual(0);
+});
+
+test("PF-PASTE what an app adds or takes away in one task is drawn in one commit", async ({
+  page,
+}) => {
+  await countCommits(page);
+  await page.setViewportSize({ width: 1000, height: 1400 });
+  await page.reload();
+  await expect(rows(page).first()).toBeVisible();
+  await button(page, "New item").click();
+  await expect(field(page, 0, "payee")).toBeFocused();
+  await atRest(page);
+  const run = (count: number, goes: boolean): Promise<{ commits: number; ms: number }> =>
+    page.evaluate(
+      async ([adds, isLeaving]) => {
+        const { draftSession } = window as unknown as Shown;
+        const w = window as unknown as { commits: number };
+        const before = w.commits;
+        const start = performance.now();
+        const ids = Array.from({ length: adds }, () => draftSession.source.add().value);
+        if (isLeaving) draftSession.source.removeAll(ids);
+        const ms = performance.now() - start;
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        return { commits: w.commits - before, ms };
+      },
+      [count, goes] as const,
+    );
+  const [some, gone, many] = [await run(8, false), await run(8, true), await run(400, false)];
+  console.log('RUN', JSON.stringify([some, gone, many]));
+  test.info().annotations.push({ type: "400 adds (ms)", description: String(many.ms) });
+  await expect(drafts(page)).toHaveCount(409);
+  expect([some, many].map(({ commits }) => commits)).toEqual([1, 1]);
+  expect(gone.commits).toBeLessThanOrEqual(1);
+});
+
+test("INV-18 new items while the list reads: the list has as many rows as without them", async ({
+  page,
+}) => {
+  await button(page, "New item").click();
+  await expect(field(page, 0, "payee")).toBeFocused();
+  await page.waitForTimeout(500);
+  const fewest = await page.evaluate(async () => {
+    const { draftSession, gridApi } = window as unknown as Shown;
+    const api = gridApi as unknown as {
+      refresh(): unknown;
+      setSort(sort: unknown): unknown;
+      subscribe(listener: () => void): () => void;
+      getSnapshot(): {
+        rows: unknown[];
+        rowsStartOffset?: number;
+        renderRowMetrics?: { totalHeight: number };
+        viewport: { scrollTop: number; containerHeight: number };
+      };
+    };
+    const list = document.querySelector(".bmesh-viewport")!;
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const ends: Record<string, number> = {};
+    const acts: Record<string, () => unknown> = {
+      refresh: () => api.refresh(),
+      sort: () => api.setSort([{ field: "payee", direction: "desc" }]),
+      // To the end of what is loaded, step by step: some windows are there in part.
+      ...Object.fromEntries(
+        Array.from({ length: 12 }, (_, i) => [
+          `scroll ${i}`,
+          async () => {
+            list.scrollTop = 2_000 + i * 700;
+            await new Promise((resolve) => {
+              list.addEventListener("scroll", resolve, { once: true });
+              setTimeout(resolve, 200);
+            });
+          },
+        ]),
+      ),
+    };
+    for (const [name, act] of Object.entries(acts)) {
+      await act();
+      const before = api.getSnapshot().rows.length;
+      let least = Infinity;
+      for (let i = 0; i < 3; i += 1) draftSession.source.add();
+      least = Math.min(least, api.getSnapshot().rows.length);
+      await Promise.resolve();
+      await Promise.resolve();
+      const { rows, rowsStartOffset = 0, renderRowMetrics, viewport } = api.getSnapshot();
+      least = Math.min(least, rows.length);
+      const end = rowsStartOffset + (renderRowMetrics?.totalHeight ?? 0);
+      const isWhole =
+        rowsStartOffset <= viewport.scrollTop &&
+        end >= viewport.scrollTop + viewport.containerHeight;
+      // Fewer rows only when they still go over the whole list.
+      if (least === 0 || (least < before && !isWhole)) ends[name] = least;
+      draftSession.source.removeAll(
+        (draftSession.source as unknown as { getRowIds(): string[] }).getRowIds().slice(1),
+      );
+      await wait(60);
+    }
+    return ends;
+  });
+  expect(fewest).toEqual({});
+});

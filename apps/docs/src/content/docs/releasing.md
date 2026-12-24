@@ -18,6 +18,6 @@ bmesh ships all `@bmesh/*` packages together at the same version (**fixed lockst
 ## Package tiers
 
 - **Required, neutral core:** `@bmesh/core`, `@bmesh/react` — never depend on a design-system/vendor package (enforced by a release gate).
-- **Optional batteries:** UI defaults (`@bmesh/base-ui`, `@bmesh/themes`, `@bmesh/finance`), adapters (`@bmesh/adapter-kit`, `@bmesh/adapter-rest`, `@bmesh/adapter-devextreme-datasource-loader`), and integrations (`@bmesh/export-excel`, `@bmesh/i18n-i18next`, `@bmesh/multi-grid`).
+- **Optional batteries:** UI defaults (`@bmesh/base-ui`, `@bmesh/themes`, `@bmesh/finance`), editing (`@bmesh/editing`), adapters (`@bmesh/adapter-kit`, `@bmesh/adapter-rest`, `@bmesh/adapter-devextreme-datasource-loader`), and integrations (`@bmesh/export-excel`, `@bmesh/i18n-i18next`, `@bmesh/multi-grid`).
 
 See [`docs/RELEASING.md`](https://github.com/valascus/bmesh/blob/main/docs/RELEASING.md) for the maintainer runbook.

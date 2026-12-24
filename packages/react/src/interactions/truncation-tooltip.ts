@@ -23,11 +23,6 @@ export const TOOLTIP_REST_MS = 500;
 /** Time the pointer has to travel from the cell to the tooltip before it closes. */
 export const TOOLTIP_GRACE_MS = 150;
 
-export interface TruncationTooltipOptions {
-  readonly delayMs?: number;
-  readonly graceMs?: number;
-}
-
 /** Columns flagged `truncate` ellipsise; the cell carries `data-bmesh-truncate` (themes style it). */
 export const isTruncateColumn = <TRow>(column: NormalizedColumn<TRow>): boolean =>
   column.kind === "schema" && column.column.truncate === true;
@@ -44,10 +39,7 @@ const cellOf = (target: EventTarget | null, grid: HTMLElement): HTMLElement | un
 export const attachTruncationTooltip = <TRow>(
   api: GridApi<TRow>,
   grid: HTMLElement,
-  options: TruncationTooltipOptions = {},
 ): (() => void) => {
-  const delayMs = options.delayMs ?? TOOLTIP_REST_MS;
-  const graceMs = options.graceMs ?? TOOLTIP_GRACE_MS;
   const doc = grid.ownerDocument;
   let restTimer: ReturnType<typeof setTimeout> | undefined;
   let graceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -120,7 +112,7 @@ export const attachTruncationTooltip = <TRow>(
     restTimer = setTimeout(() => {
       restTimer = undefined;
       open(cell);
-    }, delayMs);
+    }, TOOLTIP_REST_MS);
   };
 
   const onOver = (event: Event): void => {
@@ -142,7 +134,7 @@ export const attachTruncationTooltip = <TRow>(
     graceTimer = setTimeout(() => {
       graceTimer = undefined;
       if (!tooltipHovered) close();
-    }, graceMs);
+    }, TOOLTIP_GRACE_MS);
   };
   const onFocusOut = (): void => {
     if (!tooltipHovered) close();

@@ -19,12 +19,7 @@ import {
   type SavedGridState,
 } from "../grid/grid-state";
 import { validateGrouping } from "../grid/group-validation";
-import {
-  aggregationClausesEqual,
-  groupClausesEqual,
-  sortClausesEqual,
-  sameItems,
-} from "../grid/internal/equality";
+import { groupClausesEqual, sameItems } from "../grid/internal/equality";
 import type {
   FetchScheduler,
   GridContext,
@@ -195,9 +190,11 @@ export const createApplyState = <TRow>(
         ? undefined
         : selection.read(effectiveState.selection);
     if (saved && !saved.ok) return saved;
-    const previousSort = query.desired().sort;
-    const previousGroupBy = query.desired().groupBy;
-    const previousAggregations = query.desired().aggregations;
+    const {
+      sort: previousSort,
+      groupBy: previousGroupBy,
+      aggregations: previousAggregations,
+    } = query.desired();
     const previousExpandedDetail = projection.expandedDetail();
     const previousColumns = columns.columnsState();
     columns.setColumnsState(effectiveState.columns);
@@ -239,23 +236,9 @@ export const createApplyState = <TRow>(
     query.emitColumnFilterWarnings(prepared.value.warnings);
     if (stateChangesViewQuery) deps.fetch.demand();
     columns.emitChange(previousColumns, "api");
-    if (!sortClausesEqual(previousSort, query.committed().sort)) {
-      events.sortChange.emit({ sort: query.committed().sort, previousSort, source: "state" });
-    }
-    if (!groupClausesEqual(previousGroupBy, query.committed().groupBy)) {
-      events.groupByChange.emit({
-        groupBy: query.committed().groupBy,
-        previousGroupBy,
-        source: "state",
-      });
-    }
-    if (!aggregationClausesEqual(previousAggregations, query.committed().aggregations)) {
-      events.aggregationsChange.emit({
-        aggregations: query.committed().aggregations,
-        previousAggregations,
-        source: "state",
-      });
-    }
+    query.said.sort(previousSort, "state");
+    query.said.groupBy(previousGroupBy, "state");
+    query.said.aggregations(previousAggregations, "state");
     if (groupTree.emitIfChanged(previousExpansion, "state") && !stateChangesViewQuery) {
       groupTree.changed();
     }

@@ -102,10 +102,14 @@ const isEmpty = (value: unknown): boolean => value === null || value === undefin
 /** Equal as values: exact, or structurally for plain data. */
 export const sameValue = deepValueEquals;
 
+/** An amount as the adapter gives it: a decimal string, or a number. */
+const decimalOf = (value: unknown) =>
+  parseDecimal(typeof value === "number" ? String(value) : value);
+
 /** "12.5", "12.50" and the number 12.5 are one amount. Compared in minor units, never as floats. */
 const sameDecimal = (a: unknown, b: unknown): boolean => {
-  const left = parseDecimal(typeof a === "number" ? String(a) : a);
-  const right = parseDecimal(typeof b === "number" ? String(b) : b);
+  const left = decimalOf(a);
+  const right = decimalOf(b);
   if (!left.ok || !right.ok) return false;
   const scale = Math.max(left.value.scale, right.value.scale);
   return (
@@ -262,7 +266,7 @@ export const cellEditorOf = <TRow>(
       if (isEmpty(value)) return true;
       if (kind === "text" && spec.multiline !== true && /[\r\n]/.test(String(value))) return false;
       if (kind === "date") return typeof value === "string" && ISO_DATE.test(value);
-      if (numeric) return parseDecimal(typeof value === "number" ? String(value) : value).ok;
+      if (numeric) return decimalOf(value).ok;
       return kind === "select" || typeof value !== "object";
     },
     read,

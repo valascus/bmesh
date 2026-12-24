@@ -13,3 +13,6 @@ test-results/
 # perf harness outputs
 perf/results/
 apps/examples/dist-perf/
+
+# TypeDoc output
+apps/docs/public/api/

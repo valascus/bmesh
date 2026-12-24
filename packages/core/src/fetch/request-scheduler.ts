@@ -64,72 +64,8 @@ interface Entry {
   readonly priority: FetchPriority;
   readonly controller: AbortController;
   readonly start: () => void;
-  readonly cancelQueued: (reason: unknown) => void;
-  state: "queued" | "running" | "done";
+  readonly cancelQueued: () => void;
 }
-
-/** Per-priority queue. `shift` picks the next entry; `remove*` never reorder the rest. */
-interface PriorityQueue {
-  push(entry: Entry): void;
-  shift(): Entry | undefined;
-  remove(entry: Entry): void;
-  removeOwner(owner: object): Entry[];
-}
-
-/**
- * Owners keep arrival order; serving an owner moves it behind the others (round-robin). A `fifo`
- * queue keeps all entries in one list, as if they had one owner.
- */
-const createQueue = (isFifo: boolean): PriorityQueue => {
-  const byOwner = new Map<object, Entry[]>();
-  const keyOf = (owner: object): object => (isFifo ? byOwner : owner);
-  return {
-    push: (entry) => {
-      const key = keyOf(entry.owner);
-      const list = byOwner.get(key);
-      if (list) {
-        list.push(entry);
-      } else {
-        byOwner.set(key, [entry]);
-      }
-    },
-    shift: () => {
-      const first = byOwner.entries().next();
-      if (first.done) {
-        return undefined;
-      }
-      const [owner, list] = first.value;
-      const entry = list.shift();
-      byOwner.delete(owner);
-      if (list.length > 0) {
-        byOwner.set(owner, list);
-      }
-      return entry;
-    },
-    remove: (entry) => {
-      const key = keyOf(entry.owner);
-      const list = byOwner.get(key);
-      if (!list) {
-        return;
-      }
-      const index = list.indexOf(entry);
-      if (index >= 0) {
-        list.splice(index, 1);
-      }
-      if (list.length === 0) {
-        byOwner.delete(key);
-      }
-    },
-    removeOwner: (owner) => {
-      const key = keyOf(owner);
-      const list = byOwner.get(key) ?? [];
-      const others = list.filter((entry) => entry.owner !== owner);
-      if (others.length > 0) byOwner.set(key, others);
-      else byOwner.delete(key);
-      return list.filter((entry) => entry.owner === owner);
-    },
-  };
-};
 
 /**
  * Starts are coalesced into one microtask after the first enqueue, so a burst scheduled in one
@@ -151,36 +87,35 @@ export const createRequestScheduler = (opts: {
   if (!(maxConcurrent >= 1)) {
     throw new RangeError("createRequestScheduler: maxConcurrent must be >= 1.");
   }
-  const isFifo = opts.fairness === "fifo";
-  const queues = new Map<FetchPriority, PriorityQueue>(
-    PRIORITIES.map((priority) => [priority, createQueue(isFifo)]),
-  );
-  const runningByOwner = new Map<object, Set<Entry>>();
-  let running = 0;
+  /**
+   * The waiting entries of each priority, by owner. Owners keep arrival order; serving one moves it
+   * behind the others (round-robin). With `fifo` all entries are in one list, as if they had one owner.
+   */
+  const queues = new Map(PRIORITIES.map((priority) => [priority, new Map<object, Entry[]>()]));
+  const keyOf = (owner: object): object => (opts.fairness === "fifo" ? queues : owner);
+  const running = new Set<Entry>();
   let queued = 0;
   let pumpScheduled = false;
 
+  /** Takes the next entry of the first priority that has one. */
+  const take = (): Entry | undefined => {
+    for (const queue of queues.values()) {
+      for (const [key, list] of queue) {
+        const entry = list.shift()!;
+        queue.delete(key);
+        if (list.length > 0) queue.set(key, list);
+        return entry;
+      }
+    }
+    return undefined;
+  };
+
   const pump = (): void => {
-    while (running < maxConcurrent && queued > 0) {
-      let next: Entry | undefined;
-      for (const priority of PRIORITIES) {
-        next = queues.get(priority)?.shift();
-        if (next) {
-          break;
-        }
-      }
-      if (!next) {
-        return;
-      }
+    while (running.size < maxConcurrent) {
+      const next = take();
+      if (!next) return;
       queued -= 1;
-      running += 1;
-      next.state = "running";
-      let set = runningByOwner.get(next.owner);
-      if (!set) {
-        set = new Set();
-        runningByOwner.set(next.owner, set);
-      }
-      set.add(next);
+      running.add(next);
       next.start();
     }
   };
@@ -197,23 +132,19 @@ export const createRequestScheduler = (opts: {
   };
 
   const release = (entry: Entry): void => {
-    entry.state = "done";
-    running -= 1;
-    const set = runningByOwner.get(entry.owner);
-    if (set) {
-      set.delete(entry);
-      if (set.size === 0) {
-        runningByOwner.delete(entry.owner);
-      }
-    }
+    running.delete(entry);
     pump();
   };
 
-  const dropQueued = (entry: Entry, reason: unknown): void => {
-    queues.get(entry.priority)?.remove(entry);
+  /** Removes a waiting entry; the others keep their order. */
+  const dropQueued = (entry: Entry): void => {
+    const queue = queues.get(entry.priority)!;
+    const key = keyOf(entry.owner);
+    const others = queue.get(key)!.filter((other) => other !== entry);
+    if (others.length > 0) queue.set(key, others);
+    else queue.delete(key);
     queued -= 1;
-    entry.state = "done";
-    entry.cancelQueued(reason);
+    entry.cancelQueued();
   };
 
   return {
@@ -229,18 +160,14 @@ export const createRequestScheduler = (opts: {
         }
         const controller = new AbortController();
         const onCallerAbort = (): void => {
-          if (entry.state === "queued") {
-            dropQueued(entry, signal.reason);
-          } else if (entry.state === "running") {
-            controller.abort(signal.reason);
-          }
+          if (running.has(entry)) controller.abort(signal.reason);
+          else dropQueued(entry);
         };
         const cleanup = (): void => signal.removeEventListener("abort", onCallerAbort);
         const entry: Entry = {
           owner,
           priority,
           controller,
-          state: "queued",
           start: () => {
             let promise: Promise<T>;
             try {
@@ -268,30 +195,26 @@ export const createRequestScheduler = (opts: {
           },
         };
         signal.addEventListener("abort", onCallerAbort, { once: true });
-        queues.get(priority)?.push(entry);
+        const queue = queues.get(priority)!;
+        const key = keyOf(owner);
+        const list = queue.get(key);
+        if (list) list.push(entry);
+        else queue.set(key, [entry]);
         queued += 1;
         // Nothing waits and a slot is free: start now (no priority to honour, no added latency).
-        if (startWhenIdle && queued === 1 && running < maxConcurrent && !pumpScheduled) pump();
+        if (startWhenIdle && queued === 1 && running.size < maxConcurrent && !pumpScheduled) pump();
         else schedulePump();
       }),
 
     cancelOwner: (owner) => {
-      for (const priority of PRIORITIES) {
-        for (const entry of queues.get(priority)?.removeOwner(owner) ?? []) {
-          queued -= 1;
-          entry.state = "done";
-          entry.cancelQueued(undefined);
-        }
+      for (const queue of queues.values()) {
+        const waiting = queue.get(keyOf(owner)) ?? [];
+        for (const entry of waiting) if (entry.owner === owner) dropQueued(entry);
       }
-      const set = runningByOwner.get(owner);
-      if (set) {
-        const reason = new SchedulerCancelledError("Scheduled task was cancelled by its owner.");
-        for (const entry of set) {
-          entry.controller.abort(reason);
-        }
-      }
+      const reason = new SchedulerCancelledError("Scheduled task was cancelled by its owner.");
+      for (const entry of running) if (entry.owner === owner) entry.controller.abort(reason);
     },
 
-    getMetrics: () => ({ running, queued, maxConcurrent }),
+    getMetrics: () => ({ running: running.size, queued, maxConcurrent }),
   };
 };

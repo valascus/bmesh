@@ -13,7 +13,7 @@ import {
 } from "@bmesh/core";
 import { formatContextOf } from "../rendering/format-context";
 import { cellConfigOf, overlayOf } from "./body/custom-cell";
-import { computeHorizontalWindow, useScrollXPane } from "./horizontal-window";
+import { computeHorizontalWindow, mainPrefixOf, useScrollXPane } from "./horizontal-window";
 import { PinnedColumnPane } from "./pinned-column-pane";
 
 /** The slice of grid state a pinned row panel renders from (never the whole snapshot, §6.3). */
@@ -53,10 +53,8 @@ export const PinnedRowPanel = <TRow,>({
   const pinnedRows = rows ?? [];
   if (pinnedRows.length === 0) return null;
   const { columnLayout, viewport } = snapshot;
-  const mainIds = columnLayout.visibleMain.map((column) => column.id);
   const horizontalWindow = computeHorizontalWindow({
-    order: mainIds,
-    widths: columnLayout.widths,
+    prefix: mainPrefixOf(columnLayout),
     scrollLeft: viewport.scrollLeft,
     containerWidth: viewport.containerWidth,
     prefetchColumns,

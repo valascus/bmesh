@@ -143,7 +143,22 @@ const reached = new Map<string, number>();
 const reach = (state: (typeof STATES)[number]): void =>
   void reached.set(state, (reached.get(state) ?? 0) + 1);
 
-const run = async (seed: number, mode: Mode): Promise<string[]> => {
+/** Requests that fail, from numbers of their own: a seed without them stays what it was. */
+const luckOf = (seed: number): ((below: number) => number) => random(seed + 0x2f6e2b1);
+/** At rest the grid asks for nothing, whatever failed before (INV-1). */
+const restless = async (h: CellHarness): Promise<string | undefined> => {
+  await h.settle();
+  const before = h.requests.length + h.grouped.length;
+  for (let i = 0; i < 3; i += 1) await h.settle();
+  const asked = h.requests.length + h.grouped.length - before;
+  return asked === 0 ? undefined : `${asked} requests at rest`;
+};
+
+/** The grid shows that a page on screen failed, or that all of them did (INV-15). */
+const saysFailed = (state: ReturnType<CellHarness["api"]["getSnapshot"]>["queryState"]): boolean =>
+  state.kind === "error" || ("blockError" in state && state.blockError !== undefined);
+
+const run = async (seed: number, mode: Mode, fails = false): Promise<string[]> => {
   const live = mode !== "polled";
   const isDeferred = mode === "deferred";
   const next = random(seed);
@@ -1211,6 +1226,7 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
     heardWords = h.said.length;
   };
   /** Nothing is on its way: the rows an action gets, the counts and the totals are the server's. */
+  let isBroken = false;
   const checkQuiet = async (): Promise<void> => {
     const { queryState } = h.api.getSnapshot();
     const isQuiet =
@@ -1219,6 +1235,7 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
       h.api.getSnapshot().live?.stale !== true &&
       !isBehind &&
       !h.failReads &&
+      !isBroken &&
       h.saves.length + h.reads.length + (h.delayed?.length ?? 0) === 0 &&
       h.session.getEditing().every(({ phase }) => phase === "editing" || phase === "draft");
     if (!isQuiet) return;
@@ -1380,8 +1397,35 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
     causes += patches.length;
     emit(patches);
   };
+  const luck = luckOf(seed);
+  const failSome = async (): Promise<void> => {
+    const read = luck(4) === 0 ? h.reads[luck(Math.max(1, h.reads.length))] : undefined;
+    if (read !== undefined) {
+      log.push("a page fails");
+      isBroken = true;
+      read.fail();
+    }
+    if (luck(12) === 0) {
+      h.failReads = !h.failReads;
+      log.push(h.failReads ? "the server is down" : "the server is up");
+      isBroken = true;
+      if (!h.failReads && luck(2) === 0) h.api.retry();
+    } else if (isBroken && !h.failReads && luck(6) === 0) {
+      log.push("read all again");
+      h.api.refresh();
+      await h.settle();
+      isBroken = h.reads.length > 0;
+    }
+    const before = h.requests.length + h.grouped.length;
+    const problem = await restless(h);
+    if (problem !== undefined) problems.push(problem);
+    checkWords(); // before the next step hides a row that they are about
+    const asked = h.requests.length + h.grouped.length - before;
+    if (asked > 30) problems.push(`${asked} requests in one step`);
+  };
   for (let i = 0; i < STEPS && problems.length === 0; i += 1) {
     causes += 2; // no step has more than two of its own
+    if (fails) await failSome();
     await pick(steps)();
     await turns();
     if (TRACE !== undefined) {
@@ -1499,7 +1543,7 @@ const reachPlace = (state: (typeof PLACES)[number]): void =>
  * - Once a scroll has loaded rows and all has landed, the screen is the server's list, place by place, when
  *   no held row is edited or saved. Those stay where they are.
  */
-const runPlaces = async (seed: number, mode: Mode): Promise<string[]> => {
+const runPlaces = async (seed: number, mode: Mode, fails = false): Promise<string[]> => {
   const next = random(seed);
   const pick = <T>(items: readonly T[]): T => items[next(items.length)]!;
   const live = mode === "live";
@@ -1547,6 +1591,9 @@ const runPlaces = async (seed: number, mode: Mode): Promise<string[]> => {
     if (new Set(shown).size < shown.length) say(`twice on screen: ${ids.join()}`);
     // The neighbours, without the rows that may be somewhere else.
     if (live && !isQuiet()) return;
+    // The page that has a colleague's row failed: the grid says so, and shows the rows of before (INV-15).
+    const { queryState } = api.getSnapshot();
+    if (live && fails && saysFailed(queryState)) return;
     // A page that does not fit is not taken while changes wait: the list says that it is out of date.
     if (api.getSnapshot().live?.stale) {
       reachPlace("a deferred list that is out of date");
@@ -1617,8 +1664,17 @@ const runPlaces = async (seed: number, mode: Mode): Promise<string[]> => {
     }
     if (patches.length > 0) h.emit(patches);
   };
+  const luck = luckOf(seed);
+  const up = async (): Promise<void> => {
+    log.push("the server is up");
+    h.failReads = false;
+    before = undefined;
+    api.retry();
+    await settle();
+  };
   /** Another query: the rows are read again, unless it is the one that is on screen. */
   const ask = async (what: string, change_: () => void): Promise<void> => {
+    if (h.failReads) await up();
     log.push(what);
     before = undefined;
     const query = (): string => JSON.stringify([api.getState().sort, api.getState().filter]);
@@ -1661,7 +1717,9 @@ const runPlaces = async (seed: number, mode: Mode): Promise<string[]> => {
       const save = pick(h.saves);
       if (save === undefined) return;
       log.push(`answer ${save.request.rowId}`);
-      const isShown = screen().includes(save.request.rowId);
+      // Behind an error the grid shows the last good rows, of the place where the user was before.
+      const isShown =
+        api.getSnapshot().queryState.kind !== "error" && screen().includes(save.request.rowId);
       const at = screen().indexOf(save.request.rowId);
       const pagesThen = pages();
       let row: Item | undefined;
@@ -1690,6 +1748,7 @@ const runPlaces = async (seed: number, mode: Mode): Promise<string[]> => {
         next(4) === 0 ? next(max + 1) : Math.max(0, Math.min(max, scrollTop + (next(9) - 3) * 48));
       log.push(`scroll ${to}`);
       before = undefined;
+      const isDown = h.failReads;
       const held = [...saved].filter((id) => api.getRow(id) !== undefined);
       const isEditing = held.some((id) => session.getView().editor?.rowId === id);
       const isSaving = held.some((id) => h.saves.some(({ request }) => request.rowId === id));
@@ -1731,8 +1790,15 @@ const runPlaces = async (seed: number, mode: Mode): Promise<string[]> => {
       if (isEditing) reachPlace("rows load while a held row is edited");
       if (isSaving) reachPlace("rows load while a held row is saved");
       if (h.reads.length > 0 && next(2) === 0) return;
+      if (fails && !isDown) api.retry(); // what failed waits for the user
       await land();
+      if (fails && !isDown && saysFailed(api.getSnapshot().queryState)) {
+        // It was asked for while the server was down, and said so only now.
+        api.retry();
+        await land();
+      }
       stay();
+      if (isDown) return;
       if (busyBefore || hasBusy() || mode === "deferred" || isHere) return;
       compare("after a scroll that loaded rows");
       if (held.length > 0) reachPlace("a held row went to its real place");
@@ -1752,7 +1818,10 @@ const runPlaces = async (seed: number, mode: Mode): Promise<string[]> => {
       } else {
         log.push("page");
         before = undefined;
-        read.answer();
+        if (fails && luck(4) === 0) {
+          log.push("which fails");
+          read.fail();
+        } else read.answer();
       }
       await settle();
     },
@@ -1801,12 +1870,25 @@ const runPlaces = async (seed: number, mode: Mode): Promise<string[]> => {
       await settle();
     },
   ];
-  for (let i = 0; i < 40 && problems.length === 0; i += 1) await pick(steps)();
+  for (let i = 0; i < 40 && problems.length === 0; i += 1) {
+    const sent = h.requests.length;
+    if (fails && luck(6) === 0) {
+      if (h.failReads) await up();
+      else log.push("the server is down");
+      h.failReads = !log.at(-1)!.endsWith("up");
+    }
+    await pick(steps)();
+    if (!fails) continue;
+    const problem = await restless(h);
+    if (problem !== undefined) say(problem);
+    if (h.requests.length - sent > 30) say(`${h.requests.length - sent} requests in one step`);
+  }
 
   // All of it ends: the list is the server's, from the first row to the last one.
   if (problems.length === 0) {
     h.holdReads = false;
     session.cancel();
+    if (fails) await up();
     log.push("the end");
     await land();
     for (let i = 0; i < 100 && h.saves.length > 0; i += 1) {
@@ -1828,6 +1910,7 @@ const runPlaces = async (seed: number, mode: Mode): Promise<string[]> => {
       for (let row = 0; row < listNow().length; row += 3) {
         const at = way === 1 ? row : listNow().length - row;
         api.setViewport({ scrollTop: Math.max(0, Math.min(at, listNow().length - 5)) * 32 });
+        if (fails) api.retry();
         await land();
       }
     }
@@ -1878,16 +1961,20 @@ const FOUND_PLACES = [
 beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
 afterEach(() => void vi.useRealTimers());
 
+const MODES = [false, true].flatMap((fails) =>
+  (["polled", "live", "deferred"] as const).map((mode) => [mode, fails] as const),
+);
+
 describe("T-ED-13 random edits, answers, patches and views against a model", () => {
-  for (const mode of ["polled", "live", "deferred"] as const) {
-    it(`after every step an unmarked cell is the server's (${mode})`, async () => {
+  for (const [mode, fails] of MODES) {
+    it(`after every step an unmarked cell is the server's (${mode}${fails ? ", reads fail" : ""})`, async () => {
       const seeds =
         ONE === undefined
           ? [...FOUND, ...Array.from({ length: RUNS }, (_, i) => FROM + i)]
           : [Number(ONE)];
       const failed: string[][] = [];
       for (const seed of seeds) {
-        const problems = await run(seed, mode);
+        const problems = await run(seed, mode, fails);
         if (problems.length > 0) failed.push(problems);
       }
       if (failed.length > 0) {
@@ -1898,15 +1985,15 @@ describe("T-ED-13 random edits, answers, patches and views against a model", () 
       expect(failed[0] ?? []).toEqual([]);
     }, 180_000);
   }
-  for (const mode of ["polled", "live", "deferred"] as const) {
-    it(`T-ED-29 the rows of a long list are the server's, without a gap or a double (${mode})`, async () => {
+  for (const [mode, fails] of MODES) {
+    it(`T-ED-29 the rows of a long list are the server's, without a gap or a double (${mode}${fails ? ", reads fail" : ""})`, async () => {
       const seeds =
         ONE === undefined
           ? [...FOUND_PLACES, ...Array.from({ length: LIST_RUNS }, (_, i) => FROM + i)]
           : [Number(ONE)];
       const failed: string[][] = [];
       for (const seed of seeds) {
-        const problems = await runPlaces(seed, mode);
+        const problems = await runPlaces(seed, mode, fails);
         if (problems.length > 0) failed.push(problems);
       }
       if (failed.length > 0) {

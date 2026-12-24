@@ -3,7 +3,7 @@
  * against, plus the runtime (`createEditSeams`, attached from outside via `editSeamsOf(api)` like
  * `geometryOf`). `GridApi` gains `startEdit` = `EditSeams.startEdit` when create-grid wires it.
  */
-import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
+import { invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { GridApi } from "../grid/grid-api";
 import { interactionOf } from "../interaction/open-row";
 
@@ -24,21 +24,10 @@ export type EditRejectReason =
   | "row-locked"
   | "not-a-data-row"
   | "controller-declined";
-export interface EditorBinding<TRow> {
-  readonly row: TRow;
-  readonly value: unknown;
-  readonly error: string | undefined;
-  readonly disabled: boolean;
-  setValue(value: unknown): void;
-  setField(columnId: string, value: unknown): void;
-  commit(): void;
-  cancel(): void;
-}
-export interface EditController<TRow> {
+export interface EditController<_TRow = unknown> {
   canEdit(rowId: string, columnId: string): boolean; // sync, pure
   /** true = consumed: an editor is now open on that cell. */
   activate(rowId: string, columnId: string, trigger: EditTrigger, seed?: string): boolean;
-  bind(rowId: string, columnId: string): EditorBinding<TRow>;
 }
 export interface EditSeams<TRow> {
   getCellEditState(rowId: string, columnId: string): CellEditState | undefined;
@@ -222,7 +211,7 @@ export const createEditSeams = <TRow>(api: GridApi<TRow>): EditSeamsRuntime<TRow
     },
     attachEditController(next) {
       if (controller !== undefined) {
-        return err(gridError("validation", "An edit controller is already attached to this grid."));
+        return invalid("An edit controller is already attached to this grid.");
       }
       controller = next;
       return ok(() => {
@@ -241,11 +230,11 @@ export const createEditSeams = <TRow>(api: GridApi<TRow>): EditSeamsRuntime<TRow
       const reason = rejectReason(rowId, columnId);
       if (reason !== undefined) {
         interactionOf(api).emitEditRejected({ rowId, columnId, reason, trigger: "api" });
-        return err(gridError("validation", `Cannot edit ${columnId} of ${rowId}: ${reason}.`));
+        return invalid(`Cannot edit ${columnId} of ${rowId}: ${reason}.`);
       }
       return activate(rowId, columnId, "api")
         ? ok(undefined)
-        : err(gridError("validation", `Cannot edit ${columnId} of ${rowId}: controller-declined.`));
+        : invalid(`Cannot edit ${columnId} of ${rowId}: controller-declined.`);
     },
     getRetainedRowIds: () => retainedView,
     whenClosed(rowId, run) {

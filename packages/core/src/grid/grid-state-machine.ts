@@ -43,8 +43,7 @@ export type StateEvent<TRow> =
   | { kind: "visible-range-error"; viewQueryKey: string; error: GridError }
   /** INV-15: sets (or clears, `undefined`) the window's block error without leaving success/refreshing. */
   | { kind: "block-error"; viewQueryKey: string; error: GridError | undefined }
-  | { kind: "invalidate"; lastGood?: LastGoodSnapshot<TRow> }
-  | { kind: "destroyed" };
+  | { kind: "invalidate"; lastGood?: LastGoodSnapshot<TRow> };
 
 const withLastGood = <TRow>(
   state: GridQueryState<TRow>,
@@ -55,7 +54,6 @@ export const reduceQueryState = <TRow>(
   state: GridQueryState<TRow>,
   event: StateEvent<TRow>,
 ): GridQueryState<TRow> => {
-  if (event.kind === "destroyed") return { kind: "idle" };
   if (state.kind === "idle") {
     return event.kind === "start-query"
       ? { kind: "loading", viewQueryKey: event.viewQueryKey }

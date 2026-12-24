@@ -684,7 +684,6 @@ export const createGridInteractions = <TRow>(
         rowHeight: snapshot.viewport.rowHeight,
         rtl: isRtl(),
         editorOpen: editState?.phase === "editing",
-        menuOpen: false,
         widgetMode,
         selectionColumn: rowKind === "header" && cellElement?.querySelector(CHECKBOX) != null,
         get sortable() {

@@ -26,7 +26,6 @@ import {
   type ChildRowsDeps,
   type ChildRowsModel,
   type DataRenderRow,
-  type FlatGetRowsResponse,
   type GridApi,
   type ListRowsDeps,
   type LivePatch,
@@ -34,7 +33,6 @@ import {
   type Query,
   type RenderRow,
 } from "@bmesh/core";
-import { sameValue } from "./cell-values";
 
 /** A held row that is drawn apart from the blocks. */
 interface Overlay<TRow> {
@@ -49,25 +47,29 @@ interface Overlay<TRow> {
   /** The rows of the block that it was drawn in, to count from its neighbour. */
   drawn?: readonly RenderRow<TRow>[];
 }
-interface Wanted {
-  /** What is edited or saved stays. */
-  readonly keepsBusy: boolean;
-  /** Rows are needed: those that are not edited or saved any more when they land go. */
-  readonly isDue: boolean;
-}
 interface Page {
+  readonly range: OffsetRange | { readonly kind: "cursor" };
   /** A place on screen waits for it. */
   readonly isNeeded: () => boolean;
   answer?: AdapterResult<unknown>;
   done?: (answer: AdapterResult<unknown>) => void;
 }
 
+export type Step<TRow> = Extract<
+  LivePatch<TRow>,
+  { kind: "row-insert" | "row-delete" | "row-move" }
+>;
+/** A save, and the fields that it changes; undefined when nobody knows which. */
+export interface Saved {
+  readonly rowId: string;
+  readonly fields: readonly string[] | undefined;
+}
 /** What the edit session knows. */
-export interface HeldRowsOwner<TRow> {
+export interface HeldRowsOwner {
   /** It is being edited or saved. */
   isBusy(rowId: string): boolean;
-  /** Without live patches: the saves on their way, as the patches that they may become. */
-  saving(): Iterable<LivePatch<TRow> & { readonly rowId: string }>;
+  /** Without live patches: the saves on their way. */
+  saving(): Iterable<Saved>;
   viewport(): {
     readonly scrollTop: number;
     readonly containerHeight: number;
@@ -75,7 +77,8 @@ export interface HeldRowsOwner<TRow> {
   };
   /** A page is about to be read; `isNeeded`: for the rows on screen. */
   loads(isNeeded: boolean): void;
-  loaded(): void;
+  /** The time now, as `sentAt` has it. */
+  now(): number;
   /** The held rows are about to go; they went. */
   leaving(): void;
   left(): void;
@@ -83,25 +86,27 @@ export interface HeldRowsOwner<TRow> {
 
 export interface HeldRows<TRow> {
   /** Until the returned function is called; the rows go then. */
-  own(owner: HeldRowsOwner<TRow>): () => void;
-  /** It is drawn apart from the blocks: a step about it can be applied. */
-  isApart(rowId: string): boolean;
-  /** Keeps a step of the server about a held row. */
-  keep(step: LivePatch<TRow> & { readonly rowId: string }): void;
-  isKept(rowId: string): boolean;
-  /** Another row changes its place: the steps that were kept come first, and their rows are drawn apart. */
-  takeKept(): readonly LivePatch<TRow>[];
+  own(owner: HeldRowsOwner): () => void;
+  /**
+   * The server says that a row comes, goes or changes its place; returns what the grid gets now. `sentAt`: when
+   * the saves of the user were sent that may be the cause; undefined for the change of a colleague. `isExit`: it
+   * left the filter, and was not deleted.
+   */
+  step(
+    patch: Step<TRow>,
+    sentAt: readonly number[] | undefined,
+    isExit: boolean,
+  ): readonly LivePatch<TRow>[];
   /** The row is gone: nothing is drawn of it. */
   drop(rowId: string): void;
-  /** Draws these loaded rows where they are, wherever the server has them. */
-  setApart(rowIds: Iterable<string>): void;
-  /** Without live patches: the save of this row may have moved it. */
-  mayHaveMoved(patch: LivePatch<TRow> & { readonly rowId: string }): void;
-  /** Reads a page of the list for the grid. */
+  /** Without live patches: this save may have moved its row. */
+  mayHaveMoved(save: Saved): void;
+  /** Reads a page of the list for the grid. `isRename`: only because a row has another id now. */
   page<T>(
     range: Query<TRow>["range"],
     signal: AbortSignal | undefined,
     read: () => Promise<AdapterResult<T>>,
+    isRename?: boolean,
   ): Promise<AdapterResult<T>>;
   /** Reads a range of the list on screen, for a Shift range or a copy, as items with an id. */
   gap<T>(
@@ -118,7 +123,7 @@ const NOBODY = {
   isBusy: () => false,
   saving: () => [],
   loads: ignore,
-  loaded: ignore,
+  now: () => 0,
   leaving: ignore,
   left: ignore,
 };
@@ -133,23 +138,42 @@ const create = <TRow>(
 ): { readonly model: ChildRows<TRow>; readonly rows: HeldRows<TRow> } => {
   const { ctx, fetch, query } = deps;
   const { blockCache: cache } = fetch;
-  let owner: Partial<Pick<HeldRowsOwner<TRow>, "viewport">> &
-    Omit<HeldRowsOwner<TRow>, "viewport"> = NOBODY;
+  let owner: Partial<Pick<HeldRowsOwner, "viewport">> & Omit<HeldRowsOwner, "viewport"> = NOBODY;
   /** In display order. */
   const apart = new Map<string, Overlay<TRow>>();
   /** With live patches: what the server said about the held rows, in its order. */
-  let kept: (LivePatch<TRow> & { readonly rowId: string })[] = [];
-  /** Without them: rows that may be elsewhere, by the key of the view, and when that was found. */
-  const moved = new Map<string, Map<string, number>>();
-  /** What the views that were read name: one of before can still be on screen, or come back. */
-  const namesOf = new Map<string, ReturnType<typeof query.names>>();
+  let kept: Step<TRow>[] = [];
+  /**
+   * The views that were read, by key: one of before can still be on screen, or come back. `names`: the fields
+   * that its query names. `moved`, without live patches: rows that may be elsewhere, and when that was found.
+   */
+  const views = new Map<
+    string,
+    { readonly names: ReturnType<typeof query.names>; readonly moved: Map<string, number> }
+  >();
+  const viewNow = () => {
+    const key = query.rowKey();
+    let own = views.get(key);
+    if (!own) views.set(key, (own = { names: query.names(), moved: new Map() }));
+    return own;
+  };
   /** Blocks from before a read, and how many rows may have crossed their edges since. */
   const older = new WeakMap<object, { readonly landed: number; readonly by: number }>();
   let clock = 0;
+  /** When the last page of the list was answered, by the time of the owner. */
+  let loadedAt = 0;
   let version = 0;
   /** What is on screen is being read as one state. */
   let reading:
-    | (Wanted & { readonly since: number; readonly landed: number; asked: number })
+    | {
+        readonly since: number;
+        readonly landed: number;
+        /** The held rows go with it, but for those that are edited or saved when it lands. */
+        isDue: boolean;
+        asked: number;
+        /** Pages of it that failed: they wait for `retry()`, and the rest of it goes on. */
+        readonly failed: Page[];
+      }
     | undefined;
   /** Saves that were on their way while pages were read: they may be in some of them and not in others. */
   const unsure = new Set<string>();
@@ -157,19 +181,19 @@ const create = <TRow>(
   let isLanding = false;
   /** Rows went since the query changed: from then on the first row on screen keeps its place. */
   let hasGone = false;
-  let isGoing = false;
-  /** While the list is shown again: where the rows that go were. */
-  const goneFrom = new Map<string, { readonly index: number; readonly row: RenderRow<TRow> }>();
-  /** For the next read of the list, which the grid can let wait for the one before. */
-  let wanted: Wanted | undefined;
-  /** While pages that landed are not shown: the rows of before, which are on screen and not loaded any more. */
-  const onScreen = new Map<string, TRow>();
+  /** The next read of the list is not to let the held rows go; the grid can let it wait for the one before. */
+  let isRecheck = false;
+  /**
+   * From when rows change their place until that is shown: the rows on screen, which may not be loaded any more.
+   * `index`: where one was that changes its place, for the view must not follow it.
+   */
+  const before = new Map<string, { readonly index: number | undefined; row: RenderRow<TRow> }>();
+  /** Rows that have another id now, by the old one, until nothing is drawn under it. */
+  const renamed = new Map<string, string>();
   const pages = new Set<Page>();
   /** A view whose blocks are gone is read anew when it comes back: nothing of before is in its rows. */
   const forget = (): void => {
-    for (const views of [moved, namesOf]) {
-      for (const key of views.keys()) if (cache.blocks(key).length === 0) views.delete(key);
-    }
+    for (const key of views.keys()) if (cache.blocks(key).length === 0) views.delete(key);
   };
 
   const same = <T>(value: T): T => value;
@@ -203,32 +227,24 @@ const create = <TRow>(
       .locate(rowId)
       .filter(({ block }) => block.key.queryKey === query.rowKey())
       .at(-1);
+  /** May it move its row in a view of these names? */
+  const isNamed = (names: ReturnType<typeof query.names>, { fields }: Saved): boolean =>
+    !fields || names.has("") || fields.some((field) => names.has(field)); // "": any field
   /** Rows whose saves are on their way, and may move them. */
   const saving = (): string[] =>
-    Array.from(owner.saving()).flatMap((patch) => (ctx.named(patch) ? [patch.rowId] : []));
-  /** May this new value move its row in the view? `ctx.named` says it of the query of now only. */
-  const isNamed = (patch: LivePatch<TRow> & { readonly rowId: string }, key: string): boolean => {
-    const names = namesOf.get(key);
-    if (key === query.rowKey() || !names) return ctx.named(patch) !== undefined;
-    const has = (field: string): boolean => names.has(field) || names.has(""); // "": any field
-    if (patch.kind === "cell-update") return has(patch.field);
-    if (patch.kind !== "row-update") return true;
-    const next = patch.row as Record<string, unknown>;
-    return [patch.previousRow, cache.row(patch.rowId)].some(
-      (row) =>
-        row !== undefined &&
-        Object.keys({ ...row, ...next }).some(
-          (field) => has(field) && !sameValue((row as typeof next)[field], next[field]),
-        ),
+    Array.from(owner.saving()).flatMap((save) =>
+      isNamed(viewNow().names, save) ? [save.rowId] : [],
     );
-  };
   /** Rows that the server may have elsewhere than the blocks. */
   const pending = (): Set<string> =>
     new Set([
       ...kept.map(({ rowId }) => rowId),
-      ...(moved.get(query.rowKey())?.keys() ?? []),
+      ...viewNow().moved.keys(),
       // What is read while it is drawn apart, or not loaded, may have it or not. Its answer tells: `unsure`.
-      ...saving().filter((rowId) => !apart.has(rowId) && locate(rowId)),
+      // The same for one that is read under another id, and is edited or saved under the old one.
+      ...[...saving(), ...[...renamed.keys()].filter(owner.isBusy)].filter(
+        (rowId) => !apart.has(rowId) && locate(rowId),
+      ),
     ]);
 
   // ── What is drawn apart ──
@@ -241,7 +257,8 @@ const create = <TRow>(
     }
     return undefined;
   };
-  const setApart: HeldRows<TRow>["setApart"] = (rowIds) => {
+  /** Draws these loaded rows where they are, wherever the server has them. */
+  const setApart = (rowIds: Iterable<string>): void => {
     const own = new Set(rowIds);
     // Also for one that is not loaded: it changes its place, and the first row on screen keeps its own.
     if (own.size > 0) hasGone = true;
@@ -265,34 +282,49 @@ const create = <TRow>(
     });
   };
   const write = (rowId: string, change: (row: TRow) => TRow): TRow | undefined => {
-    const waits = onScreen.get(rowId);
-    if (waits !== undefined) onScreen.set(rowId, change(waits));
-    const own = apart.get(rowId);
-    if (own === undefined) return onScreen.get(rowId);
-    const row = change(own.row.row);
-    own.row = { ...own.row, row };
-    version += 1;
-    return row;
+    let next: TRow | undefined;
+    for (const own of [before.get(rowId), apart.get(rowId)]) {
+      if (own?.row.kind !== "data") continue;
+      own.row = { ...own.row, row: (next = change(own.row.row)) };
+      version += 1;
+    }
+    return next;
+  };
+  /** What is drawn apart under an old id gets the new one, once it is not edited or saved any more. */
+  const rename = (): boolean => {
+    const was = version;
+    for (const [rowId, next] of renamed) {
+      if (!apart.has(rowId) && !locate(rowId)) renamed.delete(rowId);
+      const row = cache.row(next);
+      if (!apart.has(rowId) || owner.isBusy(rowId) || !row) continue;
+      const all = [...apart];
+      apart.clear();
+      for (const [id, own] of all) {
+        if (id !== rowId) apart.set(id, own);
+        else apart.set(next, { ...own, row: { ...own.row, rowId: next, row } });
+      }
+      renamed.delete(rowId);
+      version += 1;
+    }
+    return version > was;
   };
   const ownerOf = (row: RenderRow<TRow>): string =>
     ("parentRowId" in row ? row.parentRowId : undefined) ?? row.rowId ?? "";
 
   // ── Reading the list again ──
 
-  /** Where these rows are drawn, before they change their place: the view must not follow them. */
-  const noteGoing = (rowIds: Iterable<string>): void => {
-    const projection = deps.projection();
-    for (const rowId of rowIds) {
-      const [index, row] = [projection.indexOf(rowId), projection.renderRow(rowId)];
-      if (index !== undefined && row !== undefined) goneFrom.set(rowId, { index, row });
+  const noteScreen = (moving: Iterable<string>): void => {
+    const { window, renderRow, indexOf } = deps.projection();
+    const movers = new Set(moving);
+    for (const { rowId = "" } of window()) {
+      const row = renderRow(rowId);
+      if (row) before.set(rowId, { row, index: movers.has(rowId) ? indexOf(rowId) : undefined });
     }
   };
   /** Shows the list with the first row on screen in its place, whatever went above it. */
   const show = (change: () => void): void => {
-    hasGone = isGoing = true;
+    hasGone = true;
     change();
-    isGoing = false;
-    goneFrom.clear();
     owner.left();
   };
   const byOf = (block: Block<TRow>): number => {
@@ -352,22 +384,16 @@ const create = <TRow>(
       else cache.setRows(below.key, below.start + count, below.rows.slice(count));
     }
   };
-  /** Where the pages that were answered start, by their first row. */
-  const offsets = new Map<string, number>();
   /**
    * Rows are about to land. What is out of date goes on before the first and behind the last of them that it
    * has: a row that was not loaded moved past it, and nobody knew by how much that shifts it. Else it is cut
    * at the wrong row, and while a row is held on screen it is not read again.
    */
-  const align = (landing: readonly TRow[]): void => {
+  const align = (landing: readonly TRow[], offset: number | undefined): void => {
+    // Without live patches, and while all is read again, `mend()` knows which edges are not sure.
+    const isLive = ctx.adapter().subscribe !== undefined;
+    if (offset === undefined || !isLive || reading || isByCursor()) return;
     const first = landing[0] === undefined ? "" : ctx.getRowId(landing[0]);
-    const offset = offsets.get(first);
-    // With the rest of a page that was cut short.
-    for (const [rowId, at] of offsets) {
-      if (at >= offset! && at < offset! + landing.length) offsets.delete(rowId);
-    }
-    // Without live patches `mend()` knows which edges are not sure.
-    if (offset === undefined || ctx.adapter().subscribe === undefined) return;
     const end = offset + landing.length;
     const lands = new Set(landing.map(ctx.getRowId));
     const all = blocks();
@@ -420,23 +446,30 @@ const create = <TRow>(
     const projection = deps.projection();
     const { republish } = projection;
     projection.republish = () => {
-      if (isLanding) return; // all pages, or none
+      // All pages, or none. A walk by cursor asks for its next one in the same task.
+      if (isLanding) return void Promise.resolve().then(isAllHere);
       mend();
       republish();
     };
   };
   /** Not `isWhole`: a walk by cursor failed on its way, and what it read is newer than the rest. */
   const finish = (isWhole: boolean): void => {
-    const { since, landed, keepsBusy, asked } = reading!;
+    const { since, landed, isDue, asked } = reading!;
     // With those whose save was on its way meanwhile: the pages are from before it or after it.
-    const own = moved.get(query.rowKey()) ?? new Map<string, number>();
+    const own = viewNow().moved;
     const ended = [...own].flatMap(([rowId, at]) => (at > since ? [rowId] : []));
     const crossing = new Set([...going, ...saving(), ...ended]);
+    // A neighbour that was saved later went too: what is drawn beside it does not follow.
+    for (const own of apart.values()) {
+      own.beside = own.beside.map((each) =>
+        crossing.has(each.rowId) ? { ...each, isMoving: true } : each,
+      );
+    }
     unsure.clear();
     if (asked > 1) for (const rowId of saving()) unsure.add(rowId);
     reading = undefined;
     isLanding = false;
-    if (isWhole && !keepsBusy) apart.clear();
+    if (isWhole && isDue && isByCursor()) apart.clear();
     for (const block of blocks()) {
       if (block.landed > landed) continue;
       older.set(block, { landed: block.landed, by: byOf(block) + crossing.size });
@@ -446,128 +479,134 @@ const create = <TRow>(
       for (const [rowId, at] of own) if (at <= since) own.delete(rowId);
     }
     version += 1;
+    rename();
     show(() => deps.projection().republish());
   };
-  /** What is edited or saved is drawn where it is, whatever is read. */
-  const stay = (): void => setApart([...pending()].filter((rowId) => owner.isBusy(rowId)));
-  const readAgain = (next: Wanted): void => {
+  /** What is edited or saved is drawn where it is, whatever is read; not when a page by cursor is due. */
+  const stay = (isDue = true): void => {
+    if (!isDue || !isByCursor()) setApart([...pending()].filter(owner.isBusy));
+  };
+  const readAgain = (isDue: boolean): void => {
     hook();
-    if (next.keepsBusy) stay();
-    wanted = next;
+    stay(isDue);
+    isRecheck = !isDue;
     fetch.refresh("revalidate", REREAD);
+  };
+  const isLoading = (counts: (block: Block<TRow>) => boolean = () => true): boolean =>
+    cache.blocks(query.rowKey()).some((block) => block.state === "loading" && counts(block));
+  /** By its index: a block that was never read has no place of its own yet. */
+  const has = ({ range }: Page, index: number): boolean => {
+    if (range.kind === "cursor") return true;
+    const start = index * fetch.flightDeps.blockSize();
+    return range.offset <= start && start < range.offset + range.limit;
   };
   /** The pages that are on their way: once all have answered they land together, or fail together. */
   const settle = (): void => {
     const all = [...pages];
     if (all.length === 0 || all.some(({ answer }) => answer === undefined)) return;
     pages.clear();
-    const { since, asked, keepsBusy, isDue } = reading!;
-    const newer = moved.get(query.rowKey()) ?? new Map<string, number>();
-    if (asked > 1 && [...newer.values()].some((at) => at > since)) {
+    const { since, asked, isDue, landed, failed: failures } = reading!;
+    const newer = viewNow().moved;
+    const failed = all.find(({ answer }) => !answer!.ok)?.answer;
+    if (!failed && asked > 1 && [...newer.values()].some((at) => at > since)) {
       // A save ended in between: the pages are from before it and after it.
       for (const page of all) page.done!(cancelled());
       reading = undefined; // what landed of it is not shown: `isLanding` stays until the next one is here
-      readAgain({ keepsBusy, isDue });
+      readAgain(isDue);
       return;
     }
-    const failed = all.find(({ answer }) => !answer!.ok)?.answer;
-    isLanding = failed === undefined;
-    // An editor may have been opened in one since they were asked for.
-    if (isLanding && keepsBusy) stay();
-    if (isLanding && goneFrom.size === 0) {
-      noteGoing([...going, ...saving(), ...newer.keys(), ...apart.keys()]);
-    }
-    // Rows load, so those go that are not edited or saved any more.
-    if (isLanding && (isDue || all.some((page) => page.isNeeded()))) {
-      for (const rowId of apart.keys()) if (!owner.isBusy(rowId)) apart.delete(rowId);
-    }
-    if (isLanding && onScreen.size === 0) {
-      const projection = deps.projection();
-      for (const { rowId = "" } of projection.window()) {
-        const row = projection.api.getRow(rowId);
-        if (row !== undefined) onScreen.set(rowId, row);
+    if (failed) {
+      failures.push(...all);
+      // One of the same plan may still have to start. Without `reading` it would have all read again, for
+      // no reason but that this one failed (INV-1).
+      const isOver = !isLoading(({ key }) => !failures.some((page) => has(page, key.blockIndex)));
+      if (isOver && blocks().some((block) => block.landed > landed)) finish(false);
+      else if (isOver) {
+        reading = undefined;
+        isLanding = false;
+      }
+    } else {
+      const isFirst = !isLanding;
+      isLanding = true;
+      // An editor may have been opened in one since they were asked for.
+      stay(isDue);
+      if (isFirst) noteScreen([...going, ...saving(), ...newer.keys(), ...apart.keys()]);
+      // Rows load, so those go that are not edited or saved any more.
+      if (isDue || all.some((page) => page.isNeeded())) {
+        for (const rowId of apart.keys()) if (!owner.isBusy(rowId)) apart.delete(rowId);
       }
     }
     for (const page of all) page.done!(failed ?? page.answer!);
-    void (async () => {
-      // The grid takes them in, in its own promises; nothing is painted in between.
-      for (let i = 0; i < 40; i += 1) await undefined;
-      if (reading?.since !== since) return; // it was given up
-      if (failed) {
-        const { landed } = reading;
-        if (blocks().some((block) => block.landed > landed)) finish(false);
-        else reading = undefined;
-      }
-      // A page that the server cut short, or the next one of a walk by cursor: the rows of before stay.
-      else if (reading && !cache.blocks(query.rowKey()).some(({ state }) => state === "loading")) {
-        finish(true);
-      }
-    })();
+  };
+  /** Pages have landed. The rows of before stay while the server cut one short, or the next one is on its way. */
+  const isAllHere = (): void => {
+    if (!isLanding || !reading?.asked || pages.size > 0 || isLoading()) return;
+    finish(reading.failed.length === 0);
   };
 
   /** The rows that are not busy go. True when the list is read again for it. */
-  const release = (isPaged: boolean): boolean => {
+  const release = (): boolean => {
     owner.leaving();
     const rows = pending();
     const over = new Set([...apart.keys()].filter((rowId) => !owner.isBusy(rowId)));
     for (const rowId of over) apart.delete(rowId);
     takeOut(over);
-    // A cursor names a row and not a place: nothing can be drawn apart there.
-    if (isPaged) stay();
+    stay();
     version += 1;
     if (kept.length > 0) {
       const steps = kept.map(asSaved);
       kept = [];
-      noteGoing([...rows, ...apart.keys()]);
+      noteScreen([...rows, ...apart.keys()]);
       show(() => push(steps));
     } else if (rows.size > 0) {
-      readAgain({ keepsBusy: isPaged, isDue: true });
+      readAgain(true);
       return true;
     } else show(() => deps.projection().republish());
     return false;
   };
-  /** The indices of the rows on screen. */
-  const seen = () => {
+  /** The first and the last index on screen. */
+  const seen = (): readonly [number, number] => {
     const { scrollTop = 0, containerHeight = 0, rowHeight = 1 } = owner.viewport?.() ?? {};
-    const firstIndex = Math.floor(scrollTop / rowHeight);
-    const lastIndex = Math.max(
+    const first = Math.floor(scrollTop / rowHeight);
+    return [first, Math.max(first, Math.ceil((scrollTop + containerHeight) / rowHeight) - 1)];
+  };
+  const isInView = (rowId: string): boolean => {
+    const at = deps.projection().indexOf(rowId) ?? -1;
+    const [first, last] = seen();
+    return first <= at && at <= last;
+  };
+  /** The places on screen that a page has: the first one, and the one behind the last. */
+  const placesOf = ({ offset, limit }: OffsetRange): readonly [number, number] => {
+    const [firstIndex, lastIndex] = seen();
+    const { firstVisibleIndex: first, lastVisibleIndex: last } = deps.projection().serverRange({
       firstIndex,
-      Math.ceil((scrollTop + containerHeight) / rowHeight) - 1,
-    );
-    return { firstIndex, lastIndex, firstVisibleIndex: firstIndex, lastVisibleIndex: lastIndex };
+      lastIndex,
+      firstVisibleIndex: firstIndex,
+      lastVisibleIndex: lastIndex,
+    });
+    const { known = Infinity } = fetch.totals();
+    return [Math.max(offset, first), Math.min(offset + limit, last + 1, known)];
   };
   /** A place on screen has no row, and this page has it. Else the grid reads ahead, or once more. */
   const isNeeded = (range: Query<TRow>["range"]): boolean => {
     if (range.kind !== "offset" || owner.viewport === undefined) return true;
-    const { firstVisibleIndex, lastVisibleIndex } = deps.projection().serverRange(seen());
-    const end = Math.min(
-      range.offset + range.limit,
-      lastVisibleIndex + 1,
-      fetch.totals().known ?? Infinity,
-    );
-    const all = blocks();
-    for (let at = Math.max(range.offset, firstVisibleIndex); at < end; at += 1) {
-      if (!all.some(({ start, rows: own }) => start <= at && at < start + own.length)) return true;
+    const [first, end] = placesOf(range);
+    let at = first;
+    for (const { start, rows: own } of blocks()) {
+      if (start <= at) at = Math.max(at, start + own.length);
     }
-    return false;
+    return at < end;
   };
-  const isInView = (rowId: string): boolean => {
-    const at = deps.projection().indexOf(rowId) ?? -1;
-    const { firstIndex, lastIndex } = seen();
-    return firstIndex <= at && at <= lastIndex;
-  };
-
   /** Rows on screen are out of date, for a reason that is not the held rows, and this page has them. */
   const isInDoubt = (range: Query<TRow>["range"]): boolean => {
     if (range.kind !== "offset") return false;
-    const { firstVisibleIndex, lastVisibleIndex } = deps.projection().serverRange(seen());
+    const [first, end] = placesOf(range);
     return blocks().some(
-      ({ state, start, rows: { length } }) =>
-        state !== "ready" &&
-        start <= Math.min(lastVisibleIndex, range.offset + range.limit - 1) &&
-        start + length > Math.max(firstVisibleIndex, range.offset),
+      ({ state, start, rows: own }) =>
+        state !== "ready" && start < end && start + own.length > first,
     );
   };
+
   /** The steps that were kept, for the blocks; their rows stay where they are drawn. */
   const takeKept = (): typeof kept => {
     const steps = kept;
@@ -579,60 +618,73 @@ const create = <TRow>(
   const rows: HeldRows<TRow> = {
     own(next) {
       owner = next;
+      // In its time: what is loaded is older than each of its saves.
+      loadedAt = next.now();
       return () => {
         if (owner !== next) return;
         // A save on its way can still move its row.
         owner = { ...NOBODY, saving: next.saving };
-        const isHolding = kept.length + apart.size + (moved.get(query.rowKey())?.size ?? 0) > 0;
-        if (isHolding && ctx.isLive()) release(true);
+        const isHolding = kept.length + apart.size + viewNow().moved.size > 0;
+        if (isHolding && ctx.isLive()) release();
       };
     },
-    isApart: (rowId) => apart.has(rowId),
-    keep: (step) => void kept.push(step),
-    isKept: (rowId) => kept.some((step) => step.rowId === rowId),
-    takeKept,
+    step(patch, sentAt, isExit) {
+      const { kind, rowId } = patch;
+      if (apart.has(rowId)) return [patch]; // the blocks do not hold it
+      const isBack = kind === "row-insert" && !kept.some((step) => step.rowId === rowId);
+      // Another row changes its place: the steps that were kept come first, and their rows are drawn apart.
+      if (sentAt === undefined || isBack || (kind === "row-delete" && !isExit)) {
+        return [...takeKept(), patch];
+      }
+      // Rows that were loaded since the save was sent may be from after this step: the blocks get it now.
+      // So do they while pages are read as one: some can be from before it, and the grid asks for those again.
+      if (reading || sentAt.some((at) => at < loadedAt)) {
+        setApart([rowId]);
+        return [...takeKept(), patch];
+      }
+      kept.push(patch);
+      return [];
+    },
     drop(rowId) {
       if (apart.delete(rowId)) version += 1;
     },
-    setApart,
-    mayHaveMoved(patch) {
+    mayHaveMoved(save) {
       if (query.isGrouped()) return;
-      for (const key of new Set([query.rowKey(), cache.displayKey() ?? ""])) {
-        if (!isNamed(patch, key)) continue;
-        if (!moved.has(key)) moved.set(key, new Map());
-        moved.get(key)!.set(patch.rowId, (clock += 1));
+      for (const { names, moved } of views.values()) {
+        if (isNamed(names, save)) moved.set(save.rowId, (clock += 1));
       }
-      if (unsure.delete(patch.rowId) && !reading && ctx.isLive()) {
-        setApart([patch.rowId]);
-        readAgain({ keepsBusy: true, isDue: false });
+      if (unsure.delete(save.rowId) && !reading && ctx.isLive()) {
+        setApart([save.rowId]);
+        readAgain(false);
       }
       forget();
     },
-    async page(range, signal, read) {
+    async page(range, signal, read, isRename) {
       if (query.isGrouped()) return read();
-      namesOf.set(query.rowKey(), query.names());
-      const before = pending();
+      viewNow();
+      const known = pending();
       owner.loads(isNeeded(range));
       // The first page of another query: there is nothing that it has to fit to.
-      if (!reading && blocks().length > 0 && before.size + apart.size > 0) {
+      if (!reading && blocks().length > 0 && known.size + apart.size > 0) {
         await undefined; // the grid is in the middle of its plan
         if (signal?.aborted) return cancelled();
-        const isFree = [...before, ...apart.keys()].every(
+        const isFree = [...known, ...apart.keys()].every(
           (rowId) => owner.isBusy(rowId) || !isInView(rowId),
         );
         if (isFree || isNeeded(range)) {
-          if (release(range.kind === "offset")) return cancelled();
+          if (release()) return cancelled();
         } else if (kept.length > 0 && isInDoubt(range)) {
           // The rows stay where they are, drawn apart, and the list under them is read.
           push(takeKept().map(asSaved));
-        } else if (before.size > 0) return cancelled(); // not for rows that nobody sees yet
+        } else if (known.size > 0) return cancelled(); // not for rows that nobody sees yet
         if (signal?.aborted) return cancelled();
       }
       if (!reading) {
         const answer = await read();
-        owner.loaded();
+        if (!answer.ok) return answer; // nothing landed, and it is no reason to read anything
+        loadedAt = owner.now();
         // A save went out meanwhile: the page is from before it or after it.
-        const isPast = blocks().length > 0 && [...pending()].some((rowId) => !before.has(rowId));
+        const isPast = blocks().length > 0 && [...pending()].some((rowId) => !known.has(rowId));
         const isMore = blocks().length > 0;
         for (const rowId of saving()) {
           if (apart.has(rowId) || (isMore && !locate(rowId))) unsure.add(rowId);
@@ -640,16 +692,15 @@ const create = <TRow>(
         if (signal?.aborted) return cancelled();
         // The user scrolled on, and what is on screen now waits for this page: the held rows go.
         const isOver = isNeeded(range) && [...apart.keys()].some((rowId) => !owner.isBusy(rowId));
-        if (!reading && (isPast || isOver) && release(range.kind === "offset")) return cancelled();
-        const got = answer.ok && (answer.value as Partial<FlatGetRowsResponse<TRow>>).rows?.[0];
-        if (got && range.kind === "offset") {
-          const rowId = ctx.getRowId(got);
-          offsets.set(rowId, range.offset);
-          signal?.addEventListener("abort", () => offsets.delete(rowId)); // it does not land
-        }
+        if (!reading && (isPast || isOver) && release()) return cancelled();
         return answer;
       }
-      const page: Page = { isNeeded: () => isNeeded(range) };
+      const page: Page = { range, isNeeded: () => isNeeded(range) };
+      if (isRename && reading.asked === 0 && !isByCursor()) {
+        // The same rows as before, so the held ones stay (the owner: until MORE rows have to load).
+        setApart(going);
+        reading.isDue = false;
+      }
       reading.asked += 1;
       const leave = (): void => {
         pages.delete(page);
@@ -662,7 +713,7 @@ const create = <TRow>(
         (error: unknown): AdapterResult<never> =>
           err(gridError("network", "The adapter request rejected.", error)),
       );
-      owner.loaded();
+      loadedAt = owner.now();
       if (signal?.aborted) return cancelled();
       const landed = new Promise<AdapterResult<unknown>>((resolve) => (page.done = resolve));
       page.answer = answer;
@@ -705,7 +756,8 @@ const create = <TRow>(
         const slot = slotOf(rowId);
         return slot ? [{ ...slot, row }] : [];
       });
-      const away = new Set(slots.map(({ row }) => row.rowId));
+      // Also under its new id.
+      const away = new Set(slots.flatMap(({ row }) => [row.rowId, renamed.get(row.rowId)]));
       const placed = under.place(
         all.filter((row) => !away.has(ownerOf(row))),
         start,
@@ -721,11 +773,19 @@ const create = <TRow>(
       }
       return placed;
     },
-    row: (rowId) => apart.get(rowId)?.row.row ?? under.row(rowId) ?? onScreen.get(rowId),
+    row(rowId) {
+      const own = before.get(rowId)?.row;
+      return (
+        apart.get(rowId)?.row.row ??
+        under.row(rowId) ??
+        (own?.kind === "data" ? own.row : undefined)
+      );
+    },
     top(rowId) {
-      const gone = isGoing ? goneFrom.get(rowId) : undefined;
+      const { index: was, row } = before.get(rowId) ?? {};
+      if (was !== undefined) return { index: was, row: row! };
       const slot = slotOf(rowId);
-      if (gone || slot === undefined) return gone ?? under.top?.(rowId);
+      if (slot === undefined) return under.top?.(rowId);
       const beside = deps.projection().indexOf(slot.rowId);
       const drawn = apart.get(rowId)?.drawn ?? [];
       const at = drawn.findIndex((each) => each.rowId === rowId);
@@ -767,31 +827,42 @@ const create = <TRow>(
       [...apart.keys()].some((own) => slotOf(own)?.rowId === rowId) ||
       under.retains?.(rowId) === true,
     published() {
-      onScreen.clear();
-      goneFrom.clear(); // the rows are where they went now: the view goes by that from here on
+      before.clear(); // the rows are where they went now: the view goes by that from here on
       under.published();
+      if (rename()) return deps.projection().republish();
       // Over, and out of view: they go without a request, for the blocks have them where they are.
       const isOver = [...apart.keys()].filter((rowId) => !owner.isBusy(rowId));
       if (isOver.length === 0 || reading || pending().size > 0 || isOver.some(isInView)) return;
-      release(true);
+      release();
     },
     patch: (rowId, change) => write(rowId, change) ?? under.patch?.(rowId, change),
     heard(patch) {
       under.heard?.(patch);
-      if (patch.kind === "row-update") write(patch.rowId, () => patch.row);
-      else if (patch.kind === "cell-update") {
-        write(patch.rowId, (row) => ({ ...row, [patch.field]: patch.value }));
-      }
+      if (patch.kind !== "row-update" && patch.kind !== "cell-update") return;
+      const { rowId } = patch;
+      const change = (row: TRow): TRow =>
+        patch.kind === "row-update" ? patch.row : { ...row, [patch.field]: patch.value };
+      const row = write(rowId, change) ?? cache.row(rowId);
+      const next = row && ctx.getRowId(change(row));
+      if (next !== undefined && next !== rowId) renamed.set(rowId, next);
     },
-    landed(all) {
-      under.landed?.(all);
-      align(all);
+    landed(all, offset) {
+      under.landed?.(all, offset);
+      if (renamed.size > 0) {
+        // A row that lands under a new id is the one of before in the old pages: they join there, and the
+        // grid takes it out of them.
+        const lands = new Map(all.map((row) => [ctx.getRowId(row), row]));
+        for (const { key, start, rows: old, ids } of blocks()) {
+          const next = old.map((row, i) => lands.get(renamed.get(ids[i]!) ?? "") ?? row);
+          if (next.some((row, i) => row !== old[i])) cache.setRows(key, start, next);
+        }
+      }
+      align(all, offset);
       for (const row of all) write(ctx.getRowId(row), () => row);
     },
     halt() {
       under.halt();
-      goneFrom.clear();
-      wanted = undefined;
+      isRecheck = false;
       reading = undefined;
       isLanding = false;
     },
@@ -799,21 +870,18 @@ const create = <TRow>(
       under.outdate();
       going = pending();
       // Whoever has the list read: the held rows go, but for those that are edited or saved.
-      const next = wanted ?? { keepsBusy: !isByCursor(), isDue: true };
-      wanted = undefined;
+      const isDue = !isRecheck;
+      isRecheck = false;
       if (going.size + apart.size === 0 || query.isGrouped()) return void (kept = []);
       hook();
-      if (!isLanding) goneFrom.clear(); // of a read that was given up
       const landed = Math.max(0, ...blocks().map((block) => block.landed));
       clock += 1;
       // Their steps will not be applied. That they moved is known until the list was read: a stop can come first.
       if (kept.length > 0) {
-        const own = moved.get(query.rowKey()) ?? new Map<string, number>();
-        for (const { rowId } of kept) own.set(rowId, clock);
-        moved.set(query.rowKey(), own);
+        for (const { rowId } of kept) viewNow().moved.set(rowId, clock);
         kept = [];
       }
-      reading = { since: clock, landed, ...next, asked: 0 };
+      reading = { since: clock, landed, isDue, asked: 0, failed: [] };
     },
     reset(kind) {
       under.reset(kind);
@@ -823,15 +891,14 @@ const create = <TRow>(
         if (kept.length > 0)
           older.set(block, { landed: block.landed, by: byOf(block) + kept.length });
       }
-      onScreen.clear();
+      before.clear();
+      renamed.clear();
       apart.clear();
       kept = [];
-      offsets.clear();
-      goneFrom.clear();
       reading = undefined;
       isLanding = hasGone = false;
-      wanted = undefined;
-      if (kind !== "query") moved.clear();
+      isRecheck = false;
+      if (kind !== "query") views.clear();
       forget();
       version += 1;
     },

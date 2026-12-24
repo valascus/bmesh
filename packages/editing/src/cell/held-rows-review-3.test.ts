@@ -49,4 +49,42 @@ describe("held rows, third review", () => {
     await answerAll(h);
     expect(h.screen()).toEqual(h.wanted());
   });
+
+  it("T-ED-33 a walk by cursor that fails on its way: what landed of it is shown with the rest, and no row is missing without a sign", async () => {
+    const h = await mountHeld({
+      rows: 70,
+      block: 5,
+      shown: 6,
+      pagination: "cursor",
+      count: "none",
+    });
+    for (let row = 0; row <= 24; row += 4) await h.scroll(row);
+    await h.save("k22", "rank", "2.5"); // it goes up: every row between comes one place later
+    h.server.state.isSlow = true;
+    for (let row = 25; row < 40 && h.server.asks.length === 0; row += 1) await h.scroll(row);
+    h.server.asks[0]!.answer();
+    await h.settle();
+    expect(h.server.asks).toHaveLength(1); // the next page of the walk
+    h.server.state.isDown = true;
+    h.server.asks[0]!.answer();
+    await h.settle();
+    h.server.state.isDown = false;
+    h.server.state.isSlow = false;
+    const list = h.server.list().flatMap(({ id }) => (id === "k22" ? [] : [id]));
+    const rows = Array.from({ length: 30 }, (_, i) => h.api._displayRows().rowAt(i));
+    const ids = rows.flatMap((row) => (row?.kind === "data" && row.rowId === "k22" ? [] : [row]));
+    const missing = ids.slice(1).flatMap((row, i) => {
+      const before = ids[i];
+      if (row?.kind !== "data" || before?.kind !== "data") return []; // it loads, or says that it failed
+      return list[list.indexOf(row.rowId) - 1] === before.rowId
+        ? []
+        : [`${before.rowId}, ${row.rowId}`];
+    });
+    expect(missing).toEqual([]);
+    h.api.retry();
+    await h.settle();
+    await h.scroll(0);
+    for (let row = 0; row <= 20; row += 4) await h.scroll(row);
+    expect(h.screen()).toEqual(h.wanted());
+  });
 });

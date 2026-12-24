@@ -4,7 +4,7 @@
  * cache. Nothing here touches the adapter's rows, so column-only changes never cause a fetch
  * (T-FD-01, T-FD-03, T-FD-12).
  */
-import { changedFields } from "../grid/internal/equality";
+import { changedFields, sameItems } from "../grid/internal/equality";
 import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
 import {
   getColumnValue,
@@ -70,8 +70,11 @@ export interface ColumnValuesDeps<TRow> {
   /** Epoch ms: the clock of the formats. */
   readonly now: () => number;
   readonly store: ColumnValuesStore<TRow>;
-  /** Loaded-row lookup by id (the projection's `row()`). */
-  readonly row: (rowId: string) => TRow | undefined;
+  /** `row`: a loaded row by its id. `project`: the snapshot with the rows of the window as it is now. */
+  readonly projection: () => {
+    row(rowId: string): TRow | undefined;
+    project(snapshot: GridSnapshot<TRow>): GridSnapshot<TRow>;
+  };
   readonly isDestroyed: () => boolean;
   /** Column ids referenced by the current grid state; `setColumnOverlays`/`setAdapter` verify them. */
   readonly stateRefs: () => StateRefs;
@@ -105,7 +108,7 @@ export interface ColumnValuesModule<TRow> extends ColumnValues<TRow> {
 export const createColumnValues = <TRow>(
   deps: ColumnValuesDeps<TRow>,
 ): AdapterResult<ColumnValuesModule<TRow>> => {
-  const { ctx, store } = deps;
+  const { ctx, store, projection } = deps;
   let overlays = deps.overlays;
   let locale = deps.locale;
   let messages = deps.messages;
@@ -141,16 +144,20 @@ export const createColumnValues = <TRow>(
   /** Columns that show while items are created, whatever the view says. */
   let forced: readonly string[] = [];
   /** The last layout and what it was made of: each focus move asks for the visible columns. */
-  let known: readonly [unknown, unknown, unknown, ColumnLayoutState<TRow>] | undefined;
+  let madeOf: readonly unknown[] = [];
+  let layout: ColumnLayoutState<TRow>;
   const layoutOf = (): ColumnLayoutState<TRow> => {
     // An `"auto"` width is known later than the state that asks for it.
-    const epoch = ctx.autoWidth?.epoch();
-    if (known?.[0] !== columnsState || known[1] !== normalized || known[2] !== epoch) {
-      const defaults = { defaultWidth: DEFAULT_COLUMN_WIDTH, auto: ctx.autoWidth?.width, forced };
-      const layout = computeColumnLayout(normalized, columnsState, defaults);
-      known = [columnsState, normalized, epoch, layout];
+    const now = [columnsState, normalized, ctx.autoWidth?.epoch(), forced];
+    if (!sameItems(now, madeOf)) {
+      layout = computeColumnLayout(normalized, columnsState, {
+        defaultWidth: DEFAULT_COLUMN_WIDTH,
+        auto: ctx.autoWidth?.width,
+        forced,
+      });
+      madeOf = now;
     }
-    return known[3];
+    return layout;
   };
 
   const stateFor = (next: readonly NormalizedColumn<TRow>[]): ColumnsState<TRow> =>
@@ -176,13 +183,12 @@ export const createColumnValues = <TRow>(
     deps.isDestroyed() ? err(gridError("lifecycle", "Grid has been destroyed.")) : undefined;
 
   const emitChange = (previous: ColumnsState<TRow>, origin: ColumnsChangeOrigin): void => {
-    const next = columnsState;
     if (!ctx.events.columnsChange.hasSubscribers()) return;
     for (const [kind, before, after] of [
-      ["order", positions(previous.order), positions(next.order)],
-      ["width", previous.widths, next.widths],
-      ["hidden", flags(previous.hidden), flags(next.hidden)],
-      ["pinned", previous.pinned, next.pinned],
+      ["order", positions(previous.order), positions(columnsState.order)],
+      ["width", previous.widths, columnsState.widths],
+      ["hidden", flags(previous.hidden), flags(columnsState.hidden)],
+      ["pinned", previous.pinned, columnsState.pinned],
     ] as const) {
       const columnIds = changedFields(before, after);
       if (columnIds.length > 0) ctx.events.columnsChange.emit({ columnIds, kind, origin });
@@ -255,11 +261,11 @@ export const createColumnValues = <TRow>(
   return ok({
     api: {
       getCellValue(rowId, columnId) {
-        const row = deps.row(rowId);
+        const row = projection().row(rowId);
         return row ? value(row, columnId) : undefined;
       },
       getFormattedCellValue(rowId, columnId) {
-        const row = deps.row(rowId);
+        const row = projection().row(rowId);
         return row ? format(row, columnId) : "";
       },
       setColumnOverlays(newOverlays) {
@@ -303,17 +309,20 @@ export const createColumnValues = <TRow>(
         return field ?? ((local ? sortValue && id : serverKey) as Field<TRow> | undefined);
       },
       _setDrafts(drafts) {
-        const next = drafts?.forcedVisibleColumns ?? [];
-        if (next !== forced) known = undefined;
-        forced = next;
-        store.update((s) => ({ ...s, drafts, columnLayout: layoutOf() }));
+        forced = drafts?.forcedVisibleColumns ?? [];
+        // New items are in no list (INV-18): the rows change only when they are asked for, see `GridApi`.
+        store.update((s) =>
+          drafts !== s.drafts
+            ? { ...s, drafts, columnLayout: layoutOf() }
+            : projection().project(s),
+        );
       },
       setMessages(next) {
         messages = next;
         return publishWords();
       },
       setLocale(next) {
-        if (next.length === 0) {
+        if (!next) {
           return invalid("Locale must be a non-empty BCP-47 string.");
         }
         locale = next;
@@ -328,9 +337,8 @@ export const createColumnValues = <TRow>(
     chosenState: () => chosenState,
     setColumnsState(next) {
       const visible = validateVisible(normalized, next);
-      if (!visible.ok) return visible;
-      chosenState = columnsState = next;
-      return ok(undefined);
+      if (visible.ok) chosenState = columnsState = next;
+      return visible;
     },
     emitChange,
     value,

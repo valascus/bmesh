@@ -1197,6 +1197,20 @@ describe("InMemoryAdapter", () => {
       expect(ids(await adapter.getRows({ range, filter: is }))).toEqual([]);
     });
 
+    it("capabilities without a search: a search is refused with an error, it does not throw", async () => {
+      // An app that wants the search as a filter (INV-23) takes the capability away from the adapter.
+      const { search: _search, ...capabilities } = itemAdapter().capabilities;
+      const adapter = Object.assign(itemAdapter(), { capabilities });
+      const query = {
+        range,
+        search: { text: "alpha", fields: ["note"], mode: "contains" },
+      } as const;
+      await expect(adapter.getRows(query)).resolves.toEqual({
+        ok: false,
+        error: { kind: "validation", message: "Search is not supported by this adapter." },
+      });
+    });
+
     it("searches case-insensitively after trim over the query's fields, hidden ones included (OD-13)", async () => {
       const adapter = itemAdapter({
         columns: itemColumns.map((column) =>

@@ -26,7 +26,6 @@ const ctx = (overrides: Partial<KeyContext> = {}): KeyContext => ({
   rowHeight: 32,
   rtl: false,
   editorOpen: false,
-  menuOpen: false,
   widgetMode: false,
   selectionColumn: false,
   sortable: true,
@@ -149,7 +148,6 @@ describe("keyboard map (§8.20, unit)", () => {
         type: "none",
       });
     }
-    expect(resolveKey(ctx({ menuOpen: true }), key("ArrowDown"))).toEqual({ type: "none" });
   });
 
   it("T-KB-07 Alt+Down opens menu", () => {
@@ -191,19 +189,15 @@ describe("keyboard map (§8.20, unit)", () => {
   it("T-KB-15 keyboard context menus and focus return", () => {
     expect(resolveKey(header(), key("ContextMenu"))).toEqual({
       type: "context-menu",
-      target: "header",
     });
     expect(resolveKey(ctx(), key("F10", { shift: true }))).toEqual({
       type: "context-menu",
-      target: "row",
     });
     expect(resolveKey(ctx({ rowKind: "group" }), key("ContextMenu"))).toEqual({
       type: "context-menu",
-      target: "group",
     });
     expect(resolveKey(ctx({ rowKind: "child" }), key("ContextMenu"))).toEqual({
       type: "context-menu",
-      target: "row",
     });
     expect(resolveKey(ctx(), key("F10"))).toEqual({ type: "none" });
   });

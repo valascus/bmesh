@@ -225,6 +225,8 @@ export interface Mounted {
   /** Rows saved since they were last let go: they may be elsewhere. */
   readonly events: string[];
   settle(): Promise<void>;
+  /** The second passes in which the grid reads the list for a live change once at most. */
+  second(): Promise<void>;
   scroll(row: number): Promise<void>;
   /** Commits a value; the server has it and answers unless `isOut`. */
   save(id: string, column: keyof Row, value: string, isOut?: boolean): Promise<void>;
@@ -279,7 +281,8 @@ export const mountHeld = async (
         saves.set(rowId, {
           ok() {
             saves.delete(rowId);
-            server.change(rowId, { [columnId]: value } as Partial<Row>);
+            // It can have another id by now: then the save made nothing new.
+            if (server.row(rowId)) server.change(rowId, { [columnId]: value } as Partial<Row>);
             resolve(server.row(rowId));
           },
           fail(error = new Error("lost")) {
@@ -314,6 +317,10 @@ export const mountHeld = async (
     saves,
     events,
     settle,
+    async second() {
+      scheduler.advance(1_100);
+      await settle();
+    },
     async scroll(row) {
       api.setViewport({ scrollTop: row * HEIGHT });
       await settle();

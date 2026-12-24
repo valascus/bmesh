@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "astro dev",
     "build:api": "typedoc",
-    "build": "astro build && pagefind --site dist",
+    "build": "typedoc && astro build && pagefind --site dist",
     "preview": "astro preview"
   },
   "dependencies": {
@@ -16,9 +16,9 @@
     "@bmesh/core": "workspace:*",
     "@bmesh/editing": "workspace:*",
     "@bmesh/examples": "workspace:*",
+    "@bmesh/finance": "workspace:*",
     "@bmesh/multi-grid": "workspace:*",
     "@bmesh/react": "workspace:*",
-    "@bmesh/finance": "workspace:*",
     "@bmesh/themes": "workspace:*",
     "astro": "^5.0.0",
     "astro-pagefind": "^1.6.0",

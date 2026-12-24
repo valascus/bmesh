@@ -25,8 +25,6 @@ export type SortKey = string | number | bigint | boolean | null;
 export interface ResolvedColumnValues<TRow> {
   readonly id: string;
   readonly column: ColumnDef<TRow>;
-  /** No backing field: the column's figure comes from callbacks only. */
-  readonly derived: boolean;
   /** In-memory sort key; undefined = not sortable in memory. */
   readonly sortValue: ((row: TRow) => SortKey) | undefined;
   /** In-memory filter value; undefined = not filterable in memory. */
@@ -118,7 +116,6 @@ export function resolveColumnValues<TRow>(column: ColumnDef<TRow>): ResolvedColu
   return {
     id: column.id,
     column,
-    derived: !isFieldBackedColumn(column),
     sortValue,
     filterValue,
     searchText,

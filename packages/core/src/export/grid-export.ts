@@ -8,7 +8,7 @@ import type {
   ExportDataResult,
   ExportRequest,
 } from "../adapter/export-request";
-import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
+import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
 import { definedProps } from "../grid/internal/defined-props";
 import { missingOption } from "../grid/internal/missing-option";
 import { buildCsv } from "./build-csv";
@@ -71,7 +71,7 @@ export const createGridExport =
         : [];
       opts.onProgress?.({ exported: rows.length, total: rows.length });
       if (!buildContent && format !== "csv") {
-        return err(gridError("validation", `Export format "${format}" is not supported.`));
+        return invalid(`Export format "${format}" is not supported.`);
       }
       const content = buildContent
         ? await buildContent({ columns, header, rows, rawValues, formattedValues })

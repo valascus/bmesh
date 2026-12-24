@@ -23,7 +23,7 @@ export const copiedCell = (text: string, value: unknown): string => {
   return /[\t\r\n]|^"/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 };
 
-/** The value that {@link copiedCell} wrote, or a sheet: without its quotes and the formula guard. */
+/** The value that `copiedCell` wrote, or a sheet: without its quotes and the formula guard. */
 export const pastedCell = (cell: string): string => {
   const inner = /^"([\s\S]*)"$/.exec(cell)?.[1];
   // A sheet copies `"a"` as it is: only what had to be quoted was.
