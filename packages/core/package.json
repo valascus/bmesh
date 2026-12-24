@@ -46,7 +46,7 @@
   },
   "peerDependencies": {
     "hono": "^4.0.0 || ^5.0.0",
-    "vitest": "^4.1.6"
+    "vitest": "^4.1.6 || ^5.0.0"
   },
   "peerDependenciesMeta": {
     "hono": {

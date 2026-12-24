@@ -122,8 +122,6 @@ const KNOWN_BAILOUTS: Readonly<Record<string, string>> = {
   "packages/react/src/components/header-cell.tsx": "dist only.",
   "packages/react/src/components/header.tsx":
     "Must not compile: sort and snapshot are read from the api in render, after a subscription.",
-  "packages/react/src/components/horizontal-window.ts":
-    "The selector keeps its last window in a ref (hysteresis); any window it returns covers the view.",
   "packages/react/src/components/parts.tsx":
     "Root: `liveRegion.attach` is taken for a ref. Grid, Body: read the state from the api in render. Overlay: dist only.",
   "packages/react/src/components/totals-footer.tsx":

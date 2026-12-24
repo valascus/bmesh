@@ -10,7 +10,8 @@
  */
 import { fileURLToPath, URL } from "node:url";
 import { defineConfig, type Plugin } from "vite";
-import react from "@vitejs/plugin-react";
+import babel from "@rolldown/plugin-babel";
+import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 
 const fromRoot = (path: string): string => fileURLToPath(new URL(`../../${path}`, import.meta.url));
 const here = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
@@ -46,21 +47,15 @@ export default defineConfig({
   base: "./",
   plugins: [
     oneGrid(),
-    react({
-      babel: {
-        plugins: [
-          [
-            "babel-plugin-react-compiler",
-            {
-              // What the published dist compiles, and the reference page as the examples app does.
-              sources: (file: string) =>
-                /\/(packages\/react\/src|examples\/items-workbench)\//.test(
-                  file.replaceAll("\\", "/"),
-                ),
-            },
-          ],
-        ],
-      },
+    react(),
+    babel({
+      presets: [
+        reactCompilerPreset({
+          // What the published dist compiles, and the reference page as the examples app does.
+          sources: (file: string) =>
+            /\/(packages\/react\/src|examples\/items-workbench)\//.test(file.replaceAll("\\", "/")),
+        }),
+      ],
     }),
   ],
   resolve: {
@@ -104,7 +99,7 @@ export default defineConfig({
     outDir: profiling ? `${dist}/profiling` : dist,
     emptyOutDir: true,
     reportCompressedSize: false,
-    rollupOptions: {
+    rolldownOptions: {
       input: {
         bmesh: here("./perf/bmesh.html"),
         editing: here("./perf/editing.html"),

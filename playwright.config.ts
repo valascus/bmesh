@@ -16,8 +16,9 @@ export default defineConfig({
   },
   webServer: {
     // --strictPort: without it vite moves to the next port when another checkout holds this one, and
-    // the suite runs against that checkout's server.
-    command: `cd apps/examples && bun run dev -- --host 127.0.0.1 --port ${port} --strictPort`,
+    // the suite runs against that checkout's server. --bypass-lock: the parts of the suite run side by side,
+    // each with a server on a port of its own.
+    command: `cd apps/examples && bun run dev -- --host 127.0.0.1 --port ${port} --strictPort --bypass-lock`,
     url,
     reuseExistingServer: false,
   },

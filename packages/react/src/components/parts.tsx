@@ -457,6 +457,8 @@ const Grid = <TRow,>({
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
 }: BMeshGridProps): ReactElement => {
+  // Reads `api.getState()` in render: compiled, the role would be that of the first grouping for ever.
+  "use no memo";
   const api = useGridApiContext<TRow>();
   const { rowMap, announce } = useRootRuntime("Grid");
   const chrome = useChrome(api);
