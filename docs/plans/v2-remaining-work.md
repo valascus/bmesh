@@ -36,6 +36,8 @@ Nothing was published yet and nobody uses bmesh: what is built here is the first
 6. Report to the owner after each part, in plain words: what a user notices, what is open, and whether a decision is needed.
 7. Never write a personal detail, a computer path or a company name into the repo.
 
+**Since 2026-12-24 (the owner):** one review and one round of fixes for each part. More only when data can be lost or wrong rows are shown. A rare fault that loses no data goes on the list of section 5, and nobody works on it before the features are done. The order now: finish what is in work, row mode (5.3), the short rest of 5.4.
+
 **A part goes this way:** an author builds it on a branch; another worker, who did not build it, reviews it and writes failing tests for what it finds; the author fixes; the coordinator reads the diff, runs all checks and new random seeds, and lands it. Every part so far had real faults that only the review found.
 
 **A worker's brief** has: the goal, a time budget (30 minutes unless said otherwise), a stop point, focused tests only, commit early, no uncommitted work at the end, no workers of its own.
@@ -88,7 +90,7 @@ Adapt the number of parts to the computer. Measure sizes with the Bun version th
 
 ## 4. Limits and gates
 
-`perf/budgets.ts` is the source; `perf/bundle-allowances.json` and `perf/bundle-baseline.json` hold the ceilings. **Nobody raises a limit to pass a build.** An overrun goes to the council.
+`perf/budgets.ts` is the source; `perf/bundle-allowances.json` and `perf/bundle-baseline.json` hold the ceilings. **Nobody raises a limit to pass a build.** An overrun of more than 1 KB goes to the council.
 
 ### Sizes (gzip unless said otherwise)
 
@@ -103,6 +105,7 @@ Adapt the number of parts to the computer. Measure sizes with the Bun version th
 | Opt-in parts, **minified**: block export, cell copy, open row, keep on top | 10,753 / 13,074 / 3,889 / 4,033 B       |
 | Editing cells / new items (provisional)                                    | 26,604 / 18,140 B                       |
 
+- **A build fails only when a size is more than 1 KB over its limit** (the owner, 2026-12-24). Up to there it is a warning, and nobody hunts for bytes because of it. Only the two tree-shaking canaries are exact.
 - The room under the first two ceilings is for faults that users can see. No feature gets bytes there.
 - A fix for such a fault is never made weaker to save bytes. If it does not fit, the council decides the same day. A debt it allows is written into the allowances, is at most 150 B in all, and no feature lands while one is open.
 - An opt-in part may not grow by more than 3%.
@@ -168,7 +171,7 @@ The council asked for it before row mode. Go through the sessions branch by bran
 
 ### 5.3 Row mode of `@bmesh/editing`
 
-The design is in [`row-mode.md`](./row-mode.md), the price and the council's decision in [`row-mode-council.md`](./row-mode-council.md): 16,400 B gzip, provisional. The split of the texts has landed, and the two trials are done: [`row-mode-trials.md`](./row-mode-trials.md) says what they change in the design. Before it is built: the owner answers the questions of the design.
+The design is in [`row-mode.md`](./row-mode.md), the price and the council's decision in [`row-mode-council.md`](./row-mode-council.md): 16,400 B gzip, provisional. The split of the texts has landed, and the two trials are done: [`row-mode-trials.md`](./row-mode-trials.md) says what they change in the design. The owner has answered the questions of the design.
 
 **What it is for:** a form that shows its lines in a grid. The form library (for example react-hook-form) owns the values and the validation; the grid shows them and edits a row as a whole.
 
@@ -331,7 +334,7 @@ Other labels in comments (`D-`, `E-`, `R-`, `OD-`, `DV-` with a number) come fro
 1. The result of a bulk action (`patches`, `failures`, `clearSelection`): build it, or take it out?
 2. The new looks of the themes: accept them when the pictures are made again?
 3. A cell range when live data moves the row of a corner somewhere else: end the range (proposed), or stretch it over all rows between, as today?
-4. The questions of [`row-mode.md`](./row-mode.md): may an open row leave the page while it is scrolled out of view (what was typed is kept, but a field without the focus loses its undo history), and may each key go to the form?
+4. **Answered on 2026-12-24:** an open row may leave the page while it is scrolled out of view (what was typed stays, a field without the focus may lose its undo history), and each key may go to the form.
 5. `exceljs`, which an app installs for the Excel export, brings the package `buffers` 0.1.1, which states no licence. Is that acceptable for a release?
 
 ## 12. What demanding users and servers ask of it
