@@ -141,6 +141,8 @@ export const createVirtualizer = (options: CreateVirtualizerOptions): Virtualize
   let physicalTop = 0;
   /** Exact virtual target remembered by `scrollTopFor` for a long jump in the scaled domain. */
   let pending: { physical: number; virtual: number } | undefined;
+  /** The offset that was fed last. It can have been rebased: the same one once more is no jump back. */
+  let fed: number | undefined;
 
   const computeTopBit = (): void => {
     topBit = 1;
@@ -236,6 +238,8 @@ export const createVirtualizer = (options: CreateVirtualizerOptions): Virtualize
   };
 
   const setScrollTop = (raw: number): void => {
+    if (raw === fed) return;
+    fed = raw;
     const target = pending;
     pending = undefined;
     const pmax = physicalMax();
@@ -268,7 +272,7 @@ export const createVirtualizer = (options: CreateVirtualizerOptions): Virtualize
   };
 
   const geometryChanged = (): void => {
-    pending = undefined;
+    pending = fed = undefined;
     placePhysical();
   };
 
@@ -283,6 +287,7 @@ export const createVirtualizer = (options: CreateVirtualizerOptions): Virtualize
     if (Math.abs(target - virtualTop) <= viewport && local > 0 && local < pmax) return local;
     const physical = clamp(Math.round(target / ratio()), Math.min(1, pmax), Math.max(0, pmax - 1));
     pending = { physical, virtual: target };
+    fed = undefined;
     return physical;
   };
 
@@ -368,7 +373,7 @@ export const createVirtualizer = (options: CreateVirtualizerOptions): Virtualize
       return { index, delta: offsetOf(index) - virtualTop };
     },
     restoreAnchor(a, newIndex) {
-      pending = undefined;
+      pending = fed = undefined;
       if (count === 0) {
         virtualTop = 0;
         physicalTop = 0;
