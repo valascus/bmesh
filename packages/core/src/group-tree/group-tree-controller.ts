@@ -557,22 +557,23 @@ export const createGroupTreeController = <TRow>(
   };
 
   /** Resident rows that are on display (their groups are expanded), in display order. */
-  const loaded = (): readonly RenderRow<TRow>[] => {
-    const at: number[] = [];
+  const places: GroupTreeController<TRow>["places"] = () => {
+    const at: { index: number; isReady: boolean }[] = [];
     for (const block of tree.cache.blocks(query.rowKey())) {
       const scope = block.key.scope === "root" ? ROOT_PATH_KEY : (block.key.scope as PathKey);
       const start = block.key.blockIndex * tree.blockSize;
+      const isReady = block.state === "ready";
       block.rows.forEach((entry, i) => {
         const index = tree.displayIndexOf(scope, start + i);
         if (index === undefined) return;
-        at.push(index);
+        at.push({ index, isReady });
         if (entry.kind !== "row") return;
-        for (let n = extraRows(entry.id); n > 0; n -= 1) at.push(index + n);
+        for (let n = extraRows(entry.id); n > 0; n -= 1) at.push({ index: index + n, isReady });
       });
     }
-    at.sort((a, b) => a - b);
-    return at.map((index) => rowAt(index)!);
+    return at.sort((a, b) => a.index - b.index);
   };
+  const loaded = (): readonly RenderRow<TRow>[] => places().map(({ index }) => rowAt(index)!);
   let detailSet: ReadonlySet<string> = new Set();
 
   const controller: GroupTreeController<TRow> = {
@@ -652,6 +653,7 @@ export const createGroupTreeController = <TRow>(
     hasRoot: () => tree.countsOf(ROOT_PATH_KEY)?.childCount !== null,
     rowAt,
     indexOf,
+    places,
     loaded,
     row: rowOf,
     patchRow(rowId, patch) {

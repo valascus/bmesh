@@ -1,8 +1,10 @@
 /** What ends a cell range (R-PRO-04, §8.13.1, E-159), and where it is drawn. */
 import { describe, expect, it, vi } from "vitest";
-import { open, type Item } from "../fetch/soak.harness";
+import { open, prng, type Item } from "../fetch/soak.harness";
 import { readCells } from "../export/read-cells";
 import { deferredLive } from "../live/deferred-live";
+import { childRows } from "../rows/child-rows";
+import { keepOnTop } from "../rows/keep-on-top";
 import { structuralSteps } from "../live/structural-steps";
 import { createRowStateChannel } from "../store/row-state";
 import { viewState } from "../view-state/view-state-controller";
@@ -284,7 +286,21 @@ describe.each(EVERYWHERE)("T-EX-30 a cell range, %s, %s", (mode, list) => {
     ["the last corner goes above the first one", moved("r12", "r0")],
     ["the first corner goes up", (rows) => moved("r4", "r0")(inserted(3, "r0")(rows))],
     ["the first corner goes below the last one", moved("r4", "r30")],
+    ["a single row comes in between", inserted(1, "r6")],
+    ["a row next to it comes in between", moved("r14", "r6")],
     ["three rows come in between", inserted(3, "r6")],
+    [
+      "the last corner goes down while as many rows leave",
+      (rows) => moved("r12", "r18")(without(rows, "r5", "r6", "r7", "r8", "r9", "r10")),
+    ],
+    [
+      "both corners go elsewhere, as far apart",
+      (rows) => moved("r12", "r38")(moved("r4", "r30")(rows)),
+    ],
+    [
+      "as many rows come in between as leave",
+      (rows) => inserted(3, "r4")(without(rows, "r6", "r8", "r10")),
+    ],
   ])("%s: it ends, with one event", async (_, change) => {
     const g = await changing(mode, list === "grouped");
     await g.change(change);
@@ -296,8 +312,9 @@ describe.each(EVERYWHERE)("T-EX-30 a cell range, %s, %s", (mode, list) => {
     ["values change", (rows) => rows.map((r) => ({ ...r, v: r.v + 1 }))],
     ["a row between leaves", (rows) => without(rows, "r6")],
     ["a row between goes elsewhere", moved("r6", "r30")],
-    ["a single row comes in between", inserted(1, "r6")],
+    ["the same rows are read again", (rows) => [...rows]],
     ["rows come above it", inserted(3, "r0")],
+    ["rows go past it", (rows) => moved("r0", "r30")(moved("r40", "r2")(rows))],
     ["rows above it leave", (rows) => without(rows, "r0", "r1", "r2")],
     ["rows below it change", (rows) => inserted(3, "r14")(without(rows, "r20"))],
   ])("%s: it stays", async (_, change) => {
@@ -310,14 +327,10 @@ describe.each(EVERYWHERE)("T-EX-30 a cell range, %s, %s", (mode, list) => {
     }
   });
 
-  it("single rows that come one after the other leave it", async () => {
+  it("of single rows that come one after the other the first one ends it", async () => {
     const g = await changing(mode, list === "grouped");
-    for (const id of ["y0", "y1", "y2"]) {
-      await g.change((rows) =>
-        inserted(1, "r6")(rows).map((r) => (r.id === "x0" ? { ...r, id } : r)),
-      );
-    }
-    expect(g.left()).toEqual(range("r4", "r12"));
+    await g.change(inserted(1, "r6"));
+    expect(g.left()).toEqual([]);
   });
 
   it("a deleted corner ends it", async () => {
@@ -336,11 +349,11 @@ describe.each(EVERYWHERE)("T-EX-30 a cell range, %s, %s", (mode, list) => {
   it("a drag goes on, and what comes after it is judged by where the corners were then", async () => {
     if (mode === "deferred") return; // nothing moves before the apply
     const g = await changing(mode, list === "grouped");
-    g.grid._isRangeDragged = true;
+    g.grid._dragRange!(true);
     await g.change(moved("r12", "r30"));
     expect(g.left()).toEqual(range("r4", "r12"));
-    g.grid._isRangeDragged = false;
-    await g.change(inserted(1, "r6"));
+    g.grid._dragRange!(false);
+    await g.change((rows) => without(rows, "r20"));
     expect(g.left()).toEqual(range("r4", "r12"));
     await g.change(moved("r12", "r0"));
     expect(g.left()).toEqual([]);
@@ -348,28 +361,252 @@ describe.each(EVERYWHERE)("T-EX-30 a cell range, %s, %s", (mode, list) => {
 });
 
 describe("T-EX-30 what a cell range is judged by", () => {
-  it("corners in two pages that land one after the other: rows above it do not end it", async () => {
-    for (const isFirstLate of [true, false]) {
-      const g = await open(rows, { maxPage: 10 });
-      g.grid.setCellRanges(range("r7", "r13"));
-      let sent = 0;
-      Object.defineProperty(g.net, "ms", {
-        get: () => ((sent += 1) % 2 === (isFirstLate ? 1 : 0) ? 700 : 50),
-      });
-      g.server.rows = inserted(3, "r0")(g.server.rows).map((r, pos) => ({ ...r, pos }));
+  it("polled: pages out of view are read later, and until then their old rows do not count", async () => {
+    // With 3 rows above it a corner is where it was, and the other one is not. With 100, rows of the old
+    // list that nobody picked stand between the corners.
+    for (const [count, start] of [
+      [3, 75],
+      [100, 5],
+    ] as const) {
+      const g = await open(rows);
+      for (const at of [20, 40, 60, 80, 100, 120, 140, 160, start]) await g.scroll(at);
+      g.grid.setCellRanges(range("r5", "r75"));
+      const left = () => g.grid.getSnapshot().cellRanges;
+      g.server.rows = inserted(count, "r0")(g.server.rows).map((r, pos) => ({ ...r, pos }));
       g.grid.refresh();
-      await g.clock.run(300);
-      expect(g.grid.getSnapshot().cellRanges).toEqual(range("r7", "r13"));
-      await g.clock.run(5000);
-      expect(g.grid.getSnapshot().cellRanges).toEqual(range("r7", "r13"));
-      expect(g.shown()).toContain("x2");
-      // Once both are here, it counts again.
-      g.server.rows = moved("r13", "r0")(g.server.rows).map((r, pos) => ({ ...r, pos }));
-      g.grid.refresh();
-      await g.clock.run(5000);
-      expect(g.grid.getSnapshot().cellRanges).toEqual([]);
+      for (const at of [75 + count, 5 + count, 40]) {
+        await g.scroll(at);
+        expect([count, at, left()]).toEqual([count, at, range("r5", "r75")]);
+      }
     }
   });
+
+  it("a live change in a flat list ends it at once, not when the rows were read again", async () => {
+    for (const edit of [inserted(1, "r6"), moved("r12", "r30"), moved("r12", "r4")]) {
+      const g = await changing("live", false);
+      g.net.ms = 1e6;
+      await g.change(edit);
+      expect(g.left()).toEqual([]);
+    }
+  });
+
+  /** The rows r1 to r2010 are picked, and those from about r500 to r1980 were never loaded. */
+  const withGaps = async (options: Parameters<typeof open>[2] = {}) => {
+    const members = Array.from({ length: 3000 }, (_, i) => ({ childCount: i === 2 ? 3 : 0 }));
+    const g = await open(members, { maxBlocks: 100, lines: !!options.childRows }, options);
+    if (options.childRows) {
+      g.server.opened.add("r2");
+      g.grid.toggleChildren("r2");
+      await g.clock.run(1000);
+    }
+    await g.scroll(2000);
+    expect(g.grid.getRow("r1200")).toBeUndefined();
+    g.grid.setCellRanges(range("r1", "r2010"));
+    return { ...g, left: () => g.grid.getSnapshot().cellRanges };
+  };
+
+  it("a range over rows that were never loaded: a scroll loads them, one more row ends it", async () => {
+    for (const isPolled of [false, true]) {
+      const g = await withGaps();
+      for (const at of [1500, 1200, 800, 0]) await g.scroll(at);
+      expect(g.grid.getRow("r1200")).toBeDefined();
+      expect(g.left()).toEqual(range("r1", "r2010"));
+      const h = await withGaps();
+      const before = h.server.rows;
+      const next = inserted(1, "r1200")(before).map((r, pos) => ({ ...r, pos }));
+      h.server.rows = next;
+      if (isPolled) h.grid.refresh();
+      else {
+        const old = new Map(before.map((r) => [r.id, r]));
+        h.server.emit(structuralSteps(old, next, (r) => r.id)!);
+      }
+      await h.clock.run(2000);
+      if (isPolled) await h.scroll(0);
+      expect(h.left()).toEqual([]);
+    }
+  });
+
+  it("deferred, sorted: a corner with a new value in its old place is forgotten after the apply", async () => {
+    const g = await open(
+      rows.map((r, i) => ({ ...r, v: i * 10 })),
+      {},
+      { live: deferredLive() },
+    );
+    g.grid.setSort([{ field: "v", direction: "asc" }]);
+    await g.clock.run(1000);
+    g.grid.setCellRanges(range("r4", "r12"));
+    g.server.rows = g.server.rows.map((r) => (r.id === "r12" ? { ...r, v: 121 } : r));
+    const value = { rowId: "r12", field: "v" as const, value: 121, previousValue: 120 };
+    g.server.emit([{ kind: "cell-update", ...value }]);
+    await g.clock.run(100);
+    void g.grid.applyPending();
+    await g.clock.run(10_000);
+    // The row next to the corner goes: it is not the corner that went past it.
+    const before = g.server.rows;
+    g.server.rows = moved("r11", "r14")(before).map((r) => (r.id === "r11" ? { ...r, v: 141 } : r));
+    const old = new Map(before.map((r) => [r.id, r]));
+    g.server.emit(structuralSteps(old, g.server.rows, (r) => r.id)!);
+    await g.clock.run(100);
+    void g.grid.applyPending();
+    await g.clock.run(3000);
+    expect(g.shown().slice(7, 13)).toEqual(["r7", "r8", "r9", "r10", "r12", "r13"]);
+    expect(g.grid.getSnapshot().cellRanges).toEqual(range("r4", "r12"));
+    const row = g.server.rows[6]!;
+    g.server.rows = without(g.server.rows, "r6");
+    g.server.emit([{ kind: "row-delete", rowId: "r6", row, index: 6 }]);
+    await g.clock.run(100);
+    void g.grid.applyPending();
+    await g.clock.run(3000);
+    expect(g.shown()).not.toContain("r6");
+    expect(g.grid.getSnapshot().cellRanges).toEqual(range("r4", "r12"));
+  });
+
+  it.each([false, true])(
+    "grouped, sorted: a tick of a corner and a row that leaves in one read, deferred %s",
+    async (isDeferred) => {
+      const tick = async (to: number, gone: string[]) => {
+        const members = Array.from({ length: 40 }, (_, i) => ({ region: `R${i % 2}`, v: i * 10 }));
+        const live = isDeferred ? { live: deferredLive() } : {};
+        const g = await open(members, { groupBy: ["region"], regions: 2 }, live);
+        g.grid.setSort([{ field: "v", direction: "asc" }]);
+        await g.clock.run(1000);
+        g.grid.toggleGroup(g.shown()[0]!);
+        await g.clock.run(1000);
+        g.grid.setCellRanges(range("r4", "r12"));
+        const old = new Map(g.server.rows.map((r) => [r.id, r]));
+        g.server.rows = without(g.server.rows, ...gone).map((r) =>
+          r.id === "r12" ? { ...r, v: to } : r,
+        );
+        g.server.emit([
+          { kind: "cell-update", rowId: "r12", field: "v", value: to, previousValue: 120 },
+          ...gone.map((rowId) => ({
+            kind: "row-delete" as const,
+            rowId,
+            row: old.get(rowId)!,
+            index: 0,
+          })),
+        ]);
+        await g.clock.run(100);
+        if (isDeferred) void g.grid.applyPending();
+        await g.clock.run(5000);
+        return g.grid.getSnapshot().cellRanges;
+      };
+      expect(await tick(121, ["r6"])).toEqual(range("r4", "r12"));
+      expect(await tick(121, ["r10"])).toEqual(range("r4", "r12"));
+      expect(await tick(45, ["r6"])).toEqual([]); // it went past r8 and r10
+    },
+  );
+
+  it("grouped, sorted: a corner that was read again in its place did not go past a row that leaves later", async () => {
+    const members = Array.from({ length: 40 }, (_, i) => ({ region: `R${i % 2}`, v: i * 10 }));
+    const g = await open(members, { groupBy: ["region"], regions: 2 });
+    g.grid.setSort([{ field: "v", direction: "asc" }]);
+    await g.clock.run(1000);
+    g.grid.toggleGroup(g.shown()[0]!);
+    await g.clock.run(1000);
+    g.grid.setCellRanges(range("r4", "r12"));
+    for (const [rowId, value, previousValue] of [
+      ["r12", 121, 120],
+      ["r10", 145, 100],
+    ] as const) {
+      g.server.rows = g.server.rows.map((r) => (r.id === rowId ? { ...r, v: value } : r));
+      g.server.emit([{ kind: "cell-update", rowId, field: "v", value, previousValue }]);
+      await g.clock.run(3000);
+      expect(g.grid.getSnapshot().cellRanges).toEqual(range("r4", "r12"));
+    }
+    expect(g.shown().indexOf("r10")).toBeGreaterThan(g.shown().indexOf("r12"));
+  });
+
+  it("a corner that is kept on top ends it at once, a row between them leaves it", async () => {
+    for (const [rowId, isOver] of [
+      ["r10", true],
+      ["r9", false],
+    ] as const) {
+      const g = await open(rows, {}, { keepOnTop: keepOnTop() });
+      g.grid.setCellRanges(range("r8", "r10"));
+      g.grid.keepOnTop!([rowId]);
+      expect(g.grid.getSnapshot().cellRanges).toEqual(isOver ? [] : range("r8", "r10"));
+    }
+  });
+
+  it("lines of a row: new ones in between end it, new values leave it", async () => {
+    for (const count of [3, 8]) {
+      const members = rows.slice(0, 40).map((r, i) => ({ ...r, childCount: i === 2 ? 3 : 0 }));
+      const g = await open(members, { lines: true }, { childRows: childRows() });
+      g.server.opened.add("r2");
+      g.grid.toggleChildren("r2");
+      await g.clock.run(1000);
+      const lines = g.shown().filter((id) => id.includes("/"));
+      expect(lines).toHaveLength(3);
+      g.grid.setCellRanges(range(lines[0]!, "r3"));
+      const previousRow = g.server.rows[2]!;
+      const row = { ...previousRow, childCount: count, lineValue: 7 };
+      g.server.rows = g.server.rows.map((r) => (r.id === "r2" ? row : r));
+      g.server.emit([{ kind: "row-update", rowId: "r2", row, previousRow }]);
+      await g.clock.run(3000);
+      expect(g.shown().filter((id) => id.includes("/"))).toHaveLength(count);
+      expect(g.grid.getSnapshot().cellRanges).toEqual(count === 3 ? range(lines[0]!, "r3") : []);
+    }
+  });
+
+  it("lines of a row that was picked count, also when other rows of the range were never loaded", async () => {
+    const g = await withGaps({ childRows: childRows() });
+    await g.scroll(0);
+    expect(g.left()).toEqual(range("r1", "r2010"));
+    const previousRow = g.server.rows[2]!;
+    const row = { ...previousRow, childCount: 5 };
+    g.server.rows = g.server.rows.map((r) => (r.id === "r2" ? row : r));
+    g.server.emit([{ kind: "row-update", rowId: "r2", row, previousRow }]);
+    await g.clock.run(3000);
+    expect(g.shown().filter((id) => id.includes("/"))).toHaveLength(5);
+    expect(g.left()).toEqual([]);
+  });
+
+  it.each(EVERYWHERE)(
+    "random changes, %s, %s: it never has a row that nobody picked",
+    async (mode, list) => {
+      let [ended, stayed] = [0, 0];
+      for (let seed = 1; seed <= 60; seed += 1) {
+        const rand = prng(seed);
+        const int = (n: number) => Math.floor(rand() * n);
+        const g = await changing(mode, list === "grouped");
+        Object.defineProperty(g.net, "ms", { get: () => 20 + int(400) });
+        const inList = () =>
+          g.server.rows
+            .filter(({ region }) => list === "flat" || region === "R0")
+            .map(({ id }) => id);
+        const between = () => {
+          const [from, to] = [inList().indexOf("r4"), inList().indexOf("r12")];
+          return from < 0 || to < from ? undefined : inList().slice(from, to + 1);
+        };
+        const picked = new Set(between());
+        for (let step = 0; step < 4 && g.left()?.length; step += 1) {
+          const any = () => g.server.rows[int(30)]!.id;
+          const isCorner = (id: string) => id === "r4" || id === "r12";
+          const id = any();
+          const after = any();
+          const kind = int(4);
+          const touchesCorner = isCorner(id) && kind < 3;
+          if (kind < 2 && id !== after) await g.change(moved(id, after));
+          else if (kind === 2 && !isCorner(id)) await g.change((all) => without(all, id));
+          else if (kind === 3) {
+            const name = `y${step}`;
+            await g.change((all) =>
+              inserted(1, after)(all).map((r) => (r.id === "x0" ? { ...r, id: name } : r)),
+            );
+          }
+          const now = between();
+          const isGood = now?.every((each) => picked.has(each)) === true;
+          const isLeft = g.left()!.length > 0;
+          if (!isGood) expect([seed, step, isLeft]).toEqual([seed, step, false]);
+          else if (!touchesCorner) expect([seed, step, isLeft]).toEqual([seed, step, true]);
+          if (isLeft) stayed += 1;
+          else ended += 1;
+        }
+      }
+      expect(Math.min(ended, stayed)).toBeGreaterThan(10);
+    },
+  );
 
   it("a range of one row cannot stretch: it goes with its row", async () => {
     const g = await changing("live", true, range("r4", "r4"));
@@ -386,52 +623,66 @@ describe("T-EX-30 what a cell range is judged by", () => {
     expect(g.grid.getSnapshot().cellRanges).toEqual([]);
   });
 
-  it("a field that is only summed moves no corner, also when a row between them leaves", () => {
-    const over = (reason: string): boolean => {
-      let [structure, last, isOver] = [1, 10, false];
-      const corners = createRangeCorners<Item>({
-        range: () => range("r1", "r9")[0],
-        placeOf: (rowId) => ({ scope: "", at: rowId === "r1" ? 1 : last, isReady: true }),
-        indexOf: () => undefined,
-        structure: () => structure,
-        named: () => reason,
-        isDragged: () => false,
-        end: () => (isOver = true),
-      });
+  it("polled: a corner that joins the group of the other one ends it, with picked rows only", async () => {
+    const g = await inGroups();
+    g.grid.setCellRanges(range("r3", "r7"));
+    g.server.rows = g.server.rows.map((r) => (r.id === "r3" ? { ...r, region: "R1" } : r));
+    g.grid.refresh();
+    await g.clock.run(3000);
+    const from = g.shown().indexOf("r3");
+    expect(g.shown().slice(from, from + 3)).toEqual(["r3", "r4", "r7"]);
+    expect(g.grid.getSnapshot().cellRanges).toEqual([]);
+  });
+
+  /** The rows r1 to r9 in one list; `ids` is what it has now. */
+  const alone = (reason: string) => {
+    const state = { structure: 1, ids: Array.from({ length: 9 }, (_, i) => `r${i + 1}`), ended: 0 };
+    let picked: ReturnType<typeof range>[number] | undefined;
+    const rowsIn = vi.fn((first: number, last: number) => ({
+      rows: state.ids
+        .slice(first, last + 1)
+        .map((rowId) => ({ rowId, parentId: undefined, isReady: true })),
+      under: 0,
+    }));
+    const corners = createRangeCorners<Item>({
+      range: () => picked,
+      rowsIn,
+      indexOf: (rowId) => (state.ids.includes(rowId) ? state.ids.indexOf(rowId) : undefined),
+      groupOf: () => undefined,
+      structure: () => state.structure,
+      named: () => reason,
+      end: () => (state.ended += 1),
+    });
+    const pick = () => {
+      picked = range("r1", "r9")[0]!;
       corners.set();
-      corners.note({ kind: "cell-update", rowId: "r9", field: "v", value: 1, previousValue: 0 });
-      [structure, last] = [2, 9];
-      corners.check();
-      return isOver;
+      rowsIn.mockClear();
     };
-    expect(over("v (aggregations)")).toBe(false);
-    expect(over("v (sort)")).toBe(true);
+    return { state, corners, rowsIn, pick };
+  };
+
+  it("a field that is only summed moves no corner", () => {
+    for (const reason of ["v (aggregations)", "v (sort)"]) {
+      const { state, corners, pick } = alone(reason);
+      pick();
+      corners.note({ kind: "cell-update", rowId: "r9", field: "v", value: 1, previousValue: 0 });
+      state.ids = ["r1", "r2", "r3", "r9", "r4", "r5", "r6", "r7", "r8"];
+      state.structure = 2;
+      corners.check();
+      expect(state.ended).toBe(reason === "v (sort)" ? 1 : 0);
+    }
   });
 
   it("nothing is looked up for a publication with the same rows, nor without a range", () => {
-    let structure = 1;
-    let picked: ReturnType<typeof range>[number] | undefined;
-    const placeOf = vi.fn((rowId: string) => ({ scope: "", at: rowId.length, isReady: true }));
-    const corners = createRangeCorners<Item>({
-      range: () => picked,
-      placeOf,
-      indexOf: () => undefined,
-      structure: () => structure,
-      named: () => "row-move",
-      isDragged: () => false,
-      end: () => {},
-    });
-    structure = 2;
+    const { state, corners, rowsIn, pick } = alone("row-move");
+    state.structure = 2;
     corners.check();
-    expect(placeOf).not.toHaveBeenCalled();
-    picked = range("r1", "r10")[0]!;
-    corners.set();
-    placeOf.mockClear();
+    pick();
     corners.check();
-    expect(placeOf).not.toHaveBeenCalled();
-    structure = 3;
+    expect(rowsIn).not.toHaveBeenCalled();
+    state.structure = 3;
     corners.check();
-    expect(placeOf).toHaveBeenCalledTimes(2);
+    expect(rowsIn).toHaveBeenCalledTimes(1);
   });
 });
 

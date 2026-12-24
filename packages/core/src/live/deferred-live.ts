@@ -326,11 +326,15 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     before.since ??= after.since;
     return before;
   };
-  /** The list on screen is about to become another one: moves what waits to `taken`. */
-  const take = (): Waiting<TRow> => {
+  /**
+   * The list on screen is about to become another one: moves what waits to `taken`. `isRead`: by reading it
+   * again, and that has to tell a cell range which rows may have moved.
+   */
+  const take = (isRead = true): Waiting<TRow> => {
     noteValues();
-    // A cell range ends when one of them moves a corner, also when the rows are read again for it.
-    for (const { patch } of [...waiting.values.values(), ...waiting.log]) deps.corners.note(patch);
+    for (const { patch } of isRead ? [...waiting.values.values(), ...waiting.log] : []) {
+      deps.corners.note(patch);
+    }
     for (const block of viewBlocks()) if (block.state === "ready") exact.add(block);
     taken = taken ? join(taken, waiting) : waiting;
     waiting = nothing();
@@ -824,7 +828,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       bandsHeld ||
       (grouped ? all.some(({ patch }) => patch.kind !== "group-update") : !certain);
     movers = moved;
-    const { since, reread: wanted } = take();
+    const { since, reread: wanted } = take(again);
     // Pages on their way, or waiting for each other, are of the list of before.
     fetch.askAgain();
     if (inPlace || !again) {

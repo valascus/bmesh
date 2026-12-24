@@ -61,10 +61,12 @@ export interface LiveControllerDeps<TRow> {
   /** A value patch changed a loaded row. */
   readonly rowPatched?: ((rowId: string, row: TRow) => void) | undefined;
   /**
-   * A cell range goes by where its corners are: `note` hears what may move a row, `hold` comes before a
-   * change in place.
+   * A cell range ends when other rows are between its corners: `note` hears of a change before it is made,
+   * `check` comes after changes in place.
    */
-  readonly corners?: { note(patch: LivePatch<TRow>): void; hold(): void } | undefined;
+  readonly corners?:
+    | { note(patch: LivePatch<TRow>): void; check(isInPlace: true): void }
+    | undefined;
   /** Applies a `group-update`; false when the group is not loaded. */
   updateGroup(patch: Extract<LivePatch<TRow>, { kind: "group-update" }>): boolean;
   /**
@@ -147,7 +149,10 @@ export const createLiveController = <TRow>(
   let isMoved = false;
   /** Shows what a push changed in one step: the view goes by what was on screen before all of it (INV-24). */
   const publishMoved = (): void => {
-    if (isMoved) projection.republish();
+    if (isMoved) {
+      deps.corners?.check(true);
+      projection.republish();
+    }
     isMoved = false;
   };
   const applyPatchToCache = (patch: LivePatch<TRow>): void => {
@@ -193,7 +198,6 @@ export const createLiveController = <TRow>(
     if (isGrouped || isValue) return;
 
     // Structural patches.
-    deps.corners?.hold();
     deps.corners?.note(patch);
     const result = fetch.applyStructural(patch);
     deps.notePatch(patch);

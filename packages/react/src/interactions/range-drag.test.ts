@@ -86,12 +86,13 @@ afterEach(() => {
 describe("a drag at the edge", () => {
   it("T-EX-30 the grid knows of the drag, however it ends: no change of the rows takes its range", () => {
     const g = setup();
+    const told: boolean[] = [];
+    g.api._dragRange = (isDragged) => void told.push(isDragged);
     for (const end of ["pointerup", "pointercancel"]) {
       g.press("r2", 300, 180);
-      expect(g.api._isRangeDragged).toBe(true);
       g.send(end, 300, 180);
-      expect(g.api._isRangeDragged).toBe(false);
     }
+    expect(told).toEqual([true, false, true, false]);
   });
 
   it("T-EX-09 past the edge the rows go by at 20 a second and no faster, and the range grows", () => {

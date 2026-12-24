@@ -106,14 +106,12 @@ a longer range could not be copied.
 The range is cleared by a change of the query, `refresh({ mode: "reset" })`, `setAdapter()`, and a group that opens or
 closes. It is cleared as well when the row or the column of a corner goes away.
 
-When the rows change (live data, a plain refresh, an `applyPending()`), it goes by where the rows of its corners are
-then, compared with before:
+When the rows change (live data, a plain refresh, an `applyPending()`), a copy must not take a row that nobody picked:
 
-- It ends when a live change, or the user's own save, moved the row of a corner; when that row is in another group;
-  and when the corners are further apart by more than one row. So a copy never takes a block of rows that nobody
-  picked.
-- It stays when only values change, when rows between the corners leave, when a single row comes in between, and when
-  rows above or below it change: it moves with its rows.
+- It ends when a row that was not picked is between its corners, even a single one; when a corner is in another group;
+  when the corners swapped order; and when a live change, or the user's own save, moved a corner past a picked row.
+- It stays when only values change, when picked rows leave, when rows above or below it come, go or move, and when the
+  same rows are read again.
 
 With `deferredLive()` nothing ends it before `applyPending()`, which goes by the same rule. While the user drags, the
 drag goes on. A range within one row goes with its row. A scroll does not clear a range: the rows of its corners stay
