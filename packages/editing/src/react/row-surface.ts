@@ -136,7 +136,8 @@ export const createRowSurface = <TRow>(
     if (!isMoving) session._acted();
     const row = grid.contains(element) && element.closest("[data-bmesh-row-id]");
     const rowId = row && row.getAttribute("data-bmesh-row-id");
-    if (!rowId || row !== rowOf(rowId) || !session.isOpen(rowId)) return;
+    // Most moves of the focus are in closed rows: the page is searched for open ones only.
+    if (!rowId || !session.isOpen(rowId) || row !== rowOf(rowId)) return;
     const columnId =
       element.closest("[data-bmesh-column-id]")?.getAttribute("data-bmesh-column-id") ?? undefined;
     if (element.closest("[data-bmesh-editor]")) {
