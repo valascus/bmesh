@@ -46,7 +46,7 @@ const resolved: ResolvedInteractionOptions<Row> = resolveInteractionOptions(inte
 `isRowSelectable: (row) => false` locks a row out: no click, no key and no checkbox changes it. A
 select-all, a ticked group and a range over it still take it, because the server decides which rows those
 are; filter the query to keep such rows out. The checkboxes are a column of their own, see
-[Checkbox column](../selection-v2/#checkbox-column).
+[Checkbox column](../selection/#checkbox-column).
 
 ### Locked rows
 

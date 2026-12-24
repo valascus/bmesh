@@ -70,7 +70,7 @@ import type {
   CustomRendererRegistry,
   FooterRenderContext,
 } from "../types/bmesh-props";
-import type { AnnouncementKind } from "../types/v2-contracts";
+import type { AnnouncementKind } from "../types/shell-contracts";
 import { Header as HeaderRow } from "./header";
 import { createScrollXController, ScrollXProvider } from "./horizontal-window";
 import { PinnedRowPanel, type PinnedRowView } from "./pinned-row-panel";

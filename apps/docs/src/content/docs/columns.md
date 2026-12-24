@@ -134,6 +134,10 @@ neighbour. The grid's live region says what happened.
 The sort and group functions take a field; the others take the id of the column. The options of
 `cycleColumnSort` are `CycleColumnSortOptions`.
 
+Without React, or with a sort that you keep yourself, `cycleSort({ sort, field, multi })` of `@bmesh/core`
+(`SortCycleOptions`) gives the list of sorts after the same step: ascending, descending, none. `undefined`
+means that no sort is left.
+
 ## Column filters
 
 A column filter is a `ColumnFilterModel`: an operator with a `value`, a pair of values for `between`,
@@ -162,6 +166,10 @@ For a filter control of your own, the slot `renderColumnFilterControl` gets a `C
 `column`, `label`, `model`, `operators` (those the adapter and the column allow) and `setModel(model)`, which
 waits a moment before it asks, as is right for typing. `useColumnFilter(api, column)` gives the same outside of
 a slot. `column` is a `NormalizedColumn` of `api.getSnapshot().columnLayout`.
+
+A control that does not use these can ask for the same list:
+`getColumnFilterOperators({ column, capabilities })` of `@bmesh/core` (`GetColumnFilterOperatorsInput`). The
+list is empty when the column cannot be filtered.
 
 `formatChipLabel({ column, model, formatContext, messages })` (`FormatChipLabelInput`) writes a filter as one
 line, such as "Amount Greater than 100", for a chip of your own.

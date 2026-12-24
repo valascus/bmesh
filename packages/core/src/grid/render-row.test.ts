@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GroupRow } from "../grouping/group-rows";
-import {
-  computeRenderRowMetrics,
-  flattenRenderRows,
-  insertDetailRows,
-  type RenderRow,
-} from "./render-row";
+import { computeRenderRowMetrics, insertDetailRows, type RenderRow } from "./render-row";
 
 interface Row {
   id: string;
@@ -23,83 +18,6 @@ const group = (overrides?: Partial<GroupRow<Row>>): GroupRow<Row> => ({
   aggregations: {},
   children: { kind: "rows", rows: [{ id: "a", status: "break" }] },
   ...overrides,
-});
-
-describe("flattenRenderRows", () => {
-  it("renders collapsed groups only", () => {
-    const groups = [group()];
-
-    expect(flattenRenderRows({ groups, expanded: new Set(), getRowId: (row) => row.id })).toEqual([
-      {
-        kind: "group",
-        rowId: 'group:status:string:"break"',
-        group: groups[0],
-        expanded: false,
-      },
-    ]);
-  });
-
-  it("renders inline leaf rows when a group is expanded", () => {
-    const groups = [group()];
-
-    expect(
-      flattenRenderRows({
-        groups,
-        expanded: new Set(['group:status:string:"break"']),
-        getRowId: (row) => row.id,
-      }),
-    ).toEqual([
-      {
-        kind: "group",
-        rowId: 'group:status:string:"break"',
-        group: groups[0],
-        expanded: true,
-      },
-      // Grouped leaf rows carry treegrid hierarchy metadata (depth + position within the group).
-      {
-        kind: "data",
-        rowId: "a",
-        row: { id: "a", status: "break" },
-        level: 1,
-        posInSet: 1,
-        setSize: 1,
-      },
-    ]);
-  });
-
-  it("renders nested inline groups when each ancestor is expanded", () => {
-    const child = group({
-      id: 'group:status:string:"break"|status:string:"paused"',
-      level: 1,
-      key: "paused",
-      path: [
-        { field: "status", key: "break" },
-        { field: "status", key: "paused" },
-      ],
-    });
-    const groups = [group({ children: { kind: "groups", groups: [child] } })];
-
-    expect(
-      flattenRenderRows({
-        groups,
-        expanded: new Set(['group:status:string:"break"']),
-        getRowId: (row) => row.id,
-      }).map((row) => row.rowId),
-    ).toEqual([
-      'group:status:string:"break"',
-      'group:status:string:"break"|status:string:"paused"',
-    ]);
-  });
-
-  it("wraps flat rows as data render rows", () => {
-    expect(
-      flattenRenderRows({
-        rows: [{ id: "a", status: "break" }],
-        expanded: new Set(),
-        getRowId: (row) => row.id,
-      }),
-    ).toEqual([{ kind: "data", rowId: "a", row: { id: "a", status: "break" } }]);
-  });
 });
 
 describe("insertDetailRows", () => {
@@ -126,11 +44,22 @@ describe("insertDetailRows", () => {
 
   it("inserts detail rows after grouped inline leaf data rows only", () => {
     const groups = [group()];
-    const rows = flattenRenderRows({
-      groups,
-      expanded: new Set(['group:status:string:"break"']),
-      getRowId: (row) => row.id,
-    });
+    const rows = [
+      {
+        kind: "group" as const,
+        rowId: 'group:status:string:"break"',
+        group: groups[0]!,
+        expanded: true,
+      },
+      {
+        kind: "data" as const,
+        rowId: "a",
+        row: { id: "a", status: "break" },
+        level: 1,
+        posInSet: 1,
+        setSize: 1,
+      },
+    ] satisfies RenderRow<Row>[];
 
     expect(insertDetailRows(rows, new Set(["a", 'group:status:string:"break"']))).toEqual([
       {

@@ -127,7 +127,7 @@
       },
       "source": "browser-bmesh-mount.json mountMs[flat 100k]: performance.measure from useGridApi construction to the first painted rows, production React, 1440x900, 4x throttle, median of 5 runs (this value: median of 5 such medians, 145.2 156.5 176.1 187.1 221.6)",
       "flags": ["provisional-laptop-reference-recalibrate-on-first-ci-median"],
-      "notes": "Re-measured at a5384ab (council v2-budgets r2, R2-2). PROVISIONAL: laptop number, run-to-run spread 145 to 222 ms. The regression gate is this value x 1.15; the absolute 60 ms limit does not gate until the lock rule runs (master plan 10.2 PF-MOUNT). The same formula is re-applied to the first CI (ubuntu-latest) median, in either direction."
+      "notes": "Re-measured at a5384ab (council budgets r2, R2-2). PROVISIONAL: laptop number, run-to-run spread 145 to 222 ms. The regression gate is this value x 1.15; the absolute 60 ms limit does not gate until the lock rule runs (master plan 10.2 PF-MOUNT). The same formula is re-applied to the first CI (ubuntu-latest) median, in either direction."
     },
     "PF-MEM": {
       "status": "measured",

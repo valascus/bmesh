@@ -92,7 +92,7 @@ const waitFor = async (predicate: () => boolean, timeoutMs = 20_000): Promise<nu
 
 declare const __PERF_REACT__: "production" | "profiling";
 
-/** `performance.mark` names of the mount measure (phase v2-02 §4: "per grid, visible rows,
+/** `performance.mark` names of the mount measure (phase P2 §4: "per grid, visible rows,
  * production build, marks"). The host marks START when it constructs the grid api. */
 export const MOUNT_START_MARK = "bmesh:mount:start";
 const MOUNT_COMMIT_MARK = "bmesh:mount:first-rows-commit";

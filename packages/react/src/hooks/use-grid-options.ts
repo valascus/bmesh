@@ -4,7 +4,7 @@
  */
 import { useSyncExternalStore } from "react";
 import type { GridApi } from "@bmesh/core";
-import type { GridPart } from "../types/v2-contracts";
+import type { GridPart } from "../types/shell-contracts";
 import { gridOptionsOf } from "./grid-options";
 
 const useChannelValue = <TRow, T>(api: GridApi<TRow>, read: () => T): T =>

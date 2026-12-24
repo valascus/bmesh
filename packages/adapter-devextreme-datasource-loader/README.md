@@ -16,7 +16,7 @@ Depends on `@bmesh/core` + `@bmesh/adapter-kit` types only; never `@bmesh/react`
 > `@bmesh/adapter-devextreme`. It was renamed to
 > `@bmesh/adapter-devextreme-datasource-loader` to make the loadOptions-over-HTTP
 > wire model explicit; the OData flavor (`@bmesh/adapter-devextreme-odata`) is
-> deferred to v2 and ships no stub. Update your import specifier accordingly.
+> deferred to a later version and ships no stub. Update your import specifier accordingly.
 
 ## Install
 

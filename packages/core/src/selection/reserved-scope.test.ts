@@ -1,4 +1,4 @@
-/** Council v2-budgets r9, Y2: `search` and `params` of a selection's scope are refused, never widened. */
+/** Council budgets r9, Y2: `search` and `params` of a selection's scope are refused, never widened. */
 import { describe, expect, it } from "vitest";
 import { open } from "../fetch/soak.harness";
 import { querySurface } from "../query/query-surface";

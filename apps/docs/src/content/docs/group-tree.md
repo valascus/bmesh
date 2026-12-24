@@ -1,6 +1,6 @@
 ---
 title: Group tree
-summary: The pure group tree behind v2 grouping — paged group nodes, per-level expansion with O(1) expand-all, group-update patches and the slot index space.
+summary: The pure group tree behind grouping — paged group nodes, per-level expansion with O(1) expand-all, group-update patches and the slot index space.
 group: reference
 order: 34
 ---
@@ -105,7 +105,7 @@ const renderGroupRow = (group: GroupRowRenderContext<Row>) => (
 
 Pass a stable function: a new one repaints every group row. Call `columnCells` while the renderer
 runs, not from a component it returns. The
-[checkbox column](../selection-v2/#checkbox-column) puts the checkbox into the empty `<span>` and keeps its
+[checkbox column](../selection/#checkbox-column) puts the checkbox into the empty `<span>` and keeps its
 state, which changes without a render of the group row; a grid without that column shows nothing there.
 
 An adapter that pushes patches (`LivePatch`) can send a `group-update` with new counts, aggregates or

@@ -1,6 +1,6 @@
 ---
-title: v2 query contract
-summary: Reference for the v2 adapter contract types. What a grid can send to an adapter.
+title: Query contract
+summary: Reference for the adapter contract types. What a grid can send to an adapter.
 group: reference
 order: 32
 ---

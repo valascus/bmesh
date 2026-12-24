@@ -1,6 +1,6 @@
 # Design token contract
 
-`@bmesh/themes` exposes CSS custom properties as the public theming contract. Token names are stable from v1 onward and may only change additively. The concrete colors in bundled themes are examples, not public API.
+`@bmesh/themes` exposes CSS custom properties as the public theming contract. Token names are stable from the first version onward and may only change additively. The concrete colors in bundled themes are examples, not public API.
 
 ## Selector convention
 

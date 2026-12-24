@@ -69,7 +69,7 @@ export interface ColumnBase<TRow> extends ColumnValueModel<TRow> {
   pinned?: "start" | "end";
   valueGetter?: ValueGetter<TRow>;
   filterOperators?: readonly Operator[];
-  /** DEV-only: a one-time console.warn fires when this column's filter value is serialized. No redaction in v1. */
+  /** DEV-only: a one-time console.warn fires when this column's filter value is serialized. No redaction yet. */
   sensitive?: boolean;
 }
 

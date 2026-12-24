@@ -12,7 +12,7 @@ export type BMeshMessageValue = string | CldrVariantRecord;
 
 export type BMeshMessages = Readonly<Record<string, BMeshMessageValue>>;
 
-/** The messages that the grid itself uses: all that a grid without the other packages bundles. */
+/** @internal The messages that the grid itself uses: all that a grid without the other packages bundles. */
 export const gridMessages = {
   // Live-region announcements (react: live-announcements.ts).
   "grid.loading": "Loading rows",
@@ -435,7 +435,9 @@ export const defaultMessages: typeof gridMessages &
   rowEditingMessages,
 );
 
+/** @internal The keys of {@link gridMessages}. */
 export type GridMessageKey = keyof typeof gridMessages;
+/** @internal The keys of {@link shellMessages}. */
 export type ShellMessageKey = keyof typeof shellMessages;
 export type TotalsMessageKey = keyof typeof totalsMessages;
 export type SelectionMessageKey = keyof typeof selectionMessages;

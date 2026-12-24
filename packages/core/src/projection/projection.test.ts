@@ -6,7 +6,6 @@ import type { BlockCacheView, GroupedRows } from "../grid/internal/seams";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import {
   computeRenderRowMetrics,
-  flattenRenderRows,
   getRenderRowId,
   insertDetailRows,
   type RenderRow,
@@ -76,7 +75,7 @@ const oracle = (
   const h = heightOf(measured);
   const flatten = (rows: readonly Row[]) =>
     insertDetailRows(
-      flattenRenderRows({ rows, expanded: new Set(), getRowId: (r: Row) => r.id }),
+      rows.map((row): RenderRow<Row> => ({ kind: "data", rowId: row.id, row })),
       new Set(expandedDetail),
     );
   const loadedIds = new Set(cache.blocks(KEY).flatMap((block) => block.ids));

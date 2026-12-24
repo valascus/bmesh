@@ -86,7 +86,7 @@ export interface RoundFiles {
   "browser-finance-split-grouped.json"?: Json;
   "browser-editing.json"?: Json;
   "scroll-trace.json"?: Json;
-  /** The page with a pinned column, over a floor of its own (council v2-budgets r8, Z4). */
+  /** The page with a pinned column, over a floor of its own (council budgets r8, Z4). */
   "scroll-trace-pinned.json"?: Json;
 }
 export const ROUND_FILES = [

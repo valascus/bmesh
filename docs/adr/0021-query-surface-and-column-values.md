@@ -1,6 +1,6 @@
 # Query surface: search, filter slots, computed columns, and the values of a column
 
-Status: Accepted (2026-12-23, phase v2-07). Amends ADR-0008 (computed columns) and ADR-0009 (sorting and filtering by field values). Source: the v2 plan D-16, D-17, D-23, D-24, D-29, §7.10, §7.11, §7.15, D-P7-a1 to a17. The output of values (copy and export) is built in phase v2-08, stream d.
+Status: Accepted (2026-12-23, phase P7). Amends ADR-0008 (computed columns) and ADR-0009 (sorting and filtering by field values). Source: the master plan D-16, D-17, D-23, D-24, D-29, §7.10, §7.11, §7.15, D-P7-a1 to a17. The output of values (copy and export) is built in phase P8, stream d.
 
 The first grid had one filter. A quick filter of the page, the filter of a column, the limits of a user's role and a search all had to be put together by the app, and taken apart again when one of them changed. Whoever forgot one showed rows that should not be there. And a cell that was drawn by the app sorted, searched and exported by the raw field, not by the figure in it.
 
@@ -26,7 +26,7 @@ The first grid had one filter. A quick filter of the page, the filter of a colum
 
 ### It is an option
 
-`querySurface()` turns on search, slots, params and computed columns. Without it their methods return an error that names the option, and a grid does not carry the code (council v2-budgets r4).
+`querySurface()` turns on search, slots, params and computed columns. Without it their methods return an error that names the option, and a grid does not carry the code (council budgets r4).
 
 ## Rejected
 

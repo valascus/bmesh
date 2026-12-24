@@ -1,5 +1,5 @@
 /**
- * Live controller (phase v2-01 stream d). Owns the adapter subscription, the patch queue, the
+ * Live controller (phase P1 stream d). Owns the adapter subscription, the patch queue, the
  * per-cell `lastChange` ledger and `applyPatchToCache`. Every other region it touches is reached
  * through a narrow dependency: the loaded rows (`fetch`), the projection (`projection`), the rows
  * kept outside the cache (`notePatch`) and the store notifications (`store`).

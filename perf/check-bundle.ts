@@ -1,5 +1,5 @@
 /**
- * Whole-dist bundle report (R-NFR-07). REPORT ONLY since 2026-12-21 (council v2-budgets r2): gzip
+ * Whole-dist bundle report (R-NFR-07). REPORT ONLY since 2026-12-21 (council budgets r2): gzip
  * size of the `@bmesh/core` and `@bmesh/react` dist entry points (the entry file plus every chunk it
  * statically imports), unminified and with every export alive, against the legacy "P0 + 15% / + 10%"
  * limits. It prices code a consumer never ships, so it no longer gates and always exits 0. The

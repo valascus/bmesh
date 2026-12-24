@@ -149,7 +149,7 @@ export const queryKeyOf = <TRow>(
 
 /**
  * The canonical query key: a stable, structural, order-normalised string of a {@link Query}
- * WITHOUT `range` (master plan §2 "Canonical Query Key", §7.11; phase v2-01 §5 items 1 and 2).
+ * WITHOUT `range` (master plan §2 "Canonical Query Key", §7.11; phase P1 §5 items 1 and 2).
  * It is pure: equal queries give equal keys, and queries that differ only in an order-free part
  * give the same key.
  *
@@ -181,7 +181,7 @@ export const canonicalQueryKey = <TRow>(
 
 /**
  * The key of a row block: the `"groups"` key when the grid is grouped and the `"rows"` key
- * otherwise (phase v2-01 §5 item 2). A flat grid's row key never contains aggregations, so
+ * otherwise (phase P1 §5 item 2). A flat grid's row key never contains aggregations, so
  * `setAggregations` on a flat grid causes no row fetch.
  */
 export const rowBlockKey = <TRow>(

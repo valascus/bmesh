@@ -49,7 +49,7 @@ import {
  * Default null placement for sort clauses without `nulls` (master plan §8.1.4, D-23):
  * - `"nulls-last"` (default): null, undefined and "" last in both directions;
  * - `"nulls-first"`: first in both directions;
- * - `"nulls-last-asc"` (legacy v1): last ascending, first descending. The adapter then declares
+ * - `"nulls-last-asc"` (legacy): last ascending, first descending. The adapter then declares
  *   `sorting.nulls: "db-default"`, so the grid never claims always-last (INV-23).
  * `SortClause.nulls` always wins over the policy (except under the legacy policy).
  */

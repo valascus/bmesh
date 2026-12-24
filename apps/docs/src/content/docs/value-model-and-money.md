@@ -5,7 +5,7 @@ group: reference
 order: 36
 ---
 
-`@bmesh/core` ships two pure modules for the v2 query surface (master plan §7.10, §7.15, D-23, D-24):
+`@bmesh/core` ships two pure modules for the query surface (master plan §7.10, §7.15, D-23, D-24):
 exact money helpers and the column value model. The in-memory adapter uses both.
 
 ## Money: never a float
@@ -125,7 +125,7 @@ aggregates exactly, and numbers by their shortest text. A value that cannot be r
 
 - **Sort.** Null, undefined and `""` sort last in both directions; `SortClause.nulls: "first"` is
   honoured; ties break by row id. It declares `capabilities.sorting.nulls: "last"`. The
-  `nullSortPolicy` option (`NullSortPolicy`) keeps the legacy `"nulls-last-asc"` (v1) behaviour,
+  `nullSortPolicy` option (`NullSortPolicy`) keeps the legacy `"nulls-last-asc"` behaviour,
   in which case the adapter declares `"db-default"`.
 - **Value model.** Sort, filter, search and CSV export use the resolved roles. A derived column is
   sortable or filterable by its id when it declares `sortValue` or `filterValue`.

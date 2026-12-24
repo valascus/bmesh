@@ -1,5 +1,5 @@
 /**
- * Group tree controller (phase v2-04 stream a2): binds the pure `group-tree.ts` to one grid.
+ * Group tree controller (phase P4 stream a2): binds the pure `group-tree.ts` to one grid.
  *
  * Owns the tree instance, the expansion state behind the public group ids, and the render rows of
  * the grouped index space. It never fetches: `fetch/group-fetch.ts` reads `tree()` and feeds

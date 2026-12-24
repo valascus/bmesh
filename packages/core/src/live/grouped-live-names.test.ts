@@ -25,7 +25,7 @@ const columns = [
   { id: "area", field: "region", type: "string" },
   { id: "total", field: "amount", type: "number" },
   { id: "note", field: "note", type: "string" },
-  // As the headers sort since v2 (T-CP-36): by the key that the server knows.
+  // As the headers sort (T-CP-36): by the key that the server knows.
   {
     id: "size",
     type: "custom",

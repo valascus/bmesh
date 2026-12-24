@@ -1,5 +1,5 @@
 /**
- * Row composer (phase v2-02 §3, D-5). Writes a row's interaction state to its DOM without a React
+ * Row composer (phase P2 §3, D-5). Writes a row's interaction state to its DOM without a React
  * render: `aria-selected`, `aria-current` (open row), `aria-rowindex` (INV-18), the selected /
  * open / highlight / banded classes on the row, and the focused and range classes and attributes on
  * its cells. Every class and attribute it writes is owned and cleared by `dispose`, so a row element

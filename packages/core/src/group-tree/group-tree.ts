@@ -1,5 +1,5 @@
 // Pure group tree and index space (master plan §7.2, D-9, D-25, INV-16, INV-18, INV-19, INV-24;
-// phase v2-04 stream a1).
+// phase P4 stream a1).
 //
 // Framework-free: no timers, no adapter calls. The fetch policy (stream a2) asks `windowDemand`
 // which blocks a window needs, requests them, and feeds the responses back through

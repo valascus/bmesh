@@ -38,7 +38,7 @@ If the superpowers workflow is available, use `executing-plans` to implement thi
 - `CONTEXT.md`
 - `docs/adr/0001-headless-core-with-framework-shells.md`
 - `docs/adr/0005-structural-css-with-separate-themes-package.md`
-- `docs/adr/0007-v1-finance-readiness-and-deferred-features.md`
+- `docs/adr/0007-finance-readiness-and-deferred-features.md`
 - `docs/plans/INDEX.md`
 
 ## Packages And Apps

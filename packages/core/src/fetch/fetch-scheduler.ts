@@ -1,5 +1,5 @@
 /**
- * Fetch scheduler (phase v2-01 §1 `fetch/fetch-scheduler.ts`, stream b2; master plan §6.4(a)).
+ * Fetch scheduler (phase P1 §1 `fetch/fetch-scheduler.ts`, stream b2; master plan §6.4(a)).
  *
  * Owns the block cache of flat views (behind `BlockCacheView`), the in-flight requests, the plan
  * reason, the total tracking and the only `adapter.getRows` call site for rows (`request`, INV-1).
@@ -363,7 +363,7 @@ export const createFetchScheduler = <TRow>(
   let lastLeading: readonly number[] = [];
   /**
    * The place and the blocks of the last plan. A scroll that stays there while all of them are here
-   * and up to date has nothing to plan (council v2-budgets, X5). Any other cause for a plan forgets it.
+   * and up to date has nothing to plan (council budgets, X5). Any other cause for a plan forgets it.
    */
   let calm: { readonly spot: string; readonly blocks: readonly MaybeBlock[] } | undefined;
   // `api.retry()`: the next plan re-requests errored window blocks (D-P3-4: never automatic).
@@ -1133,7 +1133,7 @@ export const createFetchScheduler = <TRow>(
     return runs.length > 0;
   };
 
-  // ─── Grouped views (phase v2-04 a2): the window's group and row blocks ──────────
+  // ─── Grouped views (phase P4 a2): the window's group and row blocks ──────────
   let groupFetch: GroupFetch | undefined;
   const grouped = (): GroupFetch =>
     (groupFetch ??= createGroupFetch<TRow>({

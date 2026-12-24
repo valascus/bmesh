@@ -1,5 +1,5 @@
 /**
- * Phase v2-04 stream (a2): grouped views on the paged group tree (§7.2, §8.5; INV-3, INV-4, INV-15,
+ * Phase P4 stream (a2): grouped views on the paged group tree (§7.2, §8.5; INV-3, INV-4, INV-15,
  * INV-16, INV-19, INV-24; §9.4 E-32, E-41..E-46). Every scenario drives a real grid through the
  * fetch-determinism harness, so request counts are exact.
  */

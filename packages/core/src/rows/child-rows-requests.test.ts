@@ -1,5 +1,5 @@
 /**
- * Requests for child rows follow the rules of the blocks (phase v2-03 D-P3-10 to D-P3-29): one
+ * Requests for child rows follow the rules of the blocks (phase P3 D-P3-10 to D-P3-29): one
  * request path, one cap, nothing asked twice, nothing asked for what is not on display.
  */
 import { describe, expect, it, vi } from "vitest";

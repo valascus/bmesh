@@ -231,6 +231,9 @@ const totals = aggregateRows(
 ```
 
 A `group` of `getGroupChildren` names its place with `path`, a list of `GroupScopePart` (`field`, `key`).
+A server that answers only `getRows` can be asked the same: `buildGroupScopeFilter(filter, path)` adds the path
+to a filter, and `remainingGroupClauses(groupBy, level)` gives the grouping that is left below the level of the
+group.
 `GroupChildren` are the rows or groups under a group. In `exportRows`, `isSelectionRequest(request)` and
 `isAllFilteredRequest(request)` say which `scope` the request has; a selection is an `ExportSelectionPayload`,
 either the `rowIds`, or "all that match" without the `excludedRowIds`.

@@ -1,5 +1,5 @@
 /**
- * Column values (phase v2-01 stream d). Owns column normalisation, overlays, the column map,
+ * Column values (phase P1 stream d). Owns column normalisation, overlays, the column map,
  * column state and layout, the format context, locale/messages and the per-grid Intl formatter
  * cache. Nothing here touches the adapter's rows, so column-only changes never cause a fetch
  * (T-FD-01, T-FD-03, T-FD-12).

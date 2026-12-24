@@ -1,5 +1,5 @@
 /**
- * The `rowState` channel (phase v2-02 §2, D-5): per-row interaction state (selected, focused
+ * The `rowState` channel (phase P2 §2, D-5): per-row interaction state (selected, focused
  * column, range spans, highlights, open, editing, band) derived from the published snapshot.
  *
  * `createRowStateChannel` keeps one entry per SUBSCRIBED row and, on each snapshot, recomputes the

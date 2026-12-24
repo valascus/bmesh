@@ -88,7 +88,7 @@ export interface GridToolbarSelectionContext<TRow> {
   isAllMatching: boolean;
   /** A Shift-range is being read: the selection is about to change, and bulk actions wait. */
   resolving: boolean;
-  /** Reserved for the deferred aggregates-over-selection feature (ADR-0007). Always undefined in v1. */
+  /** Reserved for the deferred aggregates-over-selection feature (ADR-0007). Always undefined for now. */
   selectedAggregates?: undefined;
   clear: () => void;
 }

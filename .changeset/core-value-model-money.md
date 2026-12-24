@@ -2,7 +2,7 @@
 "@bmesh/core": minor
 ---
 
-Exact money helpers and the column value model (phase v2-07, D-20, D-23, D-24, INV-10).
+Exact money helpers and the column value model (D-20, D-23, D-24, INV-10).
 
 - New `parseDecimal`, `formatDecimal`, `formatMoney`, `currencyScale`, `sumByDimension`, `splitMoney` and friends: BigInt minor units, never `Number` arithmetic on the money path; GBP/EUR/USD 2 dp, JPY 0 dp, U+2212 minus, `–` for empty.
 - New column value model (`resolveColumnValues`, `createColumnValuesModel`, `searchableColumnIds`, `remoteColumnCapability`, `sortRowsByKeys`): `sortValue`, `filterValue`, `searchText`, `exportValue`, `copyValue` and `serverKey` with the §7.15 defaults.

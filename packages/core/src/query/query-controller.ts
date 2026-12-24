@@ -1,5 +1,5 @@
 /**
- * Query controller (phase v2-01 §1 `query/query-controller.ts`, stream b2; master plan §6.4(b)).
+ * Query controller (phase P1 §1 `query/query-controller.ts`, stream b2; master plan §6.4(b)).
  *
  * Owns the view query: the programmatic filter, the column filters, sort, groupBy and
  * aggregations, and the canonical row key. Only this module writes them.

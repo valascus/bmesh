@@ -1,5 +1,5 @@
 /**
- * `applyState`, `getState` and `getDefaultState` (phase v2-01 §1 `query/apply-state.ts`, b2).
+ * `applyState`, `getState` and `getDefaultState` (phase P1 §1 `query/apply-state.ts`, b2).
  *
  * `applyState` is an immediate change: it replaces the whole query state at once (a pending
  * debounced facet is committed with it, since `getState` reads the desired state) and produces at

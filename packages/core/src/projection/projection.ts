@@ -1,5 +1,5 @@
 /**
- * Projection (phase v2-01 §1 projection/projection.ts, stream a): turns the cached blocks into
+ * Projection (phase P1 §1 projection/projection.ts, stream a): turns the cached blocks into
  * render rows and the published window.
  *
  * Owns the pinned bands, the per-block flatten memo, the rows held on screen by a reset, the detail

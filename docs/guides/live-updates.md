@@ -100,7 +100,7 @@ const unsubscribe = api.events.liveBackpressure.subscribe((event) => {
 });
 ```
 
-## Deferred (v2)
+## Deferred
 
 Editing / `writeCells`, undo/redo, presence, and fine-grained in-place patching of
 grouped views (their order and counts) are out of scope (ADR-0003).

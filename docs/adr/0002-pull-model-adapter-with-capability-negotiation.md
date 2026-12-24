@@ -32,7 +32,7 @@ This prevents the grid from drawing a scrollbar against an extent it cannot hone
 
 When `totalCount: "approximate"`, the grid renders against `estimatedTotalCount` initially and clamps to `observedTerminalCount` once a query reveals fewer rows than expected. Empty-tail rendering is prohibited.
 
-Since 2026-12-23 the estimate is a hint in the other direction too: when a full page reaches it, the list goes on, one block each time the window gets to its end, until a short or an empty page tells where it ends (D-P3-34 of the phase v2-03 plan). An adapter promises nothing new: its estimate may be too high or too low.
+Since 2026-12-23 the estimate is a hint in the other direction too: when a full page reaches it, the list goes on, one block each time the window gets to its end, until a short or an empty page tells where it ends (D-P3-34 of the phase P3 plan). An adapter promises nothing new: its estimate may be too high or too low.
 
 ### Query state machine
 
@@ -52,7 +52,7 @@ Aborts caused by query supersession are never surfaced as public state — the s
 
 ### Adapter swap
 
-*Superseded by ADR-0015 (in-place `setAdapter`).* Construction-only in v1. Adapter identity is fixed for the lifetime of a `GridApi`; to swap adapters, destroy and recreate the grid. A future `setAdapter` may layer on top, but only after the teardown/rebuild dance (abort inflight, clear cache, unsubscribe live, revalidate state, refetch) has been formalised.
+*Superseded by ADR-0015 (in-place `setAdapter`).* Construction-only in the first design. Adapter identity is fixed for the lifetime of a `GridApi`; to swap adapters, destroy and recreate the grid. A future `setAdapter` may layer on top, but only after the teardown/rebuild dance (abort inflight, clear cache, unsubscribe live, revalidate state, refetch) has been formalised.
 
 ### Lifecycle error kind
 

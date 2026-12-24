@@ -34,7 +34,7 @@ If the superpowers workflow is available, use `executing-plans` to implement thi
 - `CONTEXT.md`
 - `docs/adr/0002-pull-model-adapter-with-capability-negotiation.md`
 - `docs/adr/0003-live-updates-via-mixed-patches-server-authoritative.md`
-- `docs/adr/0007-v1-finance-readiness-and-deferred-features.md`
+- `docs/adr/0007-finance-readiness-and-deferred-features.md`
 - `docs/plans/2026-05-15-phase-00-bootstrap.md`
 
 ## Public API Scope

@@ -1,6 +1,6 @@
 # Live refresh modes: apply at once, or wait for the app
 
-Status: Accepted (2026-12-22). Amends ADR-0003. Source: the v2 plan D-21, §7.14, §8.9.
+Status: Accepted (2026-12-22). Amends ADR-0003. Source: the master plan D-21, §7.14, §8.9.
 
 ADR-0003 applies every live patch in the next frame. That suits a ticker. In a work list it moves rows while the user reads or clicks them, so the finance pages show "updates are available" and let the user decide.
 

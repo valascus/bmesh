@@ -1,7 +1,6 @@
 export type {
   Adapter,
   FlatGetRowsResponse,
-  GetRowsRequest,
   GetRowsResponse,
   GetRowsResponseBase,
   GetRowsResult,
@@ -125,12 +124,6 @@ export { getColumnValue, isFieldBackedColumn } from "./columns/column-def";
 export { resolveBulkActionState, resolveRowActionState } from "./columns/action-resolution";
 export type { ResolvedActionState } from "./columns/action-resolution";
 export type {
-  ColumnFilterWarning,
-  ProcessColumnFiltersInput,
-  ProcessColumnFiltersOutput,
-} from "./filtering/column-filter-process";
-export { processColumnFilters } from "./filtering/column-filter-process";
-export type {
   ColumnFilterDateValue,
   ColumnFilterModel,
   ColumnFilterScalarValue,
@@ -157,9 +150,7 @@ export { aggregateRows } from "./grouping/aggregate";
 export type { AggregationResult, AggregationValue } from "./grouping/aggregate";
 export { groupRows } from "./grouping/group-rows";
 export type { GroupChildren, GroupRow, GroupScopePart } from "./grouping/group-rows";
-export { computeColumnLayout } from "./grid/column-layout";
 export type { ColumnLayoutState } from "./grid/column-layout";
-export { normalizeColumns } from "./grid/column-normalization";
 export type { ColumnOverlay, FormatContext, NormalizedColumn } from "./grid/column-overlay";
 export {
   deriveCellClasses,
@@ -211,12 +202,6 @@ export {
   resolveMessage,
 } from "./i18n/resolve-message";
 export type { MessageParams } from "./i18n/resolve-message";
-export {
-  extractColumnHeader,
-  extractExportColumns,
-  extractRowValueRaw,
-  extractRowValuesRaw,
-} from "./export/extract-row-values";
 export { buildCsv } from "./export/build-csv";
 export type { BuildCsvInput, CsvBuilderOptions } from "./export/build-csv";
 export { cellText } from "./export/cell-text";
@@ -250,7 +235,6 @@ export {
   createNoOpQueryChangeDetector,
 } from "./diagnostics/diagnostics";
 export type { DiagnosticsController, TrackedRequest } from "./diagnostics/diagnostics";
-export { computeChangeDirection, mergeLastChange } from "./grid/last-change";
 export type {
   AggregationsChangeEvent,
   CellContextMenuEvent,
@@ -309,22 +293,13 @@ export type {
 } from "./grid/grid-snapshot";
 export type { GridQueryState, LastGoodSnapshot } from "./grid/grid-state-machine";
 export { buildGroupScopeFilter, remainingGroupClauses } from "./grid/group-scope";
-export { validateAggregations, validateGroupBy } from "./grid/group-validation";
-export { validateSerializableValue } from "./grid/query-key";
 export {
   canonicalQueryKey,
   rowBlockKey,
   type CanonicalKeyScope,
   type CanonicalQueryKeyOptions,
 } from "./query/canonical-key";
-export {
-  computeRenderRowMetrics,
-  flattenRenderRows,
-  getChildRowId,
-  getDetailRowId,
-  getRenderRowId,
-  insertDetailRows,
-} from "./grid/render-row";
+export { computeRenderRowMetrics, getChildRowId, getRenderRowId } from "./grid/render-row";
 export type {
   ChildRenderRow,
   DataRenderRow,
@@ -397,7 +372,7 @@ export {
   parseViewString,
 } from "./view-state/view-token";
 export type { ViewTokenContext } from "./view-state/view-token";
-export { InMemoryAdapter, aggregateInMemoryRows } from "./in-memory-adapter/in-memory-adapter";
+export { InMemoryAdapter } from "./in-memory-adapter/in-memory-adapter";
 export type { InMemoryAdapterOptions, NullSortPolicy } from "./in-memory-adapter/in-memory-adapter";
 export type {
   LastChange,

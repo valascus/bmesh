@@ -177,7 +177,7 @@ jobs:
             test-results/
           if-no-files-found: warn
 
-  # The pictures for Linux are older than v2 and somebody has to accept the new looks, so this job does
+  # The pictures for Linux are older than the grid as it is now and somebody has to accept the new looks, so this job does
   # not fail the run yet. It uploads what Linux draws now: those files are the new pictures. Remove
   # `continue-on-error` when they are committed.
   theme-pictures:

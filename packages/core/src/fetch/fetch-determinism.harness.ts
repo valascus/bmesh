@@ -1,5 +1,5 @@
 /**
- * Fetch-determinism test harness (phase v2-01 P1.0). Test-only: not exported from the package.
+ * Fetch-determinism test harness (phase P1 P1.0). Test-only: not exported from the package.
  *
  * - `createCountingAdapter` wraps any adapter and records every `getRows` and `getGroupChildren`
  *   call with its reason (INV-1).

@@ -1,5 +1,5 @@
 /**
- * Phase v2-04 stream (c): child (tree) rows (§7.2, §8.7, D-25). Each scenario drives a real grid,
+ * Phase P4 stream (c): child (tree) rows (§7.2, §8.7, D-25). Each scenario drives a real grid,
  * over the in-memory adapter and over the latency adapter.
  */
 import { describe, expect, it } from "vitest";

@@ -43,7 +43,7 @@ jobs:
           mkdir -p perf/results
           bun perf/consumer-bundle.ts --json perf/results/consumer-bundle.json
 
-      # Whole-dist gzip: report only since the council v2-budgets amendment. It never fails the job.
+      # Whole-dist gzip: report only since the council budgets amendment. It never fails the job.
       - name: Whole-dist bundle report (not gating)
         run: bun perf/check-bundle.ts
 
@@ -70,7 +70,7 @@ jobs:
           PERF_HOSTS: bmesh
         run: bun run test:perf:browser
 
-      # PF-SCROLL is judged against the floor of the same session (council v2-budgets r7, X4). It uses the
+      # PF-SCROLL is judged against the floor of the same session (council budgets r7, X4). It uses the
       # pages that the step before has built.
       - name: Vertical scroll against the floor
         continue-on-error: true

@@ -1,6 +1,6 @@
 # Perf contract
 
-The performance contract as code: `docs/plans/v2-remaining-work.md`, section 4. The measuring
+The performance contract as code: `docs/plans/remaining-work.md`, section 4. The measuring
 harness is the existing one; this directory adds the contract layer
 on top and only reads the harness output.
 
@@ -50,7 +50,7 @@ item and a paste of 500 rows (PF-TYPE, PF-PASTE), in turns in one browser. Its `
 ## The quiet run
 
 The limits of PF-SCROLL, PF-HSCROLL, PF-FOCUS, PF-SELECT, PF-GROUP, PF-PATCH and PF-MOUNT mean something only on a quiet computer
-(`quietGate` in `budgets.ts`; council v2-budgets r6 to r8). Without `--quiet` they are reported. With it they bind, and a
+(`quietGate` in `budgets.ts`; council budgets r6 to r8). Without `--quiet` they are reported. With it they bind, and a
 limit without a number fails. The 15% regression check of PF-MOUNT binds always.
 
 ```sh

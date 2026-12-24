@@ -3,17 +3,17 @@
 > **Note, 2026-12-23.** The limits are no longer the numbers in this text and its amendments.
 > [`perf/budgets.ts`](../../perf/budgets.ts) is the one source for them, times, counts and bundle sizes.
 
-Status: Accepted (2026-12-21). Source: the v2 plan D-1, D-2, D-31, §10 (§10.2 budgets, §10.3 harness layout, §10.5 baseline policy), R-NFR-01, R-NFR-07.
+Status: Accepted (2026-12-21). Source: the master plan D-1, D-2, D-31, §10 (§10.2 budgets, §10.3 harness layout, §10.5 baseline policy), R-NFR-01, R-NFR-07.
 
 bmesh's reason to exist is fast, predictable grids over large server-side data. Without numbers that CI enforces, "fast" decays into opinion, and without a stated rendering stance every slow profile invites a rewrite in a different technology. Three decisions fix both.
 
 ## Decision 1 (D-1): the grid stays DOM and TypeScript
 
-No WASM, canvas, OffscreenCanvas or render workers. Client time goes to React diffing (about 3k cell renders per scroll event in the v1 code), layout and style. Resident data is at most a few thousand rows, and marshalling row objects into WASM costs more than the work it would save. Canvas would remove custom React cells, menus, checkboxes, the ARIA treegrid and copy.
+No WASM, canvas, OffscreenCanvas or render workers. Client time goes to React diffing (about 3k cell renders per scroll event in the earlier code), layout and style. Resident data is at most a few thousand rows, and marshalling row objects into WASM costs more than the work it would save. Canvas would remove custom React cells, menus, checkboxes, the ARIA treegrid and copy.
 
 **Revisit trigger.** A profile after P2 with more than 30% of p95 frame time in non-DOM JavaScript, or a product need to hold 200k or more rows client-side with local filter, sort and group.
 
-## Decision 2 (D-2): no workers in v2
+## Decision 2 (D-2): no workers
 
 Materialisation is capped at about 1k rows, export is server-side and paste is capped at 500 rows, so there is no client path worth moving off the main thread. The seam stays open: every adapter method is async and takes an `AbortSignal`, so a worker-backed adapter can be added without a core change.
 
@@ -51,11 +51,11 @@ The P0 baseline of today's code is **509.6 ms** at 4× throttle (flat 100k, `roo
 ## Consequences
 
 - Every performance claim has a metric id, a fixture and a committed number. Regressions beyond 15% fail CI.
-- Open item: **PF-MOUNT must be reopened with the council** (baseline 509.6 ms, after perf grind 231.7 ms, budget 60 ms) before P2 turns it into a gate. Owner: the v2-execution coordinator.
+- Open item: **PF-MOUNT must be reopened with the council** (baseline 509.6 ms, after perf grind 231.7 ms, budget 60 ms) before P2 turns it into a gate. Owner: the execution coordinator.
 - The 60 ms budget, the harness and `perf/baseline.json` are the only places the numbers live; docs link to them rather than copying them.
 - A future WASM, canvas or worker proposal must cite the revisit trigger above and a profile that meets it.
 
-## Amendment 2026-12-21 (council v2-budgets r2, owner sign-off)
+## Amendment 2026-12-21 (council budgets r2, owner sign-off)
 
 Council round 2 (Opus 5.5 high, Fable 5.2 high, Gemini Neon high) was unanimous on R2-1 to R2-3 and matched R2-4. D-31 delegates budget reopening to the council, so these amend Decision 3 and the PF-MOUNT section above. Master plan: R-NFR-07, D-31, §10.2.
 
@@ -79,7 +79,7 @@ Council round 2 (Opus 5.5 high, Fable 5.2 high, Gemini Neon high) was unanimous 
 - The 60 ms mount target survives as a reported target; the gate is provisional until the lock rule runs.
 - PF-SCROLL, PF-HSCROLL and PF-SELECT stay red and non-gating, each with a dated fix task in the P2 plan, green or back to the council before P2 closes.
 
-## Amendment 2026-12-22 (council v2-budgets r3)
+## Amendment 2026-12-22 (council budgets r3)
 
 Unanimous (Opus 5.6, Fable 5.2, Gemini Neon, all high). It amends the PF-BUNDLE part of the amendment above; the caps of 60 KB on (b) and 110 KB on (a) do not change.
 
@@ -88,7 +88,7 @@ Unanimous (Opus 5.6, Fable 5.2, Gemini Neon, all high). It amends the PF-BUNDLE 
 - **Interim baseline** at `31c37ae`, downward only until the re-record at P4 exit.
 - **Room before features.** P5 and P7 get their allowances when (b) < 55.0 KB and (a) < 102.0 KB are measured at P4 exit, and P5 does not land before that. P8 and P9 get none on (a). If a target is missed, the council chooses between grouping as an opt-in import (owner decision) and a higher (b) cap, with measured numbers.
 
-## Amendment 2026-12-22, second (council v2-budgets r4)
+## Amendment 2026-12-22, second (council budgets r4)
 
 Unanimous (Opus 5.6, Fable 5.2, Gemini Neon, all high).
 

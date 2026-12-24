@@ -15,7 +15,7 @@
 - `docs/plans/2026-06-02-phases-10-22-design.md` — §3 (T0.4/T0.6/T0.7 contracts), §5 Phase 18, §8 glossary, §9 deferred.
 - `docs/adr/0010-design-token-contract.md` — tone tokens (`--bmesh-tone-*`), `:where()` zero-specificity convention.
 - `docs/adr/0009-cell-display-pipeline-format-value-and-render-cell.md` — `formatValue` in core, `renderCell` in shell, render precedence, finance cells named as the consumers.
-- `docs/adr/0007-v1-finance-readiness-and-deferred-features.md` — finance-ready scope, deferred features.
+- `docs/adr/0007-finance-readiness-and-deferred-features.md` — finance-ready scope, deferred features.
 - `packages/core/src/grid/column-overlay.ts` — `ColumnOverlay<TRow>`, `FormatContext`, `NormalizedColumn<TRow>`.
 - `packages/core/src/columns/column-def.ts` — `ColumnType`, `EnumColumnDef`, `ActionBase.tone` (closed 5-tone set: `danger | success | warning | info | neutral`).
 - `packages/react/src/types/react-column-overlay.ts` — `ReactColumnOverlay<TRow>`, `CellRendererProps<TRow>`.

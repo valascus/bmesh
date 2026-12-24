@@ -2,7 +2,7 @@
 
 **Decided on 2026-12-23; the outcome is at the end.** The text up to there is what the council read.
 
-2026-12-23. Two questions. This page stands on its own; the details are in section 5.1, 5.2 and 4 of [`v2-remaining-work.md`](./v2-remaining-work.md) and in [ADR-0025](../adr/0025-editing-seams-and-the-editing-package.md).
+2026-12-23. Two questions. This page stands on its own; the details are in section 5.1, 5.2 and 4 of [`remaining-work.md`](./remaining-work.md) and in [ADR-0025](../adr/0025-editing-seams-and-the-editing-package.md).
 
 ## 1. Cell editing is over its ceiling
 

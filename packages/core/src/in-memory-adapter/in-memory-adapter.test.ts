@@ -1029,7 +1029,7 @@ describe("InMemoryAdapter", () => {
     });
   });
 
-  describe("v2-07 query surface (D-23, D-24, D-20)", () => {
+  describe("P7 query surface (D-23, D-24, D-20)", () => {
     interface Item {
       id: string;
       ref: string;
@@ -1121,7 +1121,7 @@ describe("InMemoryAdapter", () => {
       expect(adapter.capabilities.search).toEqual({ fields: "any", ignoresCase: true });
       expect(adapter.capabilities.aggregations.byDimension).toBe(true);
       expect(adapter.capabilities.aggregations.totalsDelivery).toBe("inline");
-      // The legacy v1 policy cannot keep the always-last promise, so it says so (INV-23).
+      // The legacy policy cannot keep the always-last promise, so it says so (INV-23).
       expect(itemAdapter({ nullSortPolicy: "nulls-last-asc" }).capabilities.sorting.nulls).toBe(
         "db-default",
       );
@@ -1346,7 +1346,7 @@ describe("a date column whose values are text with a time", () => {
     return answer.value.rows.map(({ id }) => id);
   };
 
-  // Known and open: section 5.5 of docs/plans/v2-remaining-work.md has the price. `fails` tells when it holds.
+  // Known and open: section 5.5 of docs/plans/remaining-work.md has the price. `fails` tells when it holds.
   it.fails("finds a row by the day that its cell shows", async () => {
     // The cells say 3/4, 3/5 and 3/6; the date field of the filter sends a day.
     const texts = ["2026-03-04T09:30:00", "2026-03-05T09:30:00", "2026-03-06T09:30:00"];

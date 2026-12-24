@@ -1,5 +1,5 @@
 /**
- * Phase v2-03 stream (c): refresh semantics (D-27) and block-scoped errors (D-28, INV-14, INV-15;
+ * Phase P3 stream (c): refresh semantics (D-27) and block-scoped errors (D-28, INV-14, INV-15;
  * §9.2 E-16..E-19, E-25). Driven through the fetch-determinism harness over a latency adapter
  * whose delay runs on the harness clock, so request counts are exact.
  *

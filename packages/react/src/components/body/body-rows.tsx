@@ -70,7 +70,7 @@ const childStatusOf = <TRow,>(
 };
 
 /**
- * Visible-first commits (phase v2-02 §4.2, PF-MOUNT / PF-SCROLL). A row that enters the window
+ * Visible-first commits (phase P2 §4.2, PF-MOUNT / PF-SCROLL). A row that enters the window
  * mounts only the columns the viewport shows (plus one each side). A "cold" commit (mount, a query
  * change, a jump: more than `COLD_ROWS` rows enter at once; a 1-row or 10-row scroll is never cold)
  * also leaves out the entering overscan rows. The fill brings the rest in idle time, a few rows per

@@ -1,8 +1,8 @@
 # Fetch determinism and a reversible grid lifecycle keyed by `gridKey`
 
-Status: Accepted (2026-12-21). Supersedes ADR-0002's "Adapter swap: construction-only". Source: the v2 plan D-3, D-4, §7.6, INV-1, INV-2, INV-13.
+Status: Accepted (2026-12-21). Supersedes ADR-0002's "Adapter swap: construction-only". Source: the master plan D-3, D-4, §7.6, INV-1, INV-2, INV-13.
 
-The owner's first pain with the DevExtreme grid is refreshes nobody asked for. bmesh v1 had the same class of bug: `useGridApi` destroyed and rebuilt the whole grid whenever the identity of `adapter`, `getRowId`, `columns` or `initialState` changed. An inline `columns={[...]}` array rebuilt on every render until React aborted with "Maximum update depth exceeded". Under `<StrictMode>`, the effect cleanup destroyed the api and the re-mount then started the destroyed api. Two decisions fix the class rather than the instances.
+The owner's first pain with the DevExtreme grid is refreshes nobody asked for. an earlier state of bmesh had the same class of bug: `useGridApi` destroyed and rebuilt the whole grid whenever the identity of `adapter`, `getRowId`, `columns` or `initialState` changed. An inline `columns={[...]}` array rebuilt on every render until React aborted with "Maximum update depth exceeded". Under `<StrictMode>`, the effect cleanup destroyed the api and the re-mount then started the destroyed api. Two decisions fix the class rather than the instances.
 
 ## Decision 1 (D-3): fetch determinism is an invariant
 

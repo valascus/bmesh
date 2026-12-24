@@ -14,7 +14,7 @@
 
 - `docs/plans/2026-06-02-phases-10-22-design.md` (§3 T0.2, §5 Phase 11, §6 sequencing, §8 glossary, §9 deferred)
 - `docs/adr/0011-state-and-selection-contract.md` (all-matching scope + helpers)
-- `docs/adr/0007-v1-finance-readiness-and-deferred-features.md` (no aggregates-over-selection; `requiresConfirm` is the only confirmation layer)
+- `docs/adr/0007-finance-readiness-and-deferred-features.md` (no aggregates-over-selection; `requiresConfirm` is the only confirmation layer)
 - `packages/core/src/columns/column-def.ts` (existing `ActionBase` / `RowAction` / `BulkAction` / `ActionsColumnDef`)
 - `packages/core/src/selection/selection.ts` + `selection.test.ts` (the `query`-bearing all-matching variant being replaced)
 - `packages/core/src/grid/create-grid.ts` (`setSelection` ~`:2178`, `selectionsEqual` ~`:273`, effective filter at `currentViewQuery.filter`, `selectAllAcrossPages` gates ~`:336`/`:1480`)

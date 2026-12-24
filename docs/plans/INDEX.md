@@ -1,8 +1,8 @@
-# bmesh v1 Implementation Roadmap
+# bmesh Implementation Roadmap
 
 > **For agentic workers:** This is an INDEX of phase plans, not a single executable plan. Each phase has (or will have) its own detailed plan file at `docs/plans/YYYY-MM-DD-phase-NN-<slug>.md`. Use **superpowers:writing-plans** to draft the next phase's detailed plan when ready. Use **superpowers:subagent-driven-development** or **superpowers:executing-plans** to execute a phase.
 
-**Goal:** Ship `bmesh` v1 — a finance-ready, framework-agnostic data grid with React shell, in 22 phases, ending at a first `0.1.0` public release.
+**Goal:** Ship the first version of `bmesh` — a finance-ready, framework-agnostic data grid with React shell, in 22 phases, ending at a first `0.1.0` public release.
 
 **Architecture authority:** `CONTEXT.md` (glossary) + `docs/adr/0001..0014` (load-bearing decisions). Every phase below must respect those.
 
@@ -10,7 +10,7 @@
 
 ---
 
-> **Phases 10–22 design authority (2026-06-02).** The scope, decisions, and cross-cutting "Task-0" contracts for phases 10–22 are consolidated in [`2026-06-02-phases-10-22-design.md`](./2026-06-02-phases-10-22-design.md), backed by **ADR-0011** (state/selection), **ADR-0012** (i18n catalog), **ADR-0013** (adapter family), **ADR-0014** (render composition), plus amendments to ADR-0006 and ADR-0007. Notable roster change: the adapters are now `@bmesh/adapter-kit` + `@bmesh/adapter-rest` + `@bmesh/adapter-devextreme-datasource-loader` (~11 published packages; `@bmesh/adapter-devextreme-odata` deferred to v2), and a **Release-foundation** mini-phase precedes Phase 21. Read the design spec before drafting any phase 10–22 plan; the per-phase scopes below are the high-level index, the spec is the deepening authority.
+> **Phases 10–22 design authority (2026-06-02).** The scope, decisions, and cross-cutting "Task-0" contracts for phases 10–22 are consolidated in [`2026-06-02-phases-10-22-design.md`](./2026-06-02-phases-10-22-design.md), backed by **ADR-0011** (state/selection), **ADR-0012** (i18n catalog), **ADR-0013** (adapter family), **ADR-0014** (render composition), plus amendments to ADR-0006 and ADR-0007. Notable roster change: the adapters are now `@bmesh/adapter-kit` + `@bmesh/adapter-rest` + `@bmesh/adapter-devextreme-datasource-loader` (~11 published packages; `@bmesh/adapter-devextreme-odata` deferred to a later version), and a **Release-foundation** mini-phase precedes Phase 21. Read the design spec before drafting any phase 10–22 plan; the per-phase scopes below are the high-level index, the spec is the deepening authority.
 
 ## Conventions for phase plans
 
@@ -58,7 +58,7 @@
 
 ## The work now
 
-What is left to do, with the rules, limits and gates: [`v2-remaining-work.md`](./v2-remaining-work.md). What is built is described by the code, `docs/adr`, the docs site and the changesets.
+What is left to do, with the rules, limits and gates: [`remaining-work.md`](./remaining-work.md). What is built is described by the code, `docs/adr`, the docs site and the changesets.
 
 ---
 
@@ -66,7 +66,7 @@ What is left to do, with the rules, limits and gates: [`v2-remaining-work.md`](.
 
 **Status:** ⌛ plan written · **Plan file:** [2026-05-15-phase-00-bootstrap.md](./2026-05-15-phase-00-bootstrap.md)
 
-**Scope.** Stand up the monorepo: Bun workspaces glob, root `package.json`, shared `tsconfig.base.json`, `tsdown` config skeleton, `oxlint`/`oxfmt` configs, Vitest setup with happy-dom available for future DOM tests, Playwright skeleton, GitHub Actions workflow (lint+test+build on PR), Changesets initialized, README at root, `LICENSE` (MIT), empty `packages/*` directories for the named v1 packages, `apps/docs` + `apps/examples` skeletons. No grid code.
+**Scope.** Stand up the monorepo: Bun workspaces glob, root `package.json`, shared `tsconfig.base.json`, `tsdown` config skeleton, `oxlint`/`oxfmt` configs, Vitest setup with happy-dom available for future DOM tests, Playwright skeleton, GitHub Actions workflow (lint+test+build on PR), Changesets initialized, README at root, `LICENSE` (MIT), empty `packages/*` directories for the named packages of the first version, `apps/docs` + `apps/examples` skeletons. No grid code.
 
 **Packages touched.** Workspace root + package skeletons (no code yet) for: `core`, `react`, `themes`, `multi-grid`, `finance`, `export-excel`, `adapter-rest`, `adapter-devextreme`, `i18n-i18next`. Plus `apps/docs`, `apps/examples`.
 
@@ -212,7 +212,7 @@ What is left to do, with the rules, limits and gates: [`v2-remaining-work.md`](.
 
 **Status:** ⌛ plan written · **Plan file:** [2026-05-18-phase-07-filtering-ui.md](./2026-05-18-phase-07-filtering-ui.md)
 
-**Scope.** Add typed, capability-aware per-column filtering with one predicate per column in v1. Core owns `ColumnFilterModel`, `columnFilters`, validation, state migration to `GridState.version: 2`, and processing into one adapter `FilterExpr`. Programmatic `GridState.filter` remains independent and is AND-merged with processed column filters; `setFilter()` never mutates `columnFilters`, and `clearAllColumnFilters()` never mutates the programmatic filter. `@bmesh/react` exposes neutral filter hooks, header filter slots, chip label formatting, and a sibling `<BMeshToolbar>`. `@bmesh/base-ui` provides default non-modal popover filter controls and active filter chips. Advanced filter builder and multi-predicate-per-column UI are deferred.
+**Scope.** Add typed, capability-aware per-column filtering with one predicate per column in the first version. Core owns `ColumnFilterModel`, `columnFilters`, validation, state migration to `GridState.version: 2`, and processing into one adapter `FilterExpr`. Programmatic `GridState.filter` remains independent and is AND-merged with processed column filters; `setFilter()` never mutates `columnFilters`, and `clearAllColumnFilters()` never mutates the programmatic filter. `@bmesh/react` exposes neutral filter hooks, header filter slots, chip label formatting, and a sibling `<BMeshToolbar>`. `@bmesh/base-ui` provides default non-modal popover filter controls and active filter chips. Advanced filter builder and multi-predicate-per-column UI are deferred.
 
 **Packages touched.** `@bmesh/core`, `@bmesh/react`, `@bmesh/base-ui`, `apps/examples`.
 
@@ -356,7 +356,7 @@ What is left to do, with the rules, limits and gates: [`v2-remaining-work.md`](.
 
 **Status:** ☑ complete · **Plan file:** `docs/plans/2026-06-02-phase-15-export-print.md`
 
-**Scope.** Viewport-independent `ExportRequest<TRow>` (T0.8) and an `exportRows?(request, ctx?)` adapter seam (InMemory stops slicing — `all-filtered` exports every matching row). A single shared native-value extractor (numbers/Dates stay typed), an RFC-4180 CSV builder (delimiter-aware quoting, UTF-8 BOM option, configurable delimiter) and a downstream `^[=+\-@]` formula-injection sanitizer applied only to string/formatted output. Abortable `api.exportData({ format, scope, values, includePinned, signal, onProgress, csv, buildContent })` with `all-filtered` / `selection` / `loaded` scopes, plus `getLoadedRows` / `getLoadedRowIds`. React `downloadBlob` and an idempotent `printGrid` (devirtualize → print → restore on `afterprint`, with a restore guard). `@bmesh/export-excel` (ExcelJS peer) ships `buildExcelWorkbook` + pure `styleCell` + tone→fill map (native typed cells). `@bmesh/base-ui` adds the Export menu / Print button. Guide: `docs/guides/export-print.md`. Deferred (§9): client PDF (routes via `adapter.exportRows(...,'pdf')`), round-trip import, and group header/summary export rows (v1 exports leaf rows in group order).
+**Scope.** Viewport-independent `ExportRequest<TRow>` (T0.8) and an `exportRows?(request, ctx?)` adapter seam (InMemory stops slicing — `all-filtered` exports every matching row). A single shared native-value extractor (numbers/Dates stay typed), an RFC-4180 CSV builder (delimiter-aware quoting, UTF-8 BOM option, configurable delimiter) and a downstream `^[=+\-@]` formula-injection sanitizer applied only to string/formatted output. Abortable `api.exportData({ format, scope, values, includePinned, signal, onProgress, csv, buildContent })` with `all-filtered` / `selection` / `loaded` scopes, plus `getLoadedRows` / `getLoadedRowIds`. React `downloadBlob` and an idempotent `printGrid` (devirtualize → print → restore on `afterprint`, with a restore guard). `@bmesh/export-excel` (ExcelJS peer) ships `buildExcelWorkbook` + pure `styleCell` + tone→fill map (native typed cells). `@bmesh/base-ui` adds the Export menu / Print button. Guide: `docs/guides/export-print.md`. Deferred (§9): client PDF (routes via `adapter.exportRows(...,'pdf')`), round-trip import, and group header/summary export rows (the first version exports leaf rows in group order).
 
 **Packages touched.** `@bmesh/core` (CSV), `@bmesh/export-excel` (new), `@bmesh/themes` (print CSS already there from Phase 6, just verified).
 
@@ -420,7 +420,7 @@ What is left to do, with the rules, limits and gates: [`v2-remaining-work.md`](.
 
 **Deliverables.** First "finance-flavored" presentational pack.
 
-**Relevant ADRs/Context.** ADR-0007 (v1 finance-readiness). CONTEXT.md: Tone, Finance Cell Renderer.
+**Relevant ADRs/Context.** ADR-0007 (finance-readiness). CONTEXT.md: Tone, Finance Cell Renderer.
 
 ---
 
@@ -504,11 +504,11 @@ What is left to do, with the rules, limits and gates: [`v2-remaining-work.md`](.
 - **Performance budgets.** Phases 3, 9, 13 carry numeric perf targets (60fps scroll, < 200ms expand-100-details, <N applied DOM patches/frame under 10k-burst). The plan files must include the measurement command and the threshold.
 - **Accessibility budgets.** Phases 4, 8, 9, 11 require `@axe-core/playwright` to pass with zero violations on the worked example.
 
-## Deferred to v1.5+ (not in scope for this roadmap)
+## Deferred to later versions (not in scope for this roadmap)
 
 Recorded in ADR-0007 as the canonical list. Quick reminder of the bigger ones: editing (inline cells, range paste, undo/redo), fill handle, pivot tables, aggregates-over-selection, tree-data rows, drag-and-drop matching, N>2 grid coordination, PDF export, variable-height-default rendering, canvas rendering, multi-user collaboration / presence, cell-level audit history UI, comments/notes/attachments, 4-eyes approval flow, GraphQL adapter, OData adapter, full custom column-type registry.
 
-Each one has a documented architectural seam already in v1; consult ADR-0007's table to find which seam.
+Each one has a documented architectural seam already in the first version; consult ADR-0007's table to find which seam.
 
 ---
 

@@ -1,5 +1,5 @@
 /**
- * P2 Step 0 trace breakdown (phase v2-02 §4, D-31 evidence). Opt-in: `PERF_TRACE=1`.
+ * P2 Step 0 trace breakdown (phase P2 §4, D-31 evidence). Opt-in: `PERF_TRACE=1`.
  *
  *   bun --cwd apps/examples x vite build --config vite.perf.config.ts
  *   PERF_TRACE=1 bun x playwright test --config playwright.perf.config.ts trace-breakdown

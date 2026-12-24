@@ -37,7 +37,7 @@ export const GUARDED_FAMILIES = [
 
 /**
  * Planned-but-not-yet-implemented acceptance IDs that may be declared as `it.todo("T-…")`
- * placeholders (and ONLY `.todo`: `.skip`/`.fails`/`.skipIf`/`x*` stay forbidden). Phase v2-02
+ * placeholders (and ONLY `.todo`: `.skip`/`.fails`/`.skipIf`/`x*` stay forbidden). Phase P2
  * Step 0 scaffolds the P2 test files; each stream deletes its IDs from this list in the commit
  * that turns the placeholder into a real test. `test.fixme` is Playwright's `.todo`.
  */

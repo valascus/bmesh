@@ -15,7 +15,7 @@
 - `CONTEXT.md`
 - `docs/adr/0002-pull-model-adapter-with-capability-negotiation.md`
 - `docs/adr/0004-renderer-mode-abstraction.md`
-- `docs/adr/0007-v1-finance-readiness-and-deferred-features.md`
+- `docs/adr/0007-finance-readiness-and-deferred-features.md`
 - `docs/adr/0008-column-ownership-schema-vs-view.md`
 - `docs/plans/2026-05-18-phase-07-filtering-ui.md`
 - `packages/core/src/adapter/adapter.ts`

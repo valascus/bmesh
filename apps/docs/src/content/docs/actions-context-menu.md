@@ -222,7 +222,7 @@ const api = useGridApi<Row>({
 ## Bulk actions
 
 `onClick` of a bulk action gets the `Selection`, which describes the rows without listing them; see
-[Selection](../selection-v2/). `materialiseSelection` reads the rows when an action needs them. A bulk action works
+[Selection](../selection/). `materialiseSelection` reads the rows when an action needs them. A bulk action works
 on the saved rows. With [cell editing](../editing/), check `session.getEditing()` before it starts: a value that is
 typed, on its way or refused is not in them.
 

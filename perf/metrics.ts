@@ -231,7 +231,7 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
     "scroll-trace.json (against the floor) + browser-bmesh.json scroll[vertical 1 row/frame] (busy ms)",
     {
       notes:
-        "100k flat synthetic rows, zero-latency adapter, 4x CPU throttle, not the finance fixture; p95 12 and p99 20 ms are targets for the reference machine, not gates (council v2-budgets r7, X4)",
+        "100k flat synthetic rows, zero-latency adapter, 4x CPU throttle, not the finance fixture; p95 12 and p99 20 ms are targets for the reference machine, not gates (council budgets r7, X4)",
     },
   );
   add(
@@ -453,7 +453,7 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
       ? {
           flags: mountFlags,
           notes:
-            "The targets are reported. The limits of 100 and 60 ms bind with --quiet (council v2-budgets r8, Z2); the 15% regression against the baseline always does.",
+            "The targets are reported. The limits of 100 and 60 ms bind with --quiet (council budgets r8, Z2); the 15% regression against the baseline always does.",
         }
       : {},
   );
