@@ -272,6 +272,13 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
   const step = async (): Promise<void> => {
     const before = server.log.length;
     if (kind.renames && luck(5) === 0) await rename();
+    const again = kind.renames ? [...renamed.values()].filter((id) => server.row(id)) : [];
+    if (again.length > 0 && luck(4) === 0) {
+      // A colleague's change under the new id, also of a row that is still edited or saved under the old one.
+      const id = again[luck(again.length)]!;
+      log.push(`${id} has a note`);
+      server.change(id, { note: `c${log.length}` });
+    }
     if (kind.fails && luck(6) === 0) {
       if (server.state.isDown) await up();
       else log.push("the server is down");
