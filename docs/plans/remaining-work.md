@@ -1,6 +1,6 @@
 # bmesh: what is left to do
 
-State of 2026-12-23. This page replaces the earlier plans: it holds the open work, the rules, the limits, the gates and the test IDs that are still open. What is built is described by the code, `docs/adr`, the docs site and the changesets.
+State of 2026-12-24. This page replaces the earlier plans: it holds the open work, the rules, the limits, the gates and the test IDs that are still open. What is built is described by the code, `docs/adr`, the docs site and the changesets.
 
 ## 1. Where it stands
 
