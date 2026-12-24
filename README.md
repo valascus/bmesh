@@ -112,6 +112,6 @@ bun run changeset
 - [Project context and glossary](./CONTEXT.md)
 - [ADR-0001: Headless core with framework shells](./docs/adr/0001-headless-core-with-framework-shells.md)
 - [ADR-0005: Structural CSS with separate themes package](./docs/adr/0005-structural-css-with-separate-themes-package.md)
-- [ADR-0007: v1 finance readiness and deferred features](./docs/adr/0007-v1-finance-readiness-and-deferred-features.md)
+- [ADR-0007: finance readiness and deferred features](./docs/adr/0007-finance-readiness-and-deferred-features.md)
 - [ADR-0025: Editing seams and the editing package](./docs/adr/0025-editing-seams-and-the-editing-package.md)
 - [Releasing & versioning](./docs/RELEASING.md)

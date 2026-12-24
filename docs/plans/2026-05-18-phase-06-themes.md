@@ -14,7 +14,7 @@
 
 - `CONTEXT.md`
 - `docs/adr/0005-structural-css-with-separate-themes-package.md`
-- `docs/adr/0007-v1-finance-readiness-and-deferred-features.md`
+- `docs/adr/0007-finance-readiness-and-deferred-features.md`
 - `docs/plans/2026-05-15-phase-03-react-shell-base-rendering.md`
 - `docs/plans/2026-05-16-phase-05-column-ui-base-ui.md`
 - `packages/react/src/styles.css`

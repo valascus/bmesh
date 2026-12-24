@@ -56,7 +56,7 @@ export const Example = () => {
 exists**: the selection, the open row, details and editing find their row by it. So do not use the index, or a
 number that is given anew when a row goes. A row that gets another id by a live change is shown with it, but it is a
 new row: its tick is gone, and under a select-all it is selected like any other. See
-[Selection](../selection-v2/).
+[Selection](../selection/).
 
 That grid is fully functional and headless. Add `@bmesh/themes` CSS imports and the
 `@bmesh/base-ui` controls when you want a styled, batteries-included experience —
