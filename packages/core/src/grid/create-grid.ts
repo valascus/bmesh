@@ -272,11 +272,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     named: (patch) => ctx.named(patch),
     end: () => api.setCellRanges([]),
   });
-  /** Shows rows that may have changed. A range that they end is gone before they show. */
-  const republish = (): void => {
-    corners.check();
-    projection.republish();
-  };
   const fetch = createFetchScheduler<TRow>({
     ctx,
     query,
@@ -290,7 +285,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       scrollExtent: (snap, o) => projection.scrollExtent(snap, o),
       setAdapterPinned: (response) => projection.setAdapterPinned(response),
       settle: () => projection.settle(),
-      republish,
+      republish: () => projection.republish(),
       row: (rowId) => projection.row(rowId),
     },
     groups: () => groupTree,
@@ -343,7 +338,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     query,
     fetch,
     groupTree,
-    projection: () => listProjection,
+    projection: () => projection,
     rowReplaced,
     news: (patch) => selection.notePatch(patch),
     isDestroyed,
@@ -366,8 +361,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     initialExpandedDetail: initialState?.expandedDetail,
     isDestroyed,
   });
-  /** For the lines and the rows on top: they change what is between the corners, too. */
-  const listProjection = { ...projection, republish };
+  const { republish } = projection;
+  /** A range that changed rows end is gone before they show. In place: the held rows of an editor do the same. */
+  projection.republish = () => {
+    corners.check();
+    republish();
+  };
   const pinnedBands = () => ({
     pinnedTop: projection.pinnedTop(),
     pinnedBottom: projection.pinnedBottom(),
