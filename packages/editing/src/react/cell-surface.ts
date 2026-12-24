@@ -49,7 +49,8 @@ export interface CellSurfaceOptions<TRow> {
   readonly notice: () => HTMLElement | null;
 }
 
-const quote = (value: string): string => value.replace(/["\\]/g, "\\$&").replace(/\n/g, "\\a ");
+export const quote = (value: string): string =>
+  value.replace(/["\\]/g, "\\$&").replace(/\n/g, "\\a ");
 
 const setTrue = (element: HTMLElement, name: string, is: boolean): void => {
   if (is) element.setAttribute(name, "true");
@@ -61,6 +62,28 @@ interface MountedMark {
   readonly element: HTMLElement;
   mark: CellMark;
 }
+
+/** Scrolls a main-pane column that is not mounted, or is under a pinned pane, into view. */
+export const revealColumn = <TRow>(
+  api: GridApi<TRow>,
+  grid: HTMLElement,
+  columnId: string,
+): void => {
+  const viewport = grid.querySelector<HTMLElement>(".bmesh-viewport");
+  const { visibleStart, visibleMain, visibleEnd, widths } = api.getSnapshot().columnLayout;
+  const at = visibleMain.findIndex(({ id }) => id === columnId);
+  if (viewport === null || at < 0) return;
+  const sum = (columns: readonly { readonly id: string }[]): number =>
+    columns.reduce((total, { id }) => total + (widths[id] ?? 0), 0);
+  const start = sum(visibleMain.slice(0, at));
+  const end = start + (widths[columnId] ?? 0);
+  const space = viewport.clientWidth - sum(visibleStart) - sum(visibleEnd);
+  const from = Math.abs(viewport.scrollLeft);
+  const to = start < from || space <= 0 ? start : end > from + space ? end - space : from;
+  if (to === from) return;
+  const isRtl = grid.ownerDocument.defaultView!.getComputedStyle(viewport).direction === "rtl";
+  viewport.scrollLeft = isRtl ? -to : to;
+};
 
 export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): CellSurface<TRow> => {
   const { api, grid, session, host, alert, tip, notice } = options;
@@ -162,24 +185,6 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
     if (editorCell === undefined) return;
     if (editorCell.getAttribute(EDIT) === "editing") editorCell.removeAttribute(EDIT);
     editorCell = undefined;
-  };
-
-  /** Scrolls a main-pane column that is not mounted, or is under a pinned pane, into view. */
-  const revealColumn = (columnId: string): void => {
-    const viewport = grid.querySelector<HTMLElement>(".bmesh-viewport");
-    const { visibleStart, visibleMain, visibleEnd, widths } = api.getSnapshot().columnLayout;
-    const at = visibleMain.findIndex(({ id }) => id === columnId);
-    if (viewport === null || at < 0) return;
-    const sum = (columns: readonly { readonly id: string }[]): number =>
-      columns.reduce((total, { id }) => total + (widths[id] ?? 0), 0);
-    const start = sum(visibleMain.slice(0, at));
-    const end = start + (widths[columnId] ?? 0);
-    const space = viewport.clientWidth - sum(visibleStart) - sum(visibleEnd);
-    const from = Math.abs(viewport.scrollLeft);
-    const to = start < from || space <= 0 ? start : end > from + space ? end - space : from;
-    if (to === from) return;
-    const isRtl = doc.defaultView!.getComputedStyle(viewport).direction === "rtl";
-    viewport.scrollLeft = isRtl ? -to : to;
   };
 
   const placeEditor = (): void => {
@@ -449,7 +454,7 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
       if (opened) {
         isNew = true;
         isPlaced = false;
-        revealColumn(editor!.columnId);
+        revealColumn(api, grid, editor!.columnId);
       }
       observe();
       place();

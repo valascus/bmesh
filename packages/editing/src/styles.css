@@ -370,3 +370,42 @@
 .bmesh-row-created {
   box-shadow: inset 3px 0 0 var(--bmesh-color-accent, Highlight);
 }
+
+/* Rows of a form that are edited as a whole: a field in each cell, or an editor over the row. */
+.bmesh-row-field {
+  display: flex;
+}
+
+.bmesh-row[data-bmesh-edit] > :not([data-bmesh-editor]) {
+  visibility: hidden;
+}
+
+.bmesh-row[data-bmesh-edit]:has(> .bmesh-row-note) > :not([data-bmesh-editor]) {
+  visibility: visible;
+}
+
+/* What is wrong with the row as a whole: a mark in its corner. Its words show with the focus in the row. */
+.bmesh-row-note {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  z-index: 3;
+  inline-size: 12px;
+  pointer-events: none;
+}
+
+.bmesh-row-checking {
+  position: absolute;
+  overflow: hidden;
+  inline-size: 1px;
+  block-size: 1px;
+  clip-path: inset(50%);
+}
+
+.bmesh-row-form-error:not(:empty) {
+  padding: 4px 8px;
+  background: var(--bmesh-tone-danger-bg, Canvas);
+  color: var(--bmesh-tone-danger-fg, CanvasText);
+  font-family: var(--bmesh-font-family, inherit);
+  font-size: 13px;
+}

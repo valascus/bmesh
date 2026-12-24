@@ -16,8 +16,14 @@ type FieldProps = EditorRenderContext<unknown>["fieldProps"];
 export const FIELD = "data-bmesh-draft-field";
 export const DRAFT = "data-bmesh-draft-id";
 
+/** What a field asks of its session: that of new items, or that of open rows. */
+export type FieldSession<TRow> = Pick<
+  DraftSession<TRow>,
+  "getCell" | "setText" | "setValue" | "subscribeCell"
+> & { readonly source: { getRow(rowId: string): TRow } };
+
 export interface DraftFieldProps<TRow> {
-  readonly session: DraftSession<TRow>;
+  readonly session: FieldSession<TRow>;
   readonly draftId: string;
   readonly column: DraftColumn<TRow>;
   readonly id: string;

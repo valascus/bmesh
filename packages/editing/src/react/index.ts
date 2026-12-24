@@ -7,3 +7,7 @@ export { DraftBand } from "./draft-band";
 export type { DraftBandProps } from "./draft-band";
 export { useDraftSession } from "./use-draft-session";
 export type { UseDraftSessionOptions } from "./use-draft-session";
+export { RowEditing } from "./row-editing";
+export type { RowEditingProps, RowEditorContext } from "./row-editing";
+export { useRowEditing } from "./use-row-editing";
+export type { UseRowEditingOptions } from "./use-row-editing";
