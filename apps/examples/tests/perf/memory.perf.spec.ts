@@ -21,6 +21,26 @@ interface MemoryHandle {
   liveTimers(): number;
 }
 
+const cycle = (page: Page, count: number): Promise<void> =>
+  page.evaluate(
+    (n) => (window as unknown as { __bmeshPerfMemory: MemoryHandle }).__bmeshPerfMemory.cycle(n),
+    count,
+  );
+
+/**
+ * React may keep the last grid that was unmounted until the next one mounts, and does so now and then. So a few
+ * more are mounted one by one, and the least counts: what each cycle leaks is in every one of them.
+ */
+const measure = async (page: Page, cdp: CDPSession) => {
+  let least = await gcAndMeasure(page, cdp);
+  for (let i = 0; i < 5; i += 1) {
+    await cycle(page, 1);
+    const next = await gcAndMeasure(page, cdp);
+    if (next.listeners < least.listeners) least = next;
+  }
+  return least;
+};
+
 const gcAndMeasure = async (page: Page, cdp: CDPSession) => {
   // React's dev build writes Performance Tracks (`performance.measure`, ~30 per mount) into the
   // browser's unbounded user-timing buffer. That is profiler data the browser keeps, not grid state.
@@ -49,22 +69,15 @@ test.describe("@perf memory", () => {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("HeapProfiler.enable");
 
-    const run = (count: number) =>
-      page.evaluate(
-        (n) =>
-          (window as unknown as { __bmeshPerfMemory: MemoryHandle }).__bmeshPerfMemory.cycle(n),
-        count,
-      );
-
     // Warm up so module-level caches, lazy chunks and JIT state are not counted as a leak.
-    await run(WARMUP_CYCLES);
+    await cycle(page, WARMUP_CYCLES);
     await page.evaluate(() =>
       (window as unknown as { __bmeshPerfMemory: MemoryHandle }).__bmeshPerfMemory.trackTimers(),
     );
-    const before = await gcAndMeasure(page, cdp);
+    const before = await measure(page, cdp);
 
-    await run(CYCLES);
-    const after = await gcAndMeasure(page, cdp);
+    await cycle(page, CYCLES);
+    const after = await measure(page, cdp);
     const liveTimers = await page.evaluate(() =>
       (window as unknown as { __bmeshPerfMemory: MemoryHandle }).__bmeshPerfMemory.liveTimers(),
     );

@@ -44,7 +44,7 @@
     "@bmesh/core": "workspace:^"
   },
   "peerDependencies": {
-    "i18next": "^26.3.0"
+    "i18next": "^26.3.0 || ^27.0.0"
   },
   "engines": {
     "node": ">=20.0.0"

@@ -10,7 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@base-ui/react": "^1.4.1",
+    "@base-ui/react": "^1.10.0",
     "@bmesh/adapter-kit": "workspace:*",
     "@bmesh/base-ui": "workspace:*",
     "@bmesh/core": "workspace:*",
@@ -19,12 +19,12 @@
     "@bmesh/multi-grid": "workspace:*",
     "@bmesh/react": "workspace:*",
     "@bmesh/themes": "workspace:*",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@types/react": "^19.0.0",
-    "@types/react-dom": "^19.0.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.0.0",
     "babel-plugin-react-compiler": "19.1.0-rc.3",
     "react-hook-form": "^7.94.0",

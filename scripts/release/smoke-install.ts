@@ -66,9 +66,10 @@ export const vendorPeers = (
   if (!oldest) return peers;
   return Object.fromEntries(
     Object.entries(peers).map(([peer, range]) => {
-      if (!/^\^\d+\.\d+\.\d+$/.test(range))
-        throw new Error(`no lowest version of ${peer} ${range}`);
-      return [peer, range.slice(1)];
+      // The majors are in order: "^4.0.0 || ^5.0.0".
+      const lowest = /^\^(\d+\.\d+\.\d+)( \|\| \^\d+\.\d+\.\d+)*$/.exec(range)?.[1];
+      if (lowest === undefined) throw new Error(`no lowest version of ${peer} ${range}`);
+      return [peer, lowest];
     }),
   );
 };
@@ -169,7 +170,7 @@ const main = async (): Promise<void> => {
         type: "module",
         dependencies,
         devDependencies: {
-          "@types/node": "^25.0.0",
+          "@types/node": "^26.0.0",
           "@types/react": "^19.0.0",
           "@types/react-dom": "^19.0.0",
         },

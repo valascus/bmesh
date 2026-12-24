@@ -23,7 +23,7 @@ describe("published manifests", () => {
       ...manifest.peerDependencies,
     })) {
       if (name.startsWith("@bmesh/")) expect(range, name).toBe(`^${VERSION}`);
-      else expect(range, name).toMatch(/^\^\d+\.\d+\.\d+$/);
+      else expect(range, name).toMatch(/^\^\d+\.\d+\.\d+( \|\| \^\d+\.\d+\.\d+)*$/);
     }
   });
 

@@ -45,7 +45,7 @@
     "build": "tsdown src/index.ts src/testing/index.ts --format esm --platform neutral --deps.never-bundle vitest --dts --clean --out-dir dist --sourcemap"
   },
   "peerDependencies": {
-    "hono": "^4.0.0",
+    "hono": "^4.0.0 || ^5.0.0",
     "vitest": "^4.1.6"
   },
   "peerDependenciesMeta": {
