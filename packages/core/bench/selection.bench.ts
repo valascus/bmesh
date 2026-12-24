@@ -17,8 +17,8 @@ interface Row {
 
 const TOTAL = 1_000_000;
 const scope: QueryScope<Row> = {
+  // No search: a select-all under one is refused (`QueryScope.search`), and the bench then has no number.
   filter: { kind: "predicate", predicate: { field: "amount", op: "gt", value: 0 } },
-  search: { text: "acme", fields: ["side"], mode: "contains" },
 };
 
 const prior = (): ScopedSelection<Row> => {
