@@ -175,6 +175,13 @@
   pointer-events: none;
 }
 
+/* What a paste left out: not an error of the field. */
+.bmesh-edit-paste {
+  border-color: var(--bmesh-color-accent, Highlight);
+  background: var(--bmesh-color-surface-raised, Canvas);
+  color: var(--bmesh-color-text, CanvasText);
+}
+
 .bmesh-edit-message:not([data-visible]) {
   display: none;
 }

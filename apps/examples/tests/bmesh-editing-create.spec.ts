@@ -311,3 +311,17 @@ test("T-CR-02 accessible, with items, errors and a message", async ({ page }) =>
     exemptBodyScroller(results.violations).map(({ id, nodes }) => `${id}: ${nodes[0]?.html}`),
   ).toEqual([]);
 });
+
+test("INV-4 what a paste left out is seen below the field, until the user goes on", async ({
+  page,
+}) => {
+  await button(page, "New item").click();
+  await expect(field(page, 0, "region")).toBeVisible();
+  await field(page, 0, "region").focus();
+  await paste(page, "North\tout\nSouth\tout");
+  const notice = page.locator(".bmesh-edit-paste");
+  await expect(notice).toHaveText("2 rows pasted. 2 cells did not fit and were left out");
+  await expect(notice).toBeInViewport();
+  await page.keyboard.press("Tab");
+  await expect(notice).toHaveCount(0);
+});

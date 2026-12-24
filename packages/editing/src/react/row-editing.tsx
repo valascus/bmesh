@@ -20,6 +20,7 @@ import { rowMessage } from "../messages";
 import { isGridPaste } from "../paste";
 import type { RowSession, RowState } from "../row/row-session";
 import { DraftField, FIELD } from "./draft-field";
+import { createNotice } from "./message-tip";
 import { createRowSurface, keyOf, noteIdOf, type Hosts, type RowSurface } from "./row-surface";
 
 /** What an editor of a whole row gets. */
@@ -320,6 +321,7 @@ export const RowEditing = <TRow,>({
       ?.querySelector<HTMLElement>("[data-bmesh-root]");
     if (!grid) throw new Error("<RowEditing> must be inside <BMesh.Root>, next to a <BMesh.Grid>.");
     const own = createRowSurface(grid, api, session, hosts, prefix, tip.current!);
+    const notice = createNotice(grid, tip.current!);
     surface.current = own;
     const offEvents = session.onEvent((event) => {
       if (event.kind === "focus-field") own.focus(event.rowId, event.columnId);
@@ -329,6 +331,7 @@ export const RowEditing = <TRow,>({
         const region = status.current!;
         region.textContent =
           region.textContent === event.message ? `${event.message}\u00a0` : event.message;
+        if (event.isNotice) notice.show(event.message);
       }
     });
     const detach = session.attach();
@@ -337,6 +340,7 @@ export const RowEditing = <TRow,>({
       detach();
       offEvents();
       own.dispose();
+      notice.dispose();
     };
   }, [api, session, hosts, prefix]);
 

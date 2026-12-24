@@ -66,8 +66,8 @@ export interface RowState {
 }
 
 export type RowSessionEvent =
-  /** For a polite live region. */
-  | { readonly kind: "announce"; readonly message: string }
+  /** For a polite live region. `isNotice`: a paste left something out, which has to be seen as well. */
+  | { readonly kind: "announce"; readonly message: string; readonly isNotice?: boolean }
   /** The keyboard belongs in this field. */
   | { readonly kind: "focus-field"; readonly rowId: string; readonly columnId: string }
   /** The row closed: the keyboard belongs on its cell. */
@@ -211,7 +211,8 @@ export const createRowSession = <TRow extends object>(
   const emit = (event: RowSessionEvent): void => {
     for (const listener of Array.from(eventListeners)) listener(event);
   };
-  const announce = (message: string): void => emit({ kind: "announce", message });
+  const announce = (message: string, isNotice = false): void =>
+    emit({ kind: "announce", message, ...(isNotice && { isNotice }) });
   const refuse = (message: string) => {
     announce(message);
     return err(gridError("validation", message));
@@ -664,7 +665,7 @@ export const createRowSession = <TRow extends object>(
     });
     const whole = result.errors.find((error) => error.row === null);
     if (whole !== undefined) {
-      announce(whole.message);
+      announce(whole.message, true);
       return { ...NOTHING, errors: [whole] };
     }
     const broken = new Map(
@@ -715,7 +716,7 @@ export const createRowSession = <TRow extends object>(
     }
     const errors = result.errors.filter((error) => error.row! < done);
     if (errors.length > 0) parts.push(text("editing.pasteProblems", {}, errors.length));
-    announce(parts.join(". "));
+    announce(parts.join(". "), truncated || parts.length > 1);
     return { rows: done, truncated, droppedCells: droppedCells + refused, skippedColumns, errors };
   };
 

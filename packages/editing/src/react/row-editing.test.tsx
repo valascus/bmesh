@@ -221,6 +221,12 @@ describe("T-ED-21, T-ED-24 rows that come and go", () => {
     expect(form.getRowIds()).toEqual(["r0", "r1", "n1"]);
     expect(field("n1", "amount").value).toBe("zz");
     expect(status()).toBe("2 rows pasted. 1 cell needs fixing");
+    const notice = (): Element | null => document.querySelector(".bmesh-edit-paste[data-visible]");
+    expect(notice()!.textContent).toBe("2 rows pasted. 1 cell needs fixing"); // seen as well
+    fireEvent.keyDown(field("r1", "name"), { key: "x" });
+    expect(notice()).not.toBeNull();
+    fireEvent.pointerDown(document.body);
+    expect(notice()).toBeNull();
     // One value goes where the caret is.
     const one = { getData: () => "one", types: ["text/plain"] };
     expect(fireEvent.paste(field("r1", "name"), { clipboardData: one })).toBe(true);

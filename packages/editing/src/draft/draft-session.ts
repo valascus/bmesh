@@ -171,8 +171,8 @@ export interface DraftCell {
 }
 
 export type DraftSessionEvent<TRow = unknown> =
-  /** For a polite live region. */
-  | { readonly kind: "announce"; readonly message: string }
+  /** For a polite live region. `isNotice`: a paste left something out, which has to be seen as well. */
+  | { readonly kind: "announce"; readonly message: string; readonly isNotice?: boolean }
   /** The keyboard belongs in this field; without a column in the first one of the draft. */
   | { readonly kind: "focus-draft"; readonly draftId: string; readonly columnId?: string }
   /** Items were created. `isLate`: by a request that `create()` had given up. */
@@ -341,7 +341,8 @@ export const createDraftSession = <TRow>(
       }
     }
   };
-  const announce = (message: string): void => emit({ kind: "announce", message });
+  const announce = (message: string, isNotice = false): void =>
+    emit({ kind: "announce", message, ...(isNotice && { isNotice }) });
 
   // ── Columns ──
 
@@ -1100,12 +1101,12 @@ export const createDraftSession = <TRow>(
       });
       const [whole] = result.errors.filter((error) => error.row === null);
       if (whole !== undefined) {
-        announce(whole.message);
+        announce(whole.message, true);
         return { ...NOTHING_PASTED, errors: [whole] };
       }
       const targets = source.getRowIds().slice(start, start + result.rows.length);
       if (targets.some(isLocked)) {
-        announce(text("editing.pasteLocked"));
+        announce(text("editing.pasteLocked"), true);
         return NOTHING_PASTED;
       }
       const byId = new Map(columns.map((column) => [column.id, column]));
@@ -1183,7 +1184,9 @@ export const createDraftSession = <TRow>(
         parts.push(text("editing.pasteSkipped", { columns: names }));
       }
       if (kept.length > 0) parts.push(text("editing.pasteProblems", {}, kept.length));
-      announce(parts.join(". "));
+      // A cell with a wrong value is there, and marked.
+      const isCut = applied.truncated || droppedCells > 0 || skippedColumns.length > 0;
+      announce(parts.join(". "), isCut);
       return {
         rows: applied.applied,
         truncated: applied.truncated,

@@ -21,6 +21,7 @@ import { draftMessage } from "../messages";
 import { isGridPaste } from "../paste";
 import { DRAFT, DraftField, FIELD } from "./draft-field";
 import { createBandHost, type BandHost } from "./draft-host";
+import { createNotice } from "./message-tip";
 
 export interface DraftBandProps<TRow> {
   readonly session: DraftSession<TRow>;
@@ -369,6 +370,7 @@ export const DraftBand = <TRow,>({
       draftMessage("editing.draftBand", {}, { locale, messages }),
       tip.current!,
     );
+    const notice = createNotice(grid, tip.current!);
     const offEvents = session.onEvent((event) => {
       if (event.kind === "focus-draft") own.focus(event);
       else if (event.kind === "created") {
@@ -379,6 +381,7 @@ export const DraftBand = <TRow,>({
         const region = status.current!;
         region.textContent =
           region.textContent === event.message ? `${event.message}\u00a0` : event.message;
+        if (event.isNotice) notice.show(event.message);
       }
     });
     setHost(own);
@@ -391,6 +394,7 @@ export const DraftBand = <TRow,>({
       detach();
       offEvents();
       own.dispose();
+      notice.dispose();
     };
   }, [api, session]);
 

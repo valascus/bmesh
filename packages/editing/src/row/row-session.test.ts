@@ -174,11 +174,14 @@ describe("T-ED-24 paste and CSV", () => {
   });
 
   it("asks per row what can be edited, and says what a locked row refused", () => {
-    const { form, session, said } = setUp([{ name: "a" }, { name: "b", locked: true }]);
+    const { form, session, said, events } = setUp([{ name: "a" }, { name: "b", locked: true }]);
     const outcome = session.paste({ rowId: "r0", columnId: "name" }, "x\t1\ny\t2");
     expect(outcome).toMatchObject({ rows: 2, droppedCells: 2 });
     expect(form.getRow("r1").name).toBe("b");
     expect(said()).toEqual(["2 rows pasted. 2 cells cannot be changed and were left out"]);
+    expect(events.at(-1)).toMatchObject({ isNotice: true });
+    session.paste({ rowId: "r0", columnId: "name" }, "x\t1");
+    expect(events.at(-1)).toEqual({ kind: "announce", message: "1 row pasted" });
   });
 
   it("tells each listener once, whether the source has a batch or not", () => {
