@@ -3,8 +3,8 @@
  * by `RowModeSession` alone. The model has the values, what was typed, and for each check that is under way
  * what it was asked about; it knows nothing of how the session keeps count. After each act:
  *
- * - the form has the values of the model: what was typed, or after a cancel those from before, and what is
- *   calculated from them, in every line;
+ * - the form has the values of the model: what was typed, or after a cancel those from before or of the last
+ *   reset, and what is calculated from them, in every line;
  * - a row closes for a cancel, a removal, or a "valid" about the values that it still has; `validateAll`
  *   says true only for a form that is still the one that was checked;
  * - an answer about anything older opens, closes and focuses nothing; one that still counts takes the focus
@@ -129,8 +129,8 @@ export const makeScenario = (seed: number, steps = 30): Scenario => {
 };
 
 interface Edit {
-  readonly before: Line;
-  readonly isNew: boolean;
+  before: Line;
+  isNew: boolean;
   readonly texts: Map<Field, readonly [text: string, value: string | null]>;
   /** Counts what the user typed here. */
   typed: number;
@@ -521,9 +521,14 @@ export const runScenario = async (
         c % 6 === 0
           ? { locked: !lines.get(id)!.locked }
           : { [field]: pickFrom(WORDS[field], c)![1] };
-      trace.push(`the form writes ${JSON.stringify(part)} into ${id}`);
-      form.write(id, part);
+      const isReset = b % 4 === 0;
+      trace.push(
+        `the form ${isReset ? "is reset with" : "writes"} ${JSON.stringify(part)} into ${id}`,
+      );
+      form[isReset ? "replace" : "write"](id, part);
       put(id, part);
+      const edit = edits.get(id);
+      if (isReset && edit) Object.assign(edit, { before: lines.get(id)!, isNew: false });
     } else if (kind < 86) {
       const to = b % ids.length;
       trace.push(`the form moves ${id} to ${to}`);

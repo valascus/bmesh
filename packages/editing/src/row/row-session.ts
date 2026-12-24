@@ -150,6 +150,8 @@ export interface RowSession<TRow> {
 
 interface OpenRow<TRow> {
   readonly snapshot: TRow;
+  /** `getBase` of the source then: another one means that the row was replaced since. */
+  readonly base: TRow | undefined;
   /** Added and never committed. */
   readonly isNew: boolean;
   /** By field: what was typed, and the value that it gave. */
@@ -436,6 +438,7 @@ export const createRowSession = <TRow extends object>(
     if (state !== undefined) return state;
     state = {
       snapshot: source.getRow(rowId),
+      base: source.getBase?.(rowId),
       isNew,
       texts: new Map(),
       isTried: false,
@@ -502,11 +505,14 @@ export const createRowSession = <TRow extends object>(
     const state = open.get(rowId);
     if (state === undefined) return;
     acts += 1;
-    if (state.isNew && canRemove()) {
+    // A row that was replaced from outside, as by a reset with what the server has, goes back to that.
+    const base = source.getBase?.(rowId);
+    const isReplaced = base !== undefined && base !== state.base;
+    if (state.isNew && !isReplaced && canRemove()) {
       takeOut(rowId, columnId);
       return;
     }
-    source.restoreRow(rowId, state.snapshot);
+    source.restoreRow(rowId, isReplaced ? base : state.snapshot);
     close(rowId);
     emit({ kind: "closed", rowId, columnId });
   };

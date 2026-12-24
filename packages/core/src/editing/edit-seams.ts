@@ -68,6 +68,7 @@ export interface DraftSource<TRow> {
   /** Per-row subscription; createDraftStore implements it so PF-TYPE holds at 500 drafts. */
   subscribeRow?(rowId: string, listener: () => void): () => void;
   restoreRow(rowId: string, snapshot: TRow): void;
+  getBase?(rowId: string): TRow | undefined;
   insert?(index: number, row: TRow): string;
   duplicate?(rowId: string): string;
   remove?(rowId: string): void;

@@ -28,6 +28,12 @@ export interface DraftSource<TRow> {
   /** For speed only: without it every field on screen compares its value on each key. */
   subscribeRow?(rowId: string, listener: () => void): () => void;
   restoreRow(rowId: string, snapshot: TRow): void;
+  /**
+   * What the form got last for the row from outside, and not by the user, as from a reset with the answer of a
+   * server: another object each time. Escape goes back to it when that came after the row was opened. A form
+   * whose rows are never replaced does not need it.
+   */
+  getBase?(rowId: string): TRow | undefined;
   /** Returns the new draft id, or "" when the source refused (for example at `limits.max`). */
   insert?(index: number, row: TRow): string;
   /** Returns the new draft id, or "" when the source refused (unknown row, or at `limits.max`). */

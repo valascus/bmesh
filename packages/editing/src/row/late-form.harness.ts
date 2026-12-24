@@ -66,6 +66,8 @@ export interface LateForm extends DraftSource<Line> {
   readonly checks: LateCheck[];
   /** The form writes by itself. */
   write(rowId: string, change: Partial<Line>): void;
+  /** As a reset with what a server has: Escape goes back to this one. */
+  replace(rowId: string, change: Partial<Line>): void;
   move(rowId: string, to: number): void;
   listenerCount(): number;
   /** Calls that change something, or start a check. */
@@ -84,6 +86,7 @@ export const createLateForm = (options: LateFormOptions): LateForm => {
   let ids: readonly string[] = [];
   let lines = new Map<string, Line>();
   const errors = new Map<string, LineErrors>();
+  const bases = new Map<string, Line>();
   let rootError: string | undefined;
 
   const tell = (changed: Iterable<string>): void => {
@@ -244,7 +247,12 @@ export const createLateForm = (options: LateFormOptions): LateForm => {
       const order = ids.filter((id) => id !== rowId);
       commit(order, rest);
     },
+    getBase: (rowId) => bases.get(rowId),
     write: (rowId, part) => change(rowId, part),
+    replace(rowId, part) {
+      change(rowId, part);
+      bases.set(rowId, { ...lines.get(rowId)! });
+    },
     move(rowId, to) {
       const order = ids.filter((id) => id !== rowId);
       order.splice(to, 0, rowId);

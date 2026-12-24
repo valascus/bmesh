@@ -18,6 +18,7 @@ export const FAULTS = [
   "the rules of the columns are not asked",
   "lines of a paste stay after Escape",
   "an answer counts after the end",
+  "Escape goes back over a reset",
 ] as const;
 export type Fault = (typeof FAULTS)[number];
 
@@ -25,6 +26,7 @@ type Field = "name" | "amount" | "note";
 const FIELDS: readonly Field[] = ["name", "amount", "note"];
 interface OpenRow {
   readonly snapshot: Line;
+  readonly base: Line | undefined;
   readonly isNew: boolean;
   readonly texts: Map<Field, { readonly text: string; readonly value: string | null }>;
   isTried: boolean;
@@ -80,6 +82,7 @@ export const createReferenceSession = (form: LateForm, fault?: Fault): RowModeSe
     if (known !== undefined) return known;
     const state: OpenRow = {
       snapshot: form.getRow(rowId),
+      base: form.getBase!(rowId),
       isNew,
       texts: new Map(),
       isTried: false,
@@ -177,8 +180,11 @@ export const createReferenceSession = (form: LateForm, fault?: Fault): RowModeSe
       const state = open.get(rowId);
       if (state === undefined) return;
       acts += 1;
-      if (state.isNew && form.getRowIds().length > (form.limits?.min ?? 0)) form.remove!(rowId);
-      else form.restoreRow(rowId, state.snapshot);
+      const base = form.getBase!(rowId);
+      const isReplaced = base !== state.base && fault !== "Escape goes back over a reset";
+      const canRemove = form.getRowIds().length > (form.limits?.min ?? 0);
+      if (state.isNew && !isReplaced && canRemove) form.remove!(rowId);
+      else form.restoreRow(rowId, isReplaced ? base! : state.snapshot);
       close(rowId);
     },
     async validateAll() {
