@@ -5,7 +5,8 @@
  * are pure core cost: no DOM, no React. Data comes from the shared synthetic fixture
  * (`perf/fixtures`), the same rows the browser harness feeds to the grid.
  */
-import { bench, describe } from "vitest";
+import { describe } from "vitest";
+import { bench } from "../../../scripts/bench";
 import { createGrid, InMemoryAdapter, type GridApi, type Patch } from "@bmesh/core";
 import {
   createManualScheduler,

@@ -386,6 +386,27 @@ describe("--quiet", () => {
   });
 });
 
+describe("the numbers of `bun run bench`", () => {
+  it("are read from the JSON report of vitest", () => {
+    const task = (name: string, p99: number) => ({ name, latency: { mean: p99 / 2, p99 } });
+    const names = [
+      "selectAll + count + toFilter (1M rows)",
+      "5,000 cell patches (visible rows) + flush",
+    ];
+    const assertionResults = names.map((name) => ({ benchmarks: [{ tasks: [task(name, 2)] }] }));
+    const dir = mkdtempSync(join(tmpdir(), "bmesh-bench-"));
+    try {
+      const report = JSON.stringify({ testResults: [{ assertionResults }] });
+      writeFileSync(join(dir, "core-bench.json"), report);
+      const found = extractMetrics(dir);
+      expect(found["PF-SELECTALL-1M"]).toMatchObject({ status: "measured", values: { ms: 2 } });
+      expect(found["PF-BURST"]).toMatchObject({ values: { mean: 1, p99: 2 } });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("PF-GROUP from a grouped run", () => {
   const extract = (grouped: unknown) => {
     const dir = mkdtempSync(join(tmpdir(), "bmesh-group-"));

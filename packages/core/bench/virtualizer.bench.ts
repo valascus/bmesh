@@ -2,7 +2,8 @@
  * T-BN-06 — Virtualizer at 2,000,000 rows (32 px, scaled domain) with 10,000 random height
  * overrides in the Fenwick tree. Run: `bun run bench`.
  */
-import { bench, describe } from "vitest";
+import { describe } from "vitest";
+import { bench } from "../../../scripts/bench";
 import { createVirtualizer } from "@bmesh/core";
 
 const ROWS = 2_000_000;

@@ -5,7 +5,8 @@
  * The prior selection holds 100k ticked ids and a few group rules, so the bench also shows that
  * select-all does not walk them (it shares the empty maps).
  */
-import { bench, describe } from "vitest";
+import { describe } from "vitest";
+import { bench } from "../../../scripts/bench";
 import { encodePathKey, Sel, type QueryScope, type ScopedSelection } from "@bmesh/core";
 
 interface Row {

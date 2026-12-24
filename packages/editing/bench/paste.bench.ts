@@ -3,7 +3,8 @@
  * scripting. Run with `bun run bench` (vitest bench, node). Measures `parsePasteGrid` plus
  * `createDraftStore().applyPaste` on a store that already holds 500 drafts (the overwrite path).
  */
-import { bench, describe } from "vitest";
+import { describe } from "vitest";
+import { bench } from "../../../scripts/bench";
 import { createDraftStore, parsePasteGrid } from "../src/index";
 import type { PasteColumn } from "../src/index";
 

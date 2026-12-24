@@ -105,18 +105,15 @@ interface BenchStat {
 const readBench = (data: Json | undefined): Map<string, BenchStat> => {
   const out = new Map<string, BenchStat>();
   if (!data) return out;
-  const files = data.files;
+  const files = data.testResults;
   if (Array.isArray(files)) {
-    for (const file of files as Json[]) {
-      for (const group of (file.groups as Json[] | undefined) ?? []) {
-        for (const bench of (group.benchmarks as Json[] | undefined) ?? []) {
-          const mean = num(bench.mean);
-          const p99 = num(bench.p99);
-          if (mean !== undefined && p99 !== undefined) {
-            out.set(String(bench.name), { mean, p99 });
-          }
-        }
-      }
+    const results = (files as Json[]).flatMap((file) => (file.assertionResults ?? []) as Json[]);
+    const benches = results.flatMap((result) => (result.benchmarks ?? []) as Json[]);
+    for (const task of benches.flatMap((bench) => (bench.tasks ?? []) as Json[])) {
+      const latency = asRecord(task.latency);
+      const mean = num(latency?.mean);
+      const p99 = num(latency?.p99);
+      if (mean !== undefined && p99 !== undefined) out.set(String(task.name), { mean, p99 });
     }
     return out;
   }

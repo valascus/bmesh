@@ -4,7 +4,8 @@
  * One iteration = one tracked request (`beginRequest` + `endRequest`), the cost the grid adds to
  * every adapter call. Measured with no listener (the production default) and with one listener.
  */
-import { bench, describe } from "vitest";
+import { describe } from "vitest";
+import { bench } from "../../../scripts/bench";
 import { createDiagnostics, type FetchReason } from "@bmesh/core";
 import { trackedRequest } from "../src/diagnostics/diagnostics";
 
