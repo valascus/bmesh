@@ -565,10 +565,8 @@ export const createRowSession = <TRow extends object>(
 
   // ── Rows ──
 
-  const { insert, limits } = {
-    insert: source.insert !== undefined && options.newRow !== undefined,
-    limits: () => ({ min: 0, max: Infinity, ...source.limits }),
-  };
+  const insert = source.insert !== undefined && options.newRow !== undefined;
+  const limits = () => ({ min: source.limits?.min ?? 0, max: source.limits?.max ?? Infinity });
   const isFull = (): boolean => source.getRowIds().length >= limits().max;
   const canAdd = (): boolean => insert && !isFull();
   const canRemove = (): boolean =>

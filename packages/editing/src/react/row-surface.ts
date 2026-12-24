@@ -23,6 +23,8 @@ export interface RowSurface {
   /** Now, or once the field is drawn. */
   focus(rowId: string, columnId: string): void;
   focusCell(rowId: string, columnId: string | undefined): void;
+  /** To the next control of the same editor of a whole row; false when there is none. */
+  step(from: Element, by: 1 | -1): boolean;
   /** Shows the error of the field with the focus below it, or that of its row, or nothing. */
   explain(): void;
   /** Takes an element out of its cell. The focus in it goes to that cell. */
@@ -31,6 +33,8 @@ export interface RowSurface {
 }
 
 const EDIT = "data-bmesh-edit";
+/** The grid takes all controls in it out of the tab order, so `tabindex` says nothing. */
+const CONTROLS = "input,select,textarea,button,a[href],[tabindex],[contenteditable='true']";
 
 export const createRowSurface = <TRow>(
   grid: HTMLElement,
@@ -64,6 +68,15 @@ export const createRowSurface = <TRow>(
   };
   const focusGrid = (): void => focusOn(grid.querySelector<HTMLElement>('[tabindex="0"]') ?? grid);
 
+  const step: RowSurface["step"] = (from, by) => {
+    const host = from.closest("[data-bmesh-editor][data-bmesh-column-id]");
+    const controls = [...(host?.querySelectorAll<HTMLElement>(CONTROLS) ?? [])].filter(
+      (each) => !each.matches(":disabled"),
+    );
+    const next = controls[controls.indexOf(from as HTMLElement) + by];
+    if (next) focusOn(next);
+    return next !== undefined;
+  };
   const tryFocus = (): void => {
     if (wanted === undefined) return;
     const { rowId, columnId } = wanted;
@@ -119,14 +132,26 @@ export const createRowSurface = <TRow>(
   const on = (target: EventTarget, type: string, listener: (event: Event) => void): void =>
     target.addEventListener(type, listener, { capture: true, signal: listening.signal });
   on(doc, "focusin", (event) => {
-    if (isMoving) return;
-    session._acted();
-    const cell = event.target as HTMLElement;
-    // The grid puts the focus on a cell: in an open row that is its field.
-    const columnId = cell.getAttribute("data-bmesh-column-id");
-    const row = columnId && grid.contains(cell) && cell.closest("[data-bmesh-row-id]");
+    const element = event.target as HTMLElement;
+    if (!isMoving) session._acted();
+    const row = grid.contains(element) && element.closest("[data-bmesh-row-id]");
     const rowId = row && row.getAttribute("data-bmesh-row-id");
     if (!rowId || row !== rowOf(rowId) || !session.isOpen(rowId)) return;
+    const columnId =
+      element.closest("[data-bmesh-column-id]")?.getAttribute("data-bmesh-column-id") ?? undefined;
+    if (element.closest("[data-bmesh-editor]")) {
+      // Before the grid hears of it: it would ask for the focus on the cell, which ends a composition, closes
+      // an open list and loses the caret.
+      const { focusedCell } = api.getSnapshot();
+      if (focusedCell?.rowId !== rowId || (columnId && focusedCell.columnId !== columnId)) {
+        api.focusCell(rowId, columnId, true);
+      }
+      // The tab stop of the grid is the editor of the whole row itself.
+      if (element.hasAttribute("data-bmesh-editor")) step(element, 1);
+      return;
+    }
+    // The grid puts the focus on a cell: here that is its field.
+    if (!columnId || element.getAttribute("data-bmesh-column-id") !== columnId) return;
     if (session.getCell(rowId, columnId).isLocked) return;
     wanted = { rowId, columnId };
     tryFocus();
@@ -163,6 +188,7 @@ export const createRowSurface = <TRow>(
       if (!cell.hasAttribute("tabindex")) cell.tabIndex = -1;
       focusOn(cell);
     },
+    step,
     explain,
     release(element) {
       const cell = element.parentElement;

@@ -1,6 +1,6 @@
 # @bmesh/editing
 
-**Tier: Optional integration.** Cell editing for bmesh: open a cell with the keyboard or a double click, validate, save to the server, and show pending and failed saves, with answers that may come late or out of order. Also a bounded, locale-aware paste parser, per-cell normalisers, commit-time validators and creating items in rows above the list, typed or pasted from a sheet and saved together. The main entry depends on `@bmesh/core` only; `@bmesh/editing/react` draws the editors and needs `@bmesh/react` and `@bmesh/editing/styles.css`. Editing whole rows lands later in phase P12.
+**Tier: Optional integration.** Cell editing for bmesh: open a cell with the keyboard or a double click, validate, save to the server, and show pending and failed saves, with answers that may come late or out of order. Also a bounded, locale-aware paste parser, per-cell normalisers, commit-time validators and creating items in rows above the list, typed or pasted from a sheet and saved together. The main entry depends on `@bmesh/core` only; `@bmesh/editing/react` draws the editors and needs `@bmesh/react` and `@bmesh/editing/styles.css`. The lines of a form can be edited as rows, over a `DraftSource` that the app writes for its form library.
 
 ## Install
 
@@ -39,6 +39,21 @@ const session = useDraftSession({ api, source: drafts, onCreate: createPayments 
 <button onClick={() => session.create()}>Create</button>
 <BMesh api={api} aria-label="Payments" overlay={<DraftBand session={session} />} />;
 ```
+
+## Edit the lines of a form
+
+```tsx
+import { connectRows } from "@bmesh/editing";
+import { RowEditing, useRowEditing } from "@bmesh/editing/react";
+
+const [rows] = useState(() => connectRows({ source: linesOf(form), columns }));
+const api = useGridApi({ adapter: rows.adapter, getRowId: rows.getRowId });
+const session = useRowEditing({ api, rows, newRow: emptyLine });
+
+<BMesh api={api} aria-label="Lines" overlay={<RowEditing session={session} />} />;
+```
+
+`linesOf` is the app's: a `DraftSource` over its form. The docs have one for react-hook-form.
 
 ## Parse a paste
 

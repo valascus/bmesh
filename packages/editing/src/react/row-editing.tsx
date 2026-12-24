@@ -81,12 +81,15 @@ const Held = <TRow,>({
   rowId,
   columnId,
   className,
+  standsFor,
   children,
 }: {
   readonly shared: Shared<TRow>;
   readonly rowId: string;
   readonly columnId?: string;
   readonly className: string;
+  /** The cell that an editor of the whole row stands for: the grid keeps the row of the cell with the focus. */
+  readonly standsFor?: string | undefined;
   readonly children: ReactNode;
 }): ReactElement => {
   const element = useRef<HTMLDivElement>(null);
@@ -101,7 +104,13 @@ const Held = <TRow,>({
   }, [hosts, surface, rowId, columnId]);
   return (
     <div hidden>
-      <div ref={element} className={className} data-bmesh-editor="" data-bmesh-interactive="">
+      <div
+        ref={element}
+        className={className}
+        data-bmesh-editor=""
+        data-bmesh-interactive=""
+        data-bmesh-column-id={standsFor}
+      >
         {children}
       </div>
     </div>
@@ -151,7 +160,7 @@ const OpenRowImpl = <TRow,>({
     );
   if (renderRowEditor !== undefined) {
     return (
-      <Held shared={shared} rowId={rowId} className="bmesh-edit-host">
+      <Held shared={shared} rowId={rowId} className="bmesh-edit-host" standsFor={columns[0]?.id}>
         <WholeRow
           shared={shared}
           rowId={rowId}
@@ -357,18 +366,19 @@ export const RowEditing = <TRow,>({
       if (tagName === "BUTTON" || (event.shiftKey && tagName === "TEXTAREA")) return;
       event.preventDefault(); // nor is the form around the grid sent
       void session.commitRow(rowId, columnId);
-    } else if (event.key === "Tab" && !isWhole && columnId !== undefined) {
-      const next = session.next(rowId, columnId, event.shiftKey ? -1 : 1);
-      if (next !== undefined) {
+    } else if (event.key === "Tab") {
+      const step = event.shiftKey ? -1 : 1;
+      const next = columnId && session.next(rowId, columnId, step);
+      if (next || surface.current!.step(event.target as Element, step)) {
         event.preventDefault();
-        session.focusField(next.rowId, next.columnId);
+        if (next) session.focusField(next.rowId, next.columnId);
         return;
       }
       // Out of the grid, which is one tab stop: that is the cell around this field, and not a step on the way.
       const stop = (event.target as Element).closest<HTMLElement>('[tabindex="0"]');
       if (stop === null) return;
       stop.tabIndex = -1;
-      setTimeout(() => void (stop.tabIndex = 0));
+      event.target.addEventListener("blur", () => void (stop.tabIndex = 0), { once: true });
     }
   };
   const onPaste = (event: ClipboardEvent): void => {

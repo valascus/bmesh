@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-/** Row mode on a real `<BMesh>`; what needs a layout is in `bmesh-row-mode.spec.ts`. */
+/** Row mode on a real `<BMesh>`; what needs a layout is in `bmesh-editing-rows.spec.ts`. */
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { Profiler, StrictMode, useEffect, useState, type ReactElement, type Ref } from "react";
 import { BMesh, useGridApi, type EditorRenderContext } from "@bmesh/react";
@@ -391,6 +391,7 @@ describe("T-ED-27 an editor of the whole row", () => {
               ))}
             </select>
           )}
+          <button type="button">Check</button>
           {error && <span id={context.errorId("name")}>{error}</span>}
         </div>
       );
@@ -412,6 +413,8 @@ describe("T-ED-27 an editor of the whole row", () => {
     expect(select.getAttribute("aria-invalid")).toBe("true");
     const error = document.getElementById(select.getAttribute("aria-describedby")!);
     expect(error!.textContent).toBe("Not this one");
+    expect(fireEvent.keyDown(select, { key: "Tab" })).toBe(false);
+    expect(document.activeElement!.textContent).toBe("Check"); // the grid took it out of the tab order
     act(() => select.blur());
     act(() => cell("r1", "name").focus());
     act(() => void api.scrollToRow("r150"));
