@@ -264,7 +264,8 @@ const create = <TRow>(
     const own = new Set(rowIds);
     // Also for one that is not loaded: it changes its place, and the first row on screen keeps its own.
     if (own.size > 0) hasGone = true;
-    const isMoving = pending();
+    // Also one that is drawn apart itself: it is elsewhere, and what stands beside it would follow it there.
+    const isMoving = new Set([...pending(), ...apart.keys()]);
     // By their index: across rows that are not loaded, nobody is a neighbour.
     const ids: string[] = [];
     for (const block of blocks()) block.ids.forEach((id, i) => (ids[block.start + i] = id));
@@ -380,7 +381,8 @@ const create = <TRow>(
             const own = beside.get(rowId);
             if (own) own.beside = [{ rowId: outer, isAfter: !isEnd }, ...own.beside];
             const it = apart.get(rowId);
-            if (it && inner) it.beside = [{ rowId: inner, isAfter: isEnd }, ...it.beside];
+            if (it && inner && !apart.has(inner))
+              it.beside = [{ rowId: inner, isAfter: isEnd }, ...it.beside];
             version += 1;
           }
         }

@@ -464,6 +464,8 @@ const FIXED: readonly (readonly [seed: number, kind: string, readsAhead?: false]
   [160_000_204, "polled"],
   // The end of a list without a count, with a held row as its last one.
   [160_100_466, "polled, no count"],
+  // A row that is edited stood beside one that was only drawn there, and followed it to its real place.
+  [160_100_337, "polled, pages of one block"],
   // The step of a held row came while pages were read as one: one of them was from before it.
   [120_100_690, "live, new ids"],
 ];
