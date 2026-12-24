@@ -10,11 +10,6 @@ import type { PatchObserver } from "../live/patch";
 import type { ChildRowsModel } from "../rows/child-rows-model";
 import type { RowIdResolverCapability } from "./selection-filter";
 
-export interface GetRowsRequest<TRow> {
-  query: Query<TRow>;
-  signal?: AbortSignal;
-}
-
 export interface GetRowsResponseBase<TRow> {
   /** Logical leaf-row count (in both flat and grouped responses). */
   totalCount?: number;

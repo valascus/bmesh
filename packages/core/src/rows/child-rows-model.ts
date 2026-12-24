@@ -48,6 +48,7 @@ export interface ChildRowsApi {
   _childRowCount(): number | undefined;
 }
 
+/** @internal What a child rows model gets from its grid. */
 export interface ChildRowsDeps<TRow> {
   readonly ctx: Pick<GridContext<TRow>, "adapter" | "diagnostics" | "getRowId" | "isLive">;
   readonly query: { isGrouped(): boolean; committed(): Omit<Query<TRow>, "range"> };
@@ -83,7 +84,7 @@ export interface ChildRowsDeps<TRow> {
 }
 
 /**
- * What `create-grid.ts` passes in fact, for a model that also decides when the list is read again: the
+ * @internal What `create-grid.ts` passes in fact, for a model that also decides when the list is read again: the
  * edit channel of `@bmesh/editing` (`Adapter.over`).
  */
 export interface ListRowsDeps<TRow> extends ChildRowsDeps<TRow> {
@@ -103,11 +104,12 @@ export interface ListRowsDeps<TRow> extends ChildRowsDeps<TRow> {
   };
 }
 
-/** Calls `visit` with every loaded block of a flat view, its render rows and their first index. */
+/** @internal Calls `visit` with every loaded block of a flat view, its render rows and their first index. */
 export type BlockWalk<TRow> = (
   visit: (block: Block<TRow>, rows: readonly RenderRow<TRow>[], start: number) => boolean | void,
 ) => void;
 
+/** @internal The child rows of one grid, as the grid and `@bmesh/editing` use them. */
 export interface ChildRows<TRow> {
   /** Also what `aria-rowcount` and the parent of a row are, now that there are child rows. */
   readonly api: ChildRowsApi &
@@ -170,7 +172,7 @@ export interface ChildRowsModel {
   create<TRow>(deps: ChildRowsDeps<TRow>): ChildRows<TRow>;
 }
 
-/** The methods of a grid without the option: those that return no result warn in development. */
+/** @internal The methods of a grid without the option: those that return no result warn in development. */
 export const noChildRowsApi = (ctx: Pick<GridContext<unknown>, "diagnostics">): ChildRowsApi => {
   const refused = refuses("childRows");
   return {

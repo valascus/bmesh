@@ -20,8 +20,3 @@ export const extractRowValueRaw = <TRow>(column: ColumnDef<TRow>, row: TRow): un
   }
   return undefined;
 };
-
-export const extractRowValuesRaw = <TRow>(
-  row: TRow,
-  columns: readonly ColumnDef<TRow>[],
-): readonly unknown[] => columns.map((column) => extractRowValueRaw(column, row));

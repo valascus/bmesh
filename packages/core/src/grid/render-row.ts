@@ -78,6 +78,7 @@ export type RenderRow<TRow> =
   | ChildRenderRow<TRow>
   | PlaceholderRenderRow;
 
+/** @internal The height of one render row. */
 export type RenderRowHeightGetter<TRow> = (row: RenderRow<TRow>) => number;
 
 export const getRenderRowId = <TRow>(row: RenderRow<TRow>): string => row.rowId;
@@ -117,6 +118,7 @@ export interface RenderRowMetrics {
   heights: readonly number[];
 }
 
+/** @internal Offsets and heights of render rows, for the store of `@bmesh/react`. */
 export const computeRenderRowMetrics = <TRow>(
   rows: readonly RenderRow<TRow>[],
   getRowHeight: RenderRowHeightGetter<TRow>,
@@ -133,51 +135,4 @@ export const computeRenderRowMetrics = <TRow>(
   }
 
   return { totalHeight, offsets, heights };
-};
-
-interface FlattenRenderRowsInput<TRow> {
-  rows?: readonly TRow[];
-  groups?: readonly GroupRow<TRow>[];
-  expanded: ReadonlySet<string>;
-  getRowId: (row: TRow) => string;
-}
-
-const flattenGroups = <TRow>(
-  groups: readonly GroupRow<TRow>[],
-  expanded: ReadonlySet<string>,
-  getRowId: (row: TRow) => string,
-): RenderRow<TRow>[] => {
-  return groups.flatMap((group): RenderRow<TRow>[] => {
-    const isExpanded = expanded.has(group.id);
-    const own: RenderRow<TRow> = { kind: "group", rowId: group.id, group, expanded: isExpanded };
-    const { children } = group;
-    if (!isExpanded || !children) return [own];
-    if (children.kind === "groups") {
-      return [own, ...flattenGroups(children.groups, expanded, getRowId)];
-    }
-    return [
-      own,
-      ...children.rows.map((row, index) => ({
-        kind: "data" as const,
-        rowId: getRowId(row),
-        row,
-        level: group.level + 1,
-        posInSet: index + 1,
-        // group.rowCount is the authoritative total; fall back to the loaded leaf count.
-        setSize: group.rowCount ?? children.rows.length,
-      })),
-    ];
-  });
-};
-
-export const flattenRenderRows = <TRow>({
-  rows,
-  groups,
-  expanded,
-  getRowId,
-}: FlattenRenderRowsInput<TRow>): RenderRow<TRow>[] => {
-  if (groups !== undefined) {
-    return flattenGroups(groups, expanded, getRowId);
-  }
-  return (rows ?? []).map((row) => ({ kind: "data", rowId: getRowId(row), row }));
 };

@@ -94,6 +94,12 @@ const Amount = ({ rowId }: { rowId: string }) => <>{String(useCellValue(api, row
 `api.getRenderRow(rowId)` returns a `RenderRow`. Look at its `kind`: a `DataRenderRow` has the `row`, a
 `GroupRenderRow` the `group` and `expanded`, a `DetailRenderRow` the `parentRowId`.
 
+A shell of your own reads more from `api.getSnapshot()`. `rows` are the render rows of the window, and
+`getRenderRowId(row)` of `@bmesh/core` is the id of one. `renderRowMetrics` (`RenderRowMetrics`) has their
+`offsets`, `heights` and `totalHeight` in px. `pendingScrollRequest` (`PendingScrollRequest`: `rowId`, `opts`)
+and `pendingFocusRequest` (`PendingFocusRequest`: `rowId`, `columnId`) are what the grid asks the shell to
+scroll to or to focus; each has an `id` that tells a new request from the last one.
+
 ## Geometry
 
 Geometry lives on a host attached to the api: `geometryOf(api)` from `@bmesh/core` returns a
