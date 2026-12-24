@@ -1,6 +1,6 @@
 # Group tree, expansion by level, and child rows
 
-Status: Accepted (2026-12-23, phase v2-04). Amends ADR-0003 and ADR-0007 where they speak of groups. Source: the v2 plan D-9, D-25, D-20 (subtotals), §7.2, §7.9 with DV-04-1 to 50. Lines under a row are an option (`childRows()`), accepted by the owner's rule that a grid does not carry what it does not use.
+Status: Accepted (2026-12-23, phase P4). Amends ADR-0003 and ADR-0007 where they speak of groups. Source: the master plan D-9, D-25, D-20 (subtotals), §7.2, §7.9 with DV-04-1 to 50. Lines under a row are an option (`childRows()`), accepted by the owner's rule that a grid does not carry what it does not use.
 
 The first grid kept its open groups as a list of ids, dropped from that list whatever an answer did not contain, and cut a group off at 500 rows. So a refresh could close groups, an evicted block could lose an open one, and the end of a large group was not there. Expand-all wrote every id into the list. Finance also saves per level whether groups are open, which one list cannot say.
 
@@ -39,5 +39,5 @@ The first grid kept its open groups as a list of ids, dropped from that list wha
 
 - Opening and closing keeps the first visible row in place, and focus goes to the group that now stands for a row it hides.
 - The number of rows of a view with groups that were not loaded is a lower bound; scrolling to the end of an expand-all can grow it.
-- Opening a group draws the rows on screen in one commit. That costs at most 60 ms of work at 4x throttle and 1.15 times the reference build (council v2-budgets r8, Z1); twice the time of plain DOM stays the target and is just missed (2.1). What is left is mostly React creating the cells.
+- Opening a group draws the rows on screen in one commit. That costs at most 60 ms of work at 4x throttle and 1.15 times the reference build (council budgets r8, Z1); twice the time of plain DOM stays the target and is just missed (2.1). What is left is mostly React creating the cells.
 - Rows kept on top come through the seam of the child rows (DV-12-35). The tree has nothing of its own for them (DV-04-51).

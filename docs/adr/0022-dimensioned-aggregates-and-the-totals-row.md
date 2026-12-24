@@ -1,6 +1,6 @@
 # Dimensioned aggregates and the totals row
 
-Status: Accepted (2026-12-23). Amends ADR-0013 ("total summaries deferred to v2"). Source: the v2 plan D-20, §7.10, §8.6.
+Status: Accepted (2026-12-23). Amends ADR-0013 ("total summaries deferred to a later version"). Source: the master plan D-20, §7.10, §8.6.
 
 A finance page shows what all matching rows add up to, per currency. The row that shows it depends on column widths, pinning and the sideways scroll, so an app cannot draw it well. The sums must come from the server: only a part of the rows is loaded.
 

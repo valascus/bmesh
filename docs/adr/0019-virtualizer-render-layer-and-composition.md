@@ -1,6 +1,6 @@
 # Virtualizer, render-layer subscriptions, composition and geometry
 
-Status: Accepted (Virtualizer part, P1; render-layer part, P2, 2026-12-23). Supersedes ADR-0004 (renderer mode abstraction). Source: the v2 plan D-5, D-13, D-26, D-34 (D-14 lands with the P2 composition work); phase plans the earlier plan §5 item 4 and the earlier plan (decisions D-P2-1, D-P2-3).
+Status: Accepted (Virtualizer part, P1; render-layer part, P2, 2026-12-23). Supersedes ADR-0004 (renderer mode abstraction). Source: the master plan D-5, D-13, D-26, D-34 (D-14 lands with the P2 composition work); phase plans the earlier plan §5 item 4 and the earlier plan (decisions D-P2-1, D-P2-3).
 
 ADR-0004 promised a `Renderer` interface and a `RowSizingStrategy` that the core would ask for row tops and heights, so that variable-height and canvas renderers could ship as additions. Neither interface was ever written. What shipped is a fixed-height DOM renderer with offset math scattered through `viewport.ts`, the projection and the React row pool. Meanwhile three real problems appeared that the abstraction did not address: a scroll event re-rendered every mounted cell twice, content above about 17.9M px broke Firefox's scroll height, and a density change used the construction-time row height in one place and the live one in another. This ADR replaces the unbuilt abstraction with four decisions that are built or being built.
 
@@ -13,7 +13,7 @@ The seam is a pure core module, `packages/core/src/virtualizer/virtualizer.ts`, 
 - `viewport-controller.ts` wires it into the grid. It is the single source of the base row height for both the projection metrics and the windowing, which removes the density bug where the projection read the option constant.
 - `geometryOf(api)` (`packages/core/src/geometry/geometry-host.ts`) is the framework-neutral geometry API of master plan §7.8. The shell attaches DOM measurements; column and row rects derive from grid state, so a rect query never forces layout. Element accessors are read-only escape hatches that may return `null`.
 
-A fixed-height DOM strategy is the only implementation, as in ADR-0004, but nothing now claims a pluggable renderer. A canvas or measured-height renderer would need a new decision (D-1 rules canvas out for v2).
+A fixed-height DOM strategy is the only implementation, as in ADR-0004, but nothing now claims a pluggable renderer. A canvas or measured-height renderer would need a new decision (D-1 rules canvas out).
 
 ## Decision 2 (D-13): scroll-height scaling uses a paged offset above 10,000,000 px
 
@@ -39,7 +39,7 @@ No component receives `GridSnapshot`. Rows are keyed by row id and memoised, and
 
 _Original D-P2-1 (superseded):_ the P2 plan kept D-5's "one CSS variable or transform per pane container", added a cached column-window prefix with hysteresis and dropped the per-cell positioner, and held native horizontal scroll of the Body as a fallback needing owner approval.
 
-**Amended 2026-12-21 (council v2-budgets r2, owner sign-off).** The owner approved the D-5 amendment. D-5's horizontal-scroll sentence now reads:
+**Amended 2026-12-21 (council budgets r2, owner sign-off).** The owner approved the D-5 amendment. D-5's horizontal-scroll sentence now reads:
 
 > Horizontal scroll of the Body is the Body viewport's native scroll. While scrolling, no script writes a style on any body row, strip or cell, and no inherited custom property is written over row content. Pinned column panes are sticky inside the Body. Header, group and pinned-row bands are sticky inside that scroller where they can be. Otherwise they follow with at most one transform write per frame on one container per pane. Column virtualisation is adaptive: a grid mounts all columns up to a cell budget and virtualises wider grids with hysteresis. A column-window change is at most one non-urgent commit per frame.
 
@@ -64,4 +64,4 @@ Roving focus leaves one tab stop, the first header cell, which sits outside the 
 - `GridApi` is unchanged by the Virtualizer; `geometryOf` and `densityOf` attach from outside, so the composition root needs no wiring.
 - Every geometry-changing caller follows the contract: after `setScrollTop`, a geometry setter or `restoreAnchor`, compare `scrollTop()` with the DOM and write it when it differs.
 - The Virtualizer is covered by `virtualizer.test.ts` (T-VZ-01..05, 07..10) and `packages/core/bench/virtualizer.bench.ts` (T-BN-06, 2M rows). PF-MAXROWS and the render budgets (PF-SCROLL, PF-HSCROLL, PF-COMMITS) are P2 gates.
-- Part 2 (render layer) is Accepted since P2 closed on 2026-12-23. Its budgets are met, measured on a quiet computer (`docs/benchmarks/2026-12-23-quiet-run.md`); the first draw is locked at 100 ms and its first commit at 60 (council v2-budgets r8, Z2). **The gate for vertical scrolling covers no pinned column**: pinning makes a frame about a third dearer, which has a page and a gate of its own from the release on (r8, Z4).
+- Part 2 (render layer) is Accepted since P2 closed on 2026-12-23. Its budgets are met, measured on a quiet computer (`docs/benchmarks/2026-12-23-quiet-run.md`); the first draw is locked at 100 ms and its first commit at 60 (council budgets r8, Z2). **The gate for vertical scrolling covers no pinned column**: pinning makes a frame about a third dearer, which has a page and a gate of its own from the release on (r8, Z4).

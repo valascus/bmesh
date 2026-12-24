@@ -165,4 +165,4 @@ with English fallbacks.
 
 - **Client-side PDF** is out of scope; PDF routes through `adapter.exportRows(request, "pdf")`.
 - **Round-trip import** is not provided.
-- **Group header / summary rows** are not emitted: v1 exports leaf rows in group order.
+- **Group header / summary rows** are not emitted: the export has the leaf rows in group order.

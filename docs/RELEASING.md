@@ -8,12 +8,12 @@
 
 ## Versioning policy
 
-- **Fixed lockstep at 0.x.** Every shipped `@bmesh/*` package bumps to the same version on every release (Changesets `fixed` group). At 0.x a breaking change is a minor bump; we reserve `1.0.0` for "the adapter contract is stable and all v1 packages are published."
+- **Fixed lockstep at 0.x.** Every shipped `@bmesh/*` package bumps to the same version on every release (Changesets `fixed` group). At 0.x a breaking change is a minor bump; we reserve `1.0.0` for "the adapter contract is stable and all packages of the first version are published."
 
 ## Shipped vs private packages
 
 - **Published at 0.1.0:** `@bmesh/core`, `@bmesh/react`, `@bmesh/themes`, `@bmesh/base-ui`, `@bmesh/finance`, `@bmesh/editing`, `@bmesh/export-excel`, `@bmesh/adapter-kit`, `@bmesh/adapter-rest`, `@bmesh/adapter-devextreme-datasource-loader`, `@bmesh/i18n-i18next`, `@bmesh/multi-grid` (12 packages).
-- **Not published:** any package marked `private: true` (apps, and any future stub such as `@bmesh/adapter-devextreme-odata`, which is **deferred to v2 with no published stub**).
+- **Not published:** any package marked `private: true` (apps, and any future stub such as `@bmesh/adapter-devextreme-odata`, which is **deferred to a later version with no published stub**).
 
 ## Version ranges of the packages
 

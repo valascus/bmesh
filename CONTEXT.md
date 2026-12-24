@@ -1,6 +1,6 @@
 # bmesh
 
-An opinionated, framework-agnostic data-grid for large datasets, especially finance. Ships a headless TypeScript core plus a React shell, with separately-installable backend "adapters." v1 targets readiness for finance platforms, with architectural seams for larger financial-services workloads.
+An opinionated, framework-agnostic data-grid for large datasets, especially finance. Ships a headless TypeScript core plus a React shell, with separately-installable backend "adapters." The first version targets readiness for finance platforms, with architectural seams for larger financial-services workloads.
 
 ## Language
 
@@ -163,7 +163,7 @@ Optional `@bmesh/adapter-kit` — base helpers (capability defaulting, `AbortSig
 An **Adapter** produced by supplying a function per operation via `createCallbackAdapter`. The backend-agnostic escape hatch.
 
 **DataSourceLoader Adapter**:
-`@bmesh/adapter-devextreme-datasource-loader` — speaks the `DevExtreme.AspNet.Data` `DataSourceLoader` `loadOptions`-over-HTTP protocol through a structural `DataSourceLoaderStore` seam. The OData wire flavor (`@bmesh/adapter-devextreme-odata`) is deferred to v2.
+`@bmesh/adapter-devextreme-datasource-loader` — speaks the `DevExtreme.AspNet.Data` `DataSourceLoader` `loadOptions`-over-HTTP protocol through a structural `DataSourceLoaderStore` seam. The OData wire flavor (`@bmesh/adapter-devextreme-odata`) is deferred to a later version.
 
 **Export Request**:
 A viewport-independent export descriptor: **Query** fields minus `range`, plus `scope`, optional `selection` payload, `format`, `includePinned?`. For an all-matching selection the payload carries only `excludedRowIds`; the matched set is `request.filter`, which adapters treat as authoritative.
@@ -189,11 +189,11 @@ The single imperative writer (ADR-0014) that, on the subscription tick, writes b
 **Selection Change Source**:
 `selectionChange.source: 'api' | 'state' | 'patch' | 'view-change'` — distinguishes a user action from an auto-prune (delete) or auto-clear (view-query change).
 
-### v2 vocabulary
+### Finance workspace vocabulary
 
-Terms introduced by the v2 finance workspace master plan (`the v2 plan`, §2; ADR-0015..0028). Section references (§n) point to that plan. **Selection**, **View State**, **View Token**, **Linked Tables** and **Pinned Summary Row** are defined in their original sections above.
+Terms introduced by the finance workspace master plan (`the master plan`, §2; ADR-0015..0028). Section references (§n) point to that plan. **Selection**, **View State**, **View Token**, **Linked Tables** and **Pinned Summary Row** are defined in their original sections above.
 
-#### Fetching, cache and lifecycle (v2)
+#### Fetching, cache and lifecycle
 
 **Block**:
 A fixed-size, aligned slice of the flat display list or of one group's (or parent row's) children: `[i*blockSize, (i+1)*blockSize)`. Keyed by `(canonicalQueryKey, scope, blockIndex)`. The unit of fetching, caching, pinning and eviction.
@@ -219,7 +219,7 @@ Always-on event stream on `api.diagnostics` carrying `FetchDiagnostic` records a
 **gridKey**:
 The only lifecycle key of `useGridApi`; a change destroys and recreates the grid. Nothing else does (INV-2).
 
-#### Query and values (v2)
+#### Query and values
 
 **Query Scope**:
 `{ filter, search, params }` captured from the canonical Query; the universe a filter-described selection or an export refers to.
@@ -242,7 +242,7 @@ An aggregate split by a dimension field (e.g. `sum(amount) by currency`): a list
 **Totals Row**:
 A sticky footer row, aligned to the column layout, showing aggregates over **all rows matching the canonical query** (never the window, never the selection), optionally per dimension (currency), one line per dimension value. Values come from `GetRowsResponse.aggregates` or an aux request. Alternative footer: **Count Footer** (`Count N`, precision-aware).
 
-#### Grouping and expansion (v2)
+#### Grouping and expansion
 
 **Group Node**:
 One group in the **Group Tree**, keyed by **Path Key**, owning its counts (`rowCount`, `childCount`, each nullable), aggregates (per dimension), adapter meta (e.g. Server `Variances`), status and its own paged child block cache. Existence never depends on cache residency of its parent's blocks.
@@ -256,7 +256,7 @@ One group in the **Group Tree**, keyed by **Path Key**, owning its counts (`rowC
 **Child Rows (tree rows)**:
 Lazily loaded lines under a parent data row (`childCount > 0`), e.g. split items. Not groups; not selectable, not summed, not counted; navigable and openable.
 
-#### Selection model (v2)
+#### Selection model
 
 **Group Rule**:
 A whole-group toggle `{ path, mode: "all"|"none", count, dataVersion }`; never redundant with its parent's effective mode.
@@ -270,7 +270,7 @@ Resolve a filter-described selection into rows, fetching `limit + 1`, returning 
 **Range Resolver**:
 Core service that resolves the ids between a Shift-range anchor and focus over the current display order, fetching only gaps (§7.5).
 
-#### Editing and drafts (v2)
+#### Editing and drafts
 
 **Draft Row**:
 A not-yet-created row in the **Draft Band**, owned by a `DraftSource`; never part of the Query, selection, totals or counts (INV-18).
@@ -284,7 +284,7 @@ Real data rows (newly created, or changed rows reported by `applyPending`) shown
 **Edit Session**:
 Headless state machine (`@bmesh/editing`) that owns which cell/row is editing, focus and the commit/cancel gestures. Values and validation come from a `DraftSource` (row mode) or an `onCellEdit` commit handler (cell mode).
 
-#### Live refresh, interaction and layout (v2)
+#### Live refresh, interaction and layout
 
 **Stale Mode (deferred live)**:
 Live mode `defer`: patches and invalidations are queued; the grid exposes `stale`, `pendingCount`; `applyPending()` merges them keeping the scroll anchor and selection. Opposite: `apply` (today's behaviour).
@@ -351,6 +351,6 @@ _Avoid_: "Renderer Mode" (retired; ADR-0004 was superseded by ADR-0019).
 - **"theme"** vs "design system": **Theme** is a CSS file; "design system" is informal shorthand for the visual conventions encoded by `@bmesh/themes`.
 - **"action"** ambiguous between row-scoped and selection-scoped. Resolved: **Row Action** vs **Bulk Action**, both built from the same **Action** data shape.
 - **"sync selection"** in multi-grid was ambiguous between "selecting on one side also selects on the other" and "visual indication only." Resolved: selection is never linked between grids (**Linked Tables** syncs column layout and horizontal scroll only). Cross-grid bulk-action targeting is the app's job.
-- **"totals row"** was once ruled too narrow for pinned rows. Resolved (v2): the two are separate. **Totals Row** is the sticky footer of aggregates over all matching rows; **Pinned Summary Row** stays for disclaimers and static rows.
+- **"totals row"** was once ruled too narrow for pinned rows. Resolved: the two are separate. **Totals Row** is the sticky footer of aggregates over all matching rows; **Pinned Summary Row** stays for disclaimers and static rows.
 - **"link"** was ambiguous between two grids kept in step and a recorded pairing of rows. Resolved: **Linked Tables** is the former; **Match** (deferred) is the latter.
 - **"refresh"** was used for any reload. Resolved: a reload is only ever started for a **FetchReason**; view-only changes (density, locale, column width/order/pin/hide, selection, parent re-render) never fetch.
