@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeHorizontalWindow } from "./horizontal-window";
+import { buildColumnPrefix, computeHorizontalWindow } from "./horizontal-window";
 
 const widths = {
   a: 120,
@@ -18,8 +18,7 @@ const order = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"];
 describe("computeHorizontalWindow", () => {
   it("returns the first covering window at scrollLeft=0", () => {
     const win = computeHorizontalWindow({
-      order,
-      widths,
+      prefix: buildColumnPrefix(order, widths),
       scrollLeft: 0,
       containerWidth: 400,
       prefetchColumns: 0,
@@ -33,8 +32,7 @@ describe("computeHorizontalWindow", () => {
 
   it("scrolls right and clamps prefetch to dataset bounds", () => {
     const win = computeHorizontalWindow({
-      order,
-      widths,
+      prefix: buildColumnPrefix(order, widths),
       scrollLeft: 720,
       containerWidth: 400,
       prefetchColumns: 2,
@@ -46,8 +44,7 @@ describe("computeHorizontalWindow", () => {
 
   it("reports the sum of all column widths as totalWidth", () => {
     const win = computeHorizontalWindow({
-      order,
-      widths,
+      prefix: buildColumnPrefix(order, widths),
       scrollLeft: 0,
       containerWidth: 400,
       prefetchColumns: 0,
@@ -58,8 +55,7 @@ describe("computeHorizontalWindow", () => {
 
   it("handles an empty main column list", () => {
     const win = computeHorizontalWindow({
-      order: [],
-      widths: {},
+      prefix: buildColumnPrefix([], {}),
       scrollLeft: 0,
       containerWidth: 400,
       prefetchColumns: 3,

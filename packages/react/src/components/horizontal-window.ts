@@ -11,8 +11,7 @@ export interface HorizontalWindow {
 }
 
 export interface ComputeHorizontalWindowInput {
-  order: readonly string[];
-  widths: Readonly<Record<string, number>>;
+  prefix: ColumnPrefix;
   scrollLeft: number;
   containerWidth: number;
   prefetchColumns: number;
@@ -89,7 +88,7 @@ export const visibleColumnRange = (
 };
 
 export const computeHorizontalWindow = (input: ComputeHorizontalWindowInput): HorizontalWindow => {
-  const prefix = buildColumnPrefix(input.order, input.widths);
+  const { prefix } = input;
   // RTL scroll offsets are negative in the browser; the window is measured from inline start.
   const [first, last] = visibleColumnRange(
     prefix,
@@ -98,7 +97,7 @@ export const computeHorizontalWindow = (input: ComputeHorizontalWindowInput): Ho
   );
   return {
     firstIndex: Math.max(0, first - input.prefetchColumns),
-    lastIndex: Math.min(input.order.length - 1, last + input.prefetchColumns),
+    lastIndex: Math.min(prefix.ids.length - 1, last + input.prefetchColumns),
     offsets: prefix.offsets,
     totalWidth: prefix.totalWidth,
   };

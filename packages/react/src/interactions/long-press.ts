@@ -11,15 +11,7 @@ import { CAPTURE_PASSIVE, listen } from "./listen";
 export const LONG_PRESS_MS = 500;
 const MOVE_TOLERANCE_PX = 10;
 
-export interface LongPressOptions {
-  readonly delayMs?: number;
-}
-
-export const attachLongPress = (
-  grid: HTMLElement,
-  options: LongPressOptions = {},
-): (() => void) => {
-  const delayMs = options.delayMs ?? LONG_PRESS_MS;
+export const attachLongPress = (grid: HTMLElement): (() => void) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let press: PointerEvent | undefined;
   let swallowClickUntil = 0;
@@ -49,7 +41,7 @@ export const attachLongPress = (
           view: grid.ownerDocument.defaultView,
         }),
       );
-    }, delayMs);
+    }, LONG_PRESS_MS);
   };
   const onMove = ({ clientX, clientY }: PointerEvent): void => {
     if (press && Math.hypot(clientX - press.clientX, clientY - press.clientY) > MOVE_TOLERANCE_PX)

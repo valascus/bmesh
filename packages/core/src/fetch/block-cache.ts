@@ -71,7 +71,7 @@ export const mergeBlockCachePolicy = (
   for (const field of Object.keys(DEFAULT_BLOCK_CACHE_POLICY) as (keyof BlockCachePolicy)[]) {
     const value = merged[field];
     const min = MIN_ONE.has(field) ? 1 : 0;
-    if (typeof value !== "number" || !Number.isInteger(value) || value < min) {
+    if (!Number.isInteger(value) || value < min) {
       return invalid(`blockCache.${field} must be an integer >= ${min} (got ${String(value)})`);
     }
   }
@@ -419,8 +419,6 @@ export const createBlockCacheCore = <TRow>(
   let current: string | undefined;
   let lastGood: string | undefined;
 
-  const view = (e: Entry<TRow>): Block<TRow> => e;
-
   const unindex = (e: Entry<TRow>): void => {
     structure += 1;
     for (const rowId of e.ids) {
@@ -534,7 +532,7 @@ export const createBlockCacheCore = <TRow>(
 
   return {
     request(key, epoch) {
-      if (key.queryKey !== current) setQueryKey(key.queryKey);
+      setQueryKey(key.queryKey);
       const id = idOf(key);
       const e = entries.get(id);
       tick += 1;
@@ -689,19 +687,14 @@ export const createBlockCacheCore = <TRow>(
         if (resident <= maxBlocks) break;
         remove(e);
         resident -= e.weight;
-        out.push(view(e));
+        out.push(e);
       }
       return out;
     },
 
-    get(key) {
-      const e = entries.get(idOf(key));
-      return e ? view(e) : undefined;
-    },
+    get: (key) => entries.get(idOf(key)),
 
-    stateOf(key) {
-      return entries.get(idOf(key))?.state ?? "missing";
-    },
+    stateOf: (key) => entries.get(idOf(key))?.state ?? "missing",
 
     blocks(queryKey, scope) {
       const out: Entry<TRow>[] = [];
@@ -717,7 +710,7 @@ export const createBlockCacheCore = <TRow>(
             ? -1
             : 1,
       );
-      return out.map(view);
+      return out;
     },
 
     locate(rowId) {
