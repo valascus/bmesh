@@ -190,6 +190,7 @@ export {
   draftMessages,
   fieldMessages,
   gridMessages,
+  rowEditingMessages,
   shellMessages,
 } from "./i18n/messages";
 export type { GridMessageKey, ShellMessageKey, TotalsMessageKey } from "./i18n/messages";

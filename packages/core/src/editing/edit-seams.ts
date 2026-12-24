@@ -72,6 +72,7 @@ export interface DraftSource<TRow> {
   duplicate?(rowId: string): string;
   remove?(rowId: string): void;
   isEmpty?(rowId: string): boolean;
+  batch?(run: () => void): void;
   /** min/max rows (form tables). */
   readonly limits?: { readonly min?: number; readonly max?: number };
 }

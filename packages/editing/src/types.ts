@@ -1,15 +1,31 @@
-/** Host owns values and validation (react-hook-form, or `createDraftStore`). Master plan §7.16. */
+/**
+ * The rows of a form. The app owns their values, rules and errors (react-hook-form, or `createDraftStore`), and
+ * says here how to reach them. The rules for a source that row mode uses; `checkDraftSource` of
+ * `@bmesh/editing/testing` tests them:
+ *
+ * 1. `getRow` gives another object after a change of the row and the same one otherwise; `getRowIds` the same
+ *    array until rows come, go or move. Both are of now, also inside `batch`.
+ * 2. `restoreRow` writes the row as given and clears its errors. Then it calculates what is calculated, in
+ *    every row; what the form only fills in for a choice is not filled in again.
+ * 3. `getErrors` is about the values of now: the answer of a check about older ones writes no error.
+ * 4. A check may throw. It has no timeout: the row stays open until the user types or cancels.
+ */
 export interface DraftSource<TRow> {
   getRowIds(): readonly string[];
+  /** Does not throw for a row that is gone; what it gives then is not used. */
   getRow(rowId: string): TRow;
+  /** `columnId`: the field of the row that the column shows. Text that is no value ("12x") comes as typed. */
   setField(rowId: string, columnId: string, value: unknown): void;
   /** Resolving false keeps the row editing. */
   validateRow(rowId: string): Promise<boolean> | boolean;
+  /** Without it `validateRow` is asked for each row. */
   validateAll?(): Promise<boolean> | boolean;
+  /** By field of the row. The error of a field without a column is shown for the row. */
   getErrors(rowId: string): Readonly<Record<string, string>>;
   getRootError?(): string | undefined;
+  /** Any change: values, rows, errors. */
   subscribe(listener: () => void): () => void;
-  /** Per-row subscription; `createDraftStore` implements it so PF-TYPE holds at 500 drafts. */
+  /** For speed only: without it every field on screen compares its value on each key. */
   subscribeRow?(rowId: string, listener: () => void): () => void;
   restoreRow(rowId: string, snapshot: TRow): void;
   /** Returns the new draft id, or "" when the source refused (for example at `limits.max`). */
@@ -18,6 +34,8 @@ export interface DraftSource<TRow> {
   duplicate?(rowId: string): string;
   remove?(rowId: string): void;
   isEmpty?(rowId: string): boolean;
+  /** Runs many changes, as those of a paste, and tells of them once, at its end. */
+  batch?(run: () => void): void;
   /** min/max rows (form tables). */
   readonly limits?: { readonly min?: number; readonly max?: number };
 }

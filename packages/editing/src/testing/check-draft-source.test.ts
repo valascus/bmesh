@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import { createDraftStore } from "../draft-store";
+import { createLateForm, emptyLine, type LateFormOptions } from "../row/late-form.harness";
+import { checkDraftSource, type DraftSourceTrial } from "./check-draft-source";
+import type { Line } from "../row/late-form.harness";
+import type { DraftSource } from "../types";
+
+const lines = [{ name: "a", amount: "1" }, { name: "b", amount: "2" }, { name: "c" }];
+const lateForm = (more: Partial<LateFormOptions> = {}): DraftSource<Line> => {
+  const form = createLateForm({ lines, ...more });
+  // Nobody answers by hand here: each check is late by a task.
+  const late = (run: () => Promise<boolean> | boolean) => {
+    const answer = run();
+    setTimeout(() => form.checks[0]?.answer());
+    return answer;
+  };
+  return {
+    ...form,
+    validateRow: (id) => late(() => form.validateRow(id)),
+    ...(form.validateAll && { validateAll: () => late(() => form.validateAll!()) }),
+  };
+};
+const trial = (create: () => DraftSource<Line>): DraftSourceTrial<Line> => ({
+  create,
+  field: "amount",
+  valid: "7",
+  invalid: "12x",
+  newRow: () => ({ ...emptyLine }),
+});
+
+describe("checkDraftSource", () => {
+  it("finds nothing in a form as row mode needs it, with and without what is optional", async () => {
+    expect(await checkDraftSource(trial(() => lateForm()))).toEqual([]);
+    expect(await checkDraftSource(trial(() => lateForm({ bare: true })))).toEqual([]);
+  });
+
+  it.each<[string, (form: DraftSource<Line>) => Partial<DraftSource<Line>>]>([
+    ["getRow: a new object without", (form) => ({ getRow: (id) => ({ ...form.getRow(id) }) })],
+    ["getRowIds: a new array without", (form) => ({ getRowIds: () => [...form.getRowIds()] })],
+    ["subscribe: not called for a new value", () => ({ subscribe: () => () => {} })],
+    ["subscribeRow: not called", () => ({ subscribeRow: () => () => {} })],
+    ["restoreRow: the row is not", () => ({ restoreRow: () => {} })],
+    ["validateRow: accepts a wrong", () => ({ validateRow: () => true })],
+    ["insert: the row is not at", () => ({ insert: () => "x" })],
+    ["batch: does not tell once", () => ({ batch: (run) => run() })],
+  ])("finds: %s", async (problem, change) => {
+    const create = () => {
+      const form = lateForm();
+      return { ...form, ...change(form) };
+    };
+    expect((await checkDraftSource(trial(create))).join("\n")).toContain(problem);
+  });
+
+  it("finds a form that writes the errors of old answers, and one that calculates nothing", async () => {
+    const old = await checkDraftSource(trial(() => lateForm({ writesOldErrors: true })));
+    expect(old.join("\n")).toContain("written by the answer about an older value");
+    const lazy = await checkDraftSource(trial(() => lateForm({ forgetsToCalculate: true })));
+    expect(lazy.join("\n")).toContain("calculated in other rows");
+  });
+
+  it("the draft store is such a source", async () => {
+    const problems = await checkDraftSource<{ name: string; amount: string }>({
+      create: () => {
+        const store = createDraftStore<{ name: string; amount: string }>({
+          empty: () => ({ name: "", amount: "" }),
+          validate: ({ amount }): Record<string, string> =>
+            amount === "12x" ? { amount: "No number" } : {},
+        });
+        for (const name of ["a", "b", "c"]) store.add({ name, amount: "1" });
+        return store as DraftSource<{ name: string; amount: string }>;
+      },
+      field: "amount",
+      valid: "7",
+      invalid: "12x",
+      newRow: () => ({ name: "", amount: "" }),
+    });
+    expect(problems).toEqual([]);
+  });
+});

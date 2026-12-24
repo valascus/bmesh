@@ -4,13 +4,19 @@ import {
   defaultMessages,
   draftMessages,
   fieldMessages,
+  rowEditingMessages,
   shellMessages,
 } from "./messages";
 import { formatMessage, formatShellMessage } from "./resolve-message";
 
 describe("the messages of the grid with its menus", () => {
   it("leave out what the editors say: a page with a column menu does not bundle it", () => {
-    const editing = Object.keys({ ...fieldMessages, ...cellEditingMessages, ...draftMessages });
+    const editing = Object.keys({
+      ...fieldMessages,
+      ...cellEditingMessages,
+      ...draftMessages,
+      ...rowEditingMessages,
+    });
     expect(editing.length).toBeGreaterThan(0);
     expect(Object.keys(shellMessages).filter((key) => editing.includes(key))).toEqual([]);
     expect(Object.keys(shellMessages).filter((key) => key.startsWith("editing."))).toEqual([]);

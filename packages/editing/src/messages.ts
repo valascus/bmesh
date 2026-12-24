@@ -3,6 +3,7 @@ import {
   draftMessages,
   fieldMessages,
   resolverOf,
+  rowEditingMessages,
   type BMeshMessages,
   type BMeshMessageValue,
 } from "@bmesh/core";
@@ -49,4 +50,8 @@ export const cellMessage = /* @__PURE__ */ messagesOf(
 );
 export const draftMessage = /* @__PURE__ */ messagesOf(
   /* @__PURE__ */ Object.assign({}, fieldMessages, draftMessages),
+);
+/** What a paste says is among the texts of the new items. */
+export const rowMessage = /* @__PURE__ */ messagesOf(
+  /* @__PURE__ */ Object.assign({}, fieldMessages, draftMessages, rowEditingMessages),
 );

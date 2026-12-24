@@ -59,3 +59,18 @@ export type {
   OnCreate,
   PasteOutcome,
 } from "./draft/draft-session";
+export { columnErrors } from "./row/column-errors";
+export type { ColumnErrorsOptions } from "./row/column-errors";
+export { csvToPaste } from "./row/csv";
+export { connectRows } from "./row/row-source";
+export type { ConnectRowsOptions, RowSource } from "./row/row-source";
+export { createRowSession } from "./row/row-session";
+export type {
+  CommitOutcome,
+  CreateRowSessionOptions,
+  RowSession,
+  RowSessionEvent,
+  RowState,
+  RowTarget,
+  RowView,
+} from "./row/row-session";

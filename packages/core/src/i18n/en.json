@@ -330,5 +330,26 @@
     "one": "{count} cell needs fixing",
     "other": "{count} cells need fixing"
   },
-  "editing.pasteLocked": "Items that are being created cannot be changed"
+  "editing.pasteLocked": "Items that are being created cannot be changed",
+  "editing.row.label": "Row {number}",
+  "editing.row.field": "{header}, row {number}",
+  "editing.row.checking": "Checking the row",
+  "editing.row.checkFailed": "It could not be checked. Try again",
+  "editing.row.invalid": {
+    "one": "{count} row needs fixing",
+    "other": "{count} rows need fixing"
+  },
+  "editing.row.max": {
+    "one": "At most {max} row is possible",
+    "other": "At most {max} rows are possible"
+  },
+  "editing.row.min": {
+    "one": "At least {min} row is needed",
+    "other": "At least {min} rows are needed"
+  },
+  "editing.row.removed": "Row removed",
+  "editing.row.pasteRefused": {
+    "one": "{count} cell cannot be changed and was left out",
+    "other": "{count} cells cannot be changed and were left out"
+  }
 }

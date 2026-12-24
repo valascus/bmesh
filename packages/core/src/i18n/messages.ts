@@ -377,6 +377,31 @@ export const draftMessages = {
   "editing.pasteLocked": "Items that are being created cannot be changed",
 } as const satisfies Record<string, BMeshMessageValue>;
 
+/** Rows of a form that are edited as a whole (editing: row/), an import of its own. */
+export const rowEditingMessages = {
+  "editing.row.label": "Row {number}",
+  "editing.row.field": "{header}, row {number}",
+  "editing.row.checking": "Checking the row",
+  "editing.row.checkFailed": "It could not be checked. Try again",
+  "editing.row.invalid": {
+    one: "{count} row needs fixing",
+    other: "{count} rows need fixing",
+  },
+  "editing.row.max": {
+    one: "At most {max} row is possible",
+    other: "At most {max} rows are possible",
+  },
+  "editing.row.min": {
+    one: "At least {min} row is needed",
+    other: "At least {min} rows are needed",
+  },
+  "editing.row.removed": "Row removed",
+  "editing.row.pasteRefused": {
+    one: "{count} cell cannot be changed and was left out",
+    other: "{count} cells cannot be changed and were left out",
+  },
+} as const satisfies Record<string, BMeshMessageValue>;
+
 /**
  * @internal The texts of the grid and of its menus, filters and toolbars, without those of the editors:
  * a page with a column menu does not bundle what `@bmesh/editing` says.
@@ -395,7 +420,8 @@ export const defaultMessages: typeof gridMessages &
   typeof uiMessages &
   typeof fieldMessages &
   typeof cellEditingMessages &
-  typeof draftMessages = /* @__PURE__ */ Object.assign(
+  typeof draftMessages &
+  typeof rowEditingMessages = /* @__PURE__ */ Object.assign(
   {},
   gridMessages,
   totalsMessages,
@@ -405,6 +431,7 @@ export const defaultMessages: typeof gridMessages &
   fieldMessages,
   cellEditingMessages,
   draftMessages,
+  rowEditingMessages,
 );
 
 export type GridMessageKey = keyof typeof gridMessages;
