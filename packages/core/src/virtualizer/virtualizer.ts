@@ -58,8 +58,8 @@ export interface Virtualizer {
   /** Whether the scaled (paged-offset) domain is engaged. */
   scaled(): boolean;
   window(overscan: number): VirtualWindow;
-  /** First fully visible row and its delta below the viewport top; `undefined` with no rows. */
-  captureAnchor(): Anchor | undefined;
+  /** The first fully visible row, or row `i`, and its delta below the viewport top; `undefined` with no rows. */
+  captureAnchor(i?: number): Anchor | undefined;
   /** Moves the scroll position so row `newIndex` sits at `a.delta` again; returns physical px. */
   restoreAnchor(a: Anchor, newIndex: number): number;
   /** Physical scrollTop that brings row `i` into view with the given alignment. */
@@ -141,6 +141,8 @@ export const createVirtualizer = (options: CreateVirtualizerOptions): Virtualize
   let physicalTop = 0;
   /** Exact virtual target remembered by `scrollTopFor` for a long jump in the scaled domain. */
   let pending: { physical: number; virtual: number } | undefined;
+  /** The offset that was fed last. It can have been rebased: the same one once more is no jump back. */
+  let fed: number | undefined;
 
   const computeTopBit = (): void => {
     topBit = 1;
@@ -236,6 +238,8 @@ export const createVirtualizer = (options: CreateVirtualizerOptions): Virtualize
   };
 
   const setScrollTop = (raw: number): void => {
+    if (raw === fed) return;
+    fed = raw;
     const target = pending;
     pending = undefined;
     const pmax = physicalMax();
@@ -268,7 +272,7 @@ export const createVirtualizer = (options: CreateVirtualizerOptions): Virtualize
   };
 
   const geometryChanged = (): void => {
-    pending = undefined;
+    pending = fed = undefined;
     placePhysical();
   };
 
@@ -283,6 +287,7 @@ export const createVirtualizer = (options: CreateVirtualizerOptions): Virtualize
     if (Math.abs(target - virtualTop) <= viewport && local > 0 && local < pmax) return local;
     const physical = clamp(Math.round(target / ratio()), Math.min(1, pmax), Math.max(0, pmax - 1));
     pending = { physical, virtual: target };
+    fed = undefined;
     return physical;
   };
 
@@ -361,14 +366,14 @@ export const createVirtualizer = (options: CreateVirtualizerOptions): Virtualize
         scrollHeight,
       };
     },
-    captureAnchor() {
+    captureAnchor(i) {
       if (count === 0) return undefined;
-      let index = indexAt(virtualTop);
-      if (offsetOf(index) < virtualTop && index < count - 1) index += 1;
+      let index = i ?? indexAt(virtualTop);
+      if (i === undefined && offsetOf(index) < virtualTop && index < count - 1) index += 1;
       return { index, delta: offsetOf(index) - virtualTop };
     },
     restoreAnchor(a, newIndex) {
-      pending = undefined;
+      pending = fed = undefined;
       if (count === 0) {
         virtualTop = 0;
         physicalTop = 0;

@@ -119,7 +119,8 @@ describe("P3 review: live structural patches", () => {
     server.rows = [row, ...server.rows];
     server.emit([insert(row, 0)]);
     await h.settle();
-    const expected = server.rows.slice(90, 110).map((r) => r.id);
+    // The rows on screen keep their place (INV-24): row 90 is row 91 now.
+    const expected = server.rows.slice(91, 111).map((r) => r.id);
     expect(visibleIds(h)).toEqual(expected);
     await h.advance(50);
     await h.advance(100);
@@ -173,6 +174,7 @@ describe("P3 review: live structural patches", () => {
     const h = await mountServer(server);
     await jumpTo(h, 5_000);
     let seen = 0;
+    let first: string | undefined;
     for (let i = 0; i < 20; i += 1) {
       const row = { id: `new${i}`, n: -1 };
       server.rows = [row, ...server.rows];
@@ -180,12 +182,16 @@ describe("P3 review: live structural patches", () => {
       await h.settle();
       await h.advance(30);
       if (shownIds(h).size > 0 && visibleIds(h)[0]?.startsWith("r4")) seen += 1;
+      if (seen === 1) [first] = visibleIds(h);
     }
     expect(seen).toBeGreaterThan(5);
     await h.advance(LATENCY);
     await h.advance(LATENCY);
     await h.advance(LATENCY);
-    expect(visibleIds(h)).toEqual(server.rows.slice(5_000, 5_020).map((r) => r.id));
+    // The rows that came first keep their place, however many come in above them (INV-24).
+    const at = server.rows.findIndex((r) => r.id === first);
+    expect(at).toBeGreaterThan(5_000);
+    expect(visibleIds(h)).toEqual(server.rows.slice(at, at + 20).map((r) => r.id));
     h.destroy();
   });
 

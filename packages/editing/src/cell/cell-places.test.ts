@@ -333,7 +333,8 @@ describe("T-ED-31 a saved row goes to its real place when the grid loads more ro
     ]);
     h.server.rows.splice(0, 1);
     await h.settle();
-    expect(h.ids()).toEqual(["r10", "x", "r11", "r12", "r13"]); // what is on screen stays
+    // One came in above r11 to r14 and one left: they stay where they are, and the held one with them (INV-24).
+    expect(h.ids()).toEqual(["x", "r11", "r12", "r13", "r14"]);
     await h.scrollTo(27);
     h.expectServer();
     await h.scrollTo(10);

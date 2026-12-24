@@ -1,6 +1,6 @@
 /** T-ED-33: what the second review of the held rows found (2026-12-23), against `held-rows.harness.ts`. */
 import { describe, expect, it } from "vitest";
-import { mountHeld, type Mounted } from "./held-rows.harness";
+import { mountHeld, onlyOpen, type Mounted } from "./held-rows.harness";
 
 const small = { rows: 70, block: 5, shown: 6 } as const;
 /** Rows next to each other on screen that are not neighbours in the list of the server. `held`: may be anywhere. */
@@ -102,6 +102,19 @@ describe("held rows, second review", () => {
     // "A row that is being edited or saved does not go" (ADR-0025).
     expect.soft(h.screen()).toContain("k5");
     expect(h.events.filter((event) => event.startsWith("focus-moved"))).toEqual([]);
+  });
+
+  it("T-ED-33 (R04) a saved row that comes back into the list above the screen: the first row on screen keeps its place (live patches)", async () => {
+    const h = await mountHeld({ ...small, live: true });
+    await h.save("k3", "state", "done");
+    await h.save("k3", "state", "open", true); // it goes back in, and the server takes its time
+    h.api.setFilter(onlyOpen);
+    await h.settle();
+    await h.scroll(6);
+    const [first] = h.screen();
+    h.saves.get("k3")!.ok();
+    await h.settle();
+    expect(h.screen()[0]).toBe(first);
   });
 
   it("T-ED-33 (R06) the last row on screen is held and the server has it first: a refresh still reads the list (live patches)", async () => {

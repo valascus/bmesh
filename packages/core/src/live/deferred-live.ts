@@ -840,7 +840,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     fetch.askAgain();
     if (inPlace || !again) {
       live.reset("query"); // what `getLastChange` tells is about these changes
-      for (const { patch } of all) live.apply(patch);
+      live.apply(all.map(({ patch }) => patch));
       confirming = true;
       // It is still stale until the rest has landed.
       taken = again ? { ...nothing(), since, reread: wanted ?? "marked" } : undefined;
@@ -1105,7 +1105,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       live.notePatch(patch);
       live.applyValue(patch);
       waiting.reread ??= "marked";
-    } else live.apply(patch);
+    } else live.apply([patch]);
     publish();
   };
   /** `refresh()` or `invalidate()`: once its answer has landed, nothing has to wait. */

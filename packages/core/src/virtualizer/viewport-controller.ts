@@ -23,9 +23,9 @@ import type { GridEventChannels } from "../grid/internal/events";
 import type { TaskScope } from "../grid/internal/seams";
 import { computeVisibleRange, type ViewportState, type VisibleRange } from "../grid/viewport";
 import {
+  type Anchor,
   createHeightModel,
   createVirtualizer,
-  DEFAULT_SCALE_THRESHOLD_PX,
   type HeightModel,
   type VirtualWindow,
 } from "./virtualizer";
@@ -61,21 +61,16 @@ export interface ViewportControllerDeps<TRow> {
     indexOf(rowId: string): number | undefined;
     /** Rows the scroll extent covers and the height overrides, for the live snapshot. */
     geometry(snap: GridSnapshot<TRow>): { count: number; overrides: ReadonlyMap<number, number> };
-    /**
-     * Rows can move or appear above the viewport (grouped views): keep the anchor row by id. False for
-     * a row that goes to another place on its own: the view does not follow it.
-     */
-    anchorsByRow?(rowId?: string): boolean;
-    /** The rows on screen are of an earlier query: where they went says nothing. */
-    isNewView?(): boolean;
+    /** The row that keeps its place when the list changes, of those on screen: its index before and now. */
+    steadyRow(first: number, last: number): readonly [before: number, now: number] | undefined;
     /** The server offsets of an index range, when child rows sit between the rows. */
-    serverRange?(range: VisibleRange): VisibleRange;
+    serverRange(range: VisibleRange): VisibleRange;
     republish(): void;
   };
   readonly fetch: () => {
     demand(reason?: undefined, scrolled?: boolean): void;
     /** The grid moved the scroll position by itself: that is no scroll of the user. */
-    shifted?(delta: number): void;
+    shifted(delta: number): void;
   };
   readonly initialViewport: ViewportState;
   readonly detailRowsEnabled: boolean;
@@ -186,18 +181,6 @@ export const createViewportController = <TRow>(
   };
 
   // ─── frame ───────────────────────────────────────────────────────────────────
-  /** Physical max scrollTop for `count` rows of base height `rh` plus `overrides`. */
-  const maxScrollTopFor = (
-    viewport: ViewportState,
-    count: number,
-    overrides: ReadonlyMap<number, number>,
-  ): number => {
-    const rh = viewport.rowHeight;
-    let total = count * rh;
-    for (const [i, px] of overrides) if (i < count) total += px - rh;
-    return Math.max(0, Math.min(total, DEFAULT_SCALE_THRESHOLD_PX) - viewport.containerHeight);
-  };
-
   const frame = (
     viewport: ViewportState,
     count: number,
@@ -208,48 +191,29 @@ export const createViewportController = <TRow>(
     const densityChange = viewport.rowHeight !== vRowHeight;
     const countChange = count !== vCount;
     const overridesChange = !sameOverrides(overrides, vOverrides);
-    // A count change (a total shrink, E-24, or data after a reset) that leaves the scroll
-    // position past the new end: clamp, keeping the anchor row if it survives. A shrink that
-    // still fits keeps the scroll position as is.
-    const clamp =
-      countChange && count > 0 && viewport.scrollTop > maxScrollTopFor(viewport, count, overrides);
-    const shrink = clamp && vCount > 0;
-    // Anchor (INV-24): density changes, estimate corrections (overrides alone) and that clamp.
-    // Insertions that change the count (detail toggles, data arrival) do not.
-    let anchored =
-      vCount > 0 && count > 0 && (densityChange || shrink || (overridesChange && !countChange));
-    let anchor: { index: number; delta: number } | undefined;
-    let anchorId: string | undefined;
-    // Grouped views and child rows: rows above the viewport came, went or moved. The first fully
-    // visible row that is still there stays where it is; at the very top the top stays in view.
+    let anchor: Anchor | undefined;
     let movedTo: number | undefined;
-    if (vCount > 0 && count > 0 && viewport.scrollTop > 0 && deps.projection().anchorsByRow?.()) {
-      v.setScrollTop(viewport.scrollTop);
-      const at = v.captureAnchor()!;
-      const { rowIdByIndex, rowsStartIndex } = store.getSnapshot();
-      let index: number | undefined;
-      const old =
-        rowsStartIndex +
-        rowIdByIndex.findIndex((id, i) => {
-          if (rowsStartIndex + i >= at.index && deps.projection().anchorsByRow!(id)) {
-            index = deps.projection().indexOf(id);
-          }
-          return index !== undefined;
-        });
-      // After a scroll upwards the published rows can start below the top of the screen, or below all of it.
-      if (rowsStartIndex > v.window(0).lastVisibleIndex) index = undefined;
-      if (index !== undefined && index < count && index !== old) {
-        movedTo = index;
-        anchored = true;
-        anchor = { index: old, delta: at.delta + v.offsetOf(old) - v.offsetOf(at.index) };
-      }
-    }
-    if (anchored) {
-      v.setScrollTop(viewport.scrollTop);
-      anchor ??= v.captureAnchor();
-      if (anchor && shrink) {
-        const snap = store.getSnapshot();
-        anchorId = snap.rowIdByIndex[anchor.index - snap.rowsStartIndex];
+    let { scrollTop } = viewport;
+    if (vCount && count) {
+      v.setScrollTop(scrollTop);
+      // In the scaled domain it can be rebased: the same offset once more would be a jump.
+      if (v.scaled()) scrollTop = v.scrollTop();
+      // A density change keeps the anchor by its index (INV-24).
+      if (densityChange) anchor = v.captureAnchor();
+      // Rows above the viewport came, went or moved: what is on screen stays where it is. At the very top the
+      // top stays in view, and with it what is new there.
+      if (scrollTop > 0) {
+        // The rows that are whole on screen, else the one that its top edge belongs to.
+        let first = v.captureAnchor()!.index;
+        let { firstVisibleIndex, lastVisibleIndex: last } = v.window(0);
+        if (v.captureAnchor(last)!.delta + v.heightOf(last) > viewport.containerHeight) last -= 1;
+        if (first > last) first = last = firstVisibleIndex;
+        const [before = 0, now = count] = deps.projection().steadyRow(first, last) ?? [];
+        // It says it in pixels: details and child rows above it count too.
+        if (now < count && (overridesChange || now !== before)) {
+          anchor = v.captureAnchor(before);
+          movedTo = now;
+        }
       }
     }
     if (densityChange) {
@@ -264,28 +228,19 @@ export const createViewportController = <TRow>(
       v.setOverrides(overrides);
       vOverrides = overrides;
     }
-    let corrected = false;
-    if (anchor) {
-      let index = movedTo ?? anchor.index;
-      if (shrink && movedTo === undefined) {
-        const located =
-          anchorId === undefined || deps.projection().isNewView?.()
-            ? undefined
-            : deps.projection().indexOf(anchorId);
-        index = located !== undefined && located < count ? located : Math.min(index, count - 1);
-      }
-      v.restoreAnchor(anchor, index);
-      corrected = true;
-    } else {
-      v.setScrollTop(viewport.scrollTop);
-      corrected = clamp || v.scaled();
-    }
+    if (anchor) v.restoreAnchor(anchor, movedTo ?? anchor.index);
+    else v.setScrollTop(scrollTop);
     const top = v.scrollTop();
     const window = v.window(deps.overscanRows);
-    if (count > 0 && corrected && Math.abs(top - viewport.scrollTop) >= 0.5) {
+    if (
+      count &&
+      // A list that got shorter can end above the scroll position (E-24).
+      (anchor || countChange || overridesChange || v.scaled()) &&
+      Math.abs(top - viewport.scrollTop) >= 0.5
+    ) {
       // The corrected position may expose rows that are not cached yet: plan a window fetch
       // (scheduled for a frame; nothing is fetched when the rows are cached).
-      deps.fetch().shifted?.(top - viewport.scrollTop);
+      deps.fetch().shifted(top - viewport.scrollTop);
       deps.fetch().demand();
       return { viewport: { ...viewport, scrollTop: top }, window };
     }
@@ -299,10 +254,8 @@ export const createViewportController = <TRow>(
     return frame(snap.viewport, count, overrides).viewport;
   };
 
-  const planRange: ViewportController<TRow>["planRange"] = (viewport, totalRows, prefetchRows) => {
-    const range = indexRange(viewport, totalRows, prefetchRows);
-    return deps.projection().serverRange?.(range) ?? range;
-  };
+  const planRange: ViewportController<TRow>["planRange"] = (viewport, totalRows, prefetchRows) =>
+    deps.projection().serverRange(indexRange(viewport, totalRows, prefetchRows));
   const indexRange = (
     viewport: ViewportState,
     totalRows: number,
