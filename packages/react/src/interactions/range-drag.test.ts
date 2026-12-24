@@ -74,7 +74,7 @@ const setup = (withEdge = true) => {
     send("pointermove", x, y);
     vi.advanceTimersByTime(17);
   };
-  return { grid, scroller, drag, extended, focused, ended, hits, to, press, send, snapshot };
+  return { api, grid, scroller, drag, extended, focused, ended, hits, to, press, send, snapshot };
 };
 
 beforeEach(() => void vi.useFakeTimers());
@@ -84,6 +84,17 @@ afterEach(() => {
 });
 
 describe("a drag at the edge", () => {
+  it("T-EX-30 the grid knows of the drag, however it ends: no change of the rows takes its range", () => {
+    const g = setup();
+    const told: boolean[] = [];
+    g.api._dragRange = (isDragged) => void told.push(isDragged);
+    for (const end of ["pointerup", "pointercancel"]) {
+      g.press("r2", 300, 180);
+      g.send(end, 300, 180);
+    }
+    expect(told).toEqual([true, false, true, false]);
+  });
+
   it("T-EX-09 past the edge the rows go by at 20 a second and no faster, and the range grows", () => {
     const g = setup();
     g.press("r2", 300, 180);

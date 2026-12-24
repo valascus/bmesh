@@ -372,6 +372,8 @@ export interface GroupedRows<TRow> {
   hasRoot(): boolean;
   rowAt(displayIndex: number): RenderRow<TRow> | undefined;
   indexOf(rowId: string): number | undefined;
+  /** Where the loaded rows on display are, in order; `isReady`: the block is up to date. */
+  places(): readonly { readonly index: number; readonly isReady: boolean }[];
   /** Every loaded render row on display, in display order. */
   loaded(): readonly RenderRow<TRow>[];
   row(rowId: string): TRow | undefined;

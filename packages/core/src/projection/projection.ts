@@ -30,6 +30,7 @@ import type {
   VirtualWindow,
 } from "../grid/internal/seams";
 import type { ChildRows } from "../rows/child-rows-model";
+import type { RangeRow } from "../selection/range-corners";
 import {
   computeRenderRowMetrics,
   getDetailRowId,
@@ -109,6 +110,8 @@ export interface LegacyProjection<TRow>
    * now. `first` and `last` are on screen. Undefined when the offset stays, as across a query change.
    */
   steadyRow(first: number, last: number): readonly [before: number, now: number] | undefined;
+  /** The loaded rows in these places, and how many places have a detail row or a line. */
+  rowsIn(first: number, last: number): { readonly rows: RangeRow[]; readonly under: number };
   /** An index range of a flat view as server offsets, when child rows sit between the rows. */
   serverRange(range: VisibleRange): VisibleRange;
   pinnedTop(): readonly TRow[];
@@ -672,6 +675,33 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       );
       const row = seen.find(([rowId], i) => shifts[i] === by && now.has(rowId));
       return row && [row[1], now.get(row[0])![0]];
+    },
+    rowsIn(first, last) {
+      const rows: RangeRow[] = [];
+      let under = 0;
+      const add = (row: RenderRow<TRow>, isReady: boolean): void => {
+        if (row.kind === "placeholder") return;
+        const isUnder = row.kind === "detail" || row.kind === "child";
+        if (isUnder) under += 1;
+        // Not the detail row, nor a word that the lines are loading: nobody can copy it.
+        if (row.kind === "detail" || (row.kind === "child" && row.row === undefined)) return;
+        const parentId = isUnder ? ownerOf(row) : undefined;
+        rows.push({ rowId: getRenderRowId(row), parentId, isReady });
+      };
+      if (query.isGrouped()) {
+        const source = groups();
+        for (const { index, isReady } of source.places()) {
+          if (index >= first && index <= last) add(source.rowAt(index)!, isReady);
+        }
+      } else {
+        walkBlocks((block, own, start) => {
+          for (let i = Math.max(0, first - start); i < own.length && start + i <= last; i += 1) {
+            if (!isOldCopy(block, ownerOf(own[i]!))) add(own[i]!, block.state === "ready");
+          }
+          return start + own.length <= last;
+        });
+      }
+      return { rows, under };
     },
     serverRange: (range) => children?.serverRange(range, walkBlocks) ?? range,
     pinnedTop: mergedPinnedTop,

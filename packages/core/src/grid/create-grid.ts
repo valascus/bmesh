@@ -17,6 +17,7 @@ import { noChildRowsApi, type ChildRows, type ListRowsDeps } from "../rows/child
 import { createProjection, type LegacyProjection } from "../projection/projection";
 import { nothingSelected, EMPTY_SELECTION_STATE } from "../selection/sel";
 import { noSelection } from "../selection/no-selection";
+import { createRangeCorners } from "../selection/range-corners";
 import type { RowFormatConfig } from "./conditional-format";
 import { createDiagnostics } from "../diagnostics/diagnostics";
 import { createGridEventChannels, gridEventObservables } from "./internal/events";
@@ -259,6 +260,23 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     if (childRows?.retains?.(rowId)) return true;
     return appRetained?.(rowId) === true;
   };
+  const corners = createRangeCorners<TRow>({
+    range: () => store.getSnapshot().cellRanges?.[0],
+    indexOf: (rowId) => projection.indexOf(rowId),
+    rowsIn: (first, last) => projection.rowsIn(first, last),
+    groupOf: (rowId) => groupTree.api._parentGroupId(childRows?.parentOf(rowId) ?? rowId),
+    // Both only grow.
+    structure: () =>
+      (query.isGrouped() ? groupTree.tree().cache : fetch.blockCache).structure() +
+      (childRows?.version() ?? 0),
+    named: (patch) => ctx.named(patch),
+    end: () => api.setCellRanges([]),
+  });
+  /** Shows rows that may have changed. A range that they end is gone before they show. */
+  const republish = (): void => {
+    corners.check();
+    projection.republish();
+  };
   const fetch = createFetchScheduler<TRow>({
     ctx,
     query,
@@ -272,7 +290,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       scrollExtent: (snap, o) => projection.scrollExtent(snap, o),
       setAdapterPinned: (response) => projection.setAdapterPinned(response),
       settle: () => projection.settle(),
-      republish: () => projection.republish(),
+      republish,
       row: (rowId) => projection.row(rowId),
     },
     groups: () => groupTree,
@@ -325,7 +343,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     query,
     fetch,
     groupTree,
-    projection: () => projection,
+    projection: () => listProjection,
     rowReplaced,
     news: (patch) => selection.notePatch(patch),
     isDestroyed,
@@ -348,6 +366,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     initialExpandedDetail: initialState?.expandedDetail,
     isDestroyed,
   });
+  /** For the lines and the rows on top: they change what is between the corners, too. */
+  const listProjection = { ...projection, republish };
   const pinnedBands = () => ({
     pinnedTop: projection.pinnedTop(),
     pinnedBottom: projection.pinnedBottom(),
@@ -400,6 +420,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     query,
     fetch,
     projection,
+    corners,
     notePatch(patch) {
       selection.notePatch(patch);
       openRow()?.notePatch(patch);
@@ -514,6 +535,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     hasRow: (rowId) =>
       projection.hasRow(rowId) || (projection.renderRow(rowId)?.kind ?? "detail") !== "detail",
     columnLayout: () => columns.layout(),
+    rangeSet: corners.set,
   });
 
   ctx.deferred = options.live?.create<TRow>({
@@ -525,11 +547,13 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     selection,
     groupTree,
     retained,
+    corners,
   });
 
   // ─── API ──────────────────────────────────────────────────────────────────────
   const api: GridApi<TRow> = {
     ...storeApi.api,
+    _dragRange: corners.drag,
     ...noLiveApi(ctx),
     getCapabilities: () => ctx.capabilities(),
     ...columns.api,

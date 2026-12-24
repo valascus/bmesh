@@ -92,6 +92,7 @@ export interface DeferredLiveDeps<TRow> {
     | "scheduler"
   >;
   readonly query: { isGrouped(): boolean; rowKey(): string };
+  readonly corners: { note(patch: LivePatch<TRow>): void };
   readonly store: {
     getSnapshot(): GridSnapshot<TRow>;
     update(updater: (prev: GridSnapshot<TRow>) => GridSnapshot<TRow>): void;

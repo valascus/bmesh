@@ -341,6 +341,8 @@ export interface GridApi<TRow>
     last: unknown,
   ): /** The element there; `isScrolling`: ask again in the next frame. */
     { readonly target: unknown; readonly isScrolling?: true } | undefined;
+  /** @internal The user began or ended a drag of the cell range: meanwhile no change of the rows ends it. */
+  _dragRange?(isDragged: boolean): void;
   getLastChange(rowId: string, columnId: string): LastChange | undefined;
 
   /**
