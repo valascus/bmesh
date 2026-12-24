@@ -177,6 +177,8 @@ None of these loses data.
 - `linesOf` copies the lists, plain objects and dates in a line. A file, a `Map`, a function or an object of a class stays the same one, so a change inside of it is not seen.
 - With `form.reset(values, { keepDefaultValues: true })` only lines that it changes count as replaced.
 - `form.setValue("lines.2", …)` on a list of one line throws in `linesOf`.
+- Without a resolver, an error that the app sets on the list itself (`setError("lines", …)`) refuses every later submit until the app calls `clearErrors`.
+- Two lines that get the same key while the grid is shown make `connectRows` throw. `linesOf` names the key in the console before that.
 - When a submit is refused while no grid listens and lines move after it, `linesOf` shows the error at the wrong line.
 - An error can disappear until the next check, when the grid removes a line and the app then puts one before the others.
 - A check that never answers keeps the listener of `linesOf` on the form.

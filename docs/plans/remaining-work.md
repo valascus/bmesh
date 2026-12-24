@@ -333,11 +333,11 @@ Other labels in comments (`D-`, `E-`, `R-`, `OD-`, `DV-` with a number) come fro
 
 ## 11. Questions for the owner
 
-1. The result of a bulk action (`patches`, `failures`, `clearSelection`): build it, or take it out?
+1. **Answered on 2026-12-24:** the result of a bulk action (`patches`, `failures`, `clearSelection`) is left out until an app needs it.
 2. The new looks of the themes: accept them when the pictures are made again?
 3. A cell range when live data moves the row of a corner somewhere else: end the range (proposed), or stretch it over all rows between, as today?
 4. **Answered on 2026-12-24:** an open row may leave the page while it is scrolled out of view (what was typed stays, a field without the focus may lose its undo history), and each key may go to the form.
-5. `exceljs`, which an app installs for the Excel export, brings the package `buffers` 0.1.1, which states no licence. Is that acceptable for a release?
+5. `exceljs`, which an app installs for the Excel export, brings the package `buffers` 0.1.1, which states no licence. **Answered on 2026-12-24:** fine for now; look at it again before the first release.
 
 ## 12. What demanding users and servers ask of it
 
