@@ -404,8 +404,15 @@ test("a menu with more items than there is room stays in the window and scrolls,
     const last = menu(page).getByRole("menuitem").last();
     await last.scrollIntoViewIfNeeded();
     await last.evaluate((item) => item.scrollIntoView({ block: "end" }));
-    const end = (await last.boundingBox())!;
-    expect(end.y + end.height).toBeLessThanOrEqual(box.y + box.height);
+    // Both places at one moment: on a busy computer the browser may still be placing the menu.
+    await expect
+      .poll(() =>
+        last.evaluate((item) => {
+          const list = item.closest('[role="menu"]')!.getBoundingClientRect();
+          return item.getBoundingClientRect().bottom - list.bottom;
+        }),
+      )
+      .toBeLessThanOrEqual(0.5);
     await button.click();
     await expect(menu(page)).toHaveCount(0);
   }
