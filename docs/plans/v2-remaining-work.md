@@ -139,19 +139,19 @@ No request for a re-render, a resize, a column move or a selection; no duplicate
 
 **Open:**
 
-1. Sizes: cells stand at 26,346 B gzip and 70,400 B minified, under the ceilings of the council of 26,604 and 71,234 B ([`cells-council.md`](./cells-council.md)). What is left is for the known faults only.
+1. Sizes: cells stand at 26,534 B gzip and 70,760 B minified, under the ceilings of the council of 26,604 and 71,234 B ([`cells-council.md`](./cells-council.md)). What is left is for the known faults only.
 2. While pages that have landed wait for others that are on their way, nothing is published, also not the scroll offset (T-ED-29 seeds 9100204 and 80200104, T-ED-35 seeds 43000386 and 43000345: the test compares with an offset that the user has left). The rows of the new place come with the last page. Letting the offset through needs a few bytes in core.
 3. Found by the last seeds of the hunt, and older than it (the same on the commit before it):
    - T-ED-29 seed 90400552: a row whose save is on its way, and does not change its place, is lost from the loaded rows when another row that moved pushes it over the edge of a page that is read again. It was not on screen. To keep every such row apart is not the answer: that opens gaps (T-ED-35 seeds 90200408 and 41000456).
    - T-ED-29 seed 90400679: after a scroll that loaded rows, all rows stand one place too far down while the page of a row that is edited above them is still to be read.
    - T-ED-35 seeds 90200452 and 120300527 (polled, a page is cut short): the user scrolls while pages wait, and then the first row moves by 3. It looks like item 2.
 4. Older than this part and not looked into: soak 70003 (flat cursor), 70092 (deferred) and 410003 (deferred, cursor).
-5. Found by the last review, none of them loses a value; the failing tests are on `review/held-rows-5`:
-   - G01, to be fixed next: a row gets a new id while it is edited or saved, and another change has the list read before that is over. When the save is answered, the focus goes to the row below, and a screen reader hears that the row went to its place.
-   - G02: in the same case a colleague's change of the same cell under the new id gives the editor no hint. G03: a delete under the new id is not said.
-   - G04: in a list without a count, with pages of about 10 rows and a read-ahead smaller than the screen, a saved row among the last rows stops the read-ahead, and the user cannot scroll on.
-   - A Refresh of the user waits while a page of a held read is not answered. A page that never answers needs a timeout of the adapter. To be documented, as is that a save after a new id goes out under the old one.
-   - No random test checks for a place that stays blank with no error and no request.
+5. Found by the last reviews and by the check for blank places; none of them loses a value:
+   - G02: a row gets a new id while it is edited, and a colleague's change of the same cell under the new id gives the editor no hint. G03: a delete under the new id is not said. Both are fixed in `7f0d14a9`, which was taken back because cells were about 40 B gzip over their ceiling with it; their tests in `held-rows-review-5.test.ts` are marked as failing.
+   - Without live patches, a colleague's insert can put one row into two pages. The place that this leaves on screen stays blank until the held row is out of view (T-ED-35 seeds 160000296 and 160100174).
+   - T-ED-35 seed 160000396 (polled, pages of one block): for one frame a row with an open editor stands between the wrong rows after a scroll that loads.
+   - T-ED-35 seed 160200088 (live, pages of one block, new ids): at the end of the list the last row is missing after a scroll. Not looked into.
+   - T-ED-35 seed 160100334 (polled): the answer of a save above the screen moves the rows by one.
 
 **Limits that stay and are documented:**
 
