@@ -103,10 +103,21 @@ With `copier: cellCopy()` a drag near an edge of the visible part of the body sc
 rows a second, and the rows are read as for any other scroll. Without it a drag ends at the rows on screen, because
 a longer range could not be copied.
 
-The range is cleared when other rows are between its corners: by a change of the query, `refresh({ mode: "reset" })`,
-`setAdapter()`, a group that opens or closes, and an `applyPending()` that brings, removes or moves rows, also to
-another group. It is cleared as well when the row or the column of a corner goes away. A plain refresh, a live value
-and a scroll do not clear it: the rows of its corners stay loaded as long as it is there.
+The range is cleared by a change of the query, `refresh({ mode: "reset" })`, `setAdapter()`, and a group that opens or
+closes. It is cleared as well when the row or the column of a corner goes away.
+
+When the rows change (live data, a plain refresh, an `applyPending()`), it goes by where the rows of its corners are
+then, compared with before:
+
+- It ends when a live change, or the user's own save, moved the row of a corner; when that row is in another group;
+  and when the corners are further apart by more than one row. So a copy never takes a block of rows that nobody
+  picked.
+- It stays when only values change, when rows between the corners leave, when a single row comes in between, and when
+  rows above or below it change: it moves with its rows.
+
+With `deferredLive()` nothing ends it before `applyPending()`, which goes by the same rule. While the user drags, the
+drag goes on. A range within one row goes with its row. A scroll does not clear a range: the rows of its corners stay
+loaded as long as it is there.
 
 Banner, empty, no-results and error rows are one-cell rows in the order: arrow down from the header
 to reach them and press Enter to run their action (Try again, Clear filters). With more than one

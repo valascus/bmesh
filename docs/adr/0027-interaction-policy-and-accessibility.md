@@ -16,6 +16,8 @@ The reference pages use `rowClick: "open"`. The finance pane keeps opening detai
 
 **Rationale.** A right-click or an Escape must never wipe a 100k filter-described selection (E-69, E-70).
 
+**Amendment (2026-12-24): what ends a cell range when the rows change.** The user picked the rows between two corners, so the range goes by where the corners are after a change, not by the kind of patch. It ends when a live change or the user's own save moved the row of a corner, when that row is in another group, and when the corners are more than one row further apart. It stays when values change, when rows between the corners leave, when a single row comes in between, and when rows above it change. An `applyPending()` goes by the same rule, and a drag goes on. The check runs once for a change of the rows, never for a value or a scroll (`selection/range-corners.ts`).
+
 ## Decision 2 (D-35): the accessibility contract
 
 - `<BMesh.Grid>` carries the grid/treegrid role and needs an accessible name; it owns only rows and rowgroups.

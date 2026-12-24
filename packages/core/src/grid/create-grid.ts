@@ -17,6 +17,7 @@ import { noChildRowsApi, type ChildRows, type ListRowsDeps } from "../rows/child
 import { createProjection, type LegacyProjection } from "../projection/projection";
 import { nothingSelected, EMPTY_SELECTION_STATE } from "../selection/sel";
 import { noSelection } from "../selection/no-selection";
+import { createRangeCorners, type CornerPlace } from "../selection/range-corners";
 import type { RowFormatConfig } from "./conditional-format";
 import { createDiagnostics } from "../diagnostics/diagnostics";
 import { createGridEventChannels, gridEventObservables } from "./internal/events";
@@ -259,6 +260,39 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     if (childRows?.retains?.(rowId)) return true;
     return appRetained?.(rowId) === true;
   };
+  /** Where the row of a corner is in its list. */
+  const cornerPlace = (rowId: string): CornerPlace | undefined => {
+    const top = childRows?.top?.(rowId);
+    if (top) return { scope: "top", at: top.index, isReady: true };
+    if (query.isGrouped()) {
+      const tree = groupTree.tree();
+      const slot = tree.slotOfRow(rowId);
+      if (!slot) return undefined;
+      const { scope, offset: at } = slot;
+      const blockIndex = Math.floor(at / tree.blockSize);
+      const state = tree.cache.stateOf({ queryKey: query.rowKey(), scope, blockIndex });
+      return { scope, at, isReady: state === "ready" };
+    }
+    const at = fetch.cache.locate(rowId).at(-1);
+    return at && { scope: "", at: at.block.start + at.index, isReady: at.block.state === "ready" };
+  };
+  const corners = createRangeCorners<TRow>({
+    range: () => store.getSnapshot().cellRanges?.[0],
+    placeOf(rowId) {
+      const parent = childRows?.parentOf(rowId); // a line is where its row is
+      return cornerPlace(rowId) ?? (parent === undefined ? undefined : cornerPlace(parent));
+    },
+    indexOf: (rowId) => projection.indexOf(rowId),
+    structure: () => (query.isGrouped() ? groupTree.tree().cache : fetch.blockCache).structure(),
+    named: (patch) => ctx.named(patch),
+    isDragged: () => api._isRangeDragged === true,
+    end: () => api.setCellRanges([]),
+  });
+  /** Shows rows that may have changed. A range that they end is gone before they show. */
+  const republish = (): void => {
+    corners.check();
+    projection.republish();
+  };
   const fetch = createFetchScheduler<TRow>({
     ctx,
     query,
@@ -272,7 +306,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       scrollExtent: (snap, o) => projection.scrollExtent(snap, o),
       setAdapterPinned: (response) => projection.setAdapterPinned(response),
       settle: () => projection.settle(),
-      republish: () => projection.republish(),
+      republish,
       row: (rowId) => projection.row(rowId),
     },
     groups: () => groupTree,
@@ -399,7 +433,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     patchQueue: options.patchQueue,
     query,
     fetch,
-    projection,
+    projection: { ...projection, republish },
+    corners,
     notePatch(patch) {
       selection.notePatch(patch);
       openRow()?.notePatch(patch);
@@ -514,6 +549,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     hasRow: (rowId) =>
       projection.hasRow(rowId) || (projection.renderRow(rowId)?.kind ?? "detail") !== "detail",
     columnLayout: () => columns.layout(),
+    rangeSet: corners.set,
   });
 
   ctx.deferred = options.live?.create<TRow>({
@@ -525,6 +561,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     selection,
     groupTree,
     retained,
+    corners,
   });
 
   // ─── API ──────────────────────────────────────────────────────────────────────

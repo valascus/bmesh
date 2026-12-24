@@ -60,6 +60,11 @@ export interface LiveControllerDeps<TRow> {
   };
   /** A value patch changed a loaded row. */
   readonly rowPatched?: ((rowId: string, row: TRow) => void) | undefined;
+  /**
+   * A cell range goes by where its corners are: `note` hears what may move a row, `hold` comes before a
+   * change in place.
+   */
+  readonly corners?: { note(patch: LivePatch<TRow>): void; hold(): void } | undefined;
   /** Applies a `group-update`; false when the group is not loaded. */
   updateGroup(patch: Extract<LivePatch<TRow>, { kind: "group-update" }>): boolean;
   /**
@@ -173,8 +178,10 @@ export const createLiveController = <TRow>(
     if (positionsLost) return;
     // The user's own save does not wait for the reads of a stream.
     const paced = !isSaved(patch);
-    if (reason) deps.invalidate(reason, "grouped-row-move", paced);
-    else if (row !== undefined && ctx.getRowId(row) !== patch.rowId) {
+    if (reason) {
+      deps.corners?.note(patch);
+      deps.invalidate(reason, "grouped-row-move", paced);
+    } else if (row !== undefined && ctx.getRowId(row) !== patch.rowId) {
       // Another row is there now: a change of the list, and no new value. Its editor stays until the user
       // is done (INV-20). When another read has brought the row by then, there is nothing to read.
       deps.whenClosed(patch.rowId, () => {
@@ -186,6 +193,8 @@ export const createLiveController = <TRow>(
     if (isGrouped || isValue) return;
 
     // Structural patches.
+    deps.corners?.hold();
+    deps.corners?.note(patch);
     const result = fetch.applyStructural(patch);
     deps.notePatch(patch);
     if (patch.kind === "row-delete") forgetRow(patch.rowId);

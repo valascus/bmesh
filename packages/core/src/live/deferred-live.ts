@@ -109,10 +109,7 @@ const countIn = ({ values, log, reread }: Pick<Waiting<unknown>, "reread"> & Siz
 const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): DeferredLive<TRow> => {
   const { ctx, fetch, groupTree, live, query, selection, store } = deps;
   /** The api without the option, from {@link DeferredLive.extend} on. */
-  let base: Pick<
-    GridApi<TRow>,
-    "clearHighlight" | "getLoadedRows" | "getRow" | "highlight" | "setCellRanges"
-  >;
+  let base: Pick<GridApi<TRow>, "clearHighlight" | "getLoadedRows" | "getRow" | "highlight">;
   const { getRowId } = ctx;
   const { changedHighlight = DEFAULT_HIGHLIGHT, maxPending = 5_000 } = options;
   const tasks = createTaskScope(ctx.scheduler);
@@ -332,6 +329,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   /** The list on screen is about to become another one: moves what waits to `taken`. */
   const take = (): Waiting<TRow> => {
     noteValues();
+    // A cell range ends when one of them moves a corner, also when the rows are read again for it.
+    for (const { patch } of [...waiting.values.values(), ...waiting.log]) deps.corners.note(patch);
     for (const block of viewBlocks()) if (block.state === "ready") exact.add(block);
     taken = taken ? join(taken, waiting) : waiting;
     waiting = nothing();
@@ -824,16 +823,6 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       waiting.reread !== undefined ||
       bandsHeld ||
       (grouped ? all.some(({ patch }) => patch.kind !== "group-update") : !certain);
-    // Rows came, went or moved, or may have: other ones are between the corners of a cell range.
-    const isRegrouped = ({ patch }: Pick<WaitingPatch<TRow>, "patch">): boolean =>
-      patch.kind !== "group-update" && ctx.named(patch) !== undefined;
-    if (
-      waiting.log.length > 0 ||
-      waiting.reread ||
-      (grouped && [...waiting.values.values()].some(isRegrouped))
-    ) {
-      base.setCellRanges([]);
-    }
     movers = moved;
     const { since, reread: wanted } = take();
     // Pages on their way, or waiting for each other, are of the list of before.

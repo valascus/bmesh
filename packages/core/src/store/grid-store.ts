@@ -165,6 +165,8 @@ export interface GridStoreApiDeps<TRow> {
   /** Whether `rowId` is a data row, loaded or still loading (focusCell's precondition). */
   hasRow(rowId: string): boolean;
   columnLayout(): ColumnLayoutState<TRow>;
+  /** The cell range is another one, or none. */
+  rangeSet(): void;
 }
 
 export const createGridStoreApi = <TRow>(
@@ -211,6 +213,7 @@ export const createGridStoreApi = <TRow>(
       const previous = store.getSnapshot().cellRanges ?? [];
       if (isDestroyed() || JSON.stringify(previous) === JSON.stringify(cellRanges)) return;
       store.update((s) => ({ ...s, cellRanges }));
+      deps.rangeSet();
       events.cellRangesChange.emit({ cellRanges });
     },
     highlight(rowIds, className) {

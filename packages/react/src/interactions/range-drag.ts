@@ -29,6 +29,7 @@ export const createRangeDrag = <TRow>(
   const stop = (): void => {
     if (!press) return;
     press = undefined;
+    api._isRangeDragged = false;
     follow.cancel();
     unlisten();
     ended();
@@ -67,6 +68,7 @@ export const createRangeDrag = <TRow>(
     start(from: CellRef, cell: CellRef, event: PointerEvent): void {
       stop();
       press = event;
+      api._isRangeDragged = true;
       anchor = from;
       end = cell;
       isDragged = false;
