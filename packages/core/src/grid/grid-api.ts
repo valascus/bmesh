@@ -309,7 +309,7 @@ export interface GridApi<TRow>
   subscribeRow(rowId: string, listener: (field?: string) => void): () => void;
   subscribeViewport(listener: () => void): () => void;
   /**
-   * Scroll channel (phase v2-01 stream c): the live scroll offsets in physical px — what the
+   * Scroll channel (phase P1 stream c): the live scroll offsets in physical px — what the
    * scroll container should show. It runs ahead of `snapshot.viewport`, which is published with
    * the next row window (≤ 1 frame later). Corrections made by core (anchor restore after a
    * density change or a height-estimate correction, total-shrink clamp, `scrollToRow`, a

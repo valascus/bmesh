@@ -1,5 +1,5 @@
 /**
- * Pure vertical virtualizer (phase v2-01 §5 item 4; D-13, D-26, INV-24).
+ * Pure vertical virtualizer (phase P1 §5 item 4; D-13, D-26, INV-24).
  *
  * Two coordinate spaces:
  *  - **virtual px**: the true content geometry (`offsetOf`, `indexAt`, `totalHeight`).

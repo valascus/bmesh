@@ -1,4 +1,4 @@
-// Pure block cache (master plan §7.3, D-7, D-27, INV-3, INV-8, INV-14, INV-15; phase v2-03 stream a1).
+// Pure block cache (master plan §7.3, D-7, D-27, INV-3, INV-8, INV-14, INV-15; phase P3 stream a1).
 //
 // Framework-free: no timers, no adapter calls, no clock. The fetch policy (stream a2) decides
 // what to request and when; this module only records block state and enforces the rules.

@@ -1,5 +1,5 @@
 /**
- * Phase v2-02 contracts (master plan §7.6, §7.7, §7.8). TYPES ONLY, no runtime.
+ * Phase P2 contracts (master plan §7.6, §7.7, §7.8). TYPES ONLY, no runtime.
  *
  * Internal: NOT exported from the package index. Streams (a)–(d) code against these names and
  * export them (with docs, T-DOC-01) when their runtime lands. Types that a later phase owns

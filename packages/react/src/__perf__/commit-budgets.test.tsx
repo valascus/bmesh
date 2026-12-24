@@ -516,7 +516,7 @@ describe("render budgets (deterministic, happy-dom)", () => {
 });
 
 /**
- * P2 gates measured here (phase v2-02 §4, master plan §10.2), asserted as ≤ budget:
+ * P2 gates measured here (phase P2 §4, master plan §10.2), asserted as ≤ budget:
  * - PF-FOCUS: an arrow-key focus move re-renders ≤ 2 cells.
  * - PF-SELECT: a row toggle re-renders no row and only the toggled row's component cells; select
  *   all re-renders only the mounted rows' component cells (≤ affected rows × app renderers).
@@ -559,7 +559,7 @@ describe("P2 render gates (PF-FOCUS, PF-SELECT, PF-DRAG, PF-CELLS, PF-OVERSCAN)"
   });
 });
 
-// ── Phase v2-02 acceptance tests: INV-9 render budgets (T-RN-01..05, 07, 09..11) ──────────────
+// ── Phase P2 acceptance tests: INV-9 render budgets (T-RN-01..05, 07, 09..11) ──────────────
 
 /** Row elements of the Body (header and state rows excluded), in DOM order. */
 const bodyRows = (): HTMLElement[] =>

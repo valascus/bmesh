@@ -1,5 +1,5 @@
 /**
- * Block requests in flight, for flat and grouped views alike (phases v2-03 and v2-04).
+ * Block requests in flight, for flat and grouped views alike (phases P3 and P4).
  *
  * A `Flight` is the token of its response: a reply applies only while its flight is live, so the
  * late reply of an aborted request never touches the newer request for the same blocks. The rules

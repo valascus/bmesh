@@ -12,12 +12,12 @@
  * - `gating` is false until the phase named by `gatePhase` flips it, by editing this file in that
  *   phase's PR (§10.5(2)): PF-FETCH-0/DUP/QUERY and PF-BURST from P1.
  * - `quietGate` marks the timing budgets, whose limits mean something only on a quiet computer (council
- *   v2-budgets r6 W5, r8). `compare-perf.ts --quiet` makes them binding, and then a limit without a
+ *   budgets r6 W5, r8). `compare-perf.ts --quiet` makes them binding, and then a limit without a
  *   number fails. Without the flag they are reported. `perf/quiet/run.mjs` makes the numbers.
  * - PF-BUNDLE is the consumer bundle of `perf/consumer-bundle.ts` (R-NFR-07 as amended 2026-12-21,
- *   council v2-budgets r2): hard caps and a +2% ratchet against `perf/bundle-baseline.json`. It gates
+ *   council budgets r2): hard caps and a +2% ratchet against `perf/bundle-baseline.json`. It gates
  *   (a) and (b) from the PR that switched the measurement and must never be turned off; the two
- *   tree-shaking canaries are PF-BUNDLE-CANARY (council v2-budgets r3). Editing a cap here to pass a build is never acceptable: an
+ *   tree-shaking canaries are PF-BUNDLE-CANARY (council budgets r3). Editing a cap here to pass a build is never acceptable: an
  *   overrun reopens the council. The per-phase allowances are `perf/bundle-allowances.json`.
  */
 
@@ -57,7 +57,7 @@ export const GROUP_OVER_FLOOR_TARGET = 2;
 
 /**
  * The build that the opening of a group with rows is compared with, in turns in the same session
- * (council v2-budgets r8, Z1). It moves only to a build that is faster.
+ * (council budgets r8, Z1). It moves only to a build that is faster.
  */
 export const GROUP_REFERENCE_BUILD = "d8fbb8d";
 
@@ -112,7 +112,7 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
   {
     id: "PF-SCROLL",
     metric: "Vertical scroll frame over cached rows",
-    // Council v2-budgets r7, X4: against the floor, because the browser alone needs an estimated 11 to
+    // Council budgets r7, X4: against the floor, because the browser alone needs an estimated 11 to
     // 14 ms at p95 for these rows. p95 12 and p99 20 ms are reported as targets for the reference machine.
     budget:
       "CPU time per frame at p50 and p95 <= 1.75x the floor of the same session, 0 forced layouts, 0 long tasks > 50 ms, at most 38 nodes per row",
@@ -205,7 +205,7 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
   {
     id: "PF-SELECT",
     metric: "Selection toggle (row, group, select-all)",
-    // Council v2-budgets r8: the times to paint are information. A frame at 60 Hz alone takes 16.7 ms.
+    // Council budgets r8: the times to paint are information. A frame at 60 Hz alone takes 16.7 ms.
     budget:
       "<= 4 ms scripting; re-renders <= affected visible rows + subscribed chrome; select-all O(1); times to paint reported",
     unit: "ms",
@@ -327,7 +327,7 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     budget:
       "<= 100 ms to the paint (target 60), <= 60 ms to the first-rows commit (target 45); provisional, down only; without --quiet the regression gate alone",
     unit: "ms",
-    // Set by council v2-budgets r8 (Z2): the median was 89, and the lock rule gives no number above 87.
+    // Set by council budgets r8 (Z2): the median was 89, and the lock rule gives no number above 87.
     // When the median of a reference runner is above 87 the council meets again. The targets are reported.
     limits: { ms: 100, toFirstRowsCommitMs: 60 },
     // The regression gate is against `perf/baseline.json` PF-MOUNT, re-measured at HEAD at 1440x900

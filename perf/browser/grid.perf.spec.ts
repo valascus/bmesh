@@ -12,7 +12,7 @@
  *    of 1,000 in a frame, to the paint; requests during a 1,000-row scroll at 100 ms latency.
  * Results: perf/results/browser-<host>.json. The report generator turns them into a table.
  *
- * Timing runs on the PRODUCTION React build (phase v2-02 §4). Mount is a `performance.measure` from
+ * Timing runs on the PRODUCTION React build (phase P2 §4). Mount is a `performance.measure` from
  * the grid api's construction to the paint after the first data-row commit ("per grid, visible
  * rows, production build, marks"). React commit counts come from a second pass over the same page
  * built with the profiling React (`/profiling/bmesh.html`), written to
@@ -29,7 +29,7 @@ const RESULTS_DIR = resolve(process.cwd(), process.env.PERF_RESULTS_DIR ?? "perf
 const ROW_PX = 28;
 /** `PERF_ONLY=mount` or `patches`: that section alone, written to browser-<host>-<section>.json instead. */
 const ONLY = process.env.PERF_ONLY;
-/** PF-MOUNT is the median of 5 (master plan §10.2, council v2-budgets r2). */
+/** PF-MOUNT is the median of 5 (master plan §10.2, council budgets r2). */
 const MOUNT_RUNS = 5;
 
 type PerfApi = {

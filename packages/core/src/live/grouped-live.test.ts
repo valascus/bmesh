@@ -1,5 +1,5 @@
 /**
- * What live changes cost in a grouped view (ADR-0003, council v2-budgets r9 Y1): nothing when the view does
+ * What live changes cost in a grouped view (ADR-0003, council budgets r9 Y1): nothing when the view does
  * not name what changed, else one read at once, at most one a second, and one after the last change.
  */
 import { describe, expect, it } from "vitest";

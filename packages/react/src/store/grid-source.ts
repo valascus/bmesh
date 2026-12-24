@@ -1,5 +1,5 @@
 /**
- * The read seam every v2 React hook goes through (phase v2-02 §2). Internal: not exported from the
+ * The read seam every React hook goes through (phase P2 §2). Internal: not exported from the
  * package index.
  *
  * Today `gridSourceOf` builds a {@link createSnapshotSource} adapter over `GridSnapshot`. When core
@@ -24,7 +24,7 @@ import type {
   TotalCountPrecision,
   TotalsState,
 } from "@bmesh/core";
-import type { Density, LookOptions } from "../types/v2-contracts";
+import type { Density, LookOptions } from "../types/shell-contracts";
 import { createSnapshotSource } from "./snapshot-source";
 
 /** Per-row render state (plan §3). The composer writes it to the row element without a render. */

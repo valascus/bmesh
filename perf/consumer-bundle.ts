@@ -542,7 +542,7 @@ const main = async (): Promise<number> => {
     const file = join(root, "perf", "bundle-baseline.json");
     const out = {
       schema: 2,
-      note: "PF-BUNDLE v2 baseline (R-NFR-07, council v2-budgets r3): gzip level 9 bytes of the consumer bundles of perf/consumer-bundle.ts. A PR may add at most 2% over it unless it is a phase-landing PR within its allowance (perf/bundle-allowances.json).",
+      note: "PF-BUNDLE v2 baseline (R-NFR-07, council budgets r3): gzip level 9 bytes of the consumer bundles of perf/consumer-bundle.ts. A PR may add at most 2% over it unless it is a phase-landing PR within its allowance (perf/bundle-allowances.json).",
       commit: git("rev-parse", "HEAD"),
       date: new Date().toISOString(),
       bun: Bun.version,

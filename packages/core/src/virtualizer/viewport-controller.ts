@@ -1,5 +1,5 @@
 /**
- * Viewport controller (phase v2-01 §1 virtualizer/viewport-controller.ts, stream c).
+ * Viewport controller (phase P1 §1 virtualizer/viewport-controller.ts, stream c).
  *
  * Wires the pure {@link Virtualizer} into the grid. It owns:
  * - the live viewport cell: `setViewport` writes scroll offsets here and the next projection

@@ -5,7 +5,7 @@
  *   node perf/browser/scroll-trace.mjs --dirs new=apps/examples/dist-perf[,base=<other build>] \
  *     [--rounds 5] [--turn 1] [--profile] [--counts] [--forced] [--out file.json] [--gate file.json --judge new]
  *
- * `--gate` writes what PF-SCROLL is judged by (council v2-budgets r7, X4): all CPU time of a frame over
+ * `--gate` writes what PF-SCROLL is judged by (council budgets r7, X4): all CPU time of a frame over
  * the run's own median of style, layout, pre-paint, paint and layerize, as a multiple of the same of the
  * floor. A normal production build will do for it; `--minify false` is for `--profile`. With more than one
  * build `--judge` has to name the one that the file is about; `builds` in it has them all.

@@ -1,5 +1,5 @@
 /**
- * Phase v2-03 stream (a2): block-aligned fetching wired into the grid (master plan §7.3, D-7
+ * Phase P3 stream (a2): block-aligned fetching wired into the grid (master plan §7.3, D-7
  * amended, D-8, INV-3, INV-8, INV-14, INV-15; §9.2 E-14..E-22).
  *
  * Driven through the fetch-determinism harness (manual frames and timers) over a latency adapter

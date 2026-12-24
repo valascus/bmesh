@@ -10,7 +10,7 @@ const run = (command: string, args: string[], cwd = process.cwd()): void => {
 };
 
 // Production React for timing (dist-perf/), then the profiling React for commit counts only
-// (dist-perf/profiling/; phase v2-02 §4). The second build must not empty the first.
+// (dist-perf/profiling/; phase P2 §4). The second build must not empty the first.
 run("bun", ["x", "vite", "build", "--config", "vite.perf.config.ts"], "apps/examples");
 process.env.PERF_REACT = "profiling";
 run("bun", ["x", "vite", "build", "--config", "vite.perf.config.ts"], "apps/examples");

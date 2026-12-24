@@ -25,7 +25,7 @@ import "./perf.css";
 const ROW_HEIGHT = 28;
 
 /**
- * The page with a pinned column, for `scroll-trace.mjs --dirs new=<build>?boxes` (council v2-budgets r8, Z4):
+ * The page with a pinned column, for `scroll-trace.mjs --dirs new=<build>?boxes` (council budgets r8, Z4):
  * `boxes` is the checkbox column, `pinned` the first column pinned, and `end` pins another one at the end,
  * next to either.
  */

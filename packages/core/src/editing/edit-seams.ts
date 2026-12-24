@@ -1,5 +1,5 @@
 /**
- * Editing render seams (master plan §7.16, phase v2-02): the contract the editing package codes
+ * Editing render seams (master plan §7.16, phase P2): the contract the editing package codes
  * against, plus the runtime (`createEditSeams`, attached from outside via `editSeamsOf(api)` like
  * `geometryOf`). `GridApi` gains `startEdit` = `EditSeams.startEdit` when create-grid wires it.
  */

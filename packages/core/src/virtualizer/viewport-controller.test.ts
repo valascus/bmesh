@@ -1,5 +1,5 @@
 /**
- * Viewport controller, integrated through `createGrid` (phase v2-01 stream c): T-VZ-04, T-VZ-05,
+ * Viewport controller, integrated through `createGrid` (phase P1 stream c): T-VZ-04, T-VZ-05,
  * T-VZ-07, T-VZ-08, T-VZ-10 and T-FD-04 (master plan §11 P1; INV-24, E-24, E-26..E-30, D-13).
  */
 import { describe, expect, it } from "vitest";

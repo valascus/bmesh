@@ -1,4 +1,4 @@
-/** Column references of a grid state (phase v2-01 §1 `query/state-refs.ts`). Pure. */
+/** Column references of a grid state (phase P1 §1 `query/state-refs.ts`). Pure. */
 import type { FilterExpr } from "../adapter/query";
 import type { ColumnDef } from "../columns/column-def";
 import type { GridState } from "../grid/grid-state";

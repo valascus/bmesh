@@ -1,5 +1,5 @@
 /**
- * Fetch policy of grouped views (phase v2-04 stream a2; master plan §8.5, INV-3, INV-4, INV-15).
+ * Fetch policy of grouped views (phase P4 stream a2; master plan §8.5, INV-3, INV-4, INV-15).
  *
  * The fetch scheduler decides WHEN to plan; this module decides WHAT a grouped window needs and
  * applies the answers. Every group level is paged in blocks: the blocks behind the window (plus

@@ -24,7 +24,7 @@ interface Row {
   status: string;
 }
 
-describe("v2 query/adapter contract types (master plan §7)", () => {
+describe("query/adapter contract types (master plan §7)", () => {
   it("accepts a full §7.11 query", () => {
     // Slots-derived filter: scope ∧ user ∧ ¬(excluded ids), the shape the grid AND-merges.
     const slots: Partial<Record<FilterSlotName, FilterExpr<Row>>> = {

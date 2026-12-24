@@ -1,5 +1,5 @@
 /**
- * `GridSource` over today's `GridSnapshot` (phase v2-02 §2). One `api.subscribe` feeds every
+ * `GridSource` over today's `GridSnapshot` (phase P2 §2). One `api.subscribe` feeds every
  * channel:
  * - structure: a memoised `StructureView`, identity reused while the window ids, offsets and the
  *   column layout are unchanged;

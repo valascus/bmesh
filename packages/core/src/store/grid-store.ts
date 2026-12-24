@@ -1,5 +1,5 @@
 /**
- * GridStore (phase v2-01 §1 store/grid-store.ts, stream a).
+ * GridStore (phase P1 §1 store/grid-store.ts, stream a).
  *
  * Wraps the legacy `SubscriptionsStore` (whose `subscribe`/`getSnapshot` behave exactly as
  * before) and adds:

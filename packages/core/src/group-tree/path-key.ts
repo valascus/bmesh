@@ -1,4 +1,4 @@
-// Group path keys (master plan §7.2). Created by phase v2-05 (selection) ahead of P4; P4 extends
+// Group path keys (master plan §7.2). Created by phase P5 (selection) ahead of P4; P4 extends
 // this file with the group tree itself.
 
 /**

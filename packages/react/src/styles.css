@@ -1,5 +1,5 @@
 /*
- * @bmesh/react structural CSS. Fenced per P2 stream (phase v2-02 §3) so streams edit disjoint
+ * @bmesh/react structural CSS. Fenced per P2 stream (phase P2 §3) so streams edit disjoint
  * sections. Within a section, rules keep their original relative order (same-specificity
  * cascade); sections touch disjoint properties of shared elements, so their order is free.
  */

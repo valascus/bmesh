@@ -1,5 +1,5 @@
 /**
- * `createGrid`: the composition root (phase v2-01 §1). It reads the options, wires the modules
+ * `createGrid`: the composition root (phase P1 §1). It reads the options, wires the modules
  * (each a factory with an explicit dependency list), spreads their api fragments, coordinates the
  * data reset and owns the lifecycle (INV-2). Modules read the adapter only through `ctx`, so the
  * in-place `setAdapter` swap (D-4) stays correct.
@@ -428,7 +428,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     demand: (reason) => fetch.demand(reason),
   });
 
-  // ─── Reset coordinator (phase v2-01 §2) ───────────────────────────────────────
+  // ─── Reset coordinator (phase P1 §2) ───────────────────────────────────────
   const resetData = (kind: ResetKind, opts: { fromApplyState?: boolean } = {}): void => {
     // The rows between the corners are other ones now (R-PRO-04).
     if (kind !== "invalidate") api.setCellRanges([]);

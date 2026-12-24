@@ -1,5 +1,5 @@
 /**
- * The view-state api fragment (ADR-0023; phase v2-01 §1 `view-state/view-state-controller.ts`).
+ * The view-state api fragment (ADR-0023; phase P1 §1 `view-state/view-state-controller.ts`).
  *
  * Reads the same fields `getState` reads (the desired query state), caches the projection so it
  * is referentially stable between view changes, and derives change notifications from store

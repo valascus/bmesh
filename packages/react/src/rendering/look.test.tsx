@@ -10,7 +10,7 @@ import {
   testGetRowId,
   type TestRow,
 } from "../hooks/test-adapters";
-import type { Density, LookOptions } from "../types/v2-contracts";
+import type { Density, LookOptions } from "../types/shell-contracts";
 import { rootLookAttributes } from "./look";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =

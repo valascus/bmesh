@@ -84,7 +84,7 @@ describe("@bmesh/editing: a page bundles only the mode that it uses (council r9,
   );
 });
 
-/** What council v2-budgets r5 (V1) puts into the product page, each as soon as it has landed. */
+/** What council budgets r5 (V1) puts into the product page, each as soon as it has landed. */
 const PAGE_PARTS: Readonly<Record<string, string>> = {
   grid: `${REACT}components/bmesh.tsx`,
   "row selection": `${CORE}selection/selection-store.ts`,

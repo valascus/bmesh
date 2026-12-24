@@ -13,7 +13,7 @@ import type {
   GridPart,
   InteractionOptions,
   LookOptions,
-} from "../types/v2-contracts";
+} from "../types/shell-contracts";
 
 export interface GridOptionValues<TRow> {
   // Controlled by value.

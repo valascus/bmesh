@@ -1,5 +1,5 @@
 /**
- * The quiet run: the numbers that the timing limits are judged by (council v2-budgets r6 W5, r7 X4, r8).
+ * The quiet run: the numbers that the timing limits are judged by (council budgets r6 W5, r7 X4, r8).
  *
  *   node perf/quiet/run.mjs before=9b2cba4 now=HEAD [--judge now] [--rounds 5] [--group-rounds 5]
  *        [--scroll-rounds 5] [--minutes 9] [--out perf/results/quiet/run] [--fresh] [--table] [--all-cores]

@@ -39,7 +39,7 @@ const useSelected = <S, T>(
 };
 
 /**
- * Internal: a slice of the raw `GridSnapshot`. Kept for the pre-v2 chrome (GridView, Header,
+ * Internal: a slice of the raw `GridSnapshot`. Kept for the older chrome (GridView, Header,
  * pending intents) until stream (b) moves it onto {@link useGridSelector}. Not public. It
  * does not hear of a mere move of the focused cell (one for each arrow key).
  */

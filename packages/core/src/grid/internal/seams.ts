@@ -1,5 +1,5 @@
 /**
- * P1 module seams (phase v2-01 §3). Types only: the contract the P1 streams code against.
+ * P1 module seams (phase P1 §3). Types only: the contract the P1 streams code against.
  *
  * P1.0 implements each interface as a local facade inside `create-grid.ts`; each stream then
  * replaces its facade with a `createX(deps)` module. The names are the contract.

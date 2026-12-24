@@ -3,7 +3,7 @@
  * `vite preview --config vite.perf.config.ts`; the Playwright perf spec drives the built pages.
  *
  * - bmesh is compiled from source with babel-plugin-react-compiler, as the published dist is.
- * - React is the PRODUCTION build by default (timing runs, phase v2-02 §4). `PERF_REACT=profiling`
+ * - React is the PRODUCTION build by default (timing runs, phase P2 §4). `PERF_REACT=profiling`
  *   builds the same pages with `react-dom/profiling` into `dist-perf/profiling/`, used only for
  *   <Profiler> commit counts (the profiling build's component tracks cost ~21% of mount; see
  *   docs/benchmarks/p2-step0-trace.md).

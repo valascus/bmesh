@@ -111,7 +111,7 @@ describe("fetch determinism harness (P1.0 smoke)", () => {
   });
 });
 
-// ─── P1 b2: query controller + fetch scheduler (phase v2-01 §5 items 1–3, D-P1-1) ────────────
+// ─── P1 b2: query controller + fetch scheduler (phase P1 §5 items 1–3, D-P1-1) ────────────
 
 /** An adapter whose `getRows` resolves only when the test releases it (a deferred source). */
 const deferredAdapter = () => {
