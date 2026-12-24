@@ -407,7 +407,7 @@ describe("PF-GROUP from a grouped run", () => {
   it("compares with the reference build that the council named, and with no other", () => {
     const of = (commit: string) =>
       extract({ group: { groupsOfRows }, reference: { commit, rowsExpandWorkMs: 40 } }).values;
-    expect(of("d8fbb8ddb56959629758bd760681d6c835e26454").rowsExpandOverReference).toBe(1.2);
+    expect(of("32b6733700001d6edd410f59a45659989dd4d3c1").rowsExpandOverReference).toBe(1.2);
     expect(of("9b2cba4").rowsExpandOverReference).toBeUndefined();
     expect(extract({ group: { groupsOfRows } }).values.rowsExpandOverReference).toBeUndefined();
   });

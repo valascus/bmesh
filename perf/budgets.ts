@@ -59,7 +59,7 @@ export const GROUP_OVER_FLOOR_TARGET = 2;
  * The build that the opening of a group with rows is compared with, in turns in the same session
  * (council budgets r8, Z1). It moves only to a build that is faster.
  */
-export const GROUP_REFERENCE_BUILD = "d8fbb8d";
+export const GROUP_REFERENCE_BUILD = "32b6733";
 
 /** R-NFR-07 caps in bytes (KiB x 1024), as measured by `perf/consumer-bundle.ts`. */
 export const BUNDLE_CAPS = {

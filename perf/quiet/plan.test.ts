@@ -14,7 +14,7 @@ import {
   type RoundFiles,
 } from "./plan.ts";
 
-const REFERENCE = { name: "reference", commit: "d8fbb8ddb56959629758bd760681d6c835e26454" };
+const REFERENCE = { name: "reference", commit: "32b6733700001d6edd410f59a45659989dd4d3c1" };
 const NOW = { name: "now", commit: "1111111111111111111111111111111111111111" };
 
 describe("the steps of a quiet run", () => {
@@ -57,7 +57,7 @@ describe("the steps of a quiet run", () => {
 
   it("reads a build as name=commit, or a commit that is its own name", () => {
     expect(parseBuild("now=HEAD~1")).toEqual({ name: "now", ref: "HEAD~1" });
-    expect(parseBuild("d8fbb8d")).toEqual({ name: "d8fbb8d", ref: "d8fbb8d" });
+    expect(parseBuild("32b6733")).toEqual({ name: "32b6733", ref: "32b6733" });
     for (const bad of ["a b=HEAD", "../x=HEAD", "now=", "now=--all", "feat/x"]) {
       expect(() => parseBuild(bad), bad).toThrow("name=commit");
     }
@@ -159,7 +159,7 @@ describe("the table and the verdict", () => {
       ],
       "now",
     ).split("\n");
-    expect(table[0]).toMatch(/reference d8fbb8d {2,}now 1111111 \(judged\)/);
+    expect(table[0]).toMatch(/reference 32b6733 {2,}now 1111111 \(judged\)/);
     const line = (key: string) => table.find((text) => text.startsWith(`PF-MOUNT ${key} `));
     expect(line("ms")).toMatch(/100 +120 \(118-125\) +90 \(88-97\) +met$/);
     expect(line("toFirstRowsCommitMs")).toMatch(/61 \(60-60, 1 runs\) +MISSED$/);
