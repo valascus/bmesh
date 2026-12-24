@@ -427,6 +427,12 @@ export const createEditSession = <TRow>(
   const tries = new Map<string, number>();
   /** The ledger follows no more rows than those that are edited. */
   let isTrimmed = true;
+  /** Rows that have another id now, by the one that they are edited, saved or focused under. */
+  const newIds = new Map<string, string>();
+  const noteId = (rowId: string, row: TRow): void => {
+    const id = api.getRowId(row);
+    if (id !== rowId) newIds.set(rowId, id);
+  };
   /** Rows whose delete waits until the user applies it. */
   const leaving = new Set<string>();
   /** Rows that a read did not find on the server. */
@@ -661,30 +667,37 @@ export const createEditSession = <TRow>(
    * fields that the user saved. Of the others a change that waits and says the same goes on waiting.
    */
   const push = (
-    rowId: string,
+    knownAs: string,
     row: Partial<TRow>,
     own: ReadonlySet<string>,
     since = ledger.tick(),
   ): void => {
-    // What the grid has: it reads from the difference which fields changed (counts, matches).
-    const previousRow = (api.getRow(rowId) ?? row) as Record<string, unknown>;
-    const fields = Object.entries(row).filter(
-      ([field, value]) => !isDeferred() || own.has(field) || !ledger.isWaiting(rowId, field, value),
-    );
-    ledger.queue(rowId, Object.fromEntries(fields) as Partial<TRow>, since);
-    const isWhole = fields.length > 1 && !isDeferred();
-    channel.push(
-      isWhole
-        ? [{ kind: "row-update", rowId, row, previousRow, origin: "save" } as LivePatch<TRow>]
-        : fields.map(([field, value]) => ({
-            kind: "cell-update",
-            rowId,
-            field: field as Field<TRow>,
-            value,
-            previousValue: previousRow[field],
-            origin: "save",
-          })),
-    );
+    // Under its new id too, and only under that once the old one is gone.
+    const there = [newIds.get(knownAs), knownAs].filter(
+      (id) => id !== undefined && api.getRow(id) !== undefined,
+    ) as string[];
+    for (const rowId of there.length > 0 ? there : [knownAs]) {
+      // What the grid has: it reads from the difference which fields changed (counts, matches).
+      const previousRow = (api.getRow(rowId) ?? row) as Record<string, unknown>;
+      const fields = Object.entries(row).filter(
+        ([field, value]) =>
+          !isDeferred() || own.has(field) || !ledger.isWaiting(rowId, field, value),
+      );
+      ledger.queue(rowId, Object.fromEntries(fields) as Partial<TRow>, since);
+      const isWhole = fields.length > 1 && !isDeferred();
+      channel.push(
+        isWhole
+          ? [{ kind: "row-update", rowId, row, previousRow, origin: "save" } as LivePatch<TRow>]
+          : fields.map(([field, value]) => ({
+              kind: "cell-update",
+              rowId,
+              field: field as Field<TRow>,
+              value,
+              previousValue: previousRow[field],
+              origin: "save",
+            })),
+      );
+    }
   };
 
   const doubt = (cell: Cell<TRow>, value: unknown, isOwn = false): void => {
@@ -821,12 +834,13 @@ export const createEditSession = <TRow>(
     const isOver = (): boolean => reading.get(rowId) !== read;
     if (isOver()) return;
     const startedAt = ledger.tick();
+    const id = newIds.get(rowId) ?? rowId; // the server knows no other
     let row: TRow | undefined;
     let isAnswered = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       row = await Promise.race([
-        options.readRow?.(rowId) ?? channel.readRow(rowId, api.getRowId),
+        options.readRow?.(id) ?? channel.readRow(id, api.getRowId),
         new Promise<never>((_, reject) => {
           timer = afterTimeout(reject);
         }),
@@ -931,16 +945,11 @@ export const createEditSession = <TRow>(
   const mayHaveMoved = (save: Saved): void => {
     if (isHolding() && !channel.isLive()) list()!.mayHaveMoved(save);
   };
-  /** The row with the focus is about to go, and these come after and before it; or it gets the id `next`. */
+  /** The row with the focus is about to go, and these come after and before it. */
   let leaves:
-    | {
-        readonly rowId: string;
-        readonly next: string | undefined;
-        readonly beside: readonly string[];
-        readonly name: string;
-      }
+    | { readonly rowId: string; readonly beside: readonly string[]; readonly name: string }
     | undefined;
-  const watchFocus = (renamed: ReadonlyMap<string, string>): void => {
+  const watchFocus = (): void => {
     const rowId = api.getSnapshot().focusedCell?.rowId;
     const rows = api._displayRows();
     const at = rowId === undefined ? undefined : rows.indexOf(rowId);
@@ -949,24 +958,32 @@ export const createEditSession = <TRow>(
       const row = rows.rowAt(at + by);
       return row?.kind === "data" ? row.rowId : [];
     });
-    leaves = { rowId, next: renamed.get(rowId), beside, name: nameOf(api.getRow(rowId)) };
+    leaves = { rowId, beside, name: nameOf(api.getRow(rowId)) };
   };
   /** INV-12: the focus goes with the row, or else to the row that is in its place now. No scroll. */
   const keepFocus = (): void => {
     const { focusedCell } = api.getSnapshot();
-    if (leaves === undefined || focusedCell === undefined) return;
-    if (focusedCell.rowId !== leaves.rowId) leaves = undefined;
-    else if (!isShown(leaves.rowId)) {
-      const { columnId } = focusedCell;
-      const { next: own, beside, name } = leaves;
-      const isHere = own !== undefined && isShown(own);
-      const next = isHere ? own : beside.find((rowId) => isShown(rowId));
-      leaves = undefined;
-      if (!isHere) announce(say("editing.rowWent", { row: name }));
-      if (next === undefined) return;
+    if (focusedCell === undefined) return;
+    const { rowId, columnId } = focusedCell;
+    const own = newIds.get(rowId);
+    const move = (next: string): void => {
       api.focusCell(next, columnId, true); // `CellEditing` moves the DOM focus: the grid would scroll to it
       emit({ kind: "focus-moved", rowId: next, columnId });
       notify(); // drawn in one commit with the rows
+    };
+    if (own !== undefined && !isShown(rowId) && isShown(own)) {
+      leaves = undefined;
+      move(own); // the same row: nothing to say
+      return;
+    }
+    if (leaves === undefined) return;
+    if (focusedCell.rowId !== leaves.rowId) leaves = undefined;
+    else if (!isShown(leaves.rowId)) {
+      const { beside, name } = leaves;
+      const next = beside.find((id) => isShown(id));
+      leaves = undefined;
+      announce(say("editing.rowWent", { row: name }));
+      if (next !== undefined) move(next);
     }
   };
   /** "move" without live patches: one refresh for all saves, and not under an editor. */
@@ -1056,6 +1073,7 @@ export const createEditSession = <TRow>(
     const succeeded = (answer: TRow | undefined): void => {
       const field = fieldOf(column);
       const said = answer ?? ((field === undefined ? {} : { [field]: commit.value }) as TRow);
+      if (answer !== undefined) noteId(rowId, answer);
       const { row, disputed } = ledger.answer(rowId, said, flight.sentAt, base, field);
       const inDispute = showing(rowId, disputed);
       // Without a field and without a row nobody knows what the column shows now.
@@ -1554,7 +1572,8 @@ export const createEditSession = <TRow>(
     }
     needsMove = false;
     held.clear();
-    for (const set of [outside, reading, doubted, tries, leaving, missing, ledger]) set.clear();
+    for (const set of [outside, reading, doubted, tries, leaving, missing, newIds, ledger])
+      set.clear();
     if (isLoss) announce(say("editing.discarded"));
   };
 
@@ -1599,6 +1618,11 @@ export const createEditSession = <TRow>(
       if (isEcho && flight) flight.flying.isEchoed = true;
       let disputed = ledger.patch(patch, isEcho);
       if (patch.kind === "group-update") return [patch];
+      if (patch.kind === "row-update") noteId(patch.rowId, patch.row);
+      else if (patch.kind === "cell-update") {
+        const known = api.getRow(patch.rowId);
+        if (known) noteId(patch.rowId, { ...known, [patch.field]: patch.value });
+      }
       // While a query loads core shows a row that went and came back as it was: read it.
       if (isLate && before !== undefined && ledger.isFollowed(patch.rowId)) {
         const isNews = ([field, value]: [string, unknown]): boolean =>
@@ -2018,7 +2042,8 @@ export const createEditSession = <TRow>(
       cells.clear();
       lost.clear();
       held.clear();
-      for (const set of [outside, reading, doubted, tries, leaving, missing, ledger]) set.clear();
+      for (const set of [outside, reading, doubted, tries, leaving, missing, newIds, ledger])
+        set.clear();
       view = undefined;
     },
   };
