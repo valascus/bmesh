@@ -1,4 +1,5 @@
-import type { FieldErrors, FieldPath, UseFormReturn } from "react-hook-form";
+import type { FieldPath, UseFormReturn } from "react-hook-form";
+import { deepValueEquals } from "@bmesh/core";
 import type { DraftSource } from "@bmesh/editing";
 
 /** A line of the form. Its key stays the same for as long as it is there. */
@@ -26,6 +27,14 @@ export interface LinesOptions {
   readonly fillIn?: (field: string, value: unknown) => Partial<Line>;
 }
 
+type Messages = Readonly<Record<string, string>>;
+/** A message, or errors by field. */
+interface FormError {
+  readonly message?: unknown;
+  readonly root?: FormError;
+}
+type FieldErrors = Readonly<Record<string, FormError | undefined>>;
+
 /** The lines of a react-hook-form as a `DraftSource`. Make it once for a form. */
 export const linesOf = (
   form: UseFormReturn<PaymentForm>,
@@ -36,17 +45,88 @@ export const linesOf = (
   /** Copies: react-hook-form changes its own lines in place. A line that did not change stays the same object. */
   let lines: readonly Line[] = [];
   let ids: readonly string[] = [];
-  /** By key and not by index: the answer of a check may come after a line above has gone. */
-  const errors = new Map<string, Record<string, string>>();
-  let rootError: string | undefined;
-  let found: FieldErrors<PaymentForm> = {};
-  let changed: Set<string> | undefined;
+  /** What the form got from outside, by key: Escape goes back to it. */
+  const bases = new Map<string, Line>();
+  let defaults: unknown;
+  let batched: Set<string> | undefined;
 
   const lineOf = (key: string): Line => lines[ids.indexOf(key)]!;
   const tell = (keys: Iterable<string>): void => {
     for (const key of keys) for (const listener of Array.from(ofLine.get(key) ?? [])) listener();
     for (const listener of Array.from(listeners)) listener();
   };
+
+  // ── Errors ──
+  // By key and not by index: the answer of a check may come after a line above has gone. react-hook-form keeps an
+  // error when its value has changed; so each is taken over once, for the line that it is about.
+
+  const errors = new Map<string, Messages>();
+  let rootError: string | undefined;
+  /** What the form had when it was read last. */
+  let seen: { all?: unknown; root?: FormError | undefined; at: FieldErrors[] } = {
+    at: [],
+  };
+  /** Our own checks that are running: each takes its answer itself. */
+  let checks = 0;
+  /** The lines that the form's own submit is checking. */
+  let submitted: readonly Line[] | undefined;
+  let isSubmitting = false;
+  const untold = new Set<string>();
+
+  const errorOf = (name: string): FormError | undefined =>
+    form.getFieldState(name as "lines").error as FormError | undefined;
+  const hasErrors = (): boolean => Boolean(errorOf("lines") ?? errorOf("root"));
+  /** An error of the whole form, or of the list of lines. */
+  const wholeError = (): FormError | undefined => {
+    const [root, list] = [errorOf("root"), errorOf("lines")];
+    const all = [root, ...Object.values(root ?? {}), list, list?.root] as (FormError | undefined)[];
+    return all.find((error) => typeof error?.message === "string");
+  };
+  /** `isChecked`: the form has just checked these lines; else only what is new since the last time counts. */
+  const takeErrors = (about: readonly Line[], isChecked: boolean, only?: number): void => {
+    for (const [at, line] of about.entries()) {
+      if (only !== undefined && at !== only) continue;
+      const now = { ...errorOf(`lines.${at}`) } as FieldErrors;
+      const before = seen.at[at] ?? {};
+      seen.at[at] = now;
+      if (lineOf(line.key) !== line) continue; // it has other values, or is gone
+      const own: Record<string, string> = isChecked ? {} : { ...errors.get(line.key) };
+      for (const field of Object.keys({ ...before, ...now })) {
+        if (!isChecked && now[field] === before[field]) continue;
+        const message = now[field]?.message;
+        if (typeof message === "string") own[field] = message;
+        else delete own[field];
+      }
+      if (deepValueEquals(own, errors.get(line.key) ?? {})) continue;
+      errors.set(line.key, own);
+      untold.add(line.key);
+    }
+    if (only !== undefined) return;
+    const root = wholeError();
+    const isAbout = (isChecked || root !== seen.root) && about === lines;
+    seen.root = root;
+    if (!isAbout || root?.message === rootError) return;
+    rootError = root?.message as string | undefined;
+    untold.add(""); // of no line, for those who listen to the form
+  };
+  /** The form was sent, or the app has set or cleared an error. */
+  const readErrors = (): void => {
+    takeErrors(submitted ?? lines, submitted !== undefined);
+    submitted = undefined; // what the app sets from here on is about the lines of now
+  };
+  const tellErrors = (): void => {
+    if (untold.size === 0) return;
+    const keys = [...untold];
+    untold.clear();
+    tell(keys);
+  };
+  /** In `onInvalid` of `handleSubmit` the form has errors that it has not told of yet. */
+  const readSubmitted = (): void => {
+    if (submitted && checks === 0 && hasErrors()) readErrors();
+  };
+
+  // ── Values ──
+
   /** Takes these values over, and gives the keys of the lines that they change. */
   const take = (next: readonly Line[]): Set<string> => {
     const before = new Map(lines.map((line) => [line.key, line]));
@@ -54,19 +134,21 @@ export const linesOf = (
     const now = next.map((line) => {
       const old = before.get(line.key);
       before.delete(line.key);
-      const other = Object.keys(line).filter(
-        (field) => !old || !Object.is(old[field as keyof Line], line[field as keyof Line]),
+      // A field may be missing in either. By content: the form gives a list or a date as another object.
+      const other = Object.keys({ ...old, ...line }).filter(
+        (field) => !deepValueEquals(old?.[field as keyof Line], line[field as keyof Line]),
       );
       if (old && other.length === 0) return old;
       result.add(line.key);
       const left = Object.entries(errors.get(line.key) ?? {});
       const kept = left.filter(([field]) => !other.includes(field)); // an error goes with its value
       errors.set(line.key, Object.fromEntries(kept));
-      return { ...line };
+      return structuredClone(line);
     });
     for (const key of before.keys()) {
       result.add(key);
       errors.delete(key);
+      bases.delete(key);
     }
     if (now.length !== ids.length || now.some(({ key }, at) => key !== ids[at])) {
       ids = now.map(({ key }) => key);
@@ -77,37 +159,45 @@ export const linesOf = (
   };
   const write = (next: readonly Line[]): void => {
     const keys = take(calculate(next));
-    if (changed) return keys.forEach((key) => changed!.add(key));
+    if (batched) return keys.forEach((key) => batched!.add(key));
     form.setValue("lines", [...lines], { shouldDirty: true });
     tell(keys);
   };
-  /** What the last check found, by the place that the line had when it was asked. */
-  const messagesAt = (at: number): Record<string, string> =>
-    Object.fromEntries(
-      Object.entries(found.lines?.[at] ?? {}).flatMap(([field, error]) => {
-        const { message } = (error ?? {}) as { message?: string };
-        return message ? [[field, message]] : [];
-      }),
-    );
 
+  take(form.getValues("lines")); // calculated already, as the form starts with them
   form.subscribe({
-    formState: { values: true, errors: true },
+    // `isSubmitting` is told of too, although the type does not know it.
+    formState: { values: true, errors: true, ...{ isSubmitting: true } },
     callback(state) {
-      found = state.errors ?? {};
-      if (changed) return;
-      // The app wrote into the form, or reset it. Our own values come back here too, and change nothing.
+      if (batched) return;
+      // Our own values come back here too, and change nothing.
       const keys = take(calculate(state.values.lines));
-      if (keys.size === 0) return;
-      form.setValue("lines", [...lines]);
-      tell(keys);
+      // A reset, or a write of whole lines; `lines.2.tax` is one field, which Escape takes back with the rest.
+      const isReset = defaults !== undefined && state.defaultValues !== defaults;
+      defaults = state.defaultValues;
+      if (isReset || !/^lines\.\d+\./.test(state.name ?? "")) {
+        for (const line of lines) {
+          if (isReset || keys.has(line.key)) bases.set(line.key, { ...line });
+        }
+      }
+      if (keys.size > 0) form.setValue("lines", [...lines]);
+      if (state.isSubmitting && !isSubmitting) submitted = lines;
+      isSubmitting = state.isSubmitting === true;
+      seen.all ??= hasErrors() ? undefined : state.errors; // the first call of all
+      if (state.errors !== seen.all && checks === 0) {
+        seen.all = state.errors;
+        readErrors();
+      }
+      for (const key of keys) untold.add(key);
+      tellErrors();
     },
   });
-  take(form.getValues("lines")); // calculated already, as the form starts with them
 
   return {
     ...(limits && { limits }),
     getRowIds: () => ids,
     getRow: lineOf,
+    getBase: (key) => bases.get(key),
     setField: (key, field, value) =>
       write(
         lines.map((line) =>
@@ -115,29 +205,38 @@ export const linesOf = (
         ),
       ),
     async validateRow(key) {
-      const [line, at] = [lineOf(key), ids.indexOf(key)];
-      // Named one by one: `trigger("lines.1")` stores no error.
-      const isValid = await form.trigger(
-        fields.map((field): FieldPath<PaymentForm> => `lines.${at}.${field}`),
-      );
-      if (lineOf(key) === line) {
-        errors.set(key, messagesAt(at));
-        tell([key]);
+      const [about, at] = [lines, ids.indexOf(key)];
+      checks += 1;
+      try {
+        // Named one by one: `trigger("lines.1")` stores no error.
+        return await form.trigger(
+          fields.map((field): FieldPath<PaymentForm> => `lines.${at}.${field}`),
+        );
+      } finally {
+        checks -= 1;
+        takeErrors(about, true, at);
+        tellErrors();
       }
-      return isValid;
     },
     async validateAll() {
-      const before = lines;
-      const isValid = await form.trigger();
-      if (lines === before) {
-        ids.forEach((key, at) => errors.set(key, messagesAt(at)));
-        rootError = found.root?.message;
-        tell(ids);
+      const about = lines;
+      checks += 1;
+      try {
+        return await form.trigger();
+      } finally {
+        checks -= 1;
+        takeErrors(about, true);
+        tellErrors();
       }
-      return isValid;
     },
-    getErrors: (key) => errors.get(key) ?? {},
-    getRootError: () => rootError,
+    getErrors(key) {
+      readSubmitted();
+      return errors.get(key) ?? {};
+    },
+    getRootError() {
+      readSubmitted();
+      return rootError;
+    },
     subscribe(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
@@ -163,10 +262,10 @@ export const linesOf = (
     },
     remove: (key) => write(lines.filter((line) => line.key !== key)),
     batch(run) {
-      changed = new Set();
+      batched = new Set();
       run();
-      const keys = changed;
-      changed = undefined;
+      const keys = batched;
+      batched = undefined;
       form.setValue("lines", [...lines], { shouldDirty: true });
       tell(keys);
     },

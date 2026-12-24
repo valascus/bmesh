@@ -69,6 +69,49 @@ describe("the form checks itself, or gets errors from a server", () => {
     expect(session.getCell("b", "amount").error).toBe("Not negative");
   });
 
+  it("does so in `onInvalid` of the submit too, before the form has told of its errors", async () => {
+    const { form, session } = setUp([line("a", "1"), line("b", "-2")]);
+    const opened = vi.fn(() => session.reopenInvalid());
+    await form.handleSubmit(vi.fn(), opened)();
+    expect(opened).toHaveReturnedWith(["b"]);
+  });
+
+  it("the submit writes no error about a value that has changed since, nor on another line", async () => {
+    let answer!: () => void;
+    const { form, source } = setUp(
+      [line("a", "1"), line("b", "-2"), line("c", "-3")],
+      (...args) => {
+        const found = rules(...args);
+        return new Promise((resolve) => (answer = () => resolve(found)));
+      },
+    );
+    const sent = form.handleSubmit(vi.fn())();
+    source.setField("b", "amount", "2");
+    source.remove!("a");
+    answer();
+    await sent;
+    expect([source.getErrors("b"), source.getErrors("c")]).toEqual([
+      {},
+      { amount: "Not negative" },
+    ]);
+  });
+
+  it("the answer of a server comes from inside of the submit, and goes with its value", async () => {
+    const { form, session, source } = setUp([line("a", "1"), line("b", "2")]);
+    await form.handleSubmit(() => {
+      form.setError("lines.1.amount", { type: "server", message: "Over the limit" });
+      form.setError("root.server", { type: "server", message: "Not saved" });
+    })();
+    expect(session.reopenInvalid()).toEqual(["b"]);
+    expect(session.getView().formError).toBe("Not saved");
+    session.setText("b", "amount", "1");
+    expect([source.getErrors("b"), session.getView().formError]).toEqual([{}, undefined]);
+    form.setError("lines.0.amount", { type: "server", message: "This one" });
+    expect([source.getErrors("a"), source.getErrors("b")]).toEqual([{ amount: "This one" }, {}]);
+    form.clearErrors();
+    expect(source.getErrors("a")).toEqual({});
+  });
+
   it("an error that the app sets on a line, as one of the server, is shown on it", () => {
     const { form, session } = setUp([line("a", "1"), line("b", "2")]);
     form.setError("lines.1.amount", { type: "server", message: "Over the limit" });
@@ -95,6 +138,27 @@ describe("cancel", () => {
     expect(session.getCell("a", "amount").text).toBe("100");
     session.cancelRow("a");
     expect(form.getValues("lines.0.amount")).toBe("100");
+  });
+
+  it("goes back to the reset also when it brought what the user had typed", () => {
+    const { form, session } = setUp([line("a", "1")]);
+    session.openRow("a");
+    session.setText("a", "amount", "5");
+    form.reset({ lines: [line("a", "5")] });
+    session.setText("a", "amount", "6");
+    session.cancelRow("a");
+    expect(form.getValues("lines.0.amount")).toBe("5");
+  });
+
+  it("takes back a field that the app wrote while the row was open, as one that it looked up", () => {
+    const { form, session } = setUp([line("a", "1"), line("b", "2")]);
+    form.reset({ lines: [line("a", "1"), line("b", "2")] }); // as when the form is there
+    form.register("lines.0.tax");
+    session.openRow("a");
+    session.setText("a", "account", "Travel");
+    form.setValue("lines.0.tax", "20%");
+    session.cancelRow("a");
+    expect(form.getValues("lines.0")).toMatchObject({ account: "Rent", tax: null });
   });
 
   it("takes out a value that the line did not have before", () => {
@@ -136,6 +200,19 @@ describe("a line with a value that is an object or a list", () => {
     session.openRow("a");
     session.setText("a", "amount", "3");
     expect(await session.commitRow("a")).toEqual({ status: "committed" });
+  });
+
+  it("shows a change inside of it, and one of a date", () => {
+    const { form, source } = setUp(tagged);
+    const [a, b] = [source.getRow("a"), source.getRow("b")];
+    form.setValue("lines.0.tags.0" as never, "meals" as never);
+    expect(source.getRow("a")).toMatchObject({ tags: ["meals"] });
+    expect(a).toMatchObject({ tags: ["travel"] });
+    form.setValue("lines.1.due", new Date(0) as never);
+    const dated = source.getRow("b");
+    expect(dated).not.toBe(b);
+    form.setValue("lines.1.due", new Date(0) as never);
+    expect(source.getRow("b")).toBe(dated);
   });
 
   it("is sent at the first submit", async () => {
