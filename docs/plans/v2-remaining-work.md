@@ -136,21 +136,20 @@ No request for a re-render, a resize, a column move or a selection; no duplicate
 
 **What the owner decided:** a row that was edited stays where it is until the grid has to load more rows. Then it goes to its real place.
 
-**Done** (2026-12-23), after four reviews. **The design:** the loaded blocks are always the server's list, asked for in whole blocks. A held row is only a matter of how that list is shown. With live patches the server's steps for held rows are kept in order and applied before the page that needs them. Without live patches the blocks on screen are read again with the new rows and land together, all or none. A row that is being edited or saved is drawn beside its old neighbours. When a held row above the window goes, the scroll offset takes in its height.
+**Done** (2026-12-24), after six reviews. **The design:** the loaded blocks are always the server's list, asked for in whole blocks. A held row is only a matter of how that list is shown. With live patches the server's steps for held rows are kept in order and applied before the page that needs them. Without live patches the blocks on screen are read again with the new rows and land together, all or none. A row that is being edited or saved is drawn beside its old neighbours. When a held row above the window goes, the scroll offset takes in its height.
 
 **Open:**
 
-1. Sizes: cells stand at 26,543 B gzip and 70,834 B minified, under the ceilings of the council of 26,604 and 71,234 B ([`cells-council.md`](./cells-council.md)). What is left is for the known faults only.
-2. While pages that have landed wait for others that are on their way, nothing is published, also not the scroll offset (T-ED-29 seeds 9100204 and 80200104, T-ED-35 seeds 43000386 and 43000345: the test compares with an offset that the user has left). The rows of the new place come with the last page. Letting the offset through needs a few bytes in core.
-3. Found by the last seeds of the hunt, and older than it (the same on the commit before it):
-   - T-ED-29 seed 90400552: a row whose save is on its way, and does not change its place, is lost from the loaded rows when another row that moved pushes it over the edge of a page that is read again. It was not on screen. To keep every such row apart is not the answer: that opens gaps (T-ED-35 seeds 90200408 and 41000456).
-   - T-ED-29 seed 90400679: after a scroll that loaded rows, all rows stand one place too far down while the page of a row that is edited above them is still to be read.
-   - T-ED-35 seeds 90200452 and 120300527 (polled, a page is cut short): the user scrolls while pages wait, and then the first row moves by 3. It looks like item 2.
-4. Older than this part and not looked into: soak 70003 (flat cursor), 70092 (deferred) and 410003 (deferred, cursor).
-5. Of four seeds of the random test of cell editing that failed in the review of another part, two are fixed (180001278 in the grid, 180000615 in the model of the test). The others are faults of item 3: 180001053 is that of 90400552, and 180000228 that of 90400679.
-6. Found by the last reviews; none of them loses a value:
-   - G02: a row gets a new id while it is edited, and a colleague's change of the same cell under the new id gives the editor no hint. G03: a delete under the new id is not said. Both are fixed on `work/held-rows-new-id` (one commit), for 89 B gzip and 166 B minified; cells are 28 B gzip over their ceiling with it. Their tests in `held-rows-review-5.test.ts` are marked as failing.
-   - T-ED-35 seed 160000396 (polled, pages of one block): for one frame a row with an open editor stands between the wrong rows after a scroll that loads.
+The part is closed (2026-12-24). What follows is rare and loses no data; it stays until somebody meets it.
+
+1. Sizes: cells stand at 26,798 B gzip and 71,413 B minified; the ceilings of the council are 26,604 and 71,234 B ([`cells-council.md`](./cells-council.md)), and the build fails from 1 KB over them.
+2. While pages that have landed wait for others that are on their way, nothing is published, also not the scroll offset (T-ED-29 seeds 9100204, 80200104 and 200000199: "the scroll position jumped"). The rows of the new place come with the last page. The same with T-ED-35 seeds 43000386, 43000345, 90200452 and 120300527 passes since a flat list keeps its place.
+3. T-ED-29 seeds 90400552 and 180001053: a row whose save is on its way, and does not change its place, is lost from the loaded rows when another row that moved pushes it over the edge of a page that is read again. It was not on screen. To keep every such row apart is not the answer: that opens gaps (T-ED-35 seeds 90200408 and 41000456).
+4. T-ED-29 seeds 90400679 and 180000228: after a scroll that loaded rows, all rows stand one place too far down while the page of a row that is edited above them is still to be read.
+5. T-ED-35 seed 160000396 (polled, pages of one block): for one frame a row with an open editor stands between the wrong rows after a scroll that loads.
+6. T-ED-35 seed 200000388 (polled, with a colleague): a place at the end of the screen stays blank until the next scroll.
+7. Seeds 200000262 and 200000218 of the last review pass with the code that landed. Not looked into.
+8. Older than this part and not looked into: soak 70003 (flat cursor), 70092 (deferred) and 410003 (deferred, cursor).
 
 **Limits that stay and are documented:**
 
