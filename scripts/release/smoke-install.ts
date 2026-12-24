@@ -12,7 +12,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { type PackageManifest, packPackages, readManifest } from "./pack-packages.ts";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 import { listPublishablePackages } from "./list-publishable-packages.ts";
 import { runOrThrow } from "./run-command.ts";
 

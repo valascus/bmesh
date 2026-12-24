@@ -109,7 +109,7 @@ export default defineConfig(
     },
     fixedExtension: false,
     dts: {
-      build: true,
+      tsc: { build: true },
     },
     clean: true,
     sourcemap: true,

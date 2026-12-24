@@ -3,6 +3,7 @@
   "compilerOptions": {
     "composite": false,
     "noEmit": true,
+    "types": ["node"],
     "paths": {
       "@bmesh/core": ["../../packages/core/src/index.ts"],
       "@bmesh/react": ["../../packages/react/src/index.ts"],

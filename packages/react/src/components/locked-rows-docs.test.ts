@@ -2,7 +2,7 @@
 /** The example of "Locked rows" in the docs is what an app copies: it compiles as it is written. */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 import { expect, it } from "vitest";
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));

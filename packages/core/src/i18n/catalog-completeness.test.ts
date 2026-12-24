@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vitest";
 import en from "./en.json" with { type: "json" };
 import { defaultMessages } from "./messages";
