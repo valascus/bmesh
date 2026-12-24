@@ -22,13 +22,13 @@
 | Range | Where | Why |
 | --- | --- | --- |
 | `@bmesh/*`: `^<version>`, as a dependency and as a peer | all but core and themes | All packages are released together and use each other's new functions, so one of another minor does not fit. `^` and not the exact version, so that an app has one copy of core. In the repo a dependency says `workspace:^`, and a peer says `*`: Changesets would make the release `1.0.0` when a peer leaves its range. |
-| `react`, `react-dom`: `^19.0.0` | react, base-ui, finance, editing | The compiled code needs `react/compiler-runtime`, which React has since 19. The unit tests run on 19.2.6; on 19.0.0 they passed on 2026-12-23, but for the one that uses `<Activity>`, which came with 19.2. |
-| `@base-ui/react`: `^1.4.1` | base-ui | The tests run on 1.4.1. |
+| `react`, `react-dom`: `^19.0.0` | react, base-ui, finance, editing | The compiled code needs `react/compiler-runtime`, which React has since 19. The unit tests run on 19.3.1, and ran on 19.2.6; on 19.0.0 they passed on 2026-12-23, but for the one that uses `<Activity>`, which came with 19.2. |
+| `@base-ui/react`: `^1.4.1` | base-ui | The tests run on 1.10.0, and ran on 1.4.1. |
 | `exceljs`: `^4.4.0` | export-excel | The tests run on 4.4.0, which is also the newest that npm finds for the range. |
-| `i18next`: `^26.3.0` | i18n-i18next | The tests run on 26.3.0. Only its types are used. |
+| `i18next`: `^26.3.0 \|\| ^27.0.0` | i18n-i18next | The tests run on 27.2.16, and ran on 26.7.2. Only its types are used. |
 | `react-hook-form`: `^7.90.0`, optional | editing | For `@bmesh/editing/react-hook-form` only, which uses its types and the form of the app. The tests run on 7.94.0; on 2026-12-24 they passed on 7.90.0. Before it, an error that the app sets while the form is being sent, as with the answer of a server, does not reach the lines. npm refuses to install `@bmesh/editing` in an app with an older react-hook-form, as 7.54, even if the app never uses this entry; the answer is to update react-hook-form. |
-| `vitest`: `^4.1.6`, optional | core | For `@bmesh/core/testing` only. |
-| `hono`: `^4.0.0`, optional | core, adapter-kit | For the test server of the `/testing` entries only. |
+| `vitest`: `^4.1.6 \|\| ^5.0.0`, optional | core | For `@bmesh/core/testing` only. The tests run on 5.1.2, and ran on 4.1.12. |
+| `hono`: `^4.0.0 \|\| ^5.0.0`, optional | core, adapter-kit | For the test server of the `/testing` entries only. The tests run on 5.0.5, and ran on 4.13.28. |
 
 ## One-time trusted-publishing bootstrap (manual, before the first CI release)
 

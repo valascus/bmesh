@@ -1,5 +1,5 @@
 ---
-import Search from "astro-pagefind/components/Search";
+import Search from "astro-pagefind/components/Search.astro";
 import { getCollection } from "astro:content";
 
 interface Props {
@@ -9,7 +9,9 @@ interface Props {
 
 const { title, description = "bmesh documentation" } = Astro.props;
 const base = import.meta.env.BASE_URL;
-const docs = (await getCollection("docs")).sort((a, b) => a.data.order - b.data.order);
+const docs = (await getCollection("docs")).sort(
+  (a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id),
+);
 const groups = [
   { id: "start", label: "Getting started" },
   { id: "concepts", label: "Concepts" },
@@ -36,7 +38,7 @@ const groupHref = (id: string): string => `${base.replace(/\/$/, "")}/${id}`;
       <a href={base} class="docs-brand">
         <strong>bmesh</strong>
       </a>
-      <Search id="search" className="docs-search" data-pagefind-ui />
+      <Search className="docs-search" />
     </header>
     <div class="docs-shell">
       <nav class="docs-nav" aria-label="Documentation">

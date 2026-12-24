@@ -9,8 +9,9 @@ export default defineConfig({
     trace: "on-first-retry",
   },
   webServer: {
+    // --ignore-lock: without it astro puts the server into the background when an agent runs the tests.
     command:
-      "bun run build:api && bun run build && bun run preview -- --host 127.0.0.1 --port 4321",
+      "bun run build:api && bun run build && bun run preview -- --host 127.0.0.1 --port 4321 --ignore-lock",
     cwd: ".",
     url: "http://127.0.0.1:4321/bmesh/",
     reuseExistingServer: false,
