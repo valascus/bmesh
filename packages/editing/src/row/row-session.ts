@@ -425,7 +425,6 @@ export const createRowSession = <TRow extends object>(
   };
   const close = (rowId: string): void => {
     forget(rowId);
-    rows._sync(); // what its fields showed is now in its cells
     viewChanged();
   };
   const focusField = (rowId: string, columnId?: string): void => {
@@ -571,7 +570,6 @@ export const createRowSession = <TRow extends object>(
     }
     if (isValid && !order.some(isRefused)) {
       for (const id of Array.from(open.keys())) forget(id);
-      rows._sync();
       viewChanged();
       return true;
     }
@@ -716,24 +714,6 @@ export const createRowSession = <TRow extends object>(
     };
   };
 
-  /**
-   * An open row is written into the grid only for what its fields do not show, as a total. A column that
-   * calculates from the row has no field of its own: then every change is written.
-   */
-  const isHeld = (rowId: string, before: TRow, after: TRow): boolean => {
-    if (!open.has(rowId)) return false;
-    getView();
-    const shown = new Set<string>();
-    for (const { field, column } of columns) {
-      if (field !== undefined) shown.add(field);
-      else if (column.kind === "schema" && column.column.type === "custom") return false;
-    }
-    const [a, b] = [before, after] as Record<string, unknown>[];
-    return Object.keys({ ...a, ...b }).every(
-      (key) => shown.has(key) || Object.is(a![key], b![key]),
-    );
-  };
-
   return {
     source,
     attach() {
@@ -748,21 +728,18 @@ export const createRowSession = <TRow extends object>(
         },
       });
       if (!attached.ok) throw new Error(attached.error.message);
-      rows._hold(isHeld);
       look();
       const stops = [source.subscribe(sourceChanged), api.subscribe(apiChanged), attached.value];
       for (const id of open.keys()) mark(id, true);
       sourceChanged();
       detach = () => {
         detach = undefined;
-        // No answer counts any more, and the cells show what the fields did.
+        // No answer counts any more.
         submit = undefined;
         for (const [id, state] of open) {
           state.checking = undefined;
           rowChanged(id);
         }
-        rows._hold(() => false);
-        rows._sync();
         for (const stop of stops) stop();
       };
       return detach;

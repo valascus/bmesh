@@ -17,10 +17,6 @@ export interface RowSource<TRow> {
   readonly adapter: Adapter<TRow>;
   /** Give it to the grid as `getRowId`: a row of a form needs no id of its own. */
   getRowId(row: TRow): string;
-  /** @internal The session says which changes of a row only its fields show. */
-  _hold(isHeld: (rowId: string, before: TRow, after: TRow) => boolean): void;
-  /** @internal Shows what the source has now. */
-  _sync(): void;
   /** @internal Many changes of the source, shown at the end. */
   _batch(run: () => void): void;
 }
@@ -53,7 +49,6 @@ export const connectRows = <TRow extends object>({
   /** What the grid was told last. */
   let shown: { readonly id: string; row: TRow }[] = [];
   let observer: PatchObserver<TRow> | undefined;
-  let isHeld: (rowId: string, before: TRow, after: TRow) => boolean = () => false;
   let isPaused = false;
 
   const read = (id: string): TRow => {
@@ -89,7 +84,7 @@ export const connectRows = <TRow extends object>({
       }
       const known = shown[index]!;
       const previousRow = known.row;
-      if (row === previousRow || isHeld(id, previousRow, row)) continue;
+      if (row === previousRow) continue;
       known.row = row;
       patches.push({ kind: "row-update", rowId: id, row, previousRow, origin: "save" });
     }
@@ -121,10 +116,6 @@ export const connectRows = <TRow extends object>({
       },
     },
     getRowId: (row) => ids.get(row) ?? "",
-    _hold(next) {
-      isHeld = next;
-    },
-    _sync: sync,
     _batch(run) {
       isPaused = true;
       try {
