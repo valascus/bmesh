@@ -475,7 +475,7 @@ export const Lines = ({ first, send }: { first: Line[]; send(lines: Line[]): voi
 
 `linesOf` is the app's own file, a `DraftSource` over its form. Copy
 `apps/examples/src/examples/lines-of-form.ts` and change it for your lines; no package of bmesh depends on a form
-library. A grid without one can give `createDraftStore()` to `connectRows` (`ConnectRowsOptions`, `RowSource`).
+library. Each line needs a `key` of its own, which stays the same when a server sends the line again. A grid without one can give `createDraftStore()` to `connectRows` (`ConnectRowsOptions`, `RowSource`).
 
 A grid edits cells or rows, not both. It offers no sort, filter or group for the lines: their order is that of the
 form. Amounts are kept as exact text and dates as `yyyy-mm-dd`; a `Date` object in the form is not a valid date
@@ -491,6 +491,9 @@ here.
 | Tab, Shift+Tab          | The next or previous field, then that of the next open row, then out.        |
 | Paste of a sheet        | Fills the cells to the right and below, and adds rows for the rest.          |
 
+What a paste left out (rows over the maximum, cells that do not fit or cannot be changed) is said below the field, and
+to a screen reader. A cell with a wrong value keeps it, and is marked when the row is checked.
+
 A press outside leaves a row open. An open row that is scrolled away keeps what was typed; its fields are made
 again when it comes back, except in the row with the focus.
 
@@ -505,7 +508,8 @@ What `interaction.isRowLocked` of the grid, `isRowLocked` here or `editable` of 
 - `commitRow(id)` returns a `CommitOutcome`: `committed`, `invalid`, `busy` (the same values are being checked),
   `superseded` (the row changed meanwhile), `failed` (the check threw) or `closed`. `cancelRow(id)` is Escape.
 - `validateAll()` checks the form, opens the rows with errors and focuses the first. It is true only for a form that
-  is still the one that was checked. `reopenInvalid()` does the opening alone, for a form that was checked by itself.
+  is still the one that was checked. `reopenInvalid()` does the opening alone, for errors that came another way: in
+  `onInvalid` of `handleSubmit`, or after `form.setError` with what a server refused.
 - `addRow(seed, index)`, `duplicateRow(id)` and `removeRow(id)` stay within `limits` of the source, and say so when
   they refuse. `canAdd()` and `canRemove()` are for the app's buttons.
 - `paste({ rowId, columnId }, text)` is the paste; without a target it adds rows at the end. For a file:
@@ -515,17 +519,27 @@ What `interaction.isRowLocked` of the grid, `isRowLocked` here or `editable` of 
 `getView()` is a `RowView`, `getRow(id)` a `RowState` and `getCell(id, columnId)` a `DraftCell`; `onEvent` tells of a
 `RowSessionEvent`. A `RowTarget` is a row and a column.
 
+### A reset, and what Escape goes back to
+
+After `form.reset(fresh)` an open row stays open and shows the new values; what was typed in it is gone. Escape goes
+back to the new values, and never to those from before the reset. The same goes for a whole line that the app writes. A
+row that is not in the new lines closes. A single field that the app writes while the row is open, as one that it
+looked up, goes back with the rest of the row.
+
 ### The checks
 
 Each column checks its own value: a number, a date, `required`, `maxLength`. **Give these checks to the rules of the
 form too**, with `columnErrors` (`ColumnErrorsOptions`) as above. Text that is no value, such as "12x", goes to the
-form as it was typed, and a form that is sent by its own submit button would send it.
+form as it was typed, and a form that is sent by its own submit button would send it. That holds for a field too that
+another one has locked meanwhile: the row says which one it is. "1.50" is no number for a German user, but it is one in
+the notation of the form; it goes there as "?1.50", so that no rule takes it for 1.5.
 
 A check may answer late. The user can type on; that ends the check, and Enter asks again. An old answer closes
 nothing and moves no focus. A check that never answers leaves the row open.
 
 An error of a field without a column, and one of `getRootError()`, are said for the row and for the form. To a
-screen reader each field says its error, and the form's is an alert.
+screen reader each field says its error, and the form's is an alert. When the form refuses and no error is in the lines,
+the alert says that nothing was sent.
 
 ### The rules for a source
 
@@ -552,6 +566,8 @@ expect(problems).toEqual([]);
    late:** it writes the errors of an old answer, and on the wrong line when one above was removed. `linesOf`
    therefore keeps the errors by the key of the line.
 4. A check may throw: the row stays open and says so.
+5. A form whose rows can be replaced from outside has `getBase`: what it got last for the row, which is what Escape goes
+   back to. Without it Escape would write the old values over the new ones. `checkDraftSource` cannot test this.
 
 `batch(run)` is optional: with it a paste is one change of the form, and not one for each cell.
 
@@ -565,6 +581,8 @@ expect(problems).toEqual([]);
 `groupProps`, `fieldProps(columnId)` with the id and the aria attributes, `errorId(columnId)` for the element that says
 the error, `commit` and `cancel`. Give `ref` to the element that takes the focus; it may come after the data is loaded.
 The editor has the height of the row, and stays while the row is open.
+
+In a `renderEditor` of a single column, `commit` and `cancel` do nothing: Enter and Escape in it do that for the row.
 
 ## The headless parts
 

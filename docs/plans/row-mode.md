@@ -110,12 +110,6 @@ They hold over the text above.
 - **Batches.** The session needs one of its own for its messages, besides `batch` of the source.
 - **Contract of `DraftSource`.** `getRowIds` returns the same array until the order changes. `subscribeRow` is needed for the speed of typing; whether it becomes required is decided with the first trial. A contract test for sources is shipped, because each app writes its own.
 
-## For the owner
-
-1. **INV-20** says that a _row_ is never unmounted. Here the _editor_ never is, as in cell mode. Keeping whole rows would need a change in every grid, and 200 open rows would be about 4,000 nodes (estimated) against a limit of 2,500. Is that right?
-2. Section 8 says that only Enter, Tab, a press elsewhere or a picked option sends a value. Here each key goes to the _form_, and nothing to a server. I read the decision as being about servers.
-3. Added lines are rows of the form, so they are counted and selected. INV-18 is about new items and does not cover them.
-
 ## Still to build, beyond the spike
 
 What the paper lists, and copying from an open row, which would give the values from before; tests in a real browser and with random steps; right to left; touch. A `date` column whose values are text throws in `defaultFormatValue`; a `string` column with a date editor works.
@@ -150,16 +144,33 @@ createRoot(document.getElementById("lines")).render(createElement(Lines));
 
 | Measure                                                      | Limit    | Now                          |
 | ------------------------------------------------------------ | -------- | ---------------------------- |
-| Rows over the plain grid (`u-editing-rows`), gzip            | 16,400 B | 15,594 B (41,478 B minified) |
-| Beside cells and new items (`u-editing-all` less both), gzip | 8,400 B  | 6,590 B                      |
+| Rows over the plain grid (`u-editing-rows`), gzip            | 16,400 B | 15,875 B (42,405 B minified) |
+| Beside cells and new items (`u-editing-all` less both), gzip | 8,400 B  | 6,606 B                      |
 | Plain grid, minified and gzip                                |          | the same to the byte         |
 | React commits per scroll frame, 200 open rows, both browsers | 1        | 1                            |
 | Elements in the grid then, at most                           | 2,500    | 2,098                        |
-| Key, 200 open rows, 4x throttle, median                      | 2 ms     | 1.0 ms                       |
-| **Scroll frame, 200 open rows, one row a frame, 4x, median** |          | **17.5 ms**; 4.8 with none   |
+| Key, 200 open rows, 4x throttle, median                      | 2 ms     | 1.6 ms                       |
+| **Scroll frame, 200 open rows, one row a frame, 4x, median** |          | **18.4 ms**; 4.8 with none   |
 
-The times are one run on a shared computer: no verdict. The scroll was left as it is.
+The times were taken on a shared computer: no verdict. The scroll was left as it is.
 
-- `linesOf` of the example has about 170 lines and not 45: it keeps the errors by the key of the line, because `trigger` of react-hook-form writes those of old answers, and it writes a paste as one change.
+- `linesOf` of the example has about 270 lines and not 45. It keeps the errors by the key of the line, takes over those of the form's own submit and of `setError`, knows a reset, compares by content, and writes a paste as one change.
+- An open row is written into the grid at each key, so a copy and `api.getRow` have what is on screen. A key is still one commit; it costs about 0.35 ms more than holding the row back until it closes (medians of four runs each).
 - `checkDraftSource` of `@bmesh/editing/testing` is the contract test.
 - The texts of the paste are those of the new items, so row mode carries all of that group. A group of their own for the paste would make it smaller, and the new items a little bigger.
+
+## Known and rare
+
+None of these loses data.
+
+- A submit that typing overtakes returns false without a message; the user is typing at that moment.
+- When the form changes a row during the check of that row, the row stays open and does not say why.
+- A closed row with an error has no mark, when `reopenInvalid` is off.
+- Moving, pinning or unpinning a column while a field of it has the focus can drop the focus. The text stays.
+- Resizing a column draws all open fields again.
+- With very many columns, the fields of those off screen exist too, outside of the grid.
+- A `Date` object in the form is no valid date: dates are text.
+- A row that is locked as a whole while it holds a wrong text can only be put right by what locked it, or with `cancelRow`.
+- Two pasted cells that each fill in the other: the last one written wins.
+- An error that the app sets during a check of the same line goes when that line changes before the answer.
+- With `form.reset(values, { keepDefaultValues: true })` only lines that it changes count as replaced.
