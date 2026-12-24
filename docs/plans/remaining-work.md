@@ -63,8 +63,8 @@ Make the landing branch before merging into it, and land with `git merge --ff-on
 
 ```sh
 bun run build:packages
-bunx tsgo -p tsconfig.typecheck.json
-bunx tsgo -p apps/docs/tsconfig.typecheck.json
+bunx tsrs -p tsconfig.typecheck.json
+bunx tsrs -p apps/docs/tsconfig.typecheck.json
 bun run lint
 bun perf/consumer-bundle.ts --json perf/results/consumer-bundle.json && bun perf/compare-perf.ts
 bunx vitest run --shard=n/3 --maxWorkers=2            # n = 1..3, side by side
