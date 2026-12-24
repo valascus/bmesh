@@ -139,16 +139,16 @@ No request for a re-render, a resize, a column move or a selection; no duplicate
 
 **Open:**
 
-1. Sizes: cells stand at 26,534 B gzip and 70,760 B minified, under the ceilings of the council of 26,604 and 71,234 B ([`cells-council.md`](./cells-council.md)). What is left is for the known faults only.
+1. Sizes: cells stand at 26,543 B gzip and 70,834 B minified, under the ceilings of the council of 26,604 and 71,234 B ([`cells-council.md`](./cells-council.md)). What is left is for the known faults only.
 2. While pages that have landed wait for others that are on their way, nothing is published, also not the scroll offset (T-ED-29 seeds 9100204 and 80200104, T-ED-35 seeds 43000386 and 43000345: the test compares with an offset that the user has left). The rows of the new place come with the last page. Letting the offset through needs a few bytes in core.
 3. Found by the last seeds of the hunt, and older than it (the same on the commit before it):
    - T-ED-29 seed 90400552: a row whose save is on its way, and does not change its place, is lost from the loaded rows when another row that moved pushes it over the edge of a page that is read again. It was not on screen. To keep every such row apart is not the answer: that opens gaps (T-ED-35 seeds 90200408 and 41000456).
    - T-ED-29 seed 90400679: after a scroll that loaded rows, all rows stand one place too far down while the page of a row that is edited above them is still to be read.
    - T-ED-35 seeds 90200452 and 120300527 (polled, a page is cut short): the user scrolls while pages wait, and then the first row moves by 3. It looks like item 2.
 4. Older than this part and not looked into: soak 70003 (flat cursor), 70092 (deferred) and 410003 (deferred, cursor).
-5. Seeds of the random test of cell editing that failed in the review of another part, and before it as well: 180000228, 180000615, 180001053, 180001278.
+5. Of four seeds of the random test of cell editing that failed in the review of another part, two are fixed (180001278 in the grid, 180000615 in the model of the test). The others are faults of item 3: 180001053 is that of 90400552, and 180000228 that of 90400679.
 6. Found by the last reviews; none of them loses a value:
-   - G02: a row gets a new id while it is edited, and a colleague's change of the same cell under the new id gives the editor no hint. G03: a delete under the new id is not said. Both are fixed on `work/held-rows-new-id`, for 76 B gzip and 166 B minified; cells are 17 B gzip over their ceiling with it. Their tests in `held-rows-review-5.test.ts` are marked as failing.
+   - G02: a row gets a new id while it is edited, and a colleague's change of the same cell under the new id gives the editor no hint. G03: a delete under the new id is not said. Both are fixed on `work/held-rows-new-id` (one commit), for 89 B gzip and 166 B minified; cells are 28 B gzip over their ceiling with it. Their tests in `held-rows-review-5.test.ts` are marked as failing.
    - T-ED-35 seed 160000396 (polled, pages of one block): for one frame a row with an open editor stands between the wrong rows after a scroll that loads.
 
 **Limits that stay and are documented:**
