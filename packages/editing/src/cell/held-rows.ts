@@ -614,8 +614,11 @@ const create = <TRow>(
     if (range.kind !== "offset" || owner.viewport === undefined) return true;
     const [first, end] = placesOf(range);
     let at = first;
-    for (const { start, rows: own } of blocks()) {
-      if (start <= at) at = Math.max(at, start + own.length);
+    for (const { key, start, ids } of blocks()) {
+      // A row that a newer page has too is drawn there only: its old place is blank.
+      const isHere = (rowId: string | undefined): boolean =>
+        rowId !== undefined && cache.locate(rowId).at(-1)?.block.key === key;
+      while (at < end && isHere(ids[at - start])) at += 1;
     }
     return at < end;
   };

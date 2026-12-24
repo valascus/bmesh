@@ -462,6 +462,9 @@ const FIXED: readonly (readonly [seed: number, kind: string, readsAhead?: false]
   [120_100_994, "live, new ids"],
   // A place that was emptied at the edge of an old page was not asked for.
   [160_000_204, "polled"],
+  // A row was in two pages, and its old place in one of them counted as filled.
+  [160_000_296, "polled, a colleague, no count"],
+  [160_100_174, "polled, with a colleague, reads fail"],
   // The held rows went with a page, and the place that came on screen then was not asked for.
   [160_200_088, "live, pages of one block, new ids"],
   // The end of a list without a count, with a held row as its last one.
