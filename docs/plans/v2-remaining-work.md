@@ -93,9 +93,9 @@ Adapt the number of parts to the computer. Measure sizes with the Bun version th
 
 | What                                                                       | Limit                                   |
 | -------------------------------------------------------------------------- | --------------------------------------- |
-| Typical grid                                                               | 112,556 B (now 112,525)                 |
-| Core only                                                                  | 56,818 B (now 56,606)                   |
-| Product page                                                               | 139,264 B (136 KB), final (now 138,454) |
+| Typical grid                                                               | 112,556 B (now 111,759)                 |
+| Core only                                                                  | 56,818 B (now 56,146)                   |
+| Product page                                                               | 139,264 B (136 KB), final (now 138,171) |
 | Column parts, over the product page                                        | 14,626 B                                |
 | Checkbox column, **minified**                                              | 8,106 B                                 |
 | Search / live updates / totals, **minified** (council of 2026-12-23)       | 9,795 / 19,325 / 11,968 B               |
@@ -146,12 +146,10 @@ No request for a re-render, a resize, a column move or a selection; no duplicate
    - T-ED-29 seed 90400679: after a scroll that loaded rows, all rows stand one place too far down while the page of a row that is edited above them is still to be read.
    - T-ED-35 seeds 90200452 and 120300527 (polled, a page is cut short): the user scrolls while pages wait, and then the first row moves by 3. It looks like item 2.
 4. Older than this part and not looked into: soak 70003 (flat cursor), 70092 (deferred) and 410003 (deferred, cursor).
-5. Found by the last reviews and by the check for blank places; none of them loses a value:
-   - G02: a row gets a new id while it is edited, and a colleague's change of the same cell under the new id gives the editor no hint. G03: a delete under the new id is not said. Both are fixed in `7f0d14a9`, which was taken back because cells were about 40 B gzip over their ceiling with it; their tests in `held-rows-review-5.test.ts` are marked as failing.
-   - Without live patches, a colleague's insert can put one row into two pages. The place that this leaves on screen stays blank until the held row is out of view (T-ED-35 seeds 160000296 and 160100174).
+5. Seeds of the random test of cell editing that failed in the review of another part, and before it as well: 180000228, 180000615, 180001053, 180001278.
+6. Found by the last reviews; none of them loses a value:
+   - G02: a row gets a new id while it is edited, and a colleague's change of the same cell under the new id gives the editor no hint. G03: a delete under the new id is not said. Both are fixed on `work/held-rows-new-id`, for 76 B gzip and 166 B minified; cells are 17 B gzip over their ceiling with it. Their tests in `held-rows-review-5.test.ts` are marked as failing.
    - T-ED-35 seed 160000396 (polled, pages of one block): for one frame a row with an open editor stands between the wrong rows after a scroll that loads.
-   - T-ED-35 seed 160200088 (live, pages of one block, new ids): at the end of the list the last row is missing after a scroll. Not looked into.
-   - T-ED-35 seed 160100334 (polled): the answer of a save above the screen moves the rows by one.
 
 **Limits that stay and are documented:**
 
