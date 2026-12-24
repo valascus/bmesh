@@ -534,6 +534,8 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     limits: {
       editingCellsGzipBytes: BUNDLE_CAPS.editingCellsGzipBytes,
       editingItemsGzipBytes: BUNDLE_CAPS.editingItemsGzipBytes,
+      // Row mode: 15,875 B at its landing (2026-12-24) plus 3%, under the 16,400 of the council.
+      editingRowsGzipBytes: plus3(15_875),
       editingCellsMinBytes: 71_234,
       editingItemsMinBytes: 49_201,
     },

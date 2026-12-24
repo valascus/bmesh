@@ -577,6 +577,7 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
     {
       editingCellsGzipBytes: editingGzip?.["u-editing-cells"],
       editingItemsGzipBytes: editingGzip?.["u-editing-items"],
+      editingRowsGzipBytes: editingGzip?.["u-editing-rows"],
       editingBothGzipBytes: editingGzip?.["u-editing-both"],
       editingCellsMinBytes: editingMin?.["u-editing-cells"],
       editingItemsMinBytes: editingMin?.["u-editing-items"],

@@ -1,6 +1,6 @@
 # Two trials before row mode is built
 
-2026-12-23, for section 5.3 of [`v2-remaining-work.md`](./v2-remaining-work.md); the design is [`row-mode.md`](./row-mode.md). Both used the throwaway spike.
+2026-12-23, for section 5.3 of [`remaining-work.md`](./remaining-work.md); the design is [`row-mode.md`](./row-mode.md). Both used the throwaway spike.
 
 **In short.** Late checks cost 0.35 KB, not 2.2 times the size. The way in which the spike draws its fields has to change; then all counts hold. A scroll with open rows still takes about four times as long as one without. The ceiling of 16,400 B holds.
 

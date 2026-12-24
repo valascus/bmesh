@@ -1,6 +1,6 @@
 # Row mode: the lines of a form in a grid
 
-Design note for section 5.3 of [`v2-remaining-work.md`](./v2-remaining-work.md), 2026-12-23. Not built; a throwaway spike measured size and renders. The price is in [`row-mode-council.md`](./row-mode-council.md).
+Design note for section 5.3 of [`remaining-work.md`](./remaining-work.md), 2026-12-23. Not built; a throwaway spike measured size and renders. The price is in [`row-mode-council.md`](./row-mode-council.md).
 
 ## What the app writes
 

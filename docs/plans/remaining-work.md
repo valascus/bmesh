@@ -21,7 +21,7 @@ Nothing was published yet and nobody uses bmesh: what is built here is the first
 | Editing (a): cells                                           | done                                                          |
 | Editing (b): new items and paste                             | done                                                          |
 | Editing: a saved row goes to its place later                 | done; what is open is in section 5.1                          |
-| Editing (c): row mode for form tables                        | **not started** (section 5.3)                                 |
+| Editing (c): row mode for form tables                        | done (2026-12-24)                                             |
 | Release preparation                                          | packaging and CI done; the rest in section 5.4                |
 
 ## 2. How the work is done
@@ -103,7 +103,7 @@ Adapt the number of parts to the computer. Measure sizes with the Bun version th
 | Checkbox column, **minified**                                              | 8,106 B                                 |
 | Search / live updates / totals, **minified** (council of 2026-12-23)       | 9,795 / 19,325 / 11,968 B               |
 | Opt-in parts, **minified**: block export, cell copy, open row, keep on top | 10,753 / 13,074 / 3,889 / 4,033 B       |
-| Editing cells / new items (provisional)                                    | 26,604 / 18,140 B                       |
+| Editing cells / new items / rows of a form (provisional)                   | 26,604 / 18,140 / 16,351 B              |
 
 - **A build fails only when a size is more than 1 KB over its limit** (the owner, 2026-12-24). Up to there it is a warning, and nobody hunts for bytes because of it. Only the two tree-shaking canaries are exact.
 - The room under the first two ceilings is for faults that users can see. No feature gets bytes there.
@@ -170,6 +170,8 @@ The council asked for it before row mode. Go through the sessions branch by bran
 **Done for the session of cells and the module of 5.1** (2026-12-23): 2,140 B minified and 377 B gzip less. The minified size is the one to go by: gzip swings by 100 B with the order of the names. No branch of a review went. What is left is one rule each; more has to come out of what the feature promises.
 
 ### 5.3 Row mode of `@bmesh/editing`
+
+**Done** (2026-12-24), after one review and one round of fixes. What is known and rare stands in [`row-mode.md`](./row-mode.md). Proposed for later: ship `linesOf`, the link to react-hook-form that apps copy from the example, as an optional entry of its own.
 
 The design is in [`row-mode.md`](./row-mode.md), the price and the council's decision in [`row-mode-council.md`](./row-mode-council.md): 16,400 B gzip, provisional. The split of the texts has landed, and the two trials are done: [`row-mode-trials.md`](./row-mode-trials.md) says what they change in the design. The owner has answered the questions of the design.
 
@@ -259,7 +261,7 @@ The tests that failed now and then on a busy computer wait for their result now;
 
 | ID                          | State                                                    |
 | --------------------------- | -------------------------------------------------------- |
-| T-ED-20 to T-ED-27          | built on the branch of 5.3, to be reviewed               |
+| T-ED-20 to T-ED-27          | done, with the row case of T-ED-28                       |
 | T-ED-31, -33, -35, -36, -37 | on the branch of 5.1; -35 has the open seeds             |
 | T-SL-24, -25, -33           | the contract of a bulk action, 5.4 item 11               |
 | T-PF-01, -03, -04, -05      | only check that another file names the metric            |

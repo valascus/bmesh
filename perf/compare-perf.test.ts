@@ -468,6 +468,7 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
     measured({
       editingCellsGzipBytes: 26_604,
       editingItemsGzipBytes: 18_140,
+      editingRowsGzipBytes: 16_351,
       editingBothGzipBytes: 99_999, // reported only
       editingCellsMinBytes: 71_234,
       editingItemsMinBytes: 49_201,
