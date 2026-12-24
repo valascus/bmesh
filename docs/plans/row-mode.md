@@ -143,3 +143,23 @@ ${ROWS}
 createRoot(document.getElementById("lines")).render(createElement(Lines));
 `,
 ```
+
+## As built
+
+2026-12-24. As above, with the changes of the council and of the trials. What an app and a user see is in the docs, in `editing.md`.
+
+| Measure                                                      | Limit    | Now                          |
+| ------------------------------------------------------------ | -------- | ---------------------------- |
+| Rows over the plain grid (`u-editing-rows`), gzip            | 16,400 B | 15,599 B (41,492 B minified) |
+| Beside cells and new items (`u-editing-all` less both), gzip | 8,400 B  | 6,596 B                      |
+| Plain grid, minified and gzip                                |          | the same to the byte         |
+| React commits per scroll frame, 200 open rows, both browsers | 1        | 1                            |
+| Elements in the grid then, at most                           | 2,500    | 2,098                        |
+| Key, 200 open rows, 4x throttle, median                      | 2 ms     | 1.0 ms                       |
+| **Scroll frame, 200 open rows, one row a frame, 4x, median** |          | **17.5 ms**; 4.8 with none   |
+
+The times are one run on a shared computer: no verdict. The scroll was left as it is.
+
+- `linesOf` of the example has about 170 lines and not 45: it keeps the errors by the key of the line, because `trigger` of react-hook-form writes those of old answers, and it writes a paste as one change.
+- `checkDraftSource` of `@bmesh/editing/testing` is the contract test.
+- The texts of the paste are those of the new items, so row mode carries all of that group. A group of their own for the paste would make it smaller, and the new items a little bigger.

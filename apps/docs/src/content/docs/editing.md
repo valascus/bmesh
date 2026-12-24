@@ -1,13 +1,12 @@
 ---
 title: Editing
-summary: Edit a cell in place and save it, create items in rows above the list, and paste them from a sheet.
+summary: Edit a cell in place and save it, create items in rows above the list, edit the lines of a form as rows, and paste from a sheet.
 group: features
 order: 20
 ---
 
 `@bmesh/editing` is an opt-in package: a grid that does not import it does not grow. Its core has no
-DOM and depends on `@bmesh/core` only; `@bmesh/editing/react` draws the editors. Editing whole rows is
-not shipped yet.
+DOM and depends on `@bmesh/core` only; `@bmesh/editing/react` draws the editors.
 
 ## Edit a cell
 
@@ -404,6 +403,158 @@ those that match the filter: the server is asked, as for pinned rows.
 
 `snapshot.drafts` (`DraftsState`) has the number of items that are being created and the columns that show for
 them.
+
+## Edit the lines of a form
+
+A form can show its lines in a grid and edit each as a whole. The form library has the values, the rules and the
+errors; the grid shows them. Nothing goes to a server: each key goes to the form, and the app sends the form.
+The `row-mode` example has this with react-hook-form, a rule across the lines, amounts that the form
+calculates, and a paste.
+
+```tsx
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import type { ColumnDef } from "@bmesh/core";
+import { columnErrors, connectRows } from "@bmesh/editing";
+import { RowEditing, useRowEditing } from "@bmesh/editing/react";
+import { BMesh, useGridApi } from "@bmesh/react";
+import "@bmesh/editing/styles.css";
+import { linesOf, type Line, type PaymentForm } from "./lines-of-form";
+
+const columns: readonly ColumnDef<Line>[] = [
+  { id: "text", field: "text", type: "string", header: "Text", editable: true },
+  { id: "amount", field: "amount", type: "number", header: "Amount", editable: true },
+];
+const editors = { text: { maxLength: 40 }, amount: { required: true } };
+const errorsOf = columnErrors({ columns, editors });
+
+export const Lines = ({ first, send }: { first: Line[]; send(lines: Line[]): void }) => {
+  const form = useForm<PaymentForm>({
+    defaultValues: { lines: first },
+    resolver: (values) => {
+      const wrong = values.lines.map((line) =>
+        Object.fromEntries(
+          Object.entries(errorsOf(line)).map(([field, message]) => [field, { type: "x", message }]),
+        ),
+      );
+      const isValid = wrong.every((errors) => Object.keys(errors).length === 0);
+      return isValid ? { values, errors: {} } : { values: {}, errors: { lines: wrong } };
+    },
+  });
+  const [source] = useState(() => linesOf(form, { fields: ["text", "amount"] }));
+  const [rows] = useState(() => connectRows({ source, columns }));
+  const api = useGridApi({ adapter: rows.adapter, getRowId: rows.getRowId });
+  const session = useRowEditing({
+    api,
+    rows,
+    editors,
+    newRow: () => ({ ...first[0]!, key: crypto.randomUUID(), text: null, amount: null }),
+  });
+  const submit = async () => {
+    if (await session.validateAll()) send(form.getValues("lines"));
+  };
+  return (
+    <>
+      <BMesh api={api} aria-label="Lines" overlay={<RowEditing session={session} />} />
+      <button onClick={() => session.addRow()}>Add a line</button>
+      <button onClick={submit}>Send</button>
+    </>
+  );
+};
+```
+
+`linesOf` is the app's own file, a `DraftSource` over its form. Copy
+`apps/examples/src/examples/lines-of-form.ts` and change it for your lines; no package of bmesh depends on a form
+library. A grid without one can give `createDraftStore()` to `connectRows` (`ConnectRowsOptions`, `RowSource`).
+
+A grid edits cells or rows, not both. It offers no sort, filter or group for the lines: their order is that of the
+form. Amounts are kept as exact text and dates as `yyyy-mm-dd`; a `Date` object in the form is not a valid date
+here.
+
+### What the user can do
+
+|                         |                                                                              |
+| ----------------------- | ---------------------------------------------------------------------------- |
+| Enter, F2, double click | Opens the row, with the focus in that field. Several rows can be open.       |
+| Enter                   | Checks the row and closes it. With an error it stays open, on the first one. |
+| Escape                  | Puts the row back as it was. A row that was only just added goes.            |
+| Tab, Shift+Tab          | The next or previous field, then that of the next open row, then out.        |
+| Paste of a sheet        | Fills the cells to the right and below, and adds rows for the rest.          |
+
+A press outside leaves a row open. An open row that is scrolled away keeps what was typed; its fields are made
+again when it comes back, except in the row with the focus.
+
+### The session
+
+`useRowEditing` (`UseRowEditingOptions`) makes a `RowSession`; `createRowSession` (`CreateRowSessionOptions`) is the
+same without React. `editors` takes the `CellEditorSpec` of the cells, and `renderEditor` of a column works here too.
+What `interaction.isRowLocked` of the grid, `isRowLocked` here or `editable` of the column refuses cannot be changed.
+
+- `openRow(id, { columnId, focus })`: for rows that are open from the start, call it for each, with the focus for
+  the first only.
+- `commitRow(id)` returns a `CommitOutcome`: `committed`, `invalid`, `busy` (the same values are being checked),
+  `superseded` (the row changed meanwhile), `failed` (the check threw) or `closed`. `cancelRow(id)` is Escape.
+- `validateAll()` checks the form, opens the rows with errors and focuses the first. It is true only for a form that
+  is still the one that was checked. `reopenInvalid()` does the opening alone, for a form that was checked by itself.
+- `addRow(seed, index)`, `duplicateRow(id)` and `removeRow(id)` stay within `limits` of the source, and say so when
+  they refuse. `canAdd()` and `canRemove()` are for the app's buttons.
+- `paste({ rowId, columnId }, text)` is the paste; without a target it adds rows at the end. For a file:
+  `session.paste({}, csvToPaste(csv), { copied: true })`. Leave `copied` out when the amounts of the file have a
+  decimal comma: then they are read in the locale of the grid.
+
+`getView()` is a `RowView`, `getRow(id)` a `RowState` and `getCell(id, columnId)` a `DraftCell`; `onEvent` tells of a
+`RowSessionEvent`. A `RowTarget` is a row and a column.
+
+### The checks
+
+Each column checks its own value: a number, a date, `required`, `maxLength`. **Give these checks to the rules of the
+form too**, with `columnErrors` (`ColumnErrorsOptions`) as above. Text that is no value, such as "12x", goes to the
+form as it was typed, and a form that is sent by its own submit button would send it.
+
+A check may answer late. The user can type on; that ends the check, and Enter asks again. An old answer closes
+nothing and moves no focus. A check that never answers leaves the row open.
+
+An error of a field without a column, and one of `getRootError()`, are said for the row and for the form. To a
+screen reader each field says its error, and the form's is an alert.
+
+### The rules for a source
+
+Row mode depends on them, and `checkDraftSource` (`DraftSourceTrial`) tests them in any test runner:
+
+```ts
+import { checkDraftSource } from "@bmesh/editing/testing";
+
+const problems = await checkDraftSource({
+  create: () => linesOf(makeForm(), options), // three lines or more, all valid
+  field: "amount",
+  valid: "7",
+  invalid: "12x",
+  newRow: makeLine,
+});
+expect(problems).toEqual([]);
+```
+
+1. `getRow` gives another object after a change of the row, and the same one otherwise; `getRowIds` the same array
+   until rows come, go or move.
+2. `restoreRow` writes the row as given, then calculates what is calculated, in every row. What the form only fills
+   in for a choice is not filled in again.
+3. `getErrors` is about the values of now. **`trigger` of react-hook-form does not do this by itself when rules answer
+   late:** it writes the errors of an old answer, and on the wrong line when one above was removed. `linesOf`
+   therefore keeps the errors by the key of the line.
+4. A check may throw: the row stays open and says so.
+
+`batch(run)` is optional: with it a paste is one change of the form, and not one for each cell.
+
+### An editor for the whole row
+
+```tsx
+<RowEditing session={session} renderRowEditor={(context) => <LineEditor context={context} />} />
+```
+
+`RowEditingProps` takes it. The editor gets a `RowEditorContext`: the `row`, `setValue(columnId, value)`, `error(columnId)`,
+`groupProps`, `fieldProps(columnId)` with the id and the aria attributes, `errorId(columnId)` for the element that says
+the error, `commit` and `cancel`. Give `ref` to the element that takes the focus; it may come after the data is loaded.
+The editor has the height of the row, and stays while the row is open.
 
 ## The headless parts
 

@@ -257,7 +257,7 @@ The tests that failed now and then on a busy computer wait for their result now;
 
 | ID                          | State                                                    |
 | --------------------------- | -------------------------------------------------------- |
-| T-ED-20 to T-ED-27          | row mode, 5.3                                            |
+| T-ED-20 to T-ED-27          | built on the branch of 5.3, to be reviewed               |
 | T-ED-31, -33, -35, -36, -37 | on the branch of 5.1; -35 has the open seeds             |
 | T-SL-24, -25, -33           | the contract of a bulk action, 5.4 item 11               |
 | T-PF-01, -03, -04, -05      | only check that another file names the metric            |
