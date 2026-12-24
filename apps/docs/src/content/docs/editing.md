@@ -486,7 +486,7 @@ form and `LinesOptions`, and gives a `DraftSource` with all that row mode can us
 
 - `name`: where the list is, as "lines" or "invoice.lines". A form with several lists has a source for each.
 - `key`: the field that tells the lines apart. Each line has a text of its own in it, which stays the same when a server
-  sends the line again.
+  sends the line again. Two lines with the same key are reported with `console.error`.
 - `fields`: what the rules of the form are about. `commitRow` checks these fields; `validateAll` checks the whole form.
 - `limits`: the fewest and the most lines.
 - `calculate(lines)`: what follows from all lines, as a running total. It runs after every change.
@@ -494,9 +494,15 @@ form and `LinesOptions`, and gives a `DraftSource` with all that row mode can us
 
 Make it once, in `useState`. There is nothing to end: it listens to the form only while a grid shows the lines, and reads
 what changed when one comes back. Until then nothing is calculated. The types `LinesForm`, `FormLine` and `LineKey` are
-for a function of your own around it. A line has plain values, since it is copied with `structuredClone`. A copy of a line
+for a function of your own around it. The lists,
+plain objects and dates in a line are copied. Anything else, as a file, a `Map`, a function or an object of a class, stays
+the same one; to change it, write another one into the form. A copy of a line
 (`duplicateRow`) gets a new UUID as its key and keeps the rest; to change more, replace `duplicate` of the source, as the
 `row-mode` example does.
+
+An error of a whole line is shown as the message of its row, and goes when the line changes. A server's errors, which the
+app sets with `form.setError`, go from the form too when their value changes, so it can be sent again without a resolver.
+With `shouldUnregister: true` the list is empty after the mount, as with `useFieldArray`.
 
 **Another form library.** Write a `DraftSource` for it: an object with `getRowIds`, `getRow`, `setField`, `validateRow`,
 `getErrors`, `subscribe` and `restoreRow`; the rest is optional. Its [rules](#the-rules-for-a-source) are below, and
