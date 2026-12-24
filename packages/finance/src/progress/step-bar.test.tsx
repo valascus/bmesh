@@ -35,9 +35,9 @@ describe("T-SUM-06: StepBar", () => {
       expect(segment.style.minInlineSize).toBe("4px");
       expect(segment.style.flex).toBe("1 1 0px");
     }
-    expect(steps(container).every((s) => s.getAttribute("data-bmesh-finance-step") === "done")).toBe(
-      true,
-    );
+    expect(
+      steps(container).every((s) => s.getAttribute("data-bmesh-finance-step") === "done"),
+    ).toBe(true);
   });
 
   it("returned and not-started bars are all empty (no current)", () => {

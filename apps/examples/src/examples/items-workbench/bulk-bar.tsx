@@ -14,9 +14,7 @@ export const refusalOf = (
     return of("matched") === count ? undefined : "Only matched items can be unmatched";
   }
   if (count < 2) return "Select at least two items to match";
-  return of("outstanding", "case") === count
-    ? undefined
-    : "Only outstanding items can be matched";
+  return of("outstanding", "case") === count ? undefined : "Only outstanding items can be matched";
 };
 
 /** An act. It keeps the focus when it cannot run, and says why. */

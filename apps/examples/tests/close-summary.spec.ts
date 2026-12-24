@@ -495,9 +495,9 @@ test("T-SUM-09 T-PX-47 R-PRO-47: every edge case, in its words and figures", asy
   });
   // Without figures there is no bar.
   for (const name of ["empty", "preparing", "failed", "no-checkpoint", "missing"]) {
-    await expect(cell(page, `case-${name}`, "match").locator("[data-bmesh-finance-bar]")).toHaveCount(
-      0,
-    );
+    await expect(
+      cell(page, `case-${name}`, "match").locator("[data-bmesh-finance-bar]"),
+    ).toHaveCount(0);
   }
 });
 

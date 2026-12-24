@@ -70,7 +70,9 @@ describe("MoneyCell and formatMoney", () => {
     expect(formatMoney(Number.NaN, "EUR")).toBe("–");
     const { container } = render(<MoneyCell row={{}} value={null} currency="EUR" />);
     expect(container.textContent).toBe("–");
-    expect(container.firstElementChild?.getAttribute("data-bmesh-cell-finance-state")).toBe("empty");
+    expect(container.firstElementChild?.getAttribute("data-bmesh-cell-finance-state")).toBe(
+      "empty",
+    );
   });
 
   it("falls back to 2 dp with the code for an unknown currency, and 2 dp without one", () => {

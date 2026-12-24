@@ -101,7 +101,9 @@ export const matchCaption = (
     );
   }
   if (tagged > 0) {
-    words.push(text("finance.match.tagged", { count: formatFinanceNumber(tagged, locale) }, tagged));
+    words.push(
+      text("finance.match.tagged", { count: formatFinanceNumber(tagged, locale) }, tagged),
+    );
   }
   const caption = words.join(text("finance.caption.separator"));
   return {

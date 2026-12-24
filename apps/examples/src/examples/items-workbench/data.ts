@@ -73,13 +73,7 @@ export const ACCOUNTS = [
 export const ITEM_TYPES = ["Payment", "Receipt", "Fee", "Adjustment"];
 const RULES = ["Reference and amount", "Amount and date", "Many to one, reference"];
 /** Roles, not names: the fixtures hold no person. */
-const MATCHERS = [
-  "Auto match",
-  "Reviewer A",
-  "Reviewer B",
-  "Auto match",
-  "Auto match",
-];
+const MATCHERS = ["Auto match", "Reviewer A", "Reviewer B", "Auto match", "Auto match"];
 const NOTES = [
   "Counterparty sent the amount net of charges. The difference is posted to the fees account.",
   "Returned by the receiving bank: account closed. Raised with the client on the same day.",

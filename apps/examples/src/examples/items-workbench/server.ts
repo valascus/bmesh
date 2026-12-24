@@ -163,10 +163,7 @@ export const createItemsServer = ({
     /** The items as the server has them now. */
     getItems: (): readonly Item[] => items,
     /** Matches, or takes that back. Resolves with the number of items. */
-    async act(
-      kind: "match" | "unmatch",
-      target: ActTarget,
-    ): Promise<AdapterResult<number>> {
+    async act(kind: "match" | "unmatch", target: ActTarget): Promise<AdapterResult<number>> {
       log.push({ pane: "page", call: kind, reason: "ids" in target ? "ids" : "filter" });
       await delay();
       if (mode === "error") return err(gridError("network", "The server did not answer."));

@@ -86,7 +86,9 @@ describe("T-SUM-03: caption rules and states", () => {
     expect(
       matchCaption({ auto: 1, manual: 0, tagged: 0, untagged: 2, total: 3 }, { messages }).caption,
     ).toBe("33 % abgeglichen · 2 offene");
-    expect(Object.keys(financeProgressMessages).every((key) => key.startsWith("finance."))).toBe(true);
+    expect(Object.keys(financeProgressMessages).every((key) => key.startsWith("finance."))).toBe(
+      true,
+    );
   });
 });
 

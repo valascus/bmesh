@@ -3,10 +3,10 @@
   "version": "0.0.0",
   "description": "Framework-agnostic, headless data-grid contracts and runtime for large datasets and finance workflows.",
   "keywords": [
+    "account",
     "bmesh",
     "data-grid",
     "headless",
-    "account",
     "table",
     "typescript",
     "virtualization"

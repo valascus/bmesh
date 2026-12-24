@@ -1,7 +1,12 @@
 import type { ReactColumnOverlay } from "@bmesh/react";
 import { ConfidenceCell } from "./confidence-cell";
 import { DeltaCell } from "./delta-cell";
-import { resolveConfidence, resolveDelta, resolveStatus, type StatusValues } from "./finance-values";
+import {
+  resolveConfidence,
+  resolveDelta,
+  resolveStatus,
+  type StatusValues,
+} from "./finance-values";
 import { StatusCell } from "./status-cell";
 import type { FinanceTone } from "./tones";
 

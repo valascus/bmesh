@@ -3,12 +3,12 @@
   "version": "0.0.0",
   "description": "Account-focused presentational cells and column builders for bmesh (status, confidence, delta).",
   "keywords": [
+    "account",
     "bmesh",
     "cells",
     "columns",
     "data-grid",
     "react",
-    "account",
     "typescript"
   ],
   "homepage": "https://github.com/valascus/bmesh#readme",

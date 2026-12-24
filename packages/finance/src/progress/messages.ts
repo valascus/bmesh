@@ -88,7 +88,10 @@ const pluralRules = (locale: string): Intl.PluralRules => {
 };
 
 /** Locale-formatted integer (digit grouping), cached per locale. */
-export const formatFinanceNumber = (value: number, locale: string = DEFAULT_FINANCE_LOCALE): string => {
+export const formatFinanceNumber = (
+  value: number,
+  locale: string = DEFAULT_FINANCE_LOCALE,
+): string => {
   let format = numberFormatCache.get(locale);
   if (!format) {
     format = new Intl.NumberFormat(locale);
@@ -122,6 +125,8 @@ export const resolveFinanceMessage = (
   };
   const override = options.messages?.[key];
   const resolved =
-    (override === undefined ? undefined : pick(override)) ?? pick(financeProgressMessages[key]) ?? "";
+    (override === undefined ? undefined : pick(override)) ??
+    pick(financeProgressMessages[key]) ??
+    "";
   return interpolate(resolved, params);
 };

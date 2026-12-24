@@ -41,8 +41,7 @@ const countsOf = (row: Account): MatchCounts => ({
   ...(row.match ?? NO_COUNTS),
   position: row.position,
 });
-const match = (row: Account): MatchCaption =>
-  matchCaption(countsOf(row), { locale: LOCALE });
+const match = (row: Account): MatchCaption => matchCaption(countsOf(row), { locale: LOCALE });
 const signOff = (row: Account, clock: FinanceClock) =>
   signOffCaption({ signOff: row.signOff, due: row.due, clock }, { locale: LOCALE });
 const money = (value: unknown, row: Account): string =>

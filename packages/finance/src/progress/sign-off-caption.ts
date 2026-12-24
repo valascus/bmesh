@@ -51,8 +51,10 @@ export const signOffCaption = (
   input: SignOffInput,
   options: FinanceI18nOptions = {},
 ): SignOffCaption => {
-  const text = (key: Parameters<typeof resolveFinanceMessage>[0], params?: Record<string, string>) =>
-    resolveFinanceMessage(key, options, params);
+  const text = (
+    key: Parameters<typeof resolveFinanceMessage>[0],
+    params?: Record<string, string>,
+  ) => resolveFinanceMessage(key, options, params);
   const make = (
     kind: SignOffKind,
     caption: string,

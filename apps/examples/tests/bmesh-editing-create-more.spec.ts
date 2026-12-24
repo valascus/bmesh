@@ -461,7 +461,7 @@ test("PF-PASTE what an app adds or takes away in one task is drawn in one commit
       [count, goes] as const,
     );
   const [some, gone, many] = [await run(8, false), await run(8, true), await run(400, false)];
-  console.log('RUN', JSON.stringify([some, gone, many]));
+  console.log("RUN", JSON.stringify([some, gone, many]));
   test.info().annotations.push({ type: "400 adds (ms)", description: String(many.ms) });
   await expect(drafts(page)).toHaveCount(409);
   expect([some, many].map(({ commits }) => commits)).toEqual([1, 1]);
