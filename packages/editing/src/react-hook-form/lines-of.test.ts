@@ -1,9 +1,8 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { createFormControl, type Resolver, type UseFormReturn } from "react-hook-form";
-import { checkDraftSource } from "@bmesh/editing/testing";
+import { createFormControl, type Resolver } from "react-hook-form";
+import { checkDraftSource } from "../testing";
 import { describe, expect, it } from "vitest";
-import { linesOf, type Line, type PaymentForm } from "./lines-of-form";
+import type { Line, PaymentForm } from "./payment.harness";
+import { linesOf } from ".";
 
 const line = (key: string, amount: string): Line => ({
   key,
@@ -34,8 +33,10 @@ const makeForm = () => {
   const form = createFormControl<PaymentForm>({
     defaultValues: { lines: [...calculate([line("a", "1"), line("b", "2"), line("c", "3")])] },
     resolver: slow,
-  }) as unknown as UseFormReturn<PaymentForm>;
+  });
   const source = linesOf(form, {
+    name: "lines",
+    key: "key",
     fields: ["account", "amount"],
     calculate,
     fillIn: (field) => (field === "account" ? { tax: "20%" } : {}),
@@ -66,13 +67,4 @@ describe("T-ED-25 the lines of a react-hook-form with rules that answer late", (
     form.reset({ lines: [line("z", "1")] });
     expect(source.getRowIds()).toEqual(["z"]);
   });
-});
-
-it("the example of the docs is the file that is type-checked here", () => {
-  const read = (file: string): string =>
-    readFileSync(join(process.cwd(), "apps", file), "utf8")
-      .replaceAll("\r\n", "\n")
-      .trim();
-  const page = read("docs/src/content/docs/editing.md");
-  expect(page).toContain(`\`\`\`tsx\n${read("examples/src/examples/row-mode-docs.tsx")}\n\`\`\``);
 });

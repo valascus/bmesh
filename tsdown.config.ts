@@ -22,7 +22,7 @@ if (packageNames.length === 0) {
 
 const entriesFor = (name: string): string[] => {
   const entries = [fromRoot("packages", name, "src", "index.ts")];
-  for (const subpath of ["testing", "react"]) {
+  for (const subpath of ["testing", "react", "react-hook-form"]) {
     const entry = fromRoot("packages", name, "src", subpath, "index.ts");
     if (existsSync(entry)) entries.push(entry);
   }
@@ -98,6 +98,8 @@ export default defineConfig(
         // externalized defensively so a future runtime import is never bundled).
         "i18next",
         "react",
+        // Optional peer of @bmesh/editing, for its types only.
+        "react-hook-form",
         "react-dom",
         "react/compiler-runtime",
         "react/jsx-dev-runtime",

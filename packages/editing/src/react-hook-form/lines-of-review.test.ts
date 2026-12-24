@@ -1,10 +1,11 @@
-/** What the review of row mode found, over the source of the example as an app copies it. */
-import { createFormControl, type Resolver, type UseFormReturn } from "react-hook-form";
+/** What the review of row mode found, over `linesOf`. */
+import { createFormControl, type Resolver } from "react-hook-form";
 import { createGrid, type ColumnDef } from "@bmesh/core";
 import { createManualScheduler } from "@bmesh/core/testing";
-import { columnErrors, connectRows, createRowSession, type RowSessionEvent } from "@bmesh/editing";
+import { columnErrors, connectRows, createRowSession, type RowSessionEvent } from "..";
 import { describe, expect, it, vi } from "vitest";
-import { linesOf, type Line, type PaymentForm } from "./lines-of-form";
+import type { Line, PaymentForm } from "./payment.harness";
+import { linesOf } from ".";
 
 const line = (key: string, amount: string | null, over: Partial<Line> = {}): Line => ({
   key,
@@ -44,8 +45,12 @@ const setUp = (lines: Line[], resolver: Resolver<PaymentForm> = rules) => {
   const form = createFormControl<PaymentForm>({
     defaultValues: { lines },
     resolver,
-  }) as unknown as UseFormReturn<PaymentForm>;
-  const source = linesOf(form, { fields: ["account", "amount"] });
+  });
+  const source = linesOf(form, {
+    name: "lines",
+    key: "key",
+    fields: ["account", "amount"],
+  });
   const rows = connectRows({ source, columns });
   const api = createGrid<Line>({
     adapter: rows.adapter,

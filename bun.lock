@@ -143,16 +143,19 @@
       },
       "devDependencies": {
         "@bmesh/react": "workspace:^",
+        "react-hook-form": "^7.94.0",
       },
       "peerDependencies": {
         "@bmesh/react": "*",
         "react": "^19.0.0",
         "react-dom": "^19.0.0",
+        "react-hook-form": "^7.90.0",
       },
       "optionalPeers": [
         "@bmesh/react",
         "react",
         "react-dom",
+        "react-hook-form",
       ],
     },
     "packages/export-excel": {

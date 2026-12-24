@@ -1,5 +1,6 @@
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -19,6 +20,8 @@ import { runOrThrow } from "./run-command.ts";
  * Installs the tarballs of all public packages with npm in an empty project outside the repo, as an app
  * does, and then uses every entry of every `exports`: JavaScript is imported in Node, types are checked
  * by TypeScript in both ways to resolve them, and style sheets are read.
+ *
+ * Then react-hook-form is uninstalled, and the entries of `@bmesh/editing` that do not need it are used again.
  *
  * There are no `overrides` here on purpose: a range that npm cannot follow has to fail.
  *
@@ -69,6 +72,13 @@ export const vendorPeers = (
     }),
   );
 };
+
+/** An optional peer of one entry. The other entries of that package have to work without it. */
+export const OPTIONAL_PEER = {
+  name: "react-hook-form",
+  entry: "@bmesh/editing/react-hook-form",
+  others: ["@bmesh/editing", "@bmesh/editing/react", "@bmesh/editing/testing"],
+} as const;
 
 const runtimeCheck = ({ modules, styles }: Entries): string => `
 import { readFileSync } from "node:fs";
@@ -187,18 +197,10 @@ const main = async (): Promise<void> => {
     "tsc",
   );
   const options = "--noEmit --strict --target es2022 --jsx react-jsx --lib es2022,dom,dom.iterable";
-  const typesFor = (module: string, resolution: string): Promise<string> =>
+  const typesFor = (module: string, resolution: string, file = "smoke.ts"): Promise<string> =>
     runOrThrow(
       "node",
-      [
-        tsc,
-        ...options.split(" "),
-        "--module",
-        module,
-        "--moduleResolution",
-        resolution,
-        "smoke.ts",
-      ],
+      [tsc, ...options.split(" "), "--module", module, "--moduleResolution", resolution, file],
       workdir,
     );
   const [imported] = await Promise.all([
@@ -207,6 +209,24 @@ const main = async (): Promise<void> => {
     typesFor("nodenext", "nodenext"),
   ]);
   process.stdout.write(imported);
+
+  // npm leaves an optional peer out, or this fails.
+  await runOrThrow(
+    "npm",
+    ["uninstall", "--no-audit", "--no-fund", "--ignore-scripts", OPTIONAL_PEER.name],
+    workdir,
+  );
+  if (existsSync(join(workdir, "node_modules", OPTIONAL_PEER.name)))
+    throw new Error(`npm installs ${OPTIONAL_PEER.name} for an app that does not ask for it`);
+  const others: Entries = { modules: OPTIONAL_PEER.others, styles: [] };
+  writeProjectFile("without.mjs", runtimeCheck(others));
+  writeProjectFile("without.ts", typeCheck(others));
+  await Promise.all([
+    runOrThrow("node", ["without.mjs"], workdir),
+    typesFor("esnext", "bundler", "without.ts"),
+    typesFor("nodenext", "nodenext", "without.ts"),
+  ]);
+  process.stdout.write(`without ${OPTIONAL_PEER.name}: ${others.modules.join(", ")} OK\n`);
   process.stdout.write(
     `install smoke OK: ${entries.modules.length} modules with types, ${entries.styles.length} style sheets, ${oldest ? "oldest" : "newest"} peers\n`,
   );
