@@ -43,7 +43,7 @@ object for the same adapter and keeps every method of it.
 
 ### Start and end
 
-|                   |                                                                                                                                                    |
+| Action            | What happens                                                                                                                                       |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Start             | F2, Enter, a double click, `api` calls (`session.beginEdit(rowId, { columnId })`). Typing and Delete only with `editTriggers: ["type", "delete"]`. |
 | Enter             | Validates and saves. The focus goes back to the cell.                                                                                              |
@@ -152,7 +152,7 @@ A save is never cancelled by scrolling, sorting, unmounting or `api.destroy()`. 
 
 ### What happens to an open or unsaved edit
 
-|                                                                             | Open editor                                                  | Draft, pending or failed save                                                              |
+| What changes                                                                | Open editor                                                  | Draft, pending or failed save                                                              |
 | --------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
 | Scroll, sort, refresh, a live move of the row                               | Stays, with its text.                                        | Stays on its cell.                                                                         |
 | The row leaves the view (a filter, a closed group), or its column is hidden | Stays, nothing is sent. Going on elsewhere makes it a draft. | Stays.                                                                                     |
@@ -329,7 +329,7 @@ menu say "(shown while you create items)".
 
 ### Keys
 
-|                                      |                                                                        |
+| Key                                  | What happens                                                           |
 | ------------------------------------ | ---------------------------------------------------------------------- |
 | Tab, Shift+Tab                       | The next or previous field, on to the next item, and then the grid.    |
 | Enter                                | The same column of the next item. In a list it keeps its own meaning.  |
@@ -515,7 +515,7 @@ here.
 
 ### What the user can do
 
-|                         |                                                                              |
+| Action                  | What happens                                                                 |
 | ----------------------- | ---------------------------------------------------------------------------- |
 | Enter, F2, double click | Opens the row, with the focus in that field. Several rows can be open.       |
 | Enter                   | Checks the row and closes it. With an error it stays open, on the first one. |
