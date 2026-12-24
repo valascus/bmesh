@@ -249,6 +249,11 @@ const buildPages = async ({ name, commit }) => {
   } else {
     execFileSync("git", ["checkout", "-q", "--force", "--detach", commit], { cwd: worktree });
   }
+  // The history has commits that name a package which it does not have; vitest stops at that.
+  const project = join(worktree, "tsconfig.json");
+  const { references, ...rest } = readJson(project);
+  const isThere = ({ path }) => existsSync(join(worktree, path));
+  writeJson(project, { ...rest, references: references?.filter(isThere) });
   const examples = join(worktree, "apps/examples");
   const built = join(examples, "dist-perf");
   rmSync(built, { recursive: true, force: true });
