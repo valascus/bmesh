@@ -8,7 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
-import type { GridSnapshot, RenderRow } from "@bmesh/core";
+import type { GridSnapshot } from "@bmesh/core";
 import { effectiveLayout } from "../columns/money-floor";
 import { markViewportHost } from "../hooks/grid-options";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
@@ -30,13 +30,6 @@ export interface ViewportProps<TRow = unknown> {
   renderGroupRow?: BMeshSlots<TRow>["renderGroupRow"] | undefined;
   renderChildRowsStatus?: BMeshSlots<TRow>["renderChildRowsStatus"] | undefined;
 }
-
-const getAnchorRowId = <TRow,>(rows: readonly RenderRow<TRow>[]): string | undefined => {
-  for (const row of rows) {
-    if (row.kind !== "detail" && row.kind !== "placeholder") return row.rowId;
-  }
-  return rows[0]?.rowId;
-};
 
 /**
  * The Body viewport. Scroll goes DOM → `api.setViewport` → core (rAF) → structure; React commits
@@ -71,21 +64,11 @@ export const Viewport = <TRow,>({
     source.getStructure,
   );
   const containerRef = useRef<HTMLDivElement>(null);
-  /** The last scroll offsets this element reported (or was set to). */
-  const domScroll = useRef({ top: 0, left: 0 });
+  /** The last scroll offset this element reported (or was set to). */
+  const domTop = useRef(0);
   /** The browser cut the last correction off at the end of the list. */
   const isCut = useRef(false);
   const scrollX = useScrollXController();
-  const anchorRef = useRef<
-    | {
-        rowId: string;
-        /** Content offset (px from the top of the spacer) of the anchor row. */
-        offset: number;
-        scrollTop: number;
-        totalHeight: number;
-      }
-    | undefined
-  >(undefined);
 
   // A layout effect: the first size is known before `useGridApi` starts the grid (its layout effect
   // runs after this one), so `deferUntilSized` can hold `initial` back for a 0 px viewport (E-5).
@@ -138,8 +121,8 @@ export const Viewport = <TRow,>({
       const element = containerRef.current;
       if (!element) return;
       const { top } = source.getScroll();
-      if (top !== domScroll.current.top) {
-        domScroll.current = { ...domScroll.current, top };
+      if (top !== domTop.current) {
+        domTop.current = top;
         // By how much, not where to: Firefox drops a turn of the wheel that is on its way otherwise.
         element.scrollBy({ top: top - element.scrollTop, behavior: "instant" });
         // Rows came in above, and the list is not drawn at its new height yet.
@@ -153,53 +136,12 @@ export const Viewport = <TRow,>({
   const handleScroll = (event: UIEvent<HTMLDivElement>) => {
     const scrollTop = event.currentTarget.scrollTop;
     const scrollLeft = event.currentTarget.scrollLeft;
-    domScroll.current = { top: scrollTop, left: scrollLeft };
+    domTop.current = scrollTop;
     scrollX?.set(scrollLeft);
     api.setViewport({ scrollTop, scrollLeft });
   };
 
-  // Scroll anchoring (INV-24): when rows above the anchor change height (measured detail rows)
-  // without a scroll, keep the anchor row at the same screen position. Offsets come from the
-  // projected metrics; the scroll offset from the channel — no layout read.
   const { rows, metrics: rowMetrics, startOffset: rowsStartOffset } = structure;
-  useLayoutEffect(() => {
-    const viewportElement = containerRef.current;
-    if (!viewportElement) return;
-    const scrollTop = source.getScroll().top;
-    const offsetOf = (rowId: string): number | undefined => {
-      const index = rows.findIndex((row) => row.rowId === rowId);
-      return index === -1 ? undefined : rowsStartOffset + (rowMetrics.offsets[index] ?? 0);
-    };
-
-    const previous = anchorRef.current;
-    if (
-      previous &&
-      previous.scrollTop === scrollTop &&
-      previous.totalHeight !== rowMetrics.totalHeight
-    ) {
-      const offset = offsetOf(previous.rowId);
-      const delta = offset === undefined ? 0 : offset - previous.offset;
-      if (delta !== 0) {
-        const next = scrollTop + delta;
-        viewportElement.scrollTop = next;
-        domScroll.current = { ...domScroll.current, top: next };
-        api.setViewport({ scrollTop: next, scrollLeft: domScroll.current.left });
-      }
-    }
-
-    const anchorRowId = getAnchorRowId(rows);
-    const anchorOffset = anchorRowId !== undefined ? offsetOf(anchorRowId) : undefined;
-    anchorRef.current =
-      anchorRowId !== undefined && anchorOffset !== undefined
-        ? {
-            rowId: anchorRowId,
-            offset: anchorOffset,
-            scrollTop: source.getScroll().top,
-            totalHeight: rowMetrics.totalHeight,
-          }
-        : undefined;
-  }, [api, source, rowMetrics, rowsStartOffset, rows]);
-
   const hasChevron = rows.some((row) => row.kind === "data" && row.tree !== undefined);
   const innerHeight = Math.max(structure.scrollHeight, rowsStartOffset + rowMetrics.totalHeight);
   useLayoutEffect(() => {

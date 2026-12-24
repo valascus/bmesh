@@ -3,9 +3,10 @@
  * a server of its own (`held-rows.harness.ts`): pages of one block, pages that are cut short, few blocks kept,
  * counts that are missing or about, cursors, and live patches or none.
  *
- * In every window that the grid publishes: no row twice; between two rows that nobody saved nothing is
- * missing; and the first row on screen keeps its place in pixels, but for the scroll of the user. At the end
- * the list is the server's, place by place, and can be reached to its last row.
+ * In every window that the grid publishes: no row twice; between two rows that nobody saved nothing is missing;
+ * and, but for the scroll of the user, the offset goes by the shift of more than half of the rows on screen, or
+ * stays (INV-24), whoever moved them. At the end the list is the server's, place by place, and can be reached to
+ * its last row.
  *
  * `BMESH_HELD_SEED` repeats one sequence, `BMESH_HELD_FROM` and `BMESH_HELD_RUNS` choose others,
  * `BMESH_HELD_KIND` one kind. `BMESH_HELD_TRACE=1` prints each window that is published, and what was read.
@@ -98,21 +99,12 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
   const typed = { id: "", text: "" };
   /** Rows that have another id now, by the old one. */
   const renamed = new Map<string, string>();
-  /** A colleague changes the list in this step: rows shift as they always did. */
-  let isOthers = false;
-  /** What happened to the list since the query was asked for: a colleague changed it, a save moved a row. */
-  const changed = { byOthers: false, byUser: false };
-  const answer = (id: string): void => {
-    const placeOf = (): number => server.list().findIndex((row) => row.id === id);
-    const before = placeOf();
-    h.saves.get(id)?.ok();
-    changed.byUser ||= placeOf() !== before;
-  };
   /** Another query was asked for: until its answer the rows of before are on screen. */
   let isAsking = false;
   const isBusy = (id: string): boolean => session.getView().editor?.rowId === id || h.saves.has(id);
   // Every published window, not only the last one of a step.
-  // Whatever goes above it, the first row on screen keeps its place in pixels, but for the scroll (DV-12-64).
+  // The rows on screen keep their place in pixels, but for the scroll (DV-12-64, INV-24).
+  /** The rows of the last window, also those just out of view, with their index. */
   let was: { ids: Map<string, number>; top: number } = { ids: new Map(), top: 0 };
   /** What the user scrolled and the grid has not published. */
   let scrolled = 0;
@@ -121,28 +113,42 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     const { scrollTop: top } = viewport;
     const ids = new Map<string, number>();
     rowIdByIndex.forEach((id, i) => {
-      const at = rowsStartIndex + i;
-      const y = at * HEIGHT - top;
-      if (!id.startsWith("root#") && y > -HEIGHT && y < SHOWN * HEIGHT) ids.set(id, at);
+      if (!id.startsWith("root#")) ids.set(id, rowsStartIndex + i);
     });
-    const [first, before = 0] = [...was.ids][0] ?? [];
-    const after = first === undefined ? undefined : ids.get(first);
-    const moved = top - was.top;
-    const own = after === undefined ? moved : (after - before) * HEIGHT;
+    /**
+     * More than half of the rows on screen went by this many places, those that are gone counted in: 0 when no
+     * shift has so many. Undefined when it depends on rows that are not drawn any more.
+     */
+    const shiftAt = (from: number): number | undefined => {
+      const seen = [...was.ids].filter(
+        ([, at]) => at * HEIGHT >= from && (at + 1) * HEIGHT <= from + SHOWN * HEIGHT,
+      );
+      const shifts = seen.flatMap(([id, at]) => (ids.has(id) ? [ids.get(id)! - at] : []));
+      const alike = (by: number): number => shifts.filter((each) => each === by).length;
+      // Only rows that were saved: they can be drawn beside a block that has none of them, and have no place then.
+      if (seen.every(([id]) => saved.has(id))) return undefined;
+      const by = shifts.find((each) => alike(each) * 2 > seen.length);
+      const lost = seen.length - shifts.length;
+      const isOpen = Math.max(0, ...shifts.map(alike)) + lost > seen.length / 2;
+      return by ?? (isOpen ? undefined : 0);
+    };
+    const isRight = (by: number): boolean => {
+      const shift = shiftAt(was.top + by);
+      return shift === undefined || Math.abs(top - was.top - by - shift * HEIGHT) < 1;
+    };
     // At the ends of the list there is no room to give. Without a count it ends with what was read.
     const size = Math.min(api._displayRows().size(), server.list().length);
-    const last = (size - SHOWN - 1) * HEIGHT;
-    const isEnd = top === 0 || top >= last;
-    // The user scrolled up, and the rows there are still to be drawn: nothing says what is at the top.
-    const isBehind = before * HEIGHT > top + HEIGHT;
-    const isFixed = !isBehind && first !== undefined && !saved.has(first) && !isOthers && !isEnd;
-    if (Math.abs(moved - own) < 1) {
+    const isEnd =
+      was.ids.size === 0 || top === 0 || was.top === 0 || top >= (size - SHOWN - 1) * HEIGHT;
+    if (isRight(0)) {
       // Whatever moved, it was the list.
-    } else if (Math.abs(moved - own - scrolled) < 1) scrolled = 0;
-    else if (isFixed && after !== undefined) {
-      const by = (own - moved + scrolled) / HEIGHT;
-      say(`${first} moved by ${by}: ${[...was.ids.keys()].join()} to ${[...ids.keys()].join()}`);
-    } else scrolled = 0;
+    } else if (isRight(scrolled) || isEnd || isAsking) scrolled = 0;
+    else {
+      const [from, to] = [was.ids, ids].map((all) => [...all].map(([id, at]) => `${id} ${at}`));
+      say(
+        `from ${was.top / HEIGHT} to ${top / HEIGHT}, ${scrolled}: ${from!.join()} to ${to!.join()}`,
+      );
+    }
     was = { ids, top };
   };
   let traced = "";
@@ -157,11 +163,7 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
   };
   api.subscribe(() => {
     if (TRACE) trace();
-    // With nothing held, a colleague's change shifts the rows as it always did.
-    // His change can also show late, with a page: a flat list does not keep its place then (plan 5.5).
-    if (!kind.isShared && !(live && saved.size === 0) && (changed.byUser || !changed.byOthers))
-      steady();
-    else was.ids.clear();
+    if (!kind.isShared) steady();
     const ids = h.screen().filter((id) => id !== "-");
     for (const [id, next_] of renamed) {
       if (ids.includes(id) && ids.includes(next_)) say(`${id} is on screen as ${next_} too`);
@@ -272,7 +274,7 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
       log.push(`save ${id}.${column}=${value}`);
       saved.add(id);
       await session.commit("enter");
-      if (next(3) > 0) answer(id);
+      if (next(3) > 0) h.saves.get(id)?.ok();
     } else if (kindOf === 3 && rows.length > 0) {
       const id = pick(rows);
       typed.id = "";
@@ -290,10 +292,9 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
       const isLost = next(6) === 0;
       log.push(`${isLost ? "fail" : "answer"} ${id}`);
       if (isLost) h.saves.get(id)!.fail();
-      else answer(id);
+      else h.saves.get(id)?.ok();
     } else if (kindOf === 6 && (live || kind.isShared)) {
       const row = pick(server.all());
-      isOthers = changed.byOthers = true;
       const what = next(3);
       if (what === 0) {
         log.push("insert");
@@ -317,12 +318,11 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
       if (server.state.isDown) await up();
       const isOn = api.getState().filter === undefined;
       log.push(`filter ${isOn}`);
-      isAsking = isOthers = true;
+      isAsking = true;
       api.setFilter(isOn ? onlyOpen : undefined);
       await land();
       isAsking = false;
       saved.clear();
-      changed.byOthers = changed.byUser = false;
       for (const id of h.saves.keys()) saved.add(id);
     } else {
       const max = lastTop();
@@ -340,7 +340,6 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     if (asked > 40) say(`${asked} requests in one step`);
   };
   for (let i = 0; i < 45 && problems.length === 0; i += 1) {
-    if (quiet()) isOthers = false; // else its pages are still to land
     await step();
     if (quiet()) scrolled = 0;
   }
@@ -351,7 +350,7 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     if (kind.fails) await up();
     session.cancel();
     await land();
-    for (const id of Array.from(h.saves.keys())) answer(id);
+    for (const id of Array.from(h.saves.keys())) h.saves.get(id)?.ok();
     await land();
     if (kind.renames) await h.second();
     await land();
@@ -364,7 +363,7 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     const before = server.log.length;
     for (const to of [0, last, 0]) {
       for (let row = to; row >= 0 && row <= last; row += to === 0 ? 5 : -5) {
-        was.ids.clear();
+        scrolled = Math.min(row, lastTop()) * HEIGHT - api.getSnapshot().viewport.scrollTop;
         await h.scroll(Math.min(row, lastTop()));
         if (kind.fails) api.retry(); // what failed waits for the user
         await land();
@@ -372,7 +371,7 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     }
     if (server.log.length > before) {
       for (let row = 0; row <= last; row += 4) {
-        was.ids.clear();
+        scrolled = Math.min(row, lastTop()) * HEIGHT - api.getSnapshot().viewport.scrollTop;
         await h.scroll(Math.min(row, lastTop()));
         if (kind.fails) api.retry();
         await land();
@@ -410,8 +409,11 @@ const FIXED: readonly (readonly [seed: number, kind: string, readsAhead?: false]
   [6_300_207, "live, about counted"],
   // Two held rows changed places at the top of the screen.
   [40_100_054, "polled, about counted"],
-  // A colleague moved a row in above, after a saved row had moved.
+  // A colleague moved a row in above, while nothing was held (INV-24).
   [3_800_062, "live, no count", false],
+  [3_900_087, "live, no count", false],
+  [3_900_157, "live, no count", false],
+  [8_000_056, "live, no count", false],
   // The first row went two places on, and the next one, which moved too, none.
   [40_200_461, "live, a page is cut short"],
   [40_300_136, "live, no count"],

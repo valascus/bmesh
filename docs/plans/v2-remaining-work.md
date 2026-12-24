@@ -81,6 +81,7 @@ Adapt the number of parts to the computer. Measure sizes with the Bun version th
 | New items                 | `BMESH_DRAFT_FROM`, `BMESH_DRAFT_RUNS`, `BMESH_DRAFT_TRACE=1`                                                       |
 | Rows kept on top          | `BMESH_KEEP_FROM`, `BMESH_KEEP_RUNS`                                                                                |
 | Cell editing              | `BMESH_EDIT_SEED`, `BMESH_EDIT_FROM`, `BMESH_EDIT_RUNS`, `BMESH_EDIT_TRACE=r1.amount`                               |
+| The place of a flat list  | `BMESH_PLACE_SEED`, `BMESH_PLACE_FROM`, `BMESH_PLACE_RUNS`                                                          |
 | Held rows (on its branch) | `BMESH_HELD_FROM`, `BMESH_HELD_RUNS`, `BMESH_HELD_KIND`                                                             |
 
 **A test that fails under load** is repeated alone and under load before it is called flaky, and its page state is read: it may be a fault of the grid.
@@ -94,7 +95,7 @@ Adapt the number of parts to the computer. Measure sizes with the Bun version th
 | What                                                                       | Limit                                   |
 | -------------------------------------------------------------------------- | --------------------------------------- |
 | Typical grid                                                               | 112,556 B (now 111,759)                 |
-| Core only                                                                  | 56,818 B (now 56,146)                    |
+| Core only                                                                  | 56,818 B (now 56,146)                   |
 | Product page                                                               | 139,264 B (136 KB), final (now 138,171) |
 | Column parts, over the product page                                        | 14,626 B                                |
 | Checkbox column, **minified**                                              | 8,106 B                                 |
@@ -239,11 +240,13 @@ The owner wants these fixed before the rest of 5.4 (2026-12-23).
 
 Found on 2026-12-23, also open:
 
-- A flat live list shifts by one row when a colleague inserts a row above, or moves one in (INV-24). The first design (`work/flat-place`) let the view run after rows that went elsewhere; the next one goes by the most common shift among the rows on screen.
+- A grouped list goes by the first row that is still there, so the view follows that row when it goes to another place by itself (W07 in `flat-anchor-review-2.test.ts`, marked as failing). The vote of the flat list does not fit as it is: closing a group takes most rows off the screen, and the places are in the group tree.
 - A composition (IME) in a cell can still break in one rare case: a live change sends its row, while it is out of sight, to the other side of the window, and the user then scrolls there step by step.
 - A plain element that has the focus in a detail row loses Enter, Space, Home and the arrows to the grid. `data-bmesh-interactive` on it avoids that. No test yet.
 
 Found while the docs were written, **fixed** on 2026-12-23, with what two reviews found in the fixes: a bulk action with `requiresConfirm` asks; a `date` column shows text; `useUrlState` says the whole of what it writes, for the page of the grid only; no adapter leaves out a part of a query, and errors, timeouts and timers are told apart and ended; the i18next bridge translates the finance texts and keeps those of the app; the context menu follows `contextMenuSelection`; a state opens its groups together with another grouping.
+
+The same day: a flat list shifted by one row when a colleague inserted a row above, or moved one in (INV-24). The view follows a shift now that more than half of the rows on screen have (ADR-0019, T-VZ-12, T-VZ-14).
 
 Left of them:
 
