@@ -316,6 +316,28 @@ describe("T-ED-22 rows that are open from the start", () => {
   });
 });
 
+describe("copy with open rows", () => {
+  it("gives what is on screen, also of a row that is open", async () => {
+    const written: string[] = [];
+    vi.stubGlobal("navigator", {
+      clipboard: { writeText: async (text: string) => void written.push(text) },
+    });
+    const { session, form } = await mount(named(3));
+    act(() => void session.openRow("r1", { focus: false }));
+    await wait();
+    type("r1", "name", "typed");
+    act(() => cell("r0", "name").focus());
+    fireEvent.pointerDown(cell("r2", "name"), { button: 0, shiftKey: true });
+    fireEvent.pointerUp(cell("r2", "name"), { button: 0, shiftKey: true });
+    fireEvent.click(cell("r2", "name"), { shiftKey: true });
+    await wait();
+    fireEvent.keyDown(document.activeElement!, { key: "c", ctrlKey: true });
+    await wait();
+    expect(form.getRow("r1").name).toBe("typed");
+    expect(written.map((text) => text.split("\r\n"))).toEqual([["Line 0", "typed", "Line 2"]]);
+  });
+});
+
 describe("T-ED-23, T-ED-25 the errors of the whole form", () => {
   it("validateAll opens the rows with errors, focuses the first and says the error of the form", async () => {
     const { session, form } = await mount([{ name: "a" }, { name: "a" }, { name: null }]);

@@ -58,6 +58,72 @@ describe("checkDraftSource", () => {
     expect(lazy.join("\n")).toContain("calculated in other rows");
   });
 
+  /** The source of a form that calls nobody while this member runs. */
+  const mute = (
+    form: DraftSource<Line>,
+    name: "insert" | "duplicate" | "remove" | "restoreRow",
+  ) => {
+    let isMute = false;
+    return {
+      subscribe: (listener: () => void) => form.subscribe(() => void (isMute || listener())),
+      [name]: (...args: never[]) => {
+        isMute = true;
+        try {
+          return (form[name] as (...all: never[]) => unknown)(...args);
+        } finally {
+          isMute = false;
+        }
+      },
+    };
+  };
+  it.each<[string, (form: DraftSource<Line>) => Partial<DraftSource<Line>>]>([
+    ["insert tells nobody: the row is not drawn", (form) => mute(form, "insert")],
+    ["duplicate tells nobody", (form) => mute(form, "duplicate")],
+    ["remove tells nobody: the row stays on screen", (form) => mute(form, "remove")],
+    ["restoreRow tells nobody: other rows keep a wrong total", (form) => mute(form, "restoreRow")],
+    [
+      "getRowIds is another array after validateAll: no form is ever valid",
+      (form) => {
+        let ids = form.getRowIds();
+        const isSame = (now: readonly string[]): boolean =>
+          now.length === ids.length && now.every((id, at) => id === ids[at]);
+        return {
+          getRowIds: () => (isSame(form.getRowIds()) ? ids : (ids = form.getRowIds())),
+          async validateAll() {
+            const isValid = await form.validateAll!();
+            ids = [...form.getRowIds()];
+            return isValid;
+          },
+        };
+      },
+    ],
+    [
+      "validateAll writes the errors of an old answer",
+      (form) => {
+        const old = new Map<string, Record<string, string>>();
+        return {
+          async validateAll() {
+            const wrong = form.getRowIds().filter((id) => form.getRow(id).amount === "12x");
+            await form.validateAll!();
+            for (const id of wrong) old.set(id, { amount: "No number" });
+            return wrong.length === 0;
+          },
+          setField(id, field, value) {
+            old.delete(id);
+            form.setField(id, field, value);
+          },
+          getErrors: (id) => ({ ...form.getErrors(id), ...old.get(id) }),
+        };
+      },
+    ],
+  ])("does not pass a source where %s", async (_name, change) => {
+    const create = () => {
+      const form = lateForm();
+      return { ...form, ...change(form) };
+    };
+    expect(await checkDraftSource(trial(create))).not.toEqual([]);
+  });
+
   it("the draft store is such a source", async () => {
     const problems = await checkDraftSource<{ name: string; amount: string }>({
       create: () => {

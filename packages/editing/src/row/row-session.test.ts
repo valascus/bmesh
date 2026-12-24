@@ -144,6 +144,13 @@ describe("T-ED-23 and T-ED-25 the whole form", () => {
     expect(events.at(-1)).toEqual(field("r1", "name"));
   });
 
+  it("says that nothing is sent when the form refuses and names no error", async () => {
+    const { form, session, said } = setUp();
+    form.validateAll = () => false; // as for a rule whose error the source does not know how to give
+    expect(await session.validateAll()).toBe(false);
+    expect([...said(), session.getView().formError ?? ""].join("")).not.toBe("");
+  });
+
   it("an error of a field without an editor is said for the row, with its header", async () => {
     const { session } = setUp([{ name: "a", amount: "101" }]);
     session.openRow("r0");
