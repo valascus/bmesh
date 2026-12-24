@@ -727,12 +727,15 @@ const run = async (seed: number, mode: Mode, fails = false): Promise<string[]> =
         const { filter, groupBy = [] } = h.api.getState();
         const wanted =
           filter?.kind === "predicate" ? (filter.predicate as { value: unknown }) : null;
+        const sent = entered.get(keyOf(id, "status"))?.sent;
+        const status = sent?.failed === false ? sent.value : row!.status;
         return (
           !isDeferred &&
           afterEdit === "hold" &&
           groupBy.length === 0 &&
           wanted !== null &&
-          row!.status !== wanted.value &&
+          // With the save that is on its way: the grid cannot tell a delete from what that save does.
+          status !== wanted.value &&
           // Not one that is only being checked, for nothing of it was sent, or whose save has failed.
           COLUMNS.some((column) => entered.get(keyOf(id, column))?.sent?.failed === false)
         );
@@ -1928,7 +1931,8 @@ const runPlaces = async (seed: number, mode: Mode, fails = false): Promise<strin
 
 /** Seeds beyond the usual ones that found a bug once. */
 const FOUND = [
-  12260, 18539, 22816, 701325, 712367, 805472, 809241, 811037, 820365, 826772, 835694, 852789,
+  // Reaches "a late patch after the answer", the rarest state, so that each range of seeds has it.
+  162, 12260, 18539, 22816, 701325, 712367, 805472, 809241, 811037, 820365, 826772, 835694, 852789,
   910554, 913121, 914090, 919630,
   // An old value without a mark: a dropped save that was stored, and an older answer of another column.
   9000258,
@@ -1938,6 +1942,8 @@ const FOUND = [
   80100290,
   // A real delete, long after the save of the row had failed: the model took it for an exit.
   61030679,
+  // One while the save was on its way that would take the row out of the filter: nobody can tell them apart.
+  180000615,
 ];
 
 /** The same for the places of the rows. */
@@ -1953,6 +1959,8 @@ const FOUND_PLACES = [
   // A row that was edited left when a save had the list read once more, and one whose save had ended stayed.
   61020675,
   61030443, 61010686, 61020480,
+  // It stood beside a row that had gone to its place in the read before.
+  180001278,
   // The same while the grid had the list read for live changes that wait.
   61001332, 61010291,
 ];
