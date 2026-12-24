@@ -9,6 +9,8 @@ import {
   visibleIds,
   type ServerRow,
 } from "../fetch/fetch-server.harness";
+import { createFetchHarness } from "../fetch/fetch-determinism.harness";
+import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import type { Patch } from "../live/patch";
 
 const HEIGHT = 32;
@@ -199,4 +201,48 @@ describe("T-VZ-12 second review: the work of a frame", () => {
     m.h.destroy();
     expect(writes).toBeLessThan(LOADED / 2);
   });
+});
+
+it("T-VZ-12 second review: (W07) the first row on screen goes to the top of its group: the view does not follow it", async () => {
+  interface Item {
+    readonly id: string;
+    readonly team: string;
+    readonly n: number;
+  }
+  const rows = Array.from({ length: 200 }, (_, i): Item => ({ id: `r${i}`, team: "a", n: i }));
+  const memory = new InMemoryAdapter<Item>({
+    rows,
+    columns: [
+      { id: "team", field: "team", type: "string" },
+      { id: "n", field: "n", type: "number" },
+    ],
+    getRowId: ({ id }) => id,
+  });
+  const h = createFetchHarness<Item>({
+    adapter: memory,
+    getRowId: ({ id }) => id,
+    maxRowsPerRequest: 200,
+    initialViewport: { containerHeight: 20 * HEIGHT, rowHeight: HEIGHT },
+  });
+  const land = async (): Promise<void> => {
+    for (let i = 0; i < 8; i += 1) await h.advance(LATENCY);
+  };
+  await land();
+  h.grid.setSort([{ field: "n", direction: "asc" }]);
+  h.grid.setGroupBy([{ field: "team" }]);
+  await land();
+  h.grid.toggleGroup(h.grid.getSnapshot().rows[0]!.rowId);
+  await land();
+  h.grid.setViewport({ scrollTop: 60 * HEIGHT });
+  await land();
+  const { rowIdByIndex, rowsStartIndex } = h.grid.getSnapshot();
+  const first = rowIdByIndex[60 - rowsStartIndex];
+  expect(first).toBe("r59");
+  memory.setData(rows.map((row) => (row.id === first ? { ...row, n: 5.5 } : row)));
+  h.grid.refresh();
+  await land();
+  const top = h.grid.getSnapshot().viewport.scrollTop / HEIGHT;
+  h.destroy();
+  // All other rows on screen are where they were: a flat list stays at 60 here.
+  expect(Math.abs(top - 60)).toBeLessThanOrEqual(1);
 });
