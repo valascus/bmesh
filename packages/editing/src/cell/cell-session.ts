@@ -864,8 +864,7 @@ export const createEditSession = <TRow>(
       // No list that is read has the row, or it would show what waits.
       tries.set(rowId, (tries.get(rowId) ?? 1) + 1);
       readAgain(rowId);
-    } else if (isDeferred())
-      api.markStale(); // a refresh would show what waits: the user decides
+    } else if (isDeferred()) api.markStale(); // a refresh would show what waits: the user decides
     else api.refresh(); // the next answer that has the row ends the doubt
   };
   /** The server has no such row and the grid shows none: nothing is left to find out. */

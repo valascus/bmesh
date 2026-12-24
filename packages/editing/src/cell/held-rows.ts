@@ -743,9 +743,8 @@ const create = <TRow>(
       };
       pages.add(page);
       signal?.addEventListener("abort", leave);
-      const answer = await read().catch(
-        (error: unknown): AdapterResult<never> =>
-          err(gridError("network", "The adapter request rejected.", error)),
+      const answer = await read().catch((error: unknown): AdapterResult<never> =>
+        err(gridError("network", "The adapter request rejected.", error)),
       );
       loadedAt = owner.now();
       if (signal?.aborted) return cancelled();

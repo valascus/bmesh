@@ -30,11 +30,10 @@ export const perfColumns: readonly ColumnDef<PerfRow>[] = [
     values: STATUS_VALUES,
     width: 90,
   },
-  ...EXTRA_COLUMN_IDS.map(
-    (id, c): ColumnDef<PerfRow> =>
-      c % 2 === 0
-        ? { id, field: id, type: "string", header: id.toUpperCase(), width: 100 }
-        : { id, field: id, type: "number", header: id.toUpperCase(), width: 100 },
+  ...EXTRA_COLUMN_IDS.map((id, c): ColumnDef<PerfRow> =>
+    c % 2 === 0
+      ? { id, field: id, type: "string", header: id.toUpperCase(), width: 100 }
+      : { id, field: id, type: "number", header: id.toUpperCase(), width: 100 },
   ),
 ];
 

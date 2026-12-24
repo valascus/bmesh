@@ -413,10 +413,12 @@ describe("T-CP-31 a header drag", () => {
 });
 
 describe("T-CP-33 what holds with views, links and 60 columns", () => {
-  const many = Array.from(
-    { length: 57 },
-    (_, i): ColumnDef<Row> => ({ id: `x${i}`, field: "name", type: "string", header: `X ${i}` }),
-  );
+  const many = Array.from({ length: 57 }, (_, i): ColumnDef<Row> => ({
+    id: `x${i}`,
+    field: "name",
+    type: "string",
+    header: `X ${i}`,
+  }));
   const plain = columns.filter(({ id }) => ["amount", "status", "note"].includes(id));
   const makeViewGrid = async (over: Partial<ColumnDef<Row>> = {}) => {
     const adapter = new InMemoryAdapter<Row>({

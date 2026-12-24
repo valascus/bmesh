@@ -11,9 +11,8 @@ const query: Query<Row> = { range: { kind: "offset", offset: 0, limit: 10 } };
 const makeInner = (): Adapter<Row> & { getRows: ReturnType<typeof vi.fn> } => ({
   capabilities: { id: "caps" } as never,
   columns: [{ id: "id", field: "id", type: "string" }],
-  getRows: vi.fn(
-    async (): Promise<GetRowsResult<Row>> =>
-      ok({ kind: "flat", rows: [{ id: "a" }], totalCount: 1 }),
+  getRows: vi.fn(async (): Promise<GetRowsResult<Row>> =>
+    ok({ kind: "flat", rows: [{ id: "a" }], totalCount: 1 }),
   ),
 });
 

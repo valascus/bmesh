@@ -32,7 +32,7 @@ afterEach(cleanup);
  */
 const settle = (): Promise<void> =>
   act(async () => {
-    for (let changes = 1; changes > 0; ) {
+    for (let changes = 1; changes > 0;) {
       changes = 0;
       const observer = new MutationObserver((records) => void (changes += records.length));
       observer.observe(document.body, { childList: true, subtree: true });

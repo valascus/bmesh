@@ -630,7 +630,7 @@ export const shorten = async (
     return true;
   };
   for (let size = Math.ceil(best.acts.length / 2); size >= 1; size = Math.floor(size / 2)) {
-    for (let at = 0; at < best.acts.length; ) {
+    for (let at = 0; at < best.acts.length;) {
       const acts = [...best.acts.slice(0, at), ...best.acts.slice(at + size)];
       if (!(await attempt({ ...best, acts }))) at += size;
     }

@@ -73,8 +73,8 @@ describe("createCallbackAdapter", () => {
   });
 
   it("wires exportRows through and short-circuits a pre-aborted signal", async () => {
-    const exportRows = vi.fn(
-      async (): Promise<AdapterResult<Blob | string | Uint8Array>> => ok("csv,data"),
+    const exportRows = vi.fn(async (): Promise<AdapterResult<Blob | string | Uint8Array>> =>
+      ok("csv,data"),
     );
     const adapter = createCallbackAdapter<Row>({
       columns,

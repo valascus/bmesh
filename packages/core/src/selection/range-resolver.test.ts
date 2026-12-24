@@ -894,15 +894,12 @@ describe("a range is what lay between its ends at the gesture (DV-05-34)", () =>
     expect(diff(ids(t.grid), span(3, 805))).toEqual({ extra: [], missing: [] });
   });
   it("T-RR-16 groups opened while the list of groups is read add nothing", async () => {
-    const rows = Array.from(
-      { length: 900 },
-      (_, i): Row => ({
-        id: `r${i}`,
-        amount: "1",
-        side: "bank",
-        ccy: `G${String(Math.floor(i / 3)).padStart(3, "0")}`,
-      }),
-    );
+    const rows = Array.from({ length: 900 }, (_, i): Row => ({
+      id: `r${i}`,
+      amount: "1",
+      side: "bank",
+      ccy: `G${String(Math.floor(i / 3)).padStart(3, "0")}`,
+    }));
     const t = await live(
       {
         blockCache: { blockSize: 10, maxBlocks: 20 },
@@ -997,15 +994,12 @@ describe("a range is what lay between its ends at the gesture (DV-05-34)", () =>
     expect({ status: result.status, events: t.events.length }).toEqual({ status: "ok", events: 1 });
   });
   it("T-RR-20 the number of requests for a long list of collapsed groups is bounded", async () => {
-    const rows = Array.from(
-      { length: 20000 },
-      (_, i): Row => ({
-        id: `r${i}`,
-        amount: "1",
-        side: "bank",
-        ccy: `G${String(i).padStart(5, "0")}`,
-      }),
-    );
+    const rows = Array.from({ length: 20000 }, (_, i): Row => ({
+      id: `r${i}`,
+      amount: "1",
+      side: "bank",
+      ccy: `G${String(i).padStart(5, "0")}`,
+    }));
     const t = await live(
       { initialState: { groupBy: byCcy } as never },
       (a) => ({
@@ -1237,15 +1231,12 @@ describe("a range is what lay between its ends at the gesture (DV-05-34)", () =>
   });
   it("T-RR-16 a group opened by hand after the gesture adds nothing", async () => {
     // The answer about the groups is on its way; the user scrolls back and opens one that was closed.
-    const rows = Array.from(
-      { length: 900 },
-      (_, i): Row => ({
-        id: `r${i}`,
-        amount: "1",
-        side: "bank",
-        ccy: `G${String(Math.floor(i / 3)).padStart(3, "0")}`,
-      }),
-    );
+    const rows = Array.from({ length: 900 }, (_, i): Row => ({
+      id: `r${i}`,
+      amount: "1",
+      side: "bank",
+      ccy: `G${String(Math.floor(i / 3)).padStart(3, "0")}`,
+    }));
     const t = await live(
       {
         blockCache: { blockSize: 10, maxBlocks: 20 },

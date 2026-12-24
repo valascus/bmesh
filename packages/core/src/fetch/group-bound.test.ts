@@ -155,12 +155,10 @@ describe("What a grouped view asks on its own", () => {
         ? answer
         : {
             ...answer,
-            groups: answer.groups.map(
-              (group): GroupRow<Item> => ({
-                ...group,
-                children: { kind: "rows", rows: server.rows.slice(0, 2) },
-              }),
-            ),
+            groups: answer.groups.map((group): GroupRow<Item> => ({
+              ...group,
+              children: { kind: "rows", rows: server.rows.slice(0, 2) },
+            })),
           },
     );
     grid.setAdapter(inner);

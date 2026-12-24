@@ -941,8 +941,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       reread({ kind: "invalidate", source: "row", detail: "torn" });
       return;
     }
-    if (torn)
-      waiting.reread ??= "marked"; // the server never rests: at least it is said
+    if (torn) waiting.reread ??= "marked"; // the server never rests: at least it is said
     else mended = 0;
     taken = undefined;
     opening = false;

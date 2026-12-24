@@ -145,7 +145,7 @@ export const rowReader = <TRow>(
       let total: number | undefined;
       let fits = true;
       let pages = 0;
-      for (let done = false; !done && fits && rows.size <= limit; ) {
+      for (let done = false; !done && fits && rows.size <= limit;) {
         const again = pages > 0 && pagination !== "cursor" && maxPageSize > 1 ? 1 : 0;
         const size = Math.min(limit + 1 - rows.size + again, maxPageSize);
         const answer = await page(of, rows.size - again, size, cursor);

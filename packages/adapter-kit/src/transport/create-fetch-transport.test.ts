@@ -271,13 +271,11 @@ describe("T-AU-17 transport behaviour", () => {
   it("reports timeouts to onFailure and uses a custom normalizeError", async () => {
     vi.useFakeTimers();
     const onFailure = vi.fn();
-    const normalizeError = vi.fn(
-      (_c: unknown, ctx: { timedOut: boolean }): GridError => ({
-        kind: ctx.timedOut ? "timeout" : "unknown",
-        message: "custom",
-        retryable: ctx.timedOut,
-      }),
-    );
+    const normalizeError = vi.fn((_c: unknown, ctx: { timedOut: boolean }): GridError => ({
+      kind: ctx.timedOut ? "timeout" : "unknown",
+      message: "custom",
+      retryable: ctx.timedOut,
+    }));
     const t = createFetchTransport({
       onFailure,
       normalizeError,
@@ -322,9 +320,8 @@ describe("T-AU-17 transport behaviour", () => {
     const refusing = (headers: unknown, retry: object = {}) => {
       vi.useFakeTimers();
       vi.setSystemTime(at);
-      const execute = vi.fn(
-        (): Promise<{ status: number; data: unknown }> =>
-          Promise.reject(Object.assign(new Error("Too many"), { status: 429, headers })),
+      const execute = vi.fn((): Promise<{ status: number; data: unknown }> =>
+        Promise.reject(Object.assign(new Error("Too many"), { status: 429, headers })),
       );
       const onFailure = vi.fn();
       const t = createFetchTransport({

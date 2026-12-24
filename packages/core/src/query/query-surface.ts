@@ -278,12 +278,10 @@ const createQuerySurface = <TRow>(
         if (equal(spec, search)) search = spec;
         else spec = search;
         if (!searching) {
-          const children = fields.map(
-            (field): FilterExpr<TRow> => ({
-              kind: "predicate",
-              predicate: { field: field as Field<TRow>, op: Operator.Contains, value: state.text },
-            }),
-          );
+          const children = fields.map((field): FilterExpr<TRow> => ({
+            kind: "predicate",
+            predicate: { field: field as Field<TRow>, op: Operator.Contains, value: state.text },
+          }));
           lowered = children.length > 1 ? { kind: "or", children } : children[0];
         }
       }

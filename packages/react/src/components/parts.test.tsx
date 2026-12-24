@@ -249,21 +249,21 @@ describe("P2 composition parts (§7.8)", () => {
 
   it("T-CP-06 Overlay reserve feeds scroll padding on the Body so the focused cell stays visible", async () => {
     const api = await runningGrid();
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-      function (this: HTMLElement) {
-        const height = this.classList.contains("bmesh-overlay-part") ? 80 : 0;
-        return {
-          x: 0,
-          y: 0,
-          top: 0,
-          left: 0,
-          right: 300,
-          bottom: height,
-          width: 300,
-          height,
-        } as DOMRect;
-      },
-    );
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const height = this.classList.contains("bmesh-overlay-part") ? 80 : 0;
+      return {
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 300,
+        bottom: height,
+        width: 300,
+        height,
+      } as DOMRect;
+    });
     const { container, rerender } = render(<Composed api={api} />);
     const viewport = container.querySelector<HTMLElement>(".bmesh-viewport")!;
     expect(viewport.style.scrollPaddingBottom).toBe("80px");

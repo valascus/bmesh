@@ -23,18 +23,15 @@ const config: ViewConfig = {
 };
 const open = async (over: Partial<ViewConfig> = {}): Promise<View> => {
   const server = new Server(prng(1));
-  server.rows = Array.from(
-    { length: 200 },
-    (_, i): Item => ({
-      id: `r${i}`,
-      region: "R0",
-      account: "A0",
-      desk: null,
-      n: i,
-      v: 0,
-      pos: i,
-    }),
-  );
+  server.rows = Array.from({ length: 200 }, (_, i): Item => ({
+    id: `r${i}`,
+    region: "R0",
+    account: "A0",
+    desk: null,
+    n: i,
+    v: 0,
+    pos: i,
+  }));
   return mountView({ ...config, ...over }, server);
 };
 const cell = (view: View, id: string, columnId = "n") =>

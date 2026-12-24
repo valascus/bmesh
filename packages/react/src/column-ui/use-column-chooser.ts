@@ -100,20 +100,18 @@ export const useColumnChooser = <TRow>(
 
   const wanted = search.trim().toLocaleLowerCase();
   const items = entries
-    .map(
-      (entry, index): ColumnChooserItem => ({
-        ...entry,
+    .map((entry, index): ColumnChooserItem => ({
+      ...entry,
+      position: index + 1,
+      canMoveUp: entries[index - 1]?.zone === entry.zone,
+      canMoveDown: entries[index + 1]?.zone === entry.zone,
+      linked: isLinked?.(entry.id) ?? false,
+      moveLabel: format("bmesh.columns.move", {
+        label: entry.label,
         position: index + 1,
-        canMoveUp: entries[index - 1]?.zone === entry.zone,
-        canMoveDown: entries[index + 1]?.zone === entry.zone,
-        linked: isLinked?.(entry.id) ?? false,
-        moveLabel: format("bmesh.columns.move", {
-          label: entry.label,
-          position: index + 1,
-          count: entries.length,
-        }),
+        count: entries.length,
       }),
-    )
+    }))
     .filter((item) => item.label.toLocaleLowerCase().includes(wanted));
 
   return {

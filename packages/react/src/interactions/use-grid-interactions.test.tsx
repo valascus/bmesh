@@ -609,18 +609,15 @@ const config: ViewConfig = {
 };
 const open = async (count: number, over: Partial<ViewConfig> = {}): Promise<View> => {
   const server = new Server(prng(1));
-  server.rows = Array.from(
-    { length: count },
-    (_, i): Item => ({
-      id: `r${i}`,
-      region: "R0",
-      account: "A0",
-      desk: null,
-      n: i,
-      v: 0,
-      pos: i,
-    }),
-  );
+  server.rows = Array.from({ length: count }, (_, i): Item => ({
+    id: `r${i}`,
+    region: "R0",
+    account: "A0",
+    desk: null,
+    n: i,
+    v: 0,
+    pos: i,
+  }));
   return mountView({ ...config, ...over }, server);
 };
 const focusOn = (view: View, rowId: string): void =>

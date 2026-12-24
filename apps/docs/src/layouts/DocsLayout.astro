@@ -29,30 +29,32 @@ const groupHref = (id: string): string => `${base.replace(/\/$/, "")}/${id}`;
     <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
   </head>
   <body>
-    <a href="#main" class="skip-link">Skip to content</a>
+    <a href="#main" class="skip-link">
+      Skip to content
+    </a>
     <header class="docs-header">
-      <a href={base} class="docs-brand"><strong>bmesh</strong></a>
+      <a href={base} class="docs-brand">
+        <strong>bmesh</strong>
+      </a>
       <Search id="search" className="docs-search" data-pagefind-ui />
     </header>
     <div class="docs-shell">
       <nav class="docs-nav" aria-label="Documentation">
-        {
-          groups.map((group) => {
-            const entries = docs.filter((entry) => entry.data.group === group.id);
-            return entries.length === 0 ? null : (
-              <section>
-                <h2>{group.label}</h2>
-                <ul>
-                  {entries.map((entry) => (
-                    <li>
-                      <a href={groupHref(entry.id)}>{entry.data.title}</a>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            );
-          })
-        }
+        {groups.map((group) => {
+          const entries = docs.filter((entry) => entry.data.group === group.id);
+          return entries.length === 0 ? null : (
+            <section>
+              <h2>{group.label}</h2>
+              <ul>
+                {entries.map((entry) => (
+                  <li>
+                    <a href={groupHref(entry.id)}>{entry.data.title}</a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
       </nav>
       <main id="main" data-pagefind-body>
         <h1>{title}</h1>

@@ -123,10 +123,10 @@ interface R {
 const setup = async (deferred: boolean) => {
   const clock = new Clock();
   const net = { ms: 100 };
-  const rows = Array.from(
-    { length: 400 },
-    (_, i): R => ({ id: `r${i}`, name: i % 2 ? "ab" : "cd" }),
-  );
+  const rows = Array.from({ length: 400 }, (_, i): R => ({
+    id: `r${i}`,
+    name: i % 2 ? "ab" : "cd",
+  }));
   const adapter = new InMemoryAdapter<R>({
     rows,
     columns: [{ id: "name", field: "name", type: "string" }],

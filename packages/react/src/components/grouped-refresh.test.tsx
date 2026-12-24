@@ -65,8 +65,8 @@ const setup = async (rows: readonly Row[], detail = false, grouped = true) => {
   return { api, delay, setRows: (next: readonly Row[]) => void (inner = memory(next)), ...view };
 };
 const mounted = (container: HTMLElement): string[] =>
-  [...container.querySelectorAll<HTMLElement>("[data-bmesh-row-id]")].map(
-    (e) => e.getAttribute("data-bmesh-row-id")!,
+  [...container.querySelectorAll<HTMLElement>("[data-bmesh-row-id]")].map((e) =>
+    e.getAttribute("data-bmesh-row-id")!,
   );
 describe("grouped rows after a refresh", () => {
   it("T-GT-19 a row that moves between open groups is mounted once after a refresh", async () => {

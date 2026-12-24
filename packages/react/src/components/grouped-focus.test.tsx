@@ -83,8 +83,8 @@ const setup = async (rows: readonly Row[], detail = false, grouped = true) => {
   };
 };
 const mounted = (container: HTMLElement): string[] =>
-  [...container.querySelectorAll<HTMLElement>("[data-bmesh-row-id]")].map(
-    (e) => e.getAttribute("data-bmesh-row-id")!,
+  [...container.querySelectorAll<HTMLElement>("[data-bmesh-row-id]")].map((e) =>
+    e.getAttribute("data-bmesh-row-id")!,
   );
 const cell = (id: string): HTMLElement =>
   document

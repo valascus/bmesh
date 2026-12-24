@@ -68,12 +68,10 @@ export const translateQuery = <TRow>(query: Query<TRow>): LoadOptions => {
     if (query.sort.some(({ nulls }) => nulls === "first")) {
       throw new UnsupportedQueryError("Load options cannot place nulls in a sort.", query.sort);
     }
-    options.sort = query.sort.map(
-      (clause): SortDescriptor => ({
-        selector: String(clause.field),
-        desc: clause.direction === "desc",
-      }),
-    );
+    options.sort = query.sort.map((clause): SortDescriptor => ({
+      selector: String(clause.field),
+      desc: clause.direction === "desc",
+    }));
   }
 
   if (query.filter !== undefined) {
@@ -85,13 +83,11 @@ export const translateQuery = <TRow>(query: Query<TRow>): LoadOptions => {
 
   const grouped = !!query.groupBy?.length;
   if (grouped && query.groupBy) {
-    options.group = query.groupBy.map(
-      ({ field, direction }): GroupDescriptor => ({
-        selector: String(field),
-        ...(direction === "desc" ? { desc: true } : {}),
-        isExpanded: false,
-      }),
-    );
+    options.group = query.groupBy.map(({ field, direction }): GroupDescriptor => ({
+      selector: String(field),
+      ...(direction === "desc" ? { desc: true } : {}),
+      isExpanded: false,
+    }));
     options.requireGroupCount = true;
   }
 

@@ -183,15 +183,12 @@ describe("<PinnedRowPanel>", () => {
   });
 
   it("uses the provided horizontal prefetch window", () => {
-    const columns = Array.from(
-      { length: 5 },
-      (_, index): NormalizedColumn<Row> => ({
-        kind: "schema",
-        id: `c${index}`,
-        copyable: true,
-        column: { id: `c${index}`, field: "id", type: "string" },
-      }),
-    );
+    const columns = Array.from({ length: 5 }, (_, index): NormalizedColumn<Row> => ({
+      kind: "schema",
+      id: `c${index}`,
+      copyable: true,
+      column: { id: `c${index}`, field: "id", type: "string" },
+    }));
     const nextSnapshot: GridSnapshot<Row> = {
       ...snapshot,
       pinnedTop: [{ id: "top" }],

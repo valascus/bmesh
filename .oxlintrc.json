@@ -8,5 +8,10 @@
     "bun.lock",
     "apps/docs/public/api/**"
   ],
-  "rules": {}
+  "rules": {
+    "no-unused-vars": [
+      "warn",
+      { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_", "ignoreRestSiblings": true }
+    ]
+  }
 }

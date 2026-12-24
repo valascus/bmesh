@@ -136,14 +136,11 @@ const randomQuery = (random: Random): Query<Row> => {
   };
   if (chance(0.8)) query.filter = randomFilter(random, 3);
   if (chance(0.5)) {
-    query.sort = some(
-      3,
-      (): SortClause<Row> => ({
-        field: field(),
-        direction: pick(["asc", "desc"]),
-        ...(chance(0.1) ? { nulls: "first" } : {}),
-      }),
-    );
+    query.sort = some(3, (): SortClause<Row> => ({
+      field: field(),
+      direction: pick(["asc", "desc"]),
+      ...(chance(0.1) ? { nulls: "first" } : {}),
+    }));
   }
   if (chance(0.3)) {
     query.groupBy = some(2, () => ({

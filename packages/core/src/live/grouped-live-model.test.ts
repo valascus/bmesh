@@ -130,18 +130,16 @@ class Host {
       const groups = groupsOf(own, fields, path);
       return {
         kind: "grouped",
-        groups: groups.slice(offset, offset + limit).map(
-          (g): GroupRow<Row> => ({
-            kind: "group",
-            id: g.id,
-            level: path.length,
-            field: g.field as GroupRow<Row>["field"],
-            key: g.key,
-            path: g.at as unknown as readonly GroupScopePart<Row>[],
-            rowCount: g.members.length,
-            aggregations: Object.fromEntries((q.aggregations ?? []).map(({ as }) => [as, g.sum])),
-          }),
-        ),
+        groups: groups.slice(offset, offset + limit).map((g): GroupRow<Row> => ({
+          kind: "group",
+          id: g.id,
+          level: path.length,
+          field: g.field as GroupRow<Row>["field"],
+          key: g.key,
+          path: g.at as unknown as readonly GroupScopePart<Row>[],
+          rowCount: g.members.length,
+          aggregations: Object.fromEntries((q.aggregations ?? []).map(({ as }) => [as, g.sum])),
+        })),
         groupCount: groups.length,
         totalCount: own.length,
       };

@@ -270,7 +270,7 @@ const readGaps = async <TRow>(
    */
   const page = async (gap: Gap<TRow>, offset: number, count: number): Promise<Item[]> => {
     const items: Item[] = [];
-    for (let done = false; !done && items.length < count; ) {
+    for (let done = false; !done && items.length < count;) {
       const again = items.length > 0 && maxPageSize > 1 ? 1 : 0;
       const at = offset + items.length - again;
       const size = Math.min(count - items.length + again, maxPageSize);
@@ -319,9 +319,8 @@ const readGaps = async <TRow>(
         run.end(answer.error);
         break;
       }
-      const got = answer.value.map(
-        (item): Item =>
-          gap.groups ? childOf(gap.group, item as GroupRow<TRow>) : { pathKey: item as PathKey },
+      const got = answer.value.map((item): Item =>
+        gap.groups ? childOf(gap.group, item as GroupRow<TRow>) : { pathKey: item as PathKey },
       );
       if (again && got[0]?.pathKey !== items.at(-1)!.pathKey) {
         usable = false;

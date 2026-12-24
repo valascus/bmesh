@@ -649,14 +649,12 @@ export const createRowSession = <TRow extends object>(
     getView();
     const { locale, messages } = context();
     const result = parsePasteGrid(pasted, {
-      columns: columns.map(
-        ({ id, kind, field, options: choices }): PasteColumn => ({
-          id,
-          kind,
-          creatable: field !== undefined,
-          options: choices.map(({ label }) => label),
-        }),
-      ),
+      columns: columns.map(({ id, kind, field, options: choices }): PasteColumn => ({
+        id,
+        kind,
+        creatable: field !== undefined,
+        options: choices.map(({ label }) => label),
+      })),
       startColumnId: columnId ?? columns.find(({ field }) => field !== undefined)?.id ?? "",
       locale,
       messages,

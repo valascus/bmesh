@@ -64,10 +64,9 @@ const memo = <K extends object, V, O extends readonly unknown[]>(
   };
 };
 
-const visibleColumns =
-  /* @__PURE__ */ memo((layout: ColumnLayoutState<never>): readonly string[] =>
-    [...layout.visibleStart, ...layout.visibleMain, ...layout.visibleEnd].map(({ id }) => id),
-  );
+const visibleColumns = /* @__PURE__ */ memo((layout: ColumnLayoutState<never>): readonly string[] =>
+  [...layout.visibleStart, ...layout.visibleMain, ...layout.visibleEnd].map(({ id }) => id),
+);
 
 /** Visible column ids in pane order (start, main, end), memoised per layout object. */
 export const visibleColumnIdsOf = <TRow>(layout: ColumnLayoutState<TRow>): readonly string[] =>

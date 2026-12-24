@@ -177,23 +177,19 @@ const translateLoadFilter = <TRow>(filter: LoadFilter): FilterExpr<TRow> => {
 const translateLoadOptions = <TRow>(options: LoadOptions): Query<TRow> => {
   const query: Query<TRow> = { range: offsetRange(options.skip, options.take) };
   if (options.sort && options.sort.length > 0) {
-    query.sort = options.sort.map(
-      (descriptor): SortClause<TRow> => ({
-        field: descriptor.selector as SortClause<TRow>["field"],
-        direction: descriptor.desc ? "desc" : "asc",
-      }),
-    );
+    query.sort = options.sort.map((descriptor): SortClause<TRow> => ({
+      field: descriptor.selector as SortClause<TRow>["field"],
+      direction: descriptor.desc ? "desc" : "asc",
+    }));
   }
   if (options.filter) {
     query.filter = translateLoadFilter<TRow>(options.filter);
   }
   if (options.group && options.group.length > 0) {
-    query.groupBy = options.group.map(
-      (descriptor): GroupClause<TRow> => ({
-        field: descriptor.selector as GroupClause<TRow>["field"],
-        direction: descriptor.desc ? "desc" : "asc",
-      }),
-    );
+    query.groupBy = options.group.map((descriptor): GroupClause<TRow> => ({
+      field: descriptor.selector as GroupClause<TRow>["field"],
+      direction: descriptor.desc ? "desc" : "asc",
+    }));
     if (options.groupSummary && options.groupSummary.length > 0) {
       query.aggregations = options.groupSummary.map(
         (descriptor, index): AggregationClause<TRow> => {

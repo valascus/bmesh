@@ -581,17 +581,16 @@ export const viewStateToPatch = <TRow>(
   const columns = pick<unknown>(layout, (facet) => changed.has(facet as ViewFacet));
   if (Object.keys(columns).length > 0) patch.columns = columns;
   if (changed.has("sort")) {
-    patch.sort = view.sort.map(
-      ({ columnId, direction }): SortClause<TRow> => ({ field: fieldOf(columnId), direction }),
-    );
+    patch.sort = view.sort.map(({ columnId, direction }): SortClause<TRow> => ({
+      field: fieldOf(columnId),
+      direction,
+    }));
   }
   if (changed.has("groupBy")) {
-    patch.groupBy = view.groupBy.map(
-      ({ columnId, ...direction }): GroupClause<TRow> => ({
-        field: fieldOf(columnId),
-        ...direction,
-      }),
-    );
+    patch.groupBy = view.groupBy.map(({ columnId, ...direction }): GroupClause<TRow> => ({
+      field: fieldOf(columnId),
+      ...direction,
+    }));
   }
   if (changed.has("groupBy") || changed.has("expansionDefaults")) {
     // The groups that the user opened or closed belong to the levels and defaults of before.

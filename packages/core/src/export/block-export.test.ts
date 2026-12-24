@@ -65,9 +65,12 @@ describe("T-EX-02 real values", () => {
     const when = new Date(Date.UTC(2026, 2, 1, 23, 30));
     const columns: ColumnDef<Item>[] = [
       { id: "id", field: "id", type: "string" },
-      ...["local", "tokyo", "time", "epoch"].map(
-        (id): ColumnDef<Item> => ({ id, field: "booked", type: "date", exportValue: () => when }),
-      ),
+      ...["local", "tokyo", "time", "epoch"].map((id): ColumnDef<Item> => ({
+        id,
+        field: "booked",
+        type: "date",
+        exportValue: () => when,
+      })),
       { id: "broken", field: "booked", type: "date", exportValue: () => new Date(NaN) },
     ];
     const { grid } = await setup(

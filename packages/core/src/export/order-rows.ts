@@ -14,7 +14,7 @@ export const mergeSorted = async <T>(
     for (let i = 0; i < runs.length; i += 2) {
       const [a, b] = [runs[i]!, runs[i + 1] ?? []];
       const out: T[] = [];
-      for (let x = 0, y = 0; x < a.length || y < b.length; ) {
+      for (let x = 0, y = 0; x < a.length || y < b.length;) {
         const takesA = y >= b.length || (x < a.length && compare(a[x]!, b[y]!) <= 0);
         out.push(takesA ? a[x++]! : b[y++]!);
         if (breath.due()) await breath.take();
