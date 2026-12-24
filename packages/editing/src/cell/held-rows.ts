@@ -313,6 +313,8 @@ const create = <TRow>(
     }
     return version > was;
   };
+  /** Held, and not edited or saved any more: they go when rows have to load. */
+  const over = (): string[] => [...apart.keys()].filter((rowId) => !owner.isBusy(rowId));
   const ownerOf = (row: RenderRow<TRow>): string =>
     ("parentRowId" in row ? row.parentRowId : undefined) ?? row.rowId ?? "";
 
@@ -543,7 +545,7 @@ const create = <TRow>(
       if (isFirst) noteScreen([...going, ...saving(), ...newer.keys(), ...apart.keys()]);
       // Rows load, so those go that are not edited or saved any more.
       if (isDue || all.some((page) => page.isNeeded())) {
-        for (const rowId of apart.keys()) if (!owner.isBusy(rowId)) apart.delete(rowId);
+        for (const rowId of over()) apart.delete(rowId);
       }
     }
     for (const page of all) page.done!(failed ?? page.answer!);
@@ -558,9 +560,9 @@ const create = <TRow>(
   const release = (): boolean => {
     owner.leaving(renamed);
     const rows = pending();
-    const over = new Set([...apart.keys()].filter((rowId) => !owner.isBusy(rowId)));
-    for (const rowId of over) apart.delete(rowId);
-    takeOut(over);
+    const gone = new Set(over());
+    for (const rowId of gone) apart.delete(rowId);
+    takeOut(gone);
     stay();
     version += 1;
     if (kept.length > 0) {
@@ -705,7 +707,7 @@ const create = <TRow>(
         }
         if (signal?.aborted) return cancelled();
         // The user scrolled on, and what is on screen now waits for this page: the held rows go.
-        const isOver = isNeeded(range) && [...apart.keys()].some((rowId) => !owner.isBusy(rowId));
+        const isOver = isNeeded(range) && over().length > 0;
         if (!reading && (isPast || isOver) && release()) return cancelled();
         return answer;
       }
@@ -851,8 +853,7 @@ const create = <TRow>(
       under.published();
       if (rename()) return deps.projection().republish();
       // Over, and out of view: they go without a request, for the blocks have them where they are.
-      const isOver = [...apart.keys()].filter((rowId) => !owner.isBusy(rowId));
-      if (isOver.length === 0 || reading || pending().size > 0 || isOver.some(isInView)) return;
+      if (over().length === 0 || reading || pending().size > 0 || over().some(isInView)) return;
       release();
     },
     patch: (rowId, change) => write(rowId, change) ?? under.patch?.(rowId, change),
@@ -870,13 +871,17 @@ const create = <TRow>(
     },
     landed(all, offset) {
       under.landed?.(all, offset);
-      if (renamed.size > 0) {
-        // A row that lands under a new id is the one of before in the old pages: they join there, and the
-        // grid takes it out of them.
-        const lands = new Map(all.map((row) => [ctx.getRowId(row), row]));
-        for (const { key, start, rows: old, ids } of blocks()) {
-          const next = old.map((row, i) => lands.get(renamed.get(ids[i]!) ?? "") ?? row);
-          if (next.some((row, i) => row !== old[i])) cache.setRows(key, start, next);
+      // A row that lands under a new id is the one of before in the old pages: they join there, and the grid
+      // takes it out of them.
+      for (const [old, id] of renamed) {
+        const row = all.find((each) => ctx.getRowId(each) === id);
+        for (const { block, index } of row ? cache.locate(old) : []) {
+          const { key, start, rows: own } = block;
+          cache.setRows(
+            key,
+            start,
+            own.map((each, i) => (i === index ? row! : each)),
+          );
         }
       }
       align(all, offset);
