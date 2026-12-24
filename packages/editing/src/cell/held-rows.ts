@@ -449,6 +449,10 @@ const create = <TRow>(
     // One that came in before them can be anywhere there: a place at the edge loads then.
     if (from !== undefined && from > offset) shift(true, offset - from, from);
   };
+  /** Other places are on screen now, and nobody scrolled: the grid does not know that one has to load. */
+  const fill = (): void => {
+    if (isNeeded({ kind: "offset", offset: 0, limit: Infinity })) fetch.demand();
+  };
   let isHooked = false;
   const hook = (): void => {
     if (isHooked) return;
@@ -460,8 +464,7 @@ const create = <TRow>(
       if (isLanding) return void Promise.resolve().then(isAllHere);
       const isCut = mend();
       republish();
-      // Nobody scrolled, so the grid does not know that a place on screen has to load.
-      if (isCut && isNeeded({ kind: "offset", offset: 0, limit: Infinity })) fetch.demand();
+      if (isCut) fill();
     };
   };
   /** Not `isWhole`: a walk by cursor failed on its way, and what it read is newer than the rest. */
@@ -493,6 +496,7 @@ const create = <TRow>(
     version += 1;
     rename();
     show(() => deps.projection().republish());
+    if (isWhole) fill(); // after a failure nothing is asked for by itself (INV-1)
   };
   /** What is edited or saved is drawn where it is, whatever is read; not when a page by cursor is due. */
   const stay = (isDue = true): void => {
@@ -573,7 +577,10 @@ const create = <TRow>(
     } else if (rows.size > 0) {
       readAgain(true);
       return true;
-    } else show(() => deps.projection().republish());
+    } else {
+      show(() => deps.projection().republish());
+      fill();
+    }
     return false;
   };
   /** The first and the last index on screen. */
