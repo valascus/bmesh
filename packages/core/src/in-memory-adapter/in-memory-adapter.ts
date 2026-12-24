@@ -706,7 +706,9 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
 
     const search = this.#activeSearch(query.search);
     if (search) {
-      const supported = this.capabilities.search!; // `mergeCapabilities` always gives one
+      // An app can take the capability away, so that the grid sends a search as a filter.
+      const supported = this.capabilities.search;
+      if (!supported) return invalid("Search is not supported by this adapter.");
       for (const field of search.fields) {
         const resolved = values.get(field);
         if (!resolved) {
