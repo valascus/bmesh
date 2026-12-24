@@ -95,7 +95,7 @@ Adapt the number of parts to the computer. Measure sizes with the Bun version th
 | What                                                                       | Limit                                   |
 | -------------------------------------------------------------------------- | --------------------------------------- |
 | Typical grid                                                               | 112,556 B (now 111,759)                 |
-| Core only                                                                  | 56,818 B (now 56,146)                    |
+| Core only                                                                  | 56,818 B (now 56,146)                   |
 | Product page                                                               | 139,264 B (136 KB), final (now 138,171) |
 | Column parts, over the product page                                        | 14,626 B                                |
 | Checkbox column, **minified**                                              | 8,106 B                                 |
