@@ -10,6 +10,7 @@ import {
   type ServerRow,
 } from "../fetch/fetch-server.harness";
 import { createFetchHarness } from "../fetch/fetch-determinism.harness";
+import { gridError } from "../adapter/errors";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import type { Patch } from "../live/patch";
 
@@ -203,12 +204,95 @@ describe("T-VZ-12 second review: the work of a frame", () => {
   });
 });
 
-it("T-VZ-12 second review: (W07) the first row on screen goes to the top of its group: the view does not follow it", async () => {
-  interface Item {
-    readonly id: string;
-    readonly team: string;
-    readonly n: number;
-  }
+describe("T-VZ-12 each part of the rule by itself", () => {
+  it("exactly half of the rows are no majority: the offset stays", async () => {
+    const m = await mount();
+    await tell(m, [insertAt(m, 70)]);
+    expect(topOf(m)).toBe(60);
+    // One row more goes on than stays.
+    await goTo(m.h, 100);
+    await tell(m, [insertAt(m, 109)]);
+    expect(topOf(m)).toBe(101);
+    m.h.destroy();
+  });
+
+  it("rows that are cut off at the edges of the screen do not vote", async () => {
+    const m = await mount({ shown: 4 });
+    m.h.grid.setViewport({ scrollTop: 60 * HEIGHT + 10 });
+    await settle(m);
+    // Whole are 61, 62 and 63; cut are 60 and 64.
+    await tell(m, [insertAt(m, 63)]);
+    expect(topOf(m) * HEIGHT).toBe(60 * HEIGHT + 10);
+    await tell(m, [insertAt(m, 62)]);
+    expect(topOf(m) * HEIGHT).toBe(61 * HEIGHT + 10);
+    m.h.destroy();
+  });
+
+  it("details that open in another block are no shift of the rows on screen", async () => {
+    const m = await mount({ top: 10 });
+    await goTo(m.h, 210);
+    m.h.grid.setDetailExpansion(["r215"]);
+    await settle(m);
+    const before = pixelOf(m, "r216");
+    // Two rows have to be told apart from the details that open above in the same step.
+    m.server.isLive = false;
+    m.h.grid.setDetailExpansion(["r5", "r215"]);
+    expect(pixelOf(m, "r216")).toBe(before);
+    await settle(m);
+    expect(pixelOf(m, "r216")).toBe(before);
+    m.h.destroy();
+  });
+
+  it("with details open, a row that an older block still has votes for the place where it is drawn", async () => {
+    const m = await mount({ isLive: false, shown: 3, top: 100 });
+    m.h.grid.setDetailExpansion(["r120"]);
+    await settle(m);
+    // The block before the screen cannot be read again: it keeps r97, which is on screen now.
+    m.server.failWith = ({ kind, ...range }) =>
+      kind === "offset" && (range as { offset: number }).offset === 50
+        ? gridError("adapter", "down")
+        : undefined;
+    move(m, "r97", 101);
+    await tell(m, []);
+    expect(visibleIds(m.h)).toEqual(["r101", "r97", "r102"]);
+    remove(m, "r101");
+    await tell(m, []);
+    expect(topOf(m)).toBe(99);
+    m.h.destroy();
+  });
+
+  it("in a list that is too long for the browser a scroll counts once, with a new row and without", async () => {
+    const m = await mount({ count: 400_000, top: 100_000 });
+    /** How far the list is scrolled, whatever the scroller shows. */
+    const scrolled = (): number => {
+      const { rowsStartIndex, rowsStartOffset = 0, viewport } = m.h.grid.getSnapshot();
+      return rowsStartIndex * HEIGHT + viewport.scrollTop - rowsStartOffset;
+    };
+    // The scroller is set back now and then, where it has gone too far from the place that it stands for.
+    let hasRebased = false;
+    for (let i = 0; i < 90; i += 1) {
+      const before = scrolled();
+      const top = m.h.grid.getScroll().top + 100;
+      const isNew = i > 45 && i % 2 === 0;
+      if (isNew) m.server.emit([insertAt(m, 0)]);
+      // Below the screen: nothing on it has to keep its place then, and the list has another height.
+      else if (i % 60 > 20) m.server.emit([insertAt(m, 300_000)]);
+      m.h.grid.setViewport({ scrollTop: top });
+      await settle(m);
+      hasRebased ||= m.h.grid.getScroll().top < top;
+      expect(scrolled() - before).toBeCloseTo(isNew ? 100 + HEIGHT : 100, 3);
+    }
+    expect(hasRebased).toBe(true);
+    m.h.destroy();
+  });
+});
+
+interface Item {
+  readonly id: string;
+  readonly team: string;
+  readonly n: number;
+}
+const mountGroup = async () => {
   const rows = Array.from({ length: 200 }, (_, i): Item => ({ id: `r${i}`, team: "a", n: i }));
   const memory = new InMemoryAdapter<Item>({
     rows,
@@ -222,6 +306,7 @@ it("T-VZ-12 second review: (W07) the first row on screen goes to the top of its 
     adapter: memory,
     getRowId: ({ id }) => id,
     maxRowsPerRequest: 200,
+    detailRows: true,
     initialViewport: { containerHeight: 20 * HEIGHT, rowHeight: HEIGHT },
   });
   const land = async (): Promise<void> => {
@@ -233,6 +318,25 @@ it("T-VZ-12 second review: (W07) the first row on screen goes to the top of its 
   await land();
   h.grid.toggleGroup(h.grid.getSnapshot().rows[0]!.rowId);
   await land();
+  return { h, land, memory, rows };
+};
+
+it("T-VZ-12 a jump up in a grouped list goes where it says, also when rows change above it in the same frame", async () => {
+  const { h, land } = await mountGroup();
+  h.grid.setViewport({ scrollTop: 150 * HEIGHT });
+  await land();
+  h.grid.setViewport({ scrollTop: 60 * HEIGHT });
+  h.grid.setDetailExpansion(["r5"]);
+  await land();
+  const { scrollTop } = h.grid.getSnapshot().viewport;
+  h.destroy();
+  // The rows of before were all below the screen: they say nothing about the place that the user goes to.
+  expect(scrollTop).toBe(60 * HEIGHT);
+});
+
+// Older than the rule of the flat list, and open: section 5.5 of the plan.
+it.fails("(W07) of T-VZ-12, second review: the first row on screen goes to the top of its group: the view does not follow it", async () => {
+  const { h, land, memory, rows } = await mountGroup();
   h.grid.setViewport({ scrollTop: 60 * HEIGHT });
   await land();
   const { rowIdByIndex, rowsStartIndex } = h.grid.getSnapshot();

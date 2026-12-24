@@ -138,6 +138,13 @@ export const createLiveController = <TRow>(
     return row;
   };
 
+  /** Rows of a flat view have other places than the published ones. */
+  let isMoved = false;
+  /** Shows what a push changed in one step: the view goes by what was on screen before all of it (INV-24). */
+  const publishMoved = (): void => {
+    if (isMoved) projection.republish();
+    isMoved = false;
+  };
   const applyPatchToCache = (patch: LivePatch<TRow>): void => {
     const isValue = isValuePatch(patch);
     // A row that comes or goes is noted once the rows of a flat view and their count have changed.
@@ -189,8 +196,7 @@ export const createLiveController = <TRow>(
       });
     }
     store.notifyRow(patch.rowId);
-    // Structural changes affect row identity and visible window — emit a snapshot update.
-    projection.republish();
+    isMoved = true;
   };
 
   const patchQueue = createPatchQueue<TRow>({
@@ -208,7 +214,8 @@ export const createLiveController = <TRow>(
         if (process.env.NODE_ENV !== "production") reportContradictions(deps, patches);
       }
       lastChanges.clear();
-      for (const patch of patches) applyPatchToCache(patch);
+      patches.forEach(applyPatchToCache);
+      publishMoved();
     },
     onInvalidate: (reason) => {
       if (deps.isDestroyed()) return;
@@ -251,6 +258,7 @@ export const createLiveController = <TRow>(
             if (isValuePatch(p)) deps.notePatch(p);
             patchQueue.enqueue(p);
           }
+          publishMoved();
         },
         onInvalidate: (reason) => {
           deps.announced();
@@ -283,9 +291,12 @@ export const createLiveController = <TRow>(
     },
     lastChange: (rowId, col) => lastChanges.get(rowId)?.get(col),
     flushNow: () => patchQueue.flushNow(),
-    apply(patch) {
-      deps.announced(patch);
-      applyPatchToCache(patch);
+    apply(patches) {
+      for (const patch of patches) {
+        deps.announced(patch);
+        applyPatchToCache(patch);
+      }
+      publishMoved();
     },
     applyValue,
     forgetRow,

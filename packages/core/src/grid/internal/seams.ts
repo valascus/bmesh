@@ -322,7 +322,7 @@ export interface LiveController<TRow> extends Disposable {
   lastChange(rowId: string, col: string): LastChange | undefined;
   flushNow(): void;
   /** Applies patches that waited, as one flush. */
-  apply(patch: LivePatch<TRow>): void;
+  apply(patches: readonly LivePatch<TRow>[]): void;
   /** Writes a new value in every copy of its row, and asks for nothing. */
   applyValue(patch: Extract<LivePatch<TRow>, { kind: "cell-update" | "row-update" }>): void;
   /** Tells the rows kept outside the cache (selected ids, the open row) of a patch. */

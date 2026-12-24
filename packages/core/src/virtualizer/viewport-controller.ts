@@ -61,13 +61,8 @@ export interface ViewportControllerDeps<TRow> {
     indexOf(rowId: string): number | undefined;
     /** Rows the scroll extent covers and the height overrides, for the live snapshot. */
     geometry(snap: GridSnapshot<TRow>): { count: number; overrides: ReadonlyMap<number, number> };
-    /**
-     * Keep the place of what is on screen by the ids of the rows. False when they are of an earlier query,
-     * and for a row that goes to another place on its own: the view does not follow it.
-     */
-    anchorsByRow(rowId?: string): boolean;
-    /** Where a row is drawn now, and by how many places it went in the list; 0 in groups. */
-    went(): (rowId: string) => { readonly index: number; readonly shift: number } | undefined;
+    /** The row that keeps its place when the list changes, of those on screen: its index before and now. */
+    steadyRow(first: number, last: number): readonly [before: number, now: number] | undefined;
     /** The server offsets of an index range, when child rows sit between the rows. */
     serverRange(range: VisibleRange): VisibleRange;
     republish(): void;
@@ -203,48 +198,21 @@ export const createViewportController = <TRow>(
       v.setScrollTop(scrollTop);
       // In the scaled domain it can be rebased: the same offset once more would be a jump.
       if (v.scaled()) scrollTop = v.scrollTop();
-      // Density changes and estimate corrections (overrides alone) keep the anchor (INV-24).
-      if (densityChange || (overridesChange && !countChange)) anchor = v.captureAnchor();
-      const projection = deps.projection();
+      // A density change keeps the anchor by its index (INV-24).
+      if (densityChange) anchor = v.captureAnchor();
       // Rows above the viewport came, went or moved: what is on screen stays where it is. At the very top the
       // top stays in view, and with it what is new there.
-      if (scrollTop > 0 && projection.anchorsByRow()) {
-        const first = v.captureAnchor()!.index;
-        const last = v.window(0).lastVisibleIndex;
-        const { rowIdByIndex, rowsStartIndex } = store.getSnapshot();
-        const went = projection.went();
-        const drawn = rowIdByIndex.flatMap((id, i) => {
-          const to = projection.anchorsByRow(id) ? went(id) : undefined;
-          return to ? [{ ...to, old: rowsStartIndex + i }] : [];
-        });
-        const rows = drawn.filter(({ old }) => old >= first);
-        const seen = rows.filter(({ old }) => old <= last);
-        // A row can go elsewhere by itself: the view goes by the shift in the list that most rows on screen have,
-        // the upper ones in a tie. When half of the rows went further from it than a screen, as when two are on
-        // screen and one of them left, all that are drawn are asked. In a list that is in another order they do
-        // not tell either, and the offset stays.
-        let row = seen.length > 0 ? undefined : rows[0];
-        for (const asked of [seen, drawn]) {
-          let most = 0;
-          for (const { shift } of row ? [] : asked) {
-            const near = asked.filter((each) => Math.abs(each.shift - shift) <= last - first);
-            const same = asked.filter((each) => each.shift === shift).length;
-            if (same > most && near.length * 2 > asked.length) {
-              most = same;
-              row = rows.find((each) => each.shift === shift);
-            }
-          }
-        }
-        // The first one that has it says it in pixels: details and child rows above it count too.
-        // After a scroll upwards the published rows can start below the top of the screen, or below all of it.
-        if (
-          row &&
-          rowsStartIndex <= last &&
-          row.index < count &&
-          (overridesChange || row.index !== row.old)
-        ) {
-          anchor = v.captureAnchor(row.old);
-          movedTo = row.index;
+      if (scrollTop > 0) {
+        // The rows that are whole on screen, else the one that its top edge belongs to.
+        let first = v.captureAnchor()!.index;
+        let { firstVisibleIndex, lastVisibleIndex: last } = v.window(0);
+        if (v.captureAnchor(last)!.delta + v.heightOf(last) > viewport.containerHeight) last -= 1;
+        if (first > last) first = last = firstVisibleIndex;
+        const [before = 0, now = count] = deps.projection().steadyRow(first, last) ?? [];
+        // It says it in pixels: details and child rows above it count too.
+        if (now < count && (overridesChange || now !== before)) {
+          anchor = v.captureAnchor(before);
+          movedTo = now;
         }
       }
     }
@@ -267,7 +235,7 @@ export const createViewportController = <TRow>(
     if (
       count &&
       // A list that got shorter can end above the scroll position (E-24).
-      (anchor || countChange || v.scaled()) &&
+      (anchor || countChange || overridesChange || v.scaled()) &&
       Math.abs(top - viewport.scrollTop) >= 0.5
     ) {
       // The corrected position may expose rows that are not cached yet: plan a window fetch

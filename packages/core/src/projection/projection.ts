@@ -105,17 +105,10 @@ export interface LegacyProjection<TRow>
   /** Rows the scroll extent covers and the height overrides, for the viewport controller. */
   geometry(snap: GridSnapshot<TRow>): { count: number; overrides: ReadonlyMap<number, number> };
   /**
-   * What is on screen keeps its place when rows above it change (INV-24). Not across a query change:
-   * that orders the rows anew, and the scroll position stays.
+   * The row that keeps its place in pixels when the list changes (INV-24): where it was drawn, and where it is
+   * now. `first` and `last` are on screen. Undefined when the offset stays, as across a query change.
    */
-  anchorsByRow(rowId?: string): boolean;
-  /**
-   * Says of a row where it is drawn now, and by how many places it, or the row that it belongs to, went in the
-   * list since the last publication: 0 in groups. Undefined when it is not loaded, or was not.
-   */
-  went(): (rowId: string) => { readonly index: number; readonly shift: number } | undefined;
-  /** The rows on screen are of an earlier query. */
-  isNewView(): boolean;
+  steadyRow(first: number, last: number): readonly [before: number, now: number] | undefined;
   /** An index range of a flat view as server offsets, when child rows sit between the rows. */
   serverRange(range: VisibleRange): VisibleRange;
   pinnedTop(): readonly TRow[];
@@ -130,11 +123,12 @@ export interface LegacyProjection<TRow>
 
 const DETAIL = getDetailRowId("");
 
-/** The index that a row is drawn at, and its place among the rows of the list. */
-interface Place {
-  readonly index: number;
-  readonly place: number;
-}
+/**
+ * Where a row is drawn: its index; its place among the rows of the list, without detail and child rows; and the row
+ * of the list that it is, or belongs to. Detail and child rows have the place of their row: opening them moves
+ * nothing in the list.
+ */
+type Place = readonly [index: number, place: number, own: string];
 
 interface EntryProjection<TRow> {
   version: number;
@@ -209,10 +203,8 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
   let focusedAt: number | undefined;
   /** The view that the rows on screen belong to. */
   let shownKey: string | undefined;
-  /** Where the loaded rows of a flat view are drawn; forgotten when a block changes. */
-  let places: ReadonlyMap<string, Place> | undefined;
-  let placesFor = "";
-  let shownPlaces: ReadonlyMap<string, Place> | undefined;
+  /** Where the published rows of a flat view were. */
+  let shown: ReadonlyMap<string, Place> = new Map();
   let expandedDetail = uniqueStrings(deps.initialExpandedDetail ?? []);
   /** The grouped index space with the current detail rows placed in it. */
   const groups = (): GroupedRows<TRow> => {
@@ -267,7 +259,6 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     ) {
       return cached;
     }
-    places = undefined;
     const known = new Map<unknown, RenderRow<TRow>>();
     for (const row of cached?.renderRows ?? []) if (row.kind === "data") known.set(row.row, row);
     const bodyRows = block.rows.map((row, i): RenderRow<TRow> => {
@@ -360,24 +351,33 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
   };
   const ownerOf = (row: RenderRow<TRow>): string =>
     "parentRowId" in row ? row.parentRowId : getRenderRowId(row);
-  const placesNow = (): ReadonlyMap<string, Place> => {
-    let starts = "";
-    walkBlocks((_block, _rows, start) => void (starts += `${start},`));
-    if (places && starts === placesFor) return places;
-    placesFor = starts;
-    const now = new Map<string, Place>();
-    // Detail and child rows have the place of their row: opening them moves nothing in the list.
-    let below = 0;
+  /** Where these rows are drawn now, of a flat view. Nothing is listed but the rows of their blocks. */
+  const placesOf = (rowIds: readonly string[]): ReadonlyMap<string, Place> => {
+    const places = new Map<string, Place>();
+    // Nothing is drawn but what the blocks have.
+    const isPlain = expandedDetail.length === 0 && !children?.active();
+    const blocks = new Set<Block<TRow>>();
+    for (const own of rowIds) {
+      const at = locate(own);
+      if (!at) continue;
+      blocks.add(at.block);
+      const index = at.block.start + at.index;
+      if (isPlain) places.set(own, [index, index, own]);
+    }
+    if (isPlain) return places;
+    let extra = 0;
     walkBlocks((block, rows, start) => {
+      // What is open in other blocks is the same for every row on screen, and says nothing of one of them.
+      if (!blocks.has(block)) return;
       rows.forEach((row, i) => {
-        if (row.kind !== "data") below += 1;
-        const id = getRenderRowId(row);
-        const index = start + i;
-        if (!now.has(id) && !isOldCopy(block, ownerOf(row)))
-          now.set(id, { index, place: index - below });
+        if (row.kind !== "data") extra += 1;
+        const rowId = getRenderRowId(row);
+        const own = ownerOf(row);
+        if (places.has(rowId) || isOldCopy(block, own)) return;
+        places.set(rowId, [start + i, start + i - extra, own]);
       });
     });
-    return (places = now);
+    return places;
   };
 
   // One object per slot and state, so an unchanged window keeps its row identities.
@@ -518,7 +518,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     };
     if (logicalTotalCount !== undefined) next.totalCount = logicalTotalCount;
     else delete (next as { totalCount?: number }).totalCount;
-    shownPlaces = query.isGrouped() ? undefined : placesNow();
+    if (!query.isGrouped()) shown = placesOf(walk.rowIds);
     const reused = reuseProjection(current, next);
     // The focused row stays drawn outside the window (INV-12). A far block that lands can move it, and
     // nothing else on screen changes: whoever draws it has to hear.
@@ -646,18 +646,33 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       return row;
     },
     geometry: (snap) => ({ count: scrollExtent(snap), overrides: heightOverrides() }),
-    anchorsByRow: (rowId) => !projection.isNewView() && ctx.deferred?.anchors(rowId) !== false,
-    went() {
-      const now = shownPlaces && placesNow();
-      return (rowId) => {
-        const to = now?.get(rowId);
-        const from = shownPlaces?.get(rowId);
-        if (to && from) return { index: to.index, shift: to.place - from.place };
-        const index = now ? undefined : indexOf(rowId);
-        return index === undefined ? undefined : { index, shift: 0 };
-      };
+    steadyRow(first, last) {
+      if (shownKey !== query.rowKey()) return undefined;
+      const { rowIdByIndex, rowsStartIndex } = deps.store.getSnapshot();
+      const rows = rowIdByIndex
+        .map((rowId, i) => [rowId, rowsStartIndex + i] as const)
+        .filter(([, old]) => old >= first);
+      if (query.isGrouped()) {
+        // The first one that is still there. After a scroll upwards the published rows can start below the screen.
+        for (const [rowId, old] of rowsStartIndex > last ? [] : rows) {
+          const index = ctx.deferred?.anchors(rowId) === false ? undefined : indexOf(rowId);
+          if (index !== undefined) return [old, index];
+        }
+        return undefined;
+      }
+      // A row can go elsewhere by itself. The view follows only a shift that more than half of the rows that were
+      // on screen have, those that are gone counted in. A place that was still to load is no row.
+      const seen = rows.filter(([rowId, old]) => old <= last && shown.has(rowId));
+      const was = seen.map(([rowId]) => shown.get(rowId)!);
+      // Detail and child rows go by their row, also when they were closed.
+      const now = placesOf(was.map(([, , own]) => own));
+      const shifts = was.map(([, place, own]) => (now.get(own)?.[1] ?? NaN) - place);
+      const by = shifts.find(
+        (shift) => shifts.filter((each) => each === shift).length * 2 > shifts.length,
+      );
+      const row = seen.find(([rowId], i) => shifts[i] === by && now.has(rowId));
+      return row && [row[1], now.get(row[0])![0]];
     },
-    isNewView: () => shownKey !== query.rowKey(),
     serverRange: (range) => children?.serverRange(range, walkBlocks) ?? range,
     pinnedTop: mergedPinnedTop,
     pinnedBottom: mergedPinnedBottom,

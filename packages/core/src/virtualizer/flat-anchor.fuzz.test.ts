@@ -1,11 +1,11 @@
 /**
  * T-VZ-14: random inserts, deletes, moves, new values, refreshes and scrolls of a flat list, against a model that
- * knows the list of the server only (INV-24).
+ * knows the list of the server only (INV-24). In every window that is published:
  *
- * - When more than half of the rows that were on screen went by the same number of places, they are painted where
- *   they were. A push of many changes can be published in parts: then that holds from each window to the next.
- * - The scroll of the user counts, once.
- * - At the very top the view stays at the top.
+ * - When more than half of the rows that were whole on screen went by the same number of places, the first of them
+ *   is painted where it was. Rows that are gone count in; when no row was whole, the one at the top edge counts.
+ * - Otherwise the offset stays as it is.
+ * - The scroll of the user counts, once, and at the very top the view stays at the top.
  * - No row on screen is missing, twice or in another order than the server has it, and no part of it is empty.
  *
  * `BMESH_PLACE_SEED` repeats one sequence, `BMESH_PLACE_FROM` and `BMESH_PLACE_RUNS` choose others.
@@ -25,6 +25,9 @@ const RUNS = Number(process.env.BMESH_PLACE_RUNS ?? 10);
 const FROM = Number(process.env.BMESH_PLACE_FROM ?? 1);
 const ONE = process.env.BMESH_PLACE_SEED;
 const STEPS = 30;
+/** Changes that the model could say something about. */
+let judged = 0;
+let changed = 0;
 
 const random = (seed: number): ((below: number) => number) => {
   let a = (seed * 0x9e3779b1) >>> 0;
@@ -64,15 +67,27 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
   const problems: string[] = [];
   let made = 0;
 
-  /** Where each row that is drawn is painted, from the top of the viewport: also those just out of view. */
-  const painted = (): Map<string, number> => {
+  interface Painted {
+    /** From the top of the viewport. */
+    readonly y: number;
+    readonly height: number;
+  }
+  /** The rows that are drawn, also those just out of view. A detail row is named after its row. */
+  const painted = (): Map<string, Painted> => {
     const { rows, rowsStartOffset = 0, renderRowMetrics, viewport } = grid.getSnapshot();
-    const at = new Map<string, number>();
-    rows.forEach((row, i) => {
-      const y = rowsStartOffset + renderRowMetrics!.offsets[i]! - viewport.scrollTop;
-      if (row.kind !== "placeholder") at.set(row.rowId, y);
-    });
-    return at;
+    const { offsets, heights } = renderRowMetrics!;
+    return new Map(
+      rows.flatMap((row, i) =>
+        row.kind === "placeholder"
+          ? []
+          : [
+              [
+                row.rowId,
+                { y: rowsStartOffset + offsets[i]! - viewport.scrollTop, height: heights[i]! },
+              ] as const,
+            ],
+      ),
+    );
   };
   const lastTop = (): number => {
     const { scrollHeight = 0, viewport } = grid.getSnapshot();
@@ -87,11 +102,10 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     }
   };
   /** Changes the list as a colleague does, and says so. */
-  const change = (): number => {
+  const change = (): void => {
     const patches: Patch<ServerRow>[] = [];
     // Mostly one thing, now and then many at once.
-    const count = next(5) === 0 ? 1 + next(12) : 1;
-    for (let left = count; left > 0; left -= 1) {
+    for (let left = next(5) === 0 ? 1 + next(12) : 1; left > 0; left -= 1) {
       const { rows } = server;
       const what = next(8);
       // Half of them near the screen.
@@ -127,7 +141,6 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     }
     if (kind.isLive) server.emit(patches);
     else grid.refresh();
-    return count;
   };
 
   for (let step = 0; step < STEPS && problems.length === 0; step += 1) {
@@ -136,22 +149,22 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     const { scrollTop } = grid.getSnapshot().viewport;
     const what = next(10);
     let scrolled = 0;
-    const windows: Map<string, number>[] = [];
-    const tops: number[] = [];
+    const windows: { at: Map<string, Painted>; top: number; isEnd: boolean; lost: Set<string> }[] =
+      [];
     /** At the ends of the list there is no room to give. */
     const isEnd = (): boolean => {
       const { scrollTop: top } = grid.getSnapshot().viewport;
       return top <= 0 || top >= lastTop() - 0.5;
     };
-    const ends: boolean[] = [];
+    const rowOf = (id: string): string => id.replace("detail:", "");
     const stop = grid.subscribe(() => {
-      windows.push(painted());
-      ends.push(isEnd());
-      tops.push(grid.getSnapshot().viewport.scrollTop);
+      const lost = [...before.keys()].filter((id) => grid.getRow(rowOf(id)) === undefined);
+      const { scrollTop: top } = grid.getSnapshot().viewport;
+      windows.push({ at: painted(), top, isEnd: isEnd(), lost: new Set(lost) });
     });
     if (kind.details && what === 0) {
       const { expandedDetail } = grid.getState();
-      const id = [...before.keys()][next(before.size)];
+      const id = rowOf([...before.keys()][next(before.size)] ?? "");
       log.push(`details of ${id}`);
       if (id) grid.toggleDetail(id);
       if (expandedDetail.length > 6) grid.setDetailExpansion([]);
@@ -168,50 +181,61 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
         log.push(`scroll by ${scrolled}, and`);
         grid.setViewport({ scrollTop: to });
       }
-      const changes = change();
+      change();
+      changed += 1;
       await settle();
       const say = (text: string): void => {
         if (problems.length === 0) problems.push(`${text} (after ${log.length})`);
       };
-      const isSeen = (y: number, by = 0): boolean => y >= by && y - by < shown * ROW_PX;
-      if (scrollTop === 0) {
-        if (tops.some((each) => each !== 0)) say(`it left the top: ${tops}`);
-      } else {
-        let last = before;
-        let left = scrolled;
-        windows.forEach((at, i) => {
-          /** By how much most of the rows went, when the user scrolled by this meanwhile. */
-          const went = (by: number): number => {
-            const own = [...last].filter(([, y]) => isSeen(y, by));
-            const all = own.flatMap(([id, y]) => (at.has(id) ? [at.get(id)! - y + by] : []));
-            const most = all.find((y) => all.filter((each) => each === y).length * 2 > own.length);
-            // Details that come, go or move with their row on screen: the rows below make room, those above stay.
-            const isRoom = [...new Set([...last.keys(), ...at.keys()])].some(
-              (id) => id.startsWith("detail:") && at.get(id)! - last.get(id)! + by !== most,
-            );
-            return isRoom && all.includes(0) ? 0 : (most ?? 0);
-          };
-          if (left !== 0 && went(left) === 0) left = 0;
-          else if (went(0) !== 0 && !ends[i])
-            say(`most went ${went(0)} px, of ${[...last.keys()]}`);
-          last = at;
-        });
-        // One change: the list of the server says it alone.
-        const places = new Map(server.rows.map(({ id }, i) => [id, i]));
-        const own = [...before].filter(([id, y]) => listed.has(id) && isSeen(y, scrolled));
-        /** NaN for one that is gone, or that was not loaded for a while: the grid cannot know where it went. */
-        const shiftOf = (id: string): number =>
-          windows.every((at) => at.has(id)) ? (places.get(id) ?? NaN) - listed.get(id)! : NaN;
-        const most = own.find(
-          ([id]) => own.filter(([each]) => shiftOf(each) === shiftOf(id)).length * 2 > own.length,
-        );
-        const now = most && painted().get(most[0]);
-        if (changes === 1 && !isEnd() && most && grid.getState().expandedDetail.length === 0) {
-          if (now !== most[1] - scrolled) say(`${most[0]} went from ${most[1]} to ${now}`);
+      const places = new Map(server.rows.map(({ id }, i) => [id, i]));
+      const shiftOf = (id: string): number =>
+        (places.get(rowOf(id)) ?? NaN) - listed.get(rowOf(id))!;
+      const height = shown * ROW_PX;
+      const all = [...before].map(([id, { y, height: own }]) => ({ id, y: y - scrolled, own }));
+      const whole = all.filter(({ y, own }) => y >= 0 && y + own <= height);
+      const seen = whole.length > 0 ? whole : all.filter(({ y, own }) => y <= 0 && y + own > 0);
+      const isMost = (by: number, rows: typeof seen): boolean =>
+        rows.filter(({ id }) => shiftOf(id) === by).length * 2 > seen.length;
+      /** The rows that are drawn follow each other in this list of the server. */
+      const isOf = (
+        list: ReadonlyMap<string, number>,
+        at: ReadonlyMap<string, Painted>,
+      ): boolean => {
+        const ids = [...at.keys()].filter((id) => rowOf(id) === id);
+        return ids.every((id, i) => list.get(id) === list.get(ids[0]!)! + i);
+      };
+      // Else a row of this push was not loaded: the grid hears of it later, and goes by what it knows.
+      const isOneStep = windows.every(({ at }) => isOf(listed, at) || isOf(places, at));
+      if (isOneStep) judged += 1;
+      windows.forEach(({ at, top }, i) => {
+        // The user's scroll can be published first.
+        const isOver = i === windows.length - 1;
+        const isAt = (now: number, wanted: number): boolean =>
+          Math.abs(now - wanted) < 0.01 ||
+          (!isOver && Math.abs(now - scrolled - wanted) < 0.01 && scrolled !== 0);
+        if (scrollTop === 0 && top !== 0) say(`it left the top: ${top}`);
+        if (!isOneStep || !isOf(places, at)) return;
+        if (scrollTop === 0 || windows.slice(0, i + 1).some((each) => each.isEnd)) return;
+        // A row that is elsewhere, in a block that is not loaded, is gone for the grid.
+        const lost = new Set(windows.flatMap((each) => [...each.lost]));
+        const known = seen.filter(({ id }) => !lost.has(id));
+        const steady = seen.find(({ id }) => isMost(shiftOf(id), known) && at.has(id));
+        if (steady && isMost(shiftOf(steady.id), known)) {
+          const now = at.get(steady.id)!.y;
+          if (!isAt(now, steady.y)) say(`${steady.id} went from ${steady.y} to ${now}`);
+        } else if (seen.some(({ id }) => isMost(shiftOf(id), seen))) {
+          // It depends on rows that were not loaded for a while.
+        } else if (!isAt(-top, -scrollTop - scrolled)) {
+          // Details that land above the screen later push it, and the rows on it stay.
+          const last = windows[i - 1]?.at;
+          const isSteady = [...at].some(([id, { y }]) => last?.get(id)?.y === y);
+          if (!kind.details || !isSteady) say(`no majority, and ${scrollTop} to ${top}`);
         }
-      }
+      });
     }
     stop();
+    if (grid.getSnapshot().viewport.scrollTop > lastTop() + 0.5)
+      problems.push("past the end of the list");
     // What is on screen is the list of the server.
     const {
       rows,
@@ -246,6 +270,8 @@ const FIXED: readonly (readonly [seed: number, kind: string])[] = [
   // The first row had its details open and left: the next one was at the same index, and not in its place.
   [95_000_454, "polled, open details"],
   [95_000_383, "live, open details"],
+  // Rows with other heights came instead, as many as before: the list ended above the scroll position.
+  [170_010_561, "live, open details"],
 ];
 
 describe("T-VZ-14 what is on screen keeps its place in a flat list, whatever happens to the list", () => {
@@ -271,6 +297,7 @@ describe("T-VZ-14 what is on screen keeps its place in a flat list, whatever hap
         );
       }
       expect(failed.sort((a, b) => a.length - b.length)[0] ?? []).toEqual([]);
+      expect(judged / changed).toBeGreaterThan(0.8);
     }, 300_000);
   }
 });
