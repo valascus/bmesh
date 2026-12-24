@@ -5,7 +5,7 @@ import {
   type ColumnDef,
   type NormalizedColumn,
 } from "@bmesh/core";
-import { cellEditorOf, fieldOf, type CellEditorSpec } from "../cell/cell-values";
+import { cellEditorOf, fieldOf, type CellEditorSpec, type ParsedCell } from "../cell/cell-values";
 
 /** `editable` of the column says yes for this row. */
 export const isEditableIn = <TRow>(
@@ -16,6 +16,9 @@ export const isEditableIn = <TRow>(
   const { editable } = column.column;
   return typeof editable === "function" ? editable(row) : editable === true;
 };
+
+const canLock = <TRow>(column: NormalizedColumn<TRow>): boolean =>
+  column.kind === "schema" && typeof column.column.editable === "function";
 
 export interface ColumnErrorsOptions<TRow> {
   readonly columns: readonly ColumnDef<TRow>[];
@@ -48,9 +51,12 @@ export const columnErrors = <TRow>({
   return (row) => {
     const errors: Record<string, string> = {};
     for (const { column, field, rule } of rules) {
-      if (!isEditableIn(column, row)) continue;
-      const parsed = rule.parse((row as Record<string, unknown>)[field], row, ctx);
-      if (!parsed.ok) errors[field] ??= parsed.message;
+      const value = (row as Record<string, unknown>)[field];
+      let parsed: ParsedCell | undefined;
+      if (isEditableIn(column, row)) parsed = rule.parse(value, row, ctx);
+      // Locked now, and perhaps not when it was typed: only what is no value at all is refused.
+      else if (canLock(column) && rule.kind !== "select") parsed = rule.read(value, ctx);
+      if (parsed?.ok === false) errors[field] ??= parsed.message;
     }
     return errors;
   };

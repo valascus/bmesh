@@ -320,11 +320,15 @@ export const createRowSession = <TRow extends object>(
   /** What the column says of the value. Asked again each time, so it is never about an older one. */
   const refusalOf = (rowId: string, column: NormalizedColumn<TRow>): string | undefined => {
     const row = source.getRow(rowId);
-    if (!isEditable(column, row)) return undefined;
-    const field = fieldOf(column)!;
-    const value = typedIn(rowId, field) ?? valueOf(rowId, field);
-    const parsed = ruleOf(column)!.parse(value, row, context());
-    return parsed.ok ? undefined : parsed.message;
+    const rule = ruleOf(column);
+    const field = fieldOf(column);
+    if (row === undefined || rule === undefined || field === undefined) return undefined;
+    const typed = typedIn(rowId, field);
+    // A field that is locked meanwhile has no rules any more, but text that is no value does not go out.
+    const parsed = isEditable(column, row)
+      ? rule.parse(typed ?? valueOf(rowId, field), row, context())
+      : typed && rule.read(typed, context());
+    return parsed?.ok === false ? parsed.message : undefined;
   };
   const isRefused = (rowId: string): boolean =>
     api.getNormalizedColumns().some((column) => refusalOf(rowId, column) !== undefined);

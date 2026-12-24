@@ -252,7 +252,7 @@ describe("Tab and locked rows", () => {
 });
 
 describe("columnErrors, for the rules of the form", () => {
-  it("says the same as the session, by field, and nothing of a locked row", () => {
+  it("says the same as the session, by field, and of a locked row only what is no value", () => {
     const check = columnErrors<Line>({
       columns: lineColumns,
       editors: { name: { required: true }, note: { maxLength: 3 } },
@@ -263,7 +263,9 @@ describe("columnErrors, for the rules of the form", () => {
       amount: "Enter a valid number",
       note: "Use 3 characters or fewer",
     });
-    expect(check({ ...line, locked: true })).toEqual({});
+    // Text that is no value does not go out, also when the field was locked after it was typed.
+    expect(check({ ...line, locked: true })).toEqual({ amount: "Enter a valid number" });
+    expect(check({ ...line, locked: true, amount: null })).toEqual({});
     expect(check({ ...line, name: "a", amount: "1.5", note: null })).toEqual({});
   });
 });
