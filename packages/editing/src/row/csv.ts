@@ -8,9 +8,12 @@
  */
 export const csvToPaste = (csv: string): string => {
   const text = csv.replace(/^\uFEFF/, "");
-  const [head = ""] = text.replace(/"(?:[^"]|"")*"/g, "").split(/\r?\n/, 1);
+  const [head = ""] = text.replace(/"(?:[^"]|"")*"/g, "").split(/[\r\n]/, 1);
   const separator = head.includes(";") ? ";" : ",";
-  const cells = new RegExp(`("(?:[^"]|"")*"|[^${separator}\\r\\n]*)(${separator}|\\r?\\n|$)`, "gy");
+  const cells = new RegExp(
+    `("(?:[^"]|"")*"|[^${separator}\\r\\n]*)(${separator}|\\r\\n|\\r|\\n|$)`,
+    "gy",
+  );
   let out = "";
   for (const [, cell = "", end = ""] of text.matchAll(cells)) {
     const value = /^".*"$/s.test(cell) ? cell.slice(1, -1).replaceAll('""', '"') : cell;

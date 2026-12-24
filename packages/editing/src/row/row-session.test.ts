@@ -209,6 +209,52 @@ describe("T-ED-24 paste and CSV", () => {
   });
 });
 
+describe("values that would change without a word", () => {
+  it("what is pasted wins over what the form fills in for a cell to the right", () => {
+    const { form, session } = setUp();
+    const setField = form.setField.bind(form);
+    // Of the amount, which stands to the right of the name.
+    form.setField = (id, field, value) => {
+      setField(id, field, value);
+      if (field === "amount") form.write(id, { name: "filled in" });
+    };
+    session.paste({ rowId: "r0", columnId: "name" }, "Ann\t5");
+    expect(form.getRow("r0")).toMatchObject({ name: "Ann", amount: "5" });
+  });
+
+  it("text that is no value here and one in the notation of the form does not become that one", async () => {
+    const form = createLateForm({ lines: [{ name: "a" }], next: () => "at once" });
+    const { session } = mountSession(form, "de-DE");
+    session.openRow("r0");
+    session.setText("r0", "amount", "1.50");
+    expect(session.getCell("r0", "amount")).toMatchObject({ text: "1.50", isBroken: true });
+    expect(form.getRow("r0").amount).toBe("?1.50");
+    expect(columnErrors<Line>({ columns: lineColumns })(form.getRow("r0"))).toHaveProperty(
+      "amount",
+    );
+    session.setText("r0", "amount", "1,50");
+    expect(form.getRow("r0").amount).toBe("1.50");
+  });
+
+  it("a CSV file of an old Mac has rows too", () => {
+    expect(csvToPaste("a,b\r1,2\r")).toBe("a\tb\n1\t2\n");
+    expect(csvToPaste("a;b\r1,5;2")).toBe("a\tb\n1,5\t2");
+  });
+});
+
+describe("a row that is wrong where nothing can be typed", () => {
+  it("is named, since no field in it can take the focus", async () => {
+    const { form, session } = setUp([{ name: "a" }, { name: "b", amount: "1" }]);
+    form.validateAll = () => true;
+    session.openRow("r1");
+    session.setText("r1", "amount", "12x");
+    form.write("r1", { locked: true });
+    expect(await session.validateAll()).toBe(false);
+    expect(session.getView().formError).toBe("Row 2: Amount: Enter a valid number");
+    expect(session.isOpen("r1")).toBe(true);
+  });
+});
+
 describe("T-ED-26 fields that depend on others", () => {
   it("shows what the form calculates in every row, and calculates it again after a cancel", () => {
     const { form, session } = setUp([{ name: "a", amount: "10" }, { name: "b" }]);

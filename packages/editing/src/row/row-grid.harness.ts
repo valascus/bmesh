@@ -16,13 +16,14 @@ export const lineColumns: readonly ColumnDef<Line>[] = [
 
 export const mountSession = (
   form: LateForm,
+  locale = "en-GB",
 ): Omit<MountedRowMode, "session"> & { readonly session: RowSession<Line> } => {
   const rows = connectRows({ source: form, columns: lineColumns });
   const api = createGrid<Line>({
     adapter: rows.adapter,
     getRowId: rows.getRowId,
     scheduler: createManualScheduler(),
-    locale: "en-GB",
+    locale,
   });
   const off = rows.adapter.subscribe!({ onPatches() {} });
   const session = createRowSession({

@@ -24,6 +24,7 @@ import {
   fieldOf,
   headerOf,
   LocalText,
+  sameValue,
   type CellEditor,
   type CellEditorSpec,
 } from "../cell/cell-values";
@@ -620,9 +621,12 @@ export const createRowSession = <TRow extends object>(
     write(rowId, columnId, (field) => {
       const ctx = context();
       const typed = new LocalText(typedText, ctx.locale);
-      const read = rules.get(columnId)!.read(typed, ctx);
-      // What is no value goes to the form as it was typed: its own rules refuse it as well.
-      const written = read.ok ? read.value : typedText;
+      const rule = rules.get(columnId)!;
+      const read = rule.read(typed, ctx);
+      // What is no value goes to the form as it was typed: its own rules refuse it as well. "1.50" is none for a
+      // German user and would be one for the form: the question mark keeps it from that.
+      const isValueThere = !read.ok && rule.read(typedText, ctx).ok;
+      const written = read.ok ? read.value : isValueThere ? `?${typedText}` : typedText;
       open.get(rowId)!.texts.set(field, { typed, written });
       source.setField(rowId, field, written);
     });
@@ -677,11 +681,24 @@ export const createRowSession = <TRow extends object>(
           if (id === "") break;
           start(id, true); // so Escape takes it out again
         }
-        for (const [index, value] of cells.entries()) {
-          const { id: target, column, kind, options: choices } = targets[index]!;
-          if (!isEditable(column, source.getRow(id))) {
-            refused += 1;
-            continue;
+        const written = new Map<number, unknown>();
+        // Twice: what the form fills in for one cell can go over another that was pasted before it.
+        for (const isAgain of [false, true]) {
+          for (const [index, value] of cells.entries()) {
+            const { id: target, column, field, kind, options: choices } = targets[index]!;
+            if (isAgain) {
+              if (!written.has(index)) continue;
+              if (sameValue(valueOf(id, field!), written.get(index))) continue;
+            } else if (!isEditable(column, source.getRow(id))) {
+              refused += 1;
+              continue;
+            }
+            start(id);
+            const wrong = broken.get(`${at}\u0000${target}`);
+            if (wrong !== undefined) setText(id, target, wrong);
+            else if (kind !== "select") setValue(id, target, value);
+            else setValue(id, target, choices.find(({ label }) => label === value)?.value ?? null);
+            written.set(index, valueOf(id, field!));
           }
         }
         done += 1;
