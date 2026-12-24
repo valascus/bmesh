@@ -17,7 +17,7 @@
 
 ## Version ranges of the packages
 
-`bun run smoke-install` installs the tarballs with the newest version of each peer that its range allows, and with `--oldest` with the lowest. Both import every entry and check its types.
+`bun run smoke-install` installs the tarballs with the newest version of each peer that its range allows, and with `--oldest` with the lowest. Both import every entry and check its types, and then do so for `@bmesh/editing` and `/react` without react-hook-form.
 
 | Range | Where | Why |
 | --- | --- | --- |
@@ -26,6 +26,7 @@
 | `@base-ui/react`: `^1.4.1` | base-ui | The tests run on 1.4.1. |
 | `exceljs`: `^4.4.0` | export-excel | The tests run on 4.4.0, which is also the newest that npm finds for the range. |
 | `i18next`: `^26.3.0` | i18n-i18next | The tests run on 26.3.0. Only its types are used. |
+| `react-hook-form`: `^7.90.0`, optional | editing | For `@bmesh/editing/react-hook-form` only, which uses its types and the form of the app. The tests run on 7.94.0; on 2026-12-24 they passed on 7.90.0. Before it, an error that the app sets while the form is being sent, as with the answer of a server, does not reach the lines. |
 | `vitest`: `^4.1.6`, optional | core | For `@bmesh/core/testing` only. |
 | `hono`: `^4.0.0`, optional | core, adapter-kit | For the test server of the `/testing` entries only. |
 

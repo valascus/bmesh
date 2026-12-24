@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { listPublishablePackages } from "./list-publishable-packages.ts";
 import { readManifest } from "./pack-packages.ts";
-import { entriesOf, undeclaredImports, vendorPeers } from "./smoke-install.ts";
+import { entriesOf, OPTIONAL_PEER, undeclaredImports, vendorPeers } from "./smoke-install.ts";
 
 const manifests = listPublishablePackages().map((pkg) => readManifest(pkg.dir));
 
@@ -14,6 +14,12 @@ describe("install smoke test", () => {
     expect(styles).toEqual(
       expect.arrayContaining(["@bmesh/react/styles.css", "@bmesh/themes/dark.css"]),
     );
+  });
+
+  it("uses each entry of editing without react-hook-form, but the one that is for it", () => {
+    const editing = manifests.filter(({ name }) => name === "@bmesh/editing");
+    const { modules } = entriesOf(editing);
+    expect([...modules].sort()).toEqual([...OPTIONAL_PEER.others, OPTIONAL_PEER.entry].sort());
   });
 
   it("can install the lowest version of every peer", () => {

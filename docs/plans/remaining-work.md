@@ -171,7 +171,7 @@ The council asked for it before row mode. Go through the sessions branch by bran
 
 ### 5.3 Row mode of `@bmesh/editing`
 
-**Done** (2026-12-24), after one review and one round of fixes. What is known and rare stands in [`row-mode.md`](./row-mode.md). Proposed for later: ship `linesOf`, the link to react-hook-form that apps copy from the example, as an optional entry of its own.
+**Done** (2026-12-24), after one review and one round of fixes. What is known and rare stands in [`row-mode.md`](./row-mode.md). `linesOf`, which apps copied from the example, is the optional entry `@bmesh/editing/react-hook-form` since (the owner, 2026-12-24).
 
 The design is in [`row-mode.md`](./row-mode.md), the price and the council's decision in [`row-mode-council.md`](./row-mode-council.md): 16,400 B gzip, provisional. The split of the texts has landed, and the two trials are done: [`row-mode-trials.md`](./row-mode-trials.md) says what they change in the design. The owner has answered the questions of the design.
 

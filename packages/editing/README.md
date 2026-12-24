@@ -1,6 +1,6 @@
 # @bmesh/editing
 
-**Tier: Optional integration.** Cell editing for bmesh: open a cell with the keyboard or a double click, validate, save to the server, and show pending and failed saves, with answers that may come late or out of order. Also a bounded, locale-aware paste parser, per-cell normalisers, commit-time validators and creating items in rows above the list, typed or pasted from a sheet and saved together. The main entry depends on `@bmesh/core` only; `@bmesh/editing/react` draws the editors and needs `@bmesh/react` and `@bmesh/editing/styles.css`. The lines of a form can be edited as rows, over a `DraftSource` that the app writes for its form library.
+**Tier: Optional integration.** Cell editing for bmesh: open a cell with the keyboard or a double click, validate, save to the server, and show pending and failed saves, with answers that may come late or out of order. Also a bounded, locale-aware paste parser, per-cell normalisers, commit-time validators and creating items in rows above the list, typed or pasted from a sheet and saved together. The main entry depends on `@bmesh/core` only; `@bmesh/editing/react` draws the editors and needs `@bmesh/react` and `@bmesh/editing/styles.css`. The lines of a form can be edited as rows, over a `DraftSource`: `@bmesh/editing/react-hook-form` has one for react-hook-form, an optional peer dependency, and an app writes its own for another form library.
 
 ## Install
 
@@ -45,15 +45,17 @@ const session = useDraftSession({ api, source: drafts, onCreate: createPayments 
 ```tsx
 import { connectRows } from "@bmesh/editing";
 import { RowEditing, useRowEditing } from "@bmesh/editing/react";
+import { linesOf } from "@bmesh/editing/react-hook-form";
 
-const [rows] = useState(() => connectRows({ source: linesOf(form), columns }));
+const [source] = useState(() => linesOf(form, { name: "lines", key: "id", fields: ["amount"] }));
+const [rows] = useState(() => connectRows({ source, columns }));
 const api = useGridApi({ adapter: rows.adapter, getRowId: rows.getRowId });
 const session = useRowEditing({ api, rows, newRow: emptyLine });
 
 <BMesh api={api} aria-label="Lines" overlay={<RowEditing session={session} />} />;
 ```
 
-`linesOf` is the app's: a `DraftSource` over its form. The docs have one for react-hook-form.
+For another form library, write a `DraftSource` and test it with `checkDraftSource` of `@bmesh/editing/testing`.
 
 ## Parse a paste
 

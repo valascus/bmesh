@@ -80,6 +80,10 @@ export default defineConfig({
         replacement: fromRoot("packages/editing/src/styles.css"),
       },
       {
+        find: "@bmesh/editing/react-hook-form",
+        replacement: fromRoot("packages/editing/src/react-hook-form/index.ts"),
+      },
+      {
         find: "@bmesh/editing/react",
         replacement: fromRoot("packages/editing/src/react/index.ts"),
       },

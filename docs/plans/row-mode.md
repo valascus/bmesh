@@ -154,7 +154,8 @@ createRoot(document.getElementById("lines")).render(createElement(Lines));
 
 The times were taken on a shared computer: no verdict. The scroll was left as it is.
 
-- `linesOf` of the example has about 270 lines and not 45. It keeps the errors by the key of the line, takes over those of the form's own submit and of `setError`, knows a reset, compares by content, and writes a paste as one change.
+- `linesOf` is not copied by each app, as planned above, but is the entry `@bmesh/editing/react-hook-form`, with the form library as an optional peer (the owner, 2026-12-24). It listens to the form only while something listens to it.
+- It has about 270 lines and not 45. It keeps the errors by the key of the line, takes over those of the form's own submit and of `setError`, knows a reset, compares by content, and writes a paste as one change.
 - An open row is written into the grid at each key, so a copy and `api.getRow` have what is on screen. A key is still one commit; it costs about 0.35 ms more than holding the row back until it closes (medians of four runs each).
 - `checkDraftSource` of `@bmesh/editing/testing` is the contract test.
 - The texts of the paste are those of the new items, so row mode carries all of that group. A group of their own for the paste would make it smaller, and the new items a little bigger.
@@ -173,5 +174,5 @@ None of these loses data.
 - A row that is locked as a whole while it holds a wrong text can only be put right by what locked it, or with `cancelRow`.
 - Two pasted cells that each fill in the other: the last one written wins.
 - An error that the app sets during a check of the same line goes when that line changes before the answer.
-- `linesOf` of the example copies the lines with `structuredClone`: a function in a line throws, and an object of a class of the app becomes a plain one in the grid. Such a form copies in its own way.
+- `linesOf` copies the lines with `structuredClone`: a function in a line throws, and an object of a class of the app becomes a plain one in the grid. Such a form copies in its own way.
 - With `form.reset(values, { keepDefaultValues: true })` only lines that it changes count as replaced.

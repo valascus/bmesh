@@ -9,17 +9,33 @@ import {
   type RowSession,
 } from "@bmesh/editing";
 import { RowEditing, useRowEditing, type RowEditorContext } from "@bmesh/editing/react";
+import { linesOf } from "@bmesh/editing/react-hook-form";
 import { BMesh, useGridApi, type ReactColumnOverlay } from "@bmesh/react";
 import "@bmesh/editing/styles.css";
 import "./styles";
 import { ExampleShell, GridFrame } from "./example-shell";
-import { linesOf, type Line, type PaymentForm } from "./lines-of-form";
 
 /**
  * A payment is split over accounts: the lines of a react-hook-form in a grid. The form has the values and the
  * rules, also one across the lines: together they have to be the total. `?rows=200` has more lines, and
  * `?editor=row` one editor over the whole line instead of a field in each cell.
  */
+
+interface Line {
+  /** Stays the same for as long as the line is there. */
+  readonly key: string;
+  readonly account: string | null;
+  readonly tax: string | null;
+  readonly text: string | null;
+  readonly due: string | null;
+  readonly amount: string | null;
+  /** Calculated: what is left of the total after this line. */
+  readonly rest: string;
+  readonly posted: boolean;
+}
+interface PaymentForm {
+  lines: Line[];
+}
 
 const TOTAL = "1000.00";
 const accounts = ["Rent", "Travel", "Meals", "Software"];
@@ -188,14 +204,25 @@ export const RowModeExample = () => {
     defaultValues: { lines: [...calculate(firstLines())] },
     resolver,
   });
-  const [source] = useState(() =>
-    linesOf(form, {
+  const [source] = useState(() => {
+    const lines = linesOf(form, {
+      name: "lines",
+      key: "key",
       fields: ["account", "tax", "text", "due", "amount"],
       limits: { min: 1, max: 500 },
       calculate,
       fillIn,
-    }),
-  );
+    });
+    return {
+      ...lines,
+      /** The copy of a posted line is not posted. */
+      duplicate: (id: string) =>
+        lines.insert(
+          lines.getRowIds().indexOf(id) + 1,
+          newLine({ ...lines.getRow(id), key: crypto.randomUUID(), posted: false }),
+        ),
+    };
+  });
   const [rows] = useState(() => connectRows({ source, columns }));
   const api: GridApi<Line> = useGridApi({
     adapter: rows.adapter,

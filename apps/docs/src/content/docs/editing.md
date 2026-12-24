@@ -427,9 +427,15 @@ import { useForm } from "react-hook-form";
 import type { ColumnDef } from "@bmesh/core";
 import { columnErrors, connectRows } from "@bmesh/editing";
 import { RowEditing, useRowEditing } from "@bmesh/editing/react";
+import { linesOf } from "@bmesh/editing/react-hook-form";
 import { BMesh, useGridApi } from "@bmesh/react";
 import "@bmesh/editing/styles.css";
-import { linesOf, type Line, type PaymentForm } from "./lines-of-form";
+
+interface Line {
+  key: string;
+  text: string | null;
+  amount: string | null;
+}
 
 const columns: readonly ColumnDef<Line>[] = [
   { id: "text", field: "text", type: "string", header: "Text", editable: true },
@@ -439,7 +445,7 @@ const editors = { text: { maxLength: 40 }, amount: { required: true } };
 const errorsOf = columnErrors({ columns, editors });
 
 export const Lines = ({ first, send }: { first: Line[]; send(lines: Line[]): void }) => {
-  const form = useForm<PaymentForm>({
+  const form = useForm<{ lines: Line[] }>({
     defaultValues: { lines: first },
     resolver: (values) => {
       const wrong = values.lines.map((line) =>
@@ -451,14 +457,16 @@ export const Lines = ({ first, send }: { first: Line[]; send(lines: Line[]): voi
       return isValid ? { values, errors: {} } : { values: {}, errors: { lines: wrong } };
     },
   });
-  const [source] = useState(() => linesOf(form, { fields: ["text", "amount"] }));
+  const [source] = useState(() =>
+    linesOf(form, { name: "lines", key: "key", fields: ["text", "amount"] }),
+  );
   const [rows] = useState(() => connectRows({ source, columns }));
   const api = useGridApi({ adapter: rows.adapter, getRowId: rows.getRowId });
   const session = useRowEditing({
     api,
     rows,
     editors,
-    newRow: () => ({ ...first[0]!, key: crypto.randomUUID(), text: null, amount: null }),
+    newRow: () => ({ key: crypto.randomUUID(), text: null, amount: null }),
   });
   const submit = async () => {
     if (await session.validateAll()) send(form.getValues("lines"));
@@ -473,9 +481,27 @@ export const Lines = ({ first, send }: { first: Line[]; send(lines: Line[]): voi
 };
 ```
 
-`linesOf` is the app's own file, a `DraftSource` over its form. Copy
-`apps/examples/src/examples/lines-of-form.ts` and change it for your lines; no package of bmesh depends on a form
-library. Each line needs a `key` of its own, which stays the same when a server sends the line again. A grid without one can give `createDraftStore()` to `connectRows` (`ConnectRowsOptions`, `RowSource`).
+`linesOf` comes from an entry of its own, and only this entry needs react-hook-form (7.90 or later). It takes the
+form and `LinesOptions`, and gives a `DraftSource` with all that row mode can use (`FormLines`):
+
+- `name`: where the list is, as "lines" or "invoice.lines". A form with several lists has a source for each.
+- `key`: the field that tells the lines apart. Each line has a text of its own in it, which stays the same when a server
+  sends the line again.
+- `fields`: what the rules of the form are about. `commitRow` checks these fields; `validateAll` checks the whole form.
+- `limits`: the fewest and the most lines.
+- `calculate(lines)`: what follows from all lines, as a running total. It runs after every change.
+- `fillIn(field, value)`: what the form fills in when the user changes a field.
+
+Make it once, in `useState`. There is nothing to end: it listens to the form only while a grid shows the lines, and reads
+what changed when one comes back. Until then nothing is calculated. The types `LinesForm`, `FormLine` and `LineKey` are
+for a function of your own around it. A line has plain values, since it is copied with `structuredClone`. A copy of a line
+(`duplicateRow`) gets a new UUID as its key and keeps the rest; to change more, replace `duplicate` of the source, as the
+`row-mode` example does.
+
+**Another form library.** Write a `DraftSource` for it: an object with `getRowIds`, `getRow`, `setField`, `validateRow`,
+`getErrors`, `subscribe` and `restoreRow`; the rest is optional. Its [rules](#the-rules-for-a-source) are below, and
+`checkDraftSource` tests them. Without a form library, give `createDraftStore()` to `connectRows` (`ConnectRowsOptions`,
+`RowSource`).
 
 A grid edits cells or rows, not both. It offers no sort, filter or group for the lines: their order is that of the
 form. Amounts are kept as exact text and dates as `yyyy-mm-dd`; a `Date` object in the form is not a valid date
@@ -549,7 +575,7 @@ Row mode depends on them, and `checkDraftSource` (`DraftSourceTrial`) tests them
 import { checkDraftSource } from "@bmesh/editing/testing";
 
 const problems = await checkDraftSource({
-  create: () => linesOf(makeForm(), options), // three lines or more, all valid
+  create: () => sourceOf(makeForm()), // three lines or more, all valid
   field: "amount",
   valid: "7",
   invalid: "12x",

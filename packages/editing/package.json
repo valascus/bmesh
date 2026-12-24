@@ -1,7 +1,7 @@
 {
   "name": "@bmesh/editing",
   "version": "0.0.0",
-  "description": "Editing for bmesh: cell editing with async saves, paste parsing, normalisers, validators and the draft store behind create-items. React editors under ./react.",
+  "description": "Editing for bmesh: cell editing with async saves, paste parsing, normalisers, validators and the draft store behind create-items. React editors under ./react, the lines of a react-hook-form under ./react-hook-form.",
   "keywords": [
     "bmesh",
     "data-grid",
@@ -38,6 +38,10 @@
       "types": "./dist/react/index.d.ts",
       "import": "./dist/react/index.js"
     },
+    "./react-hook-form": {
+      "types": "./dist/react-hook-form/index.d.ts",
+      "import": "./dist/react-hook-form/index.js"
+    },
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "import": "./dist/testing/index.js"
@@ -54,12 +58,14 @@
     "@bmesh/core": "workspace:^"
   },
   "devDependencies": {
-    "@bmesh/react": "workspace:^"
+    "@bmesh/react": "workspace:^",
+    "react-hook-form": "^7.94.0"
   },
   "peerDependencies": {
     "@bmesh/react": "*",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "react-hook-form": "^7.90.0"
   },
   "peerDependenciesMeta": {
     "@bmesh/react": {
@@ -69,6 +75,9 @@
       "optional": true
     },
     "react-dom": {
+      "optional": true
+    },
+    "react-hook-form": {
       "optional": true
     }
   },
