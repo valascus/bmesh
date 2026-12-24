@@ -387,6 +387,7 @@ export const rowEditingMessages = {
     one: "{count} row needs fixing",
     other: "{count} rows need fixing",
   },
+  "editing.row.refused": "Not sent: the form has an error outside of these rows",
   "editing.row.max": {
     one: "At most {max} row is possible",
     other: "At most {max} rows are possible",

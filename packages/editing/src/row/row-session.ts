@@ -511,18 +511,29 @@ export const createRowSession = <TRow extends object>(
     emit({ kind: "closed", rowId, columnId });
   };
 
-  const openInvalid = (takesFocus: boolean): readonly string[] => {
+  /** An alert, until the form changes; an error of the form's own comes first. */
+  const fail = (message: string): void => {
+    failure = message;
+    viewChanged();
+  };
+  const openInvalid = (takesFocus: boolean, opens = true): readonly string[] => {
     const wrong = source
       .getRowIds()
       .filter((id) => Object.keys(source.getErrors(id)).length > 0 || isRefused(id));
+    const [first] = wrong;
+    if (first === undefined) return wrong;
+    announce(text("editing.row.invalid", {}, wrong.length));
+    if (!opens) return wrong;
     for (const id of wrong) {
       start(id).isTried = true;
       rowChanged(id);
     }
-    const [first] = wrong;
-    if (first === undefined) return wrong;
-    announce(text("editing.row.invalid", {}, wrong.length));
     if (takesFocus) focusField(first, firstError(first));
+    // Nothing in it can have the focus, so nothing leads the user there.
+    const { number, message } = getRow(first);
+    if (fieldsOf(first).length === 0 && message !== undefined) {
+      fail(`${text("editing.row.label", { number })}: ${message}`);
+    }
     return wrong;
   };
   const validateAll = async (): Promise<boolean> => {
@@ -549,8 +560,7 @@ export const createRowSession = <TRow extends object>(
       order.every((id, at) => source.getRow(id) === before[at]);
     if (!isSame) return false;
     if (isValid === undefined) {
-      failure = text("editing.row.checkFailed"); // an alert
-      viewChanged();
+      fail(text("editing.row.checkFailed"));
       return false;
     }
     if (isValid && !order.some(isRefused)) {
@@ -559,7 +569,9 @@ export const createRowSession = <TRow extends object>(
       viewChanged();
       return true;
     }
-    if (options.reopenInvalid !== false) openInvalid(asked === acts);
+    const wrong = openInvalid(asked === acts, options.reopenInvalid !== false);
+    // The user pressed a button and nothing was sent: something has to say so.
+    if (wrong.length === 0) fail(text("editing.row.refused"));
     return false;
   };
 
@@ -663,11 +675,6 @@ export const createRowSession = <TRow extends object>(
             refused += 1;
             continue;
           }
-          start(id);
-          const wrong = broken.get(`${at}\u0000${target}`);
-          if (wrong !== undefined) setText(id, target, wrong);
-          else if (kind !== "select") setValue(id, target, value);
-          else setValue(id, target, choices.find(({ label }) => label === value)?.value ?? null);
         }
         done += 1;
       }

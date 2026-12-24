@@ -351,5 +351,6 @@
   "editing.row.pasteRefused": {
     "one": "{count} cell cannot be changed and was left out",
     "other": "{count} cells cannot be changed and were left out"
-  }
+  },
+  "editing.row.refused": "Not sent: the form has an error outside of these rows"
 }
