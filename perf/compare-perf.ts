@@ -13,7 +13,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { PERF_BUDGETS, slackOf, type PerfBudget } from "./budgets.ts";
+import { PERF_BUDGETS, type PerfBudget } from "./budgets.ts";
 import { extractMetrics, type MetricEntry, type PerfSnapshot } from "./metrics.ts";
 
 /**
@@ -173,9 +173,6 @@ export const comparePerf = (
     }
 
     const problems: string[] = [];
-    /** Of these, the sizes that are over by less than what fails a build. */
-    const within: string[] = [];
-    const slack = slackOf(budget);
     let kind: "BREACH" | "REGRESSION" | undefined;
 
     for (const [key, limit] of Object.entries(budget.limits)) {
@@ -186,10 +183,8 @@ export const comparePerf = (
         kind = "BREACH";
       }
       if (value !== undefined && value > limit) {
-        const problem = `${budget.id}: ${key} ${fmt(value)} exceeds budget ${fmt(limit)}`;
-        if (value > limit + slack) kind = "BREACH";
-        else within.push(problem);
-        problems.push(problem);
+        problems.push(`${budget.id}: ${key} ${fmt(value)} exceeds budget ${fmt(limit)}`);
+        kind = "BREACH";
       }
     }
     for (const [key, expected] of Object.entries(budget.exact ?? {})) {
@@ -206,15 +201,15 @@ export const comparePerf = (
       const value = cur.values[key];
       const reference = baseMeasured?.values[key];
       if (value !== undefined && reference !== undefined && value > reference * (1 + rel)) {
-        const problem = `${budget.id}: ${key} ${fmt(value)} exceeds baseline ${fmt(reference)} + ${fmt(rel * 100)}%`;
-        if (value > reference * (1 + rel) + slack) kind = "BREACH";
-        else within.push(problem);
-        problems.push(problem);
+        problems.push(
+          `${budget.id}: ${key} ${fmt(value)} exceeds baseline ${fmt(reference)} + ${fmt(rel * 100)}%`,
+        );
+        kind = "BREACH";
       }
     }
 
     // What binds of the problems so far, then the regression, which has its own switch.
-    const binding = limitsBind ? problems.filter((problem) => !within.includes(problem)) : [];
+    const binding = limitsBind ? [...problems] : [];
     let delta: number | undefined;
     if (budget.regressionKey) {
       const value = cur.values[budget.regressionKey];

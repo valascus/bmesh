@@ -3,10 +3,10 @@
  * a server of its own (`held-rows.harness.ts`): pages of one block, pages that are cut short, few blocks kept,
  * counts that are missing or about, cursors, and live patches or none.
  *
- * In every window that the grid publishes: no row twice; between two rows that nobody saved nothing is
- * missing; and most of the rows on screen, or the first one that nobody saved, keep their place in pixels, but
- * for the scroll of the user (INV-24). At the end the list is the server's, place by place, and can
- * be reached to its last row.
+ * In every window that the grid publishes: no row twice; between two rows that nobody saved nothing is missing;
+ * and, but for the scroll of the user, the offset goes by the shift of more than half of the rows on screen, or
+ * stays (INV-24), whoever moved them. At the end the list is the server's, place by place, and can be reached to
+ * its last row.
  *
  * `BMESH_HELD_SEED` repeats one sequence, `BMESH_HELD_FROM` and `BMESH_HELD_RUNS` choose others,
  * `BMESH_HELD_KIND` one kind. `BMESH_HELD_TRACE=1` prints each window that is published, and what was read.
@@ -99,13 +99,12 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
   const typed = { id: "", text: "" };
   /** Rows that have another id now, by the old one. */
   const renamed = new Map<string, string>();
-  /** A colleague changes the list in this step: any of the rows on screen can move. */
-  let isOthers = false;
   /** Another query was asked for: until its answer the rows of before are on screen. */
   let isAsking = false;
   const isBusy = (id: string): boolean => session.getView().editor?.rowId === id || h.saves.has(id);
   // Every published window, not only the last one of a step.
-  // Whatever goes above them, the rows on screen keep their place in pixels, but for the scroll (DV-12-64).
+  // The rows on screen keep their place in pixels, but for the scroll (DV-12-64, INV-24).
+  /** The rows of the last window, also those just out of view, with their index. */
   let was: { ids: Map<string, number>; top: number } = { ids: new Map(), top: 0 };
   /** What the user scrolled and the grid has not published. */
   let scrolled = 0;
@@ -114,48 +113,42 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     const { scrollTop: top } = viewport;
     const ids = new Map<string, number>();
     rowIdByIndex.forEach((id, i) => {
-      const at = rowsStartIndex + i;
-      const y = at * HEIGHT - top;
-      if (!id.startsWith("root#") && y > -HEIGHT && y < SHOWN * HEIGHT) ids.set(id, at);
+      if (!id.startsWith("root#")) ids.set(id, rowsStartIndex + i);
     });
-    const [before = 0] = was.ids.values();
-    const moved = top - was.top;
-    /** By how many pixels each row went on screen. */
-    const went = new Map<string, number>();
-    for (const [id, at] of was.ids) {
-      if (ids.has(id)) went.set(id, (ids.get(id)! - at) * HEIGHT - moved);
-    }
     /**
-     * Most of them went by this. When no shift has more than half, as when several saved rows go at once, one of
-     * them did, or some are not drawn any more and nothing says where the view belongs; and when the list did not change, but only what is drawn of it, the first one that did not go.
+     * More than half of the rows on screen went by this many places, those that are gone counted in: 0 when no
+     * shift has so many. Undefined when it depends on rows that are not drawn any more.
      */
-    const kept = (by: number): boolean => {
-      const alike = (to: number): number =>
-        [...went.values()].filter((each) => Math.abs(each - to) < 1).length;
-      const hasMost = [...went.values()].some((each) => alike(each) * 2 > was.ids.size);
-      const first = [...went].find(([id, each]) => !saved.has(id) || Math.abs(each - by) < 1);
-      return (
-        first === undefined ||
-        // Two rows, and the upper one was saved: nothing says which of them went.
-        (went.size < 3 && saved.has([...was.ids.keys()][0]!)) ||
-        Math.abs(first[1] - by) < 1 ||
-        (hasMost ? alike(by) * 2 > was.ids.size : alike(by) > 0 || went.size < was.ids.size)
+    const shiftAt = (from: number): number | undefined => {
+      const seen = [...was.ids].filter(
+        ([, at]) => at * HEIGHT >= from && (at + 1) * HEIGHT <= from + SHOWN * HEIGHT,
       );
+      const shifts = seen.flatMap(([id, at]) => (ids.has(id) ? [ids.get(id)! - at] : []));
+      const alike = (by: number): number => shifts.filter((each) => each === by).length;
+      // Only rows that were saved: they can be drawn beside a block that has none of them, and have no place then.
+      if (seen.every(([id]) => saved.has(id))) return undefined;
+      const by = shifts.find((each) => alike(each) * 2 > seen.length);
+      const lost = seen.length - shifts.length;
+      const isOpen = Math.max(0, ...shifts.map(alike)) + lost > seen.length / 2;
+      return by ?? (isOpen ? undefined : 0);
+    };
+    const isRight = (by: number): boolean => {
+      const shift = shiftAt(was.top + by);
+      return shift === undefined || Math.abs(top - was.top - by - shift * HEIGHT) < 1;
     };
     // At the ends of the list there is no room to give. Without a count it ends with what was read.
     const size = Math.min(api._displayRows().size(), server.list().length);
-    const last = (size - SHOWN - 1) * HEIGHT;
-    const isEnd = top === 0 || top >= last;
-    // The user scrolled up, and the rows there are still to be drawn: nothing says what is at the top.
-    const isBehind = before * HEIGHT > top + HEIGHT;
-    const isFixed = !isBehind && !isOthers && !isEnd;
-    if (kept(0)) {
+    const isEnd =
+      was.ids.size === 0 || top === 0 || was.top === 0 || top >= (size - SHOWN - 1) * HEIGHT;
+    if (isRight(0)) {
       // Whatever moved, it was the list.
-    } else if (kept(-scrolled)) scrolled = 0;
-    else if (isFixed) {
-      const by = [...went].map(([id, each]) => `${id} ${(each + scrolled) / HEIGHT}`).join();
-      say(`they moved by ${by}: ${[...was.ids.keys()].join()} to ${[...ids.keys()].join()}`);
-    } else scrolled = 0;
+    } else if (isRight(scrolled) || isEnd || isAsking) scrolled = 0;
+    else {
+      const [from, to] = [was.ids, ids].map((all) => [...all].map(([id, at]) => `${id} ${at}`));
+      say(
+        `from ${was.top / HEIGHT} to ${top / HEIGHT}, ${scrolled}: ${from!.join()} to ${to!.join()}`,
+      );
+    }
     was = { ids, top };
   };
   let traced = "";
@@ -302,7 +295,6 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
       else h.saves.get(id)?.ok();
     } else if (kindOf === 6 && (live || kind.isShared)) {
       const row = pick(server.all());
-      isOthers = true;
       const what = next(3);
       if (what === 0) {
         log.push("insert");
@@ -326,7 +318,7 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
       if (server.state.isDown) await up();
       const isOn = api.getState().filter === undefined;
       log.push(`filter ${isOn}`);
-      isAsking = isOthers = true;
+      isAsking = true;
       api.setFilter(isOn ? onlyOpen : undefined);
       await land();
       isAsking = false;
@@ -348,7 +340,6 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     if (asked > 40) say(`${asked} requests in one step`);
   };
   for (let i = 0; i < 45 && problems.length === 0; i += 1) {
-    if (quiet()) isOthers = false; // else its pages are still to land
     await step();
     if (quiet()) scrolled = 0;
   }
@@ -372,7 +363,7 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     const before = server.log.length;
     for (const to of [0, last, 0]) {
       for (let row = to; row >= 0 && row <= last; row += to === 0 ? 5 : -5) {
-        was.ids.clear();
+        scrolled = Math.min(row, lastTop()) * HEIGHT - api.getSnapshot().viewport.scrollTop;
         await h.scroll(Math.min(row, lastTop()));
         if (kind.fails) api.retry(); // what failed waits for the user
         await land();
@@ -380,7 +371,7 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     }
     if (server.log.length > before) {
       for (let row = 0; row <= last; row += 4) {
-        was.ids.clear();
+        scrolled = Math.min(row, lastTop()) * HEIGHT - api.getSnapshot().viewport.scrollTop;
         await h.scroll(Math.min(row, lastTop()));
         if (kind.fails) api.retry();
         await land();

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PERF_BUDGETS, SIZE_SLACK, budgetById, type PerfBudget } from "./budgets.ts";
+import { PERF_BUDGETS, budgetById, type PerfBudget } from "./budgets.ts";
 import {
   buildsIn,
   budgetsInForce,
@@ -250,10 +250,10 @@ describe("comparePerf", () => {
   it("fails relative limits (bundle growth) vs the baseline", () => {
     const result = comparePerf(
       baseline,
-      { "PF-GATE": measured({ p95: 8 }), "PF-SIZE": measured({ bytes: 1101 + SIZE_SLACK }) },
+      { "PF-GATE": measured({ p95: 8 }), "PF-SIZE": measured({ bytes: 1101 }) },
       options,
     );
-    expect(result.failures.join("\n")).toContain("PF-SIZE: bytes 2125 exceeds baseline 1000 + 10%");
+    expect(result.failures.join("\n")).toContain("PF-SIZE: bytes 1101 exceeds baseline 1000 + 10%");
   });
 
   it("fails a gating metric that has no current data", () => {
@@ -498,17 +498,9 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
   it("fails a product page over its ceiling of 136 KB (council r8, Z3)", () => {
     const ok = { bCoreOnlyGzipBytes: 44_000, aTypicalGzipBytes: 82_000 };
     expect(run(ok, 2_400, 130, 136 * 1024).failures).toEqual([]);
-    const { failures } = run(ok, 2_400, 130, 136 * 1024 + SIZE_SLACK + 1);
+    const { failures } = run(ok, 2_400, 130, 136 * 1024 + 1);
     expect(failures).toHaveLength(1);
     expect(failures[0]).toContain("productPageGzipBytes");
-  });
-
-  it("only warns of a size that is over its limit by up to 1 KB, but not for the canaries", () => {
-    const ok = { bCoreOnlyGzipBytes: 44_000, aTypicalGzipBytes: 82_000 };
-    const { failures, warnings } = run(ok, 2_400, 130, 136 * 1024 + SIZE_SLACK);
-    expect(failures).toEqual([]);
-    expect(warnings).toEqual([expect.stringContaining("productPageGzipBytes")]);
-    expect(run(ok, 3_585, 130).failures).toEqual([expect.stringContaining("canaryReactGzipBytes")]);
   });
 
   it("fails the page with the column parts over its own cap (council r8, Z3)", () => {
@@ -520,7 +512,7 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
         { maxRegression: 0.15, budgets },
       ).failures;
     expect(check(14_626)).toEqual([]);
-    expect(check(14_627 + SIZE_SLACK)).toEqual([expect.stringContaining("columnPartsGzipBytes")]);
+    expect(check(14_627)).toEqual([expect.stringContaining("columnPartsGzipBytes")]);
   });
 
   it("holds each part that a page may add to 3% over its recorded size (council r9, Y3)", () => {
@@ -532,7 +524,7 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
         { maxRegression: 0.15, budgets },
       ).failures;
     expect(check(13_074)).toEqual([]);
-    expect(check(13_075 + SIZE_SLACK)).toEqual([expect.stringContaining("cell-copy")]);
+    expect(check(13_075)).toEqual([expect.stringContaining("cell-copy")]);
   });
 
   it("holds cell editing and creating items to their ceilings, and their growth to 3% (council r10, Z3)", () => {
@@ -544,7 +536,7 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
       ).failures;
     expect(check()).toEqual([]);
     for (const [key, limit] of Object.entries(budgetById("PF-BUNDLE-EDITING")!.limits)) {
-      expect(check({ [key]: limit + SIZE_SLACK + 1 })).toEqual([expect.stringContaining(key)]);
+      expect(check({ [key]: limit + 1 })).toEqual([expect.stringContaining(key)]);
     }
   });
 
@@ -564,14 +556,12 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
     const atLimit = Object.fromEntries(keys.map((key) => [key, limits[key]!]));
     expect(part({ ...atLimit, "saved-views": 99_999, "saved-views-gzip": 99_999 })).toEqual([]);
     for (const key of keys) {
-      expect(part({ [key]: limits[key]! + SIZE_SLACK + 1 })).toEqual([
-        expect.stringContaining(key),
-      ]);
+      expect(part({ [key]: limits[key]! + 1 })).toEqual([expect.stringContaining(key)]);
     }
   });
 
   it("fails a PR that adds more than 2% over the baseline", () => {
-    const result = run({ bCoreOnlyGzipBytes: 44_881 + SIZE_SLACK, aTypicalGzipBytes: 82_000 });
+    const result = run({ bCoreOnlyGzipBytes: 44_881, aTypicalGzipBytes: 82_000 });
     expect(result.failures).toHaveLength(1);
     expect(result.failures[0]).toContain("bCoreOnlyGzipBytes");
   });
@@ -583,10 +573,7 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
     const result = comparePerf(
       high,
       {
-        "PF-BUNDLE": measured({
-          bCoreOnlyGzipBytes: 61_441 + SIZE_SLACK,
-          aTypicalGzipBytes: 112_641 + SIZE_SLACK,
-        }),
+        "PF-BUNDLE": measured({ bCoreOnlyGzipBytes: 61_441, aTypicalGzipBytes: 112_641 }),
         "PF-BUNDLE-PAGE": page(),
         "PF-BUNDLE-COLUMNS": columnsPage(),
         "PF-BUNDLE-OPT-IN": optIn(),
@@ -612,15 +599,11 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
       .values as Record<string, number>;
     const at = { bCoreOnlyGzipBytes: b!, aTypicalGzipBytes: a! };
     expect(check(at, b!, a!)).toEqual([]);
-    expect(check(at, b! + 53 + SIZE_SLACK, a! + 53 + SIZE_SLACK)).toHaveLength(2);
+    expect(check(at, b! + 53, a! + 53)).toHaveLength(2);
     // A loose ceiling lifts neither the ratchet nor the caps.
     const loose = { bCoreOnlyGzipBytes: 70_000, aTypicalGzipBytes: 120_000 };
-    expect(
-      check(loose, Math.ceil(b! * 1.02) + SIZE_SLACK + 1, Math.ceil(a! * 1.02) + SIZE_SLACK + 1),
-    ).toHaveLength(2);
-    expect(check(loose, 61_441 + SIZE_SLACK, 112_641 + SIZE_SLACK).length).toBeGreaterThanOrEqual(
-      2,
-    );
+    expect(check(loose, Math.ceil(b! * 1.03), Math.ceil(a! * 1.03))).toHaveLength(2);
+    expect(check(loose, 61_441, 112_641).length).toBeGreaterThanOrEqual(2);
   });
 
   it("fails when the consumer bundle was not measured (the gate is never off)", () => {
