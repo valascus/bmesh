@@ -36,6 +36,8 @@ Nothing was published yet and nobody uses bmesh: what is built here is the first
 6. Report to the owner after each part, in plain words: what a user notices, what is open, and whether a decision is needed.
 7. Never write a personal detail, a computer path or a company name into the repo.
 
+**Since 2026-12-24 (the owner):** one review and one round of fixes for each part. More only when data can be lost or wrong rows are shown. A rare fault that loses no data goes on the list of section 5, and nobody works on it before the features are done. The order now: finish what is in work, row mode (5.3), the short rest of 5.4.
+
 **A part goes this way:** an author builds it on a branch; another worker, who did not build it, reviews it and writes failing tests for what it finds; the author fixes; the coordinator reads the diff, runs all checks and new random seeds, and lands it. Every part so far had real faults that only the review found.
 
 **A worker's brief** has: the goal, a time budget (30 minutes unless said otherwise), a stop point, focused tests only, commit early, no uncommitted work at the end, no workers of its own.
@@ -88,7 +90,7 @@ Adapt the number of parts to the computer. Measure sizes with the Bun version th
 
 ## 4. Limits and gates
 
-`perf/budgets.ts` is the source; `perf/bundle-allowances.json` and `perf/bundle-baseline.json` hold the ceilings. **Nobody raises a limit to pass a build.** An overrun goes to the council.
+`perf/budgets.ts` is the source; `perf/bundle-allowances.json` and `perf/bundle-baseline.json` hold the ceilings. **Nobody raises a limit to pass a build.** An overrun of more than 1 KB goes to the council.
 
 ### Sizes (gzip unless said otherwise)
 
@@ -103,6 +105,7 @@ Adapt the number of parts to the computer. Measure sizes with the Bun version th
 | Opt-in parts, **minified**: block export, cell copy, open row, keep on top | 10,753 / 13,074 / 3,889 / 4,033 B       |
 | Editing cells / new items (provisional)                                    | 26,604 / 18,140 B                       |
 
+- **A build fails only when a size is more than 1 KB over its limit** (the owner, 2026-12-24). Up to there it is a warning, and nobody hunts for bytes because of it. Only the two tree-shaking canaries are exact.
 - The room under the first two ceilings is for faults that users can see. No feature gets bytes there.
 - A fix for such a fault is never made weaker to save bytes. If it does not fit, the council decides the same day. A debt it allows is written into the allowances, is at most 150 B in all, and no feature lands while one is open.
 - An opt-in part may not grow by more than 3%.
@@ -136,24 +139,20 @@ No request for a re-render, a resize, a column move or a selection; no duplicate
 
 **What the owner decided:** a row that was edited stays where it is until the grid has to load more rows. Then it goes to its real place.
 
-**Done** (2026-12-23), after four reviews. **The design:** the loaded blocks are always the server's list, asked for in whole blocks. A held row is only a matter of how that list is shown. With live patches the server's steps for held rows are kept in order and applied before the page that needs them. Without live patches the blocks on screen are read again with the new rows and land together, all or none. A row that is being edited or saved is drawn beside its old neighbours. When a held row above the window goes, the scroll offset takes in its height.
+**Done** (2026-12-24), after six reviews. **The design:** the loaded blocks are always the server's list, asked for in whole blocks. A held row is only a matter of how that list is shown. With live patches the server's steps for held rows are kept in order and applied before the page that needs them. Without live patches the blocks on screen are read again with the new rows and land together, all or none. A row that is being edited or saved is drawn beside its old neighbours. When a held row above the window goes, the scroll offset takes in its height.
 
 **Open:**
 
-1. Sizes: cells stand at 26,346 B gzip and 70,400 B minified, under the ceilings of the council of 26,604 and 71,234 B ([`cells-council.md`](./cells-council.md)). What is left is for the known faults only.
-2. While pages that have landed wait for others that are on their way, nothing is published, also not the scroll offset (T-ED-29 seeds 9100204 and 80200104, T-ED-35 seeds 43000386 and 43000345: the test compares with an offset that the user has left). The rows of the new place come with the last page. Letting the offset through needs a few bytes in core.
-3. Found by the last seeds of the hunt, and older than it (the same on the commit before it):
-   - T-ED-29 seed 90400552: a row whose save is on its way, and does not change its place, is lost from the loaded rows when another row that moved pushes it over the edge of a page that is read again. It was not on screen. To keep every such row apart is not the answer: that opens gaps (T-ED-35 seeds 90200408 and 41000456).
-   - T-ED-29 seed 90400679: after a scroll that loaded rows, all rows stand one place too far down while the page of a row that is edited above them is still to be read.
-   - T-ED-35 seeds 90200452 and 120300527 (polled, a page is cut short): the user scrolls while pages wait, and then the first row moves by 3. It looks like item 2.
-4. Older than this part and not looked into: soak 70003 (flat cursor), 70092 (deferred) and 410003 (deferred, cursor).
-5. Seeds of the random test of cell editing that failed in the review of another part, and before it as well: 180000228, 180000615, 180001053, 180001278. Not looked into.
-6. Found by the last review, none of them loses a value; the failing tests are on `review/held-rows-5`:
-   - G01, to be fixed next: a row gets a new id while it is edited or saved, and another change has the list read before that is over. When the save is answered, the focus goes to the row below, and a screen reader hears that the row went to its place.
-   - G02: in the same case a colleague's change of the same cell under the new id gives the editor no hint. G03: a delete under the new id is not said.
-   - G04: in a list without a count, with pages of about 10 rows and a read-ahead smaller than the screen, a saved row among the last rows stops the read-ahead, and the user cannot scroll on.
-   - A Refresh of the user waits while a page of a held read is not answered. A page that never answers needs a timeout of the adapter. To be documented, as is that a save after a new id goes out under the old one.
-   - No random test checks for a place that stays blank with no error and no request.
+The part is closed (2026-12-24). What follows is rare and loses no data; it stays until somebody meets it.
+
+1. Sizes: cells stand at 26,798 B gzip and 71,413 B minified; the ceilings of the council are 26,604 and 71,234 B ([`cells-council.md`](./cells-council.md)), and the build fails from 1 KB over them.
+2. While pages that have landed wait for others that are on their way, nothing is published, also not the scroll offset (T-ED-29 seeds 9100204, 80200104 and 200000199: "the scroll position jumped"). The rows of the new place come with the last page. The same with T-ED-35 seeds 43000386, 43000345, 90200452 and 120300527 passes since a flat list keeps its place.
+3. T-ED-29 seeds 90400552 and 180001053: a row whose save is on its way, and does not change its place, is lost from the loaded rows when another row that moved pushes it over the edge of a page that is read again. It was not on screen. To keep every such row apart is not the answer: that opens gaps (T-ED-35 seeds 90200408 and 41000456).
+4. T-ED-29 seeds 90400679 and 180000228: after a scroll that loaded rows, all rows stand one place too far down while the page of a row that is edited above them is still to be read.
+5. T-ED-35 seed 160000396 (polled, pages of one block): for one frame a row with an open editor stands between the wrong rows after a scroll that loads.
+6. T-ED-35 seed 200000388 (polled, with a colleague): a place at the end of the screen stays blank until the next scroll.
+7. Seeds 200000262 and 200000218 of the last review pass with the code that landed. Not looked into.
+8. Older than this part and not looked into: soak 70003 (flat cursor), 70092 (deferred) and 410003 (deferred, cursor).
 
 **Limits that stay and are documented:**
 
@@ -172,7 +171,7 @@ The council asked for it before row mode. Go through the sessions branch by bran
 
 ### 5.3 Row mode of `@bmesh/editing`
 
-The design is in [`row-mode.md`](./row-mode.md), the price and the council's decision in [`row-mode-council.md`](./row-mode-council.md): 16,400 B gzip, provisional. The split of the texts has landed, and the two trials are done: [`row-mode-trials.md`](./row-mode-trials.md) says what they change in the design. Before it is built: the owner answers the questions of the design.
+The design is in [`row-mode.md`](./row-mode.md), the price and the council's decision in [`row-mode-council.md`](./row-mode-council.md): 16,400 B gzip, provisional. The split of the texts has landed, and the two trials are done: [`row-mode-trials.md`](./row-mode-trials.md) says what they change in the design. The owner has answered the questions of the design.
 
 **What it is for:** a form that shows its lines in a grid. The form library (for example react-hook-form) owns the values and the validation; the grid shows them and edits a row as a whole.
 
@@ -335,7 +334,7 @@ Other labels in comments (`D-`, `E-`, `R-`, `OD-`, `DV-` with a number) come fro
 1. The result of a bulk action (`patches`, `failures`, `clearSelection`): build it, or take it out?
 2. The new looks of the themes: accept them when the pictures are made again?
 3. A cell range when live data moves the row of a corner somewhere else: end the range (proposed), or stretch it over all rows between, as today?
-4. The questions of [`row-mode.md`](./row-mode.md): may an open row leave the page while it is scrolled out of view (what was typed is kept, but a field without the focus loses its undo history), and may each key go to the form?
+4. **Answered on 2026-12-24:** an open row may leave the page while it is scrolled out of view (what was typed stays, a field without the focus may lose its undo history), and each key may go to the form.
 5. `exceljs`, which an app installs for the Excel export, brings the package `buffers` 0.1.1, which states no licence. Is that acceptable for a release?
 
 ## 12. What demanding users and servers ask of it

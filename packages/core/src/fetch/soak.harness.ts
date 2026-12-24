@@ -698,6 +698,9 @@ export const problems = (
     size !== want.length
   )
     out.push(`size ${size}, server ${want.length}`);
+  // Without a count the list is as long as what was read: at its end the rest has to come by itself.
+  if (config.count === "none" && !grouped && !loose && last === size - 1 && size < want.length)
+    out.push(`the list ends at ${size} of ${want.length}`);
   const ids = rows.map((r) => r.rowId);
   if (new Set(ids).size !== ids.length)
     out.push(`duplicates ${ids.filter((id, i) => ids.indexOf(id) !== i).join(",")}`);

@@ -97,6 +97,8 @@ export interface HeldRows<TRow> {
     sentAt: readonly number[] | undefined,
     isExit: boolean,
   ): readonly LivePatch<TRow>[];
+  /** The old id of a row that has this one now, while it is still drawn under the old one. */
+  oldId(rowId: string | undefined): string | undefined;
   /** The row is gone: nothing is drawn of it. */
   drop(rowId: string): void;
   /** Without live patches: this save may have moved its row. */
@@ -163,6 +165,8 @@ const create = <TRow>(
   /** When the last page of the list was answered, by the time of the owner. */
   let loadedAt = 0;
   let version = 0;
+  /** The blocks that the held rows are drawn in. */
+  let places = "";
   /** What is on screen is being read as one state. */
   let reading:
     | {
@@ -262,7 +266,8 @@ const create = <TRow>(
     const own = new Set(rowIds);
     // Also for one that is not loaded: it changes its place, and the first row on screen keeps its own.
     if (own.size > 0) hasGone = true;
-    const isMoving = pending();
+    // Also one that is drawn apart itself: it is elsewhere, and what stands beside it would follow it there.
+    const isMoving = new Set([...pending(), ...apart.keys()]);
     // By their index: across rows that are not loaded, nobody is a neighbour.
     const ids: string[] = [];
     for (const block of blocks()) block.ids.forEach((id, i) => (ids[block.start + i] = id));
@@ -281,9 +286,12 @@ const create = <TRow>(
       version += 1;
     });
   };
+  const oldId = (next: string | undefined): string | undefined =>
+    [...renamed].find(([, id]) => id === next)?.[0];
+  /** Also what is still drawn under an old id. */
   const write = (rowId: string, change: (row: TRow) => TRow): TRow | undefined => {
     let next: TRow | undefined;
-    for (const own of [before.get(rowId), apart.get(rowId)]) {
+    for (const own of [before.get(rowId), apart.get(rowId), apart.get(oldId(rowId) ?? "")]) {
       if (own?.row.kind !== "data") continue;
       own.row = { ...own.row, row: (next = change(own.row.row)) };
       version += 1;
@@ -308,6 +316,8 @@ const create = <TRow>(
     }
     return version > was;
   };
+  /** Held, and not edited or saved any more: they go when rows have to load. */
+  const over = (): string[] => [...apart.keys()].filter((rowId) => !owner.isBusy(rowId));
   const ownerOf = (row: RenderRow<TRow>): string =>
     ("parentRowId" in row ? row.parentRowId : undefined) ?? row.rowId ?? "";
 
@@ -346,8 +356,9 @@ const create = <TRow>(
    * saved stays (INV-20), and with it the rows between it and the rest of its block: one place that loads at
    * the edge is enough to say that something may be missing there.
    */
-  const mend = (): void => {
+  const mend = (): boolean => {
     const all = blocks();
+    let isCut = false;
     for (let i = 1; i < all.length; i += 1) {
       const [above, below] = [all[i - 1]!, all[i]!];
       const by = byOf(above) - byOf(below);
@@ -374,7 +385,8 @@ const create = <TRow>(
             const own = beside.get(rowId);
             if (own) own.beside = [{ rowId: outer, isAfter: !isEnd }, ...own.beside];
             const it = apart.get(rowId);
-            if (it && inner) it.beside = [{ rowId: inner, isAfter: isEnd }, ...it.beside];
+            if (it && inner && !apart.has(inner))
+              it.beside = [{ rowId: inner, isAfter: isEnd }, ...it.beside];
             version += 1;
           }
         }
@@ -382,7 +394,9 @@ const create = <TRow>(
       if (count <= 0) continue;
       if (isEnd) cache.setRows(above.key, above.start, above.rows.slice(0, -count));
       else cache.setRows(below.key, below.start + count, below.rows.slice(count));
+      isCut = true;
     }
+    return isCut;
   };
   /**
    * Rows are about to land. What is out of date goes on before the first and behind the last of them that it
@@ -439,6 +453,10 @@ const create = <TRow>(
     // One that came in before them can be anywhere there: a place at the edge loads then.
     if (from !== undefined && from > offset) shift(true, offset - from, from);
   };
+  /** Other places are on screen now, and nobody scrolled: the grid does not know that one has to load. */
+  const fill = (): void => {
+    if (isNeeded({ kind: "offset", offset: 0, limit: Infinity })) fetch.demand();
+  };
   let isHooked = false;
   const hook = (): void => {
     if (isHooked) return;
@@ -448,8 +466,9 @@ const create = <TRow>(
     projection.republish = () => {
       // All pages, or none. A walk by cursor asks for its next one in the same task.
       if (isLanding) return void Promise.resolve().then(isAllHere);
-      mend();
+      const isCut = mend();
       republish();
+      if (isCut) fill();
     };
   };
   /** Not `isWhole`: a walk by cursor failed on its way, and what it read is newer than the rest. */
@@ -459,11 +478,10 @@ const create = <TRow>(
     const own = viewNow().moved;
     const ended = [...own].flatMap(([rowId, at]) => (at > since ? [rowId] : []));
     const crossing = new Set([...going, ...saving(), ...ended]);
-    // A neighbour that was saved later went too: what is drawn beside it does not follow.
+    // Neighbours that changed their place have done so now, one that was saved later too: what is drawn beside
+    // them does not follow, in this read or the next one.
     for (const own of apart.values()) {
-      own.beside = own.beside.map((each) =>
-        crossing.has(each.rowId) ? { ...each, isMoving: true } : each,
-      );
+      own.beside = own.beside.filter((each) => !each.isMoving && !crossing.has(each.rowId));
     }
     unsure.clear();
     if (asked > 1) for (const rowId of saving()) unsure.add(rowId);
@@ -481,6 +499,7 @@ const create = <TRow>(
     version += 1;
     rename();
     show(() => deps.projection().republish());
+    if (isWhole) fill(); // after a failure nothing is asked for by itself (INV-1)
   };
   /** What is edited or saved is drawn where it is, whatever is read; not when a page by cursor is due. */
   const stay = (isDue = true): void => {
@@ -530,11 +549,16 @@ const create = <TRow>(
       isLanding = true;
       // An editor may have been opened in one since they were asked for.
       stay(isDue);
-      if (isFirst) noteScreen([...going, ...saving(), ...newer.keys(), ...apart.keys()]);
       // Rows load, so those go that are not edited or saved any more.
-      if (isDue || all.some((page) => page.isNeeded())) {
-        for (const rowId of apart.keys()) if (!owner.isBusy(rowId)) apart.delete(rowId);
+      const gone = isDue || all.some((page) => page.isNeeded()) ? over() : [];
+      if (isFirst) {
+        // What stays apart keeps its place beside the same rows, and the view goes by it.
+        const moving = [...going, ...saving(), ...newer.keys()].filter(
+          (rowId) => !apart.has(rowId),
+        );
+        noteScreen([...moving, ...gone]);
       }
+      for (const rowId of gone) apart.delete(rowId);
     }
     for (const page of all) page.done!(failed ?? page.answer!);
   };
@@ -548,9 +572,9 @@ const create = <TRow>(
   const release = (): boolean => {
     owner.leaving();
     const rows = pending();
-    const over = new Set([...apart.keys()].filter((rowId) => !owner.isBusy(rowId)));
-    for (const rowId of over) apart.delete(rowId);
-    takeOut(over);
+    const gone = new Set(over());
+    for (const rowId of gone) apart.delete(rowId);
+    takeOut(gone);
     stay();
     version += 1;
     if (kept.length > 0) {
@@ -561,7 +585,10 @@ const create = <TRow>(
     } else if (rows.size > 0) {
       readAgain(true);
       return true;
-    } else show(() => deps.projection().republish());
+    } else {
+      show(() => deps.projection().republish());
+      fill();
+    }
     return false;
   };
   /** The first and the last index on screen. */
@@ -577,23 +604,29 @@ const create = <TRow>(
   };
   /** The places on screen that a page has: the first one, and the one behind the last. */
   const placesOf = ({ offset, limit }: OffsetRange): readonly [number, number] => {
-    const [firstIndex, lastIndex] = seen();
+    const { known } = fetch.totals();
+    const [firstIndex, seenLast] = seen();
+    // Without a count the list ends with what was read: at its end the place behind it is wanted as well, or
+    // the user could not scroll on.
+    const lastIndex = known === undefined ? seenLast + 1 : seenLast;
     const { firstVisibleIndex: first, lastVisibleIndex: last } = deps.projection().serverRange({
       firstIndex,
       lastIndex,
       firstVisibleIndex: firstIndex,
       lastVisibleIndex: lastIndex,
     });
-    const { known = Infinity } = fetch.totals();
-    return [Math.max(offset, first), Math.min(offset + limit, last + 1, known)];
+    return [Math.max(offset, first), Math.min(offset + limit, last + 1, known ?? Infinity)];
   };
   /** A place on screen has no row, and this page has it. Else the grid reads ahead, or once more. */
   const isNeeded = (range: Query<TRow>["range"]): boolean => {
     if (range.kind !== "offset" || owner.viewport === undefined) return true;
     const [first, end] = placesOf(range);
     let at = first;
-    for (const { start, rows: own } of blocks()) {
-      if (start <= at) at = Math.max(at, start + own.length);
+    for (const { key, start, ids } of blocks()) {
+      // A row that a newer page has too is drawn there only: its old place is blank.
+      const isHere = (rowId: string | undefined): boolean =>
+        rowId !== undefined && cache.locate(rowId).at(-1)?.block.key === key;
+      while (at < end && isHere(ids[at - start])) at += 1;
     }
     return at < end;
   };
@@ -645,6 +678,7 @@ const create = <TRow>(
       kept.push(patch);
       return [];
     },
+    oldId,
     drop(rowId) {
       if (apart.delete(rowId)) version += 1;
     },
@@ -691,7 +725,7 @@ const create = <TRow>(
         }
         if (signal?.aborted) return cancelled();
         // The user scrolled on, and what is on screen now waits for this page: the held rows go.
-        const isOver = isNeeded(range) && [...apart.keys()].some((rowId) => !owner.isBusy(rowId));
+        const isOver = isNeeded(range) && over().length > 0;
         if (!reading && (isPast || isOver) && release()) return cancelled();
         return answer;
       }
@@ -748,7 +782,13 @@ const create = <TRow>(
 
   const model: ChildRows<TRow> = {
     ...under,
-    version: () => version + under.version(),
+    version() {
+      // The rows of a block are kept until this changes: where a held row stands goes with the blocks around it.
+      const now = [...apart.keys()].map((rowId) => slotOf(rowId)?.start).join();
+      if (now !== places) version += 1;
+      places = now;
+      return version + under.version();
+    },
     active: () => hasGone || apart.size > 0 || under.active(),
     place(all, start) {
       if (apart.size === 0) return under.place(all, start);
@@ -831,8 +871,7 @@ const create = <TRow>(
       under.published();
       if (rename()) return deps.projection().republish();
       // Over, and out of view: they go without a request, for the blocks have them where they are.
-      const isOver = [...apart.keys()].filter((rowId) => !owner.isBusy(rowId));
-      if (isOver.length === 0 || reading || pending().size > 0 || isOver.some(isInView)) return;
+      if (over().length === 0 || reading || pending().size > 0 || over().some(isInView)) return;
       release();
     },
     patch: (rowId, change) => write(rowId, change) ?? under.patch?.(rowId, change),
@@ -848,13 +887,17 @@ const create = <TRow>(
     },
     landed(all, offset) {
       under.landed?.(all, offset);
-      if (renamed.size > 0) {
-        // A row that lands under a new id is the one of before in the old pages: they join there, and the
-        // grid takes it out of them.
-        const lands = new Map(all.map((row) => [ctx.getRowId(row), row]));
-        for (const { key, start, rows: old, ids } of blocks()) {
-          const next = old.map((row, i) => lands.get(renamed.get(ids[i]!) ?? "") ?? row);
-          if (next.some((row, i) => row !== old[i])) cache.setRows(key, start, next);
+      // A row that lands under a new id is the one of before in the old pages: they join there, and the grid
+      // takes it out of them.
+      for (const [old, id] of renamed) {
+        const row = all.find((each) => ctx.getRowId(each) === id);
+        for (const { block, index } of row ? cache.locate(old) : []) {
+          const { key, start, rows: own } = block;
+          cache.setRows(
+            key,
+            start,
+            own.map((each, i) => (i === index ? row! : each)),
+          );
         }
       }
       align(all, offset);

@@ -87,6 +87,15 @@ export const BUNDLE_CAPS = {
   canaryCoreGzipBytes: 0.5 * 1024,
 } as const;
 
+/**
+ * A size over its limit is a warning, and fails the build only beyond this many bytes over it (the owner,
+ * 2026-12-24). The limits stood within a few bytes of the code, and gzip moves by more than that with nothing
+ * changed. Not for the canaries, which are small and catch what every import would drag in.
+ */
+export const SIZE_SLACK = 1024;
+export const slackOf = ({ id, unit }: Pick<PerfBudget, "id" | "unit">): number =>
+  unit === "bytes" && id !== "PF-BUNDLE-CANARY" ? SIZE_SLACK : 0;
+
 /** What a part may grow to: its recorded size plus 3%. */
 const plus3 = (bytes: number): number => Math.floor(bytes * 1.03);
 

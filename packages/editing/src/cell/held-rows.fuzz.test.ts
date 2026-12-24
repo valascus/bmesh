@@ -186,9 +186,7 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
   const contiguous = (when = ""): void => {
     if (!quiet()) return;
     // The page that has a colleague's row failed: the grid says so, and shows the rows of before (INV-15).
-    const { queryState } = api.getSnapshot();
-    const isFailed = "blockError" in queryState && queryState.blockError !== undefined;
-    if (live && kind.fails && (queryState.kind === "error" || isFailed)) return;
+    if (live && kind.fails && saysFailed()) return;
     const { sort, filter } = api.getState();
     const query = { sort, filter, range: { kind: "offset", offset: 0, limit: 1 } } as never;
     const rest = server
@@ -247,9 +245,40 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     await h.settle();
     if (luck(2) === 0) await h.second();
   };
+  /** The grid says that a page on screen failed, or that all of them did (INV-15). */
+  const saysFailed = (): boolean => {
+    const { queryState } = api.getSnapshot();
+    return (
+      queryState.kind === "error" ||
+      ("blockError" in queryState && queryState.blockError !== undefined)
+    );
+  };
+  /** Nothing is on its way and nothing failed: no place is blank, and the last row can be reached. */
+  const filled = (): void => {
+    if (!quiet() || server.state.isDown || saysFailed()) return;
+    const screen = h.screen();
+    if (screen.includes("-")) say(`blank, and nothing is asked for: ${screen.join()}`);
+    // Without live patches nobody tells of a colleague's row, nor where a saved one went.
+    if (kind.isShared || api.getSnapshot().viewport.scrollTop / HEIGHT < lastTop()) return;
+    const isElse = (id: string): boolean => !saved.has(id);
+    const last = server
+      .list()
+      .filter(({ id }) => isElse(id))
+      .at(-1)?.id;
+    if (last !== undefined && screen.some(isElse) && !screen.includes(last)) {
+      say(`the list ends at ${screen.join()}, before ${last}, and nothing is asked for`);
+    }
+  };
   const step = async (): Promise<void> => {
     const before = server.log.length;
     if (kind.renames && luck(5) === 0) await rename();
+    const again = kind.renames ? [...renamed.values()].filter((id) => server.row(id)) : [];
+    if (again.length > 0 && luck(4) === 0) {
+      // A colleague's change under the new id, also of a row that is still edited or saved under the old one.
+      const id = again[luck(again.length)]!;
+      log.push(`${id} has a note`);
+      server.change(id, { note: `c${log.length}` });
+    }
     if (kind.fails && luck(6) === 0) {
       if (server.state.isDown) await up();
       else log.push("the server is down");
@@ -336,6 +365,7 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     if (!kind.isShared) contiguous();
     editorKept();
     await rested();
+    filled();
     const asked = server.log.length - before;
     if (asked > 40) say(`${asked} requests in one step`);
   };
@@ -439,6 +469,19 @@ const FIXED: readonly (readonly [seed: number, kind: string, readsAhead?: false]
   [53, "polled, a colleague, no count, reads fail"],
   // A row with a new id was in an old page and in the new one beside it.
   [120_100_994, "live, new ids"],
+  // A place that was emptied at the edge of an old page was not asked for.
+  [160_000_204, "polled"],
+  // The first row on screen was edited, and the view did not go by it when a row above it left.
+  [160_100_334, "polled, pages of one block"],
+  // A row was in two pages, and its old place in one of them counted as filled.
+  [160_000_296, "polled, a colleague, no count"],
+  [160_100_174, "polled, with a colleague, reads fail"],
+  // The held rows went with a page, and the place that came on screen then was not asked for.
+  [160_200_088, "live, pages of one block, new ids"],
+  // The end of a list without a count, with a held row as its last one.
+  [160_100_466, "polled, no count"],
+  // A row that is edited stood beside one that was only drawn there, and followed it to its real place.
+  [160_100_337, "polled, pages of one block"],
   // The step of a held row came while pages were read as one: one of them was from before it.
   [120_100_690, "live, new ids"],
 ];

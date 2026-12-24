@@ -193,6 +193,12 @@ shows twice. A sort, a filter, a search or a refresh puts it in its place too.
 - What is on screen stays where it is. When a row leaves from above it, the scroll position changes by the
   height of that row.
 - A colleague's insert, delete or move does not end it.
+- In a list without a count the end of the scroller counts as a need for more rows: a saved row among the last ones
+  goes, and the list goes on.
+- **A row that gets another id** (a temporary one that the server replaces) while it is edited or saved keeps its
+  place and its old id until that is over, and the focus stays with it. A save that goes out meanwhile has the old id in
+  `rowId`, as the editor was opened with it, and the new one in `row`: a server that does not know the old id has to go
+  by `row`.
 - Without live patches nobody says where a saved row went. When its real place is in rows that were read before, it
   is missing there until those rows are read again, which happens when they come on screen.
 
@@ -203,6 +209,10 @@ What the server gets for it, always in whole blocks:
 | The query does not name a field that changed | Nothing.                                                            | Nothing.                                                                                                              |
 | It went somewhere else                       | The loaded blocks that its move changed, each when it is on screen. | All loaded blocks, each when it is on screen: nobody says where the row went. Those on screen come with the new rows. |
 | It is being edited or saved while rows load  | The rows that are needed.                                           | The same as above. The list is read again when the answer of a save comes after the rows.                             |
+
+**Give the adapter a timeout.** The pages that are read together land together, so one that is never answered holds
+back the others, and a refresh of the user waits for it too. `createRestAdapter` and `createDataSourceLoaderAdapter` take `timeoutMs`; an
+adapter of your own has to end its requests itself. A page that failed waits for `retry()`.
 
 Limits:
 
