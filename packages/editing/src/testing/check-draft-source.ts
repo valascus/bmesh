@@ -105,7 +105,11 @@ export const checkDraftSource = async <TRow extends object>({
     source.setField(second, field, valid);
     source.setField(second, field, invalid);
     await source.validateRow(second);
+    let told = 0;
+    const off = source.subscribe(() => void (told += 1));
     source.restoreRow(second, snapshot);
+    off();
+    expect(told > 0, "restoreRow: tells nobody");
     expect(
       deepValueEquals(source.getRow(second), snapshot),
       "restoreRow: the row is not as it was given",
@@ -115,6 +119,17 @@ export const checkDraftSource = async <TRow extends object>({
       "restoreRow: what is calculated in other rows is not as before",
     );
     expect(!isWrong(source, second), "restoreRow: the errors are still there");
+  });
+
+  await trial("checking a form that is right", async (source) => {
+    const [ids, rows] = [source.getRowIds(), all(source)];
+    if (!source.validateAll) return;
+    expect((await source.validateAll()) === true, "validateAll: refuses a form that is right");
+    expect(source.getRowIds() === ids, "validateAll: getRowIds gives another array after it");
+    expect(
+      all(source).every((row, at) => row === rows[at]),
+      "validateAll: getRow gives other objects after it",
+    );
   });
 
   await trial("checking", async (source, [first, second]) => {
@@ -142,6 +157,14 @@ export const checkDraftSource = async <TRow extends object>({
     await answer;
     expect(!isWrong(source, second), "getErrors: written by the answer about an older value");
   });
+  await trial("late answers for the form", async (source, [, second]) => {
+    if (!source.validateAll) return;
+    source.setField(second, field, invalid);
+    const answer = source.validateAll();
+    source.setField(second, field, valid);
+    await answer;
+    expect(!isWrong(source, second), "validateAll: writes the errors of an older value");
+  });
   await trial("late answers and removed rows", async (source, [first, second, third]) => {
     if (!source.remove) return;
     source.setField(second, field, invalid);
@@ -152,13 +175,22 @@ export const checkDraftSource = async <TRow extends object>({
   });
 
   await trial("rows", (source, [first, second]) => {
+    /** Runs one act, which has to tell. */
+    const act = <T>(name: string, run: () => T): T => {
+      let told = 0;
+      const off = source.subscribe(() => void (told += 1));
+      const result = run();
+      off();
+      expect(told > 0, `${name}: tells nobody`);
+      return result;
+    };
     if (source.insert && newRow) {
-      const id = source.insert(1, newRow());
+      const id = act("insert", () => source.insert!(1, newRow()));
       expect(id !== "" && source.getRowIds()[1] === id, "insert: the row is not at its index");
       expect(source.getRow(id) !== undefined, "insert: the row cannot be read at once");
     }
     if (source.duplicate) {
-      const id = source.duplicate(second);
+      const id = act("duplicate", () => source.duplicate!(second));
       const at = source.getRowIds().indexOf(second);
       expect(
         id !== second && source.getRowIds()[at + 1] === id,
@@ -168,7 +200,7 @@ export const checkDraftSource = async <TRow extends object>({
     }
     if (source.remove) {
       const ids = source.getRowIds();
-      source.remove(first);
+      act("remove", () => source.remove!(first));
       expect(source.getRowIds() !== ids, "getRowIds: the same array after a row was removed");
       expect(!source.getRowIds().includes(first), "remove: the row is still there");
       source.getRow(first); // must not throw, and nor must the errors
