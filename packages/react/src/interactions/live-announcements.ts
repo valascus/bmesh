@@ -191,7 +191,6 @@ export const formatLiveAnnouncement = <TRow>(
 
 export interface DebouncedAnnouncer {
   announce(message: string): void;
-  flush(): void;
   cancel(): void;
 }
 
@@ -228,14 +227,6 @@ export const createDebouncedAnnouncer = (
         emit(pending);
       });
     },
-    flush() {
-      if (cancelTimer === undefined) return;
-      clear();
-      emit(pending);
-    },
-    cancel() {
-      clear();
-      pending = "";
-    },
+    cancel: clear,
   };
 };

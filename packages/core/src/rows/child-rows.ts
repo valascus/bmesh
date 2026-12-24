@@ -8,7 +8,7 @@
  * display are wanted, everything else is dropped. The published window decides, so there is one place
  * that asks, whatever changed: a toggle, a scroll, a landing, a refresh, a patch or a start.
  */
-import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
+import { err, gridError, invalid, ok, type AdapterResult, type GridError } from "../adapter/errors";
 import type { Query } from "../adapter/query";
 import type { BlockScope } from "../fetch/block-cache";
 import { createFlights, singleRequest, type Flight } from "../fetch/flights";
@@ -368,9 +368,7 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
         if (expanded === open.has(parentId)) return ok(undefined);
         if (expanded) {
           if (countOf(loadedRow(parentId)) <= 0) {
-            return err(
-              gridError("validation", `toggleChildren: "${parentId}" is not a loaded parent row.`),
-            );
+            return invalid(`toggleChildren: "${parentId}" is not a loaded parent row.`);
           }
           open.add(parentId);
           touched = true;

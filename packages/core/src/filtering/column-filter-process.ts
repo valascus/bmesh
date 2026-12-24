@@ -1,5 +1,5 @@
 import type { AdapterCapabilities } from "../adapter/capabilities";
-import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
+import { invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { FilterExpr, Predicate } from "../adapter/query";
 import { isFieldBackedColumn, type Field } from "../columns/column-def";
 import type { NormalizedColumn } from "../grid/column-overlay";
@@ -68,9 +68,7 @@ export const processColumnFilters = <TRow>({
     }
 
     if (column.kind === "view-only" || !isFieldBackedColumn(column.column)) {
-      return err(
-        gridError("validation", `Column filter references non-queryable column "${columnId}".`),
-      );
+      return invalid(`Column filter references non-queryable column "${columnId}".`);
     }
 
     const normalized = normalizeColumnFilterModel(model);

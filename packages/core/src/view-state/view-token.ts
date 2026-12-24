@@ -1,4 +1,4 @@
-import { type AdapterResult, err, gridError, ok } from "../adapter/errors";
+import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { ColumnFilterModel } from "../filtering/column-filter-model";
 import type { ExpansionDefault } from "../group-tree/group-tree";
 import {
@@ -214,7 +214,7 @@ export interface ViewTokenContext {
 }
 
 const malformed = (message: string): AdapterResult<never> =>
-  err(gridError("validation", `Invalid view token: ${message}`));
+  invalid(`Invalid view token: ${message}`);
 
 type Items = string[];
 
@@ -452,33 +452,32 @@ export const parseViewString = (
   s: string,
   expectedShellFields: number,
 ): AdapterResult<{ readonly shell: readonly string[]; readonly tokens: readonly string[] }> => {
-  if (typeof s !== "string")
-    return err(gridError("validation", "Invalid view string: not a string."));
+  if (typeof s !== "string") return invalid("Invalid view string: not a string.");
   if (s.length > VIEW_STRING_MAX_LENGTH) {
-    return err(gridError("validation", "Invalid view string: too large."));
+    return invalid("Invalid view string: too large.");
   }
   const parts = s.trim().split("!");
   if (parts[0] !== PAGE_VERSION) {
-    return err(gridError("validation", `Invalid view string: expected version "${PAGE_VERSION}".`));
+    return invalid(`Invalid view string: expected version "${PAGE_VERSION}".`);
   }
   const fields = Math.max(
     0,
     Math.trunc(Number.isFinite(expectedShellFields) ? expectedShellFields : 0),
   );
   if (parts.length < 1 + fields + 1) {
-    return err(gridError("validation", "Invalid view string: too few fields."));
+    return invalid("Invalid view string: too few fields.");
   }
   const shell: string[] = [];
   for (const part of parts.slice(1, 1 + fields)) {
     const decoded = tokDec(part);
     if (decoded === undefined) {
-      return err(gridError("validation", "Invalid view string: malformed escape."));
+      return invalid("Invalid view string: malformed escape.");
     }
     shell.push(decoded);
   }
   const tokens = parts.slice(1 + fields);
   if (tokens.some((t) => t === "")) {
-    return err(gridError("validation", "Invalid view string: empty token."));
+    return invalid("Invalid view string: empty token.");
   }
   return ok({ shell, tokens });
 };

@@ -1,4 +1,4 @@
-import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
+import { invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { DecimalString, DimensionedAggregate } from "../aggregates/aggregates";
 
 /**
@@ -319,7 +319,7 @@ export function splitMoney(
   options: SplitMoneyOptions = {},
 ): AdapterResult<readonly DecimalString[]> {
   if (!Number.isInteger(parts) || parts < 1) {
-    return err(gridError("validation", "Split count must be a positive integer."));
+    return invalid("Split count must be a positive integer.");
   }
   const scale =
     options.scale ?? (options.currency !== undefined ? currencyScale(options.currency) : undefined);

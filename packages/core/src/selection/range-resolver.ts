@@ -8,7 +8,7 @@
  * Functions, not `GridApi` methods, like the others of the selection: a grid that does not import them
  * does not bundle them (DV-05-6).
  */
-import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
+import { gridError, invalid, ok, type AdapterResult, type GridError } from "../adapter/errors";
 import { countOf, itemsOf } from "../fetch/short-page";
 import type { GridApi } from "../grid/grid-api";
 import { scopedGroupQuery } from "../grid/group-scope";
@@ -299,7 +299,7 @@ const readGaps = async <TRow>(
             if (!got.ok) return got;
             const response = got.value;
             if ((response.kind === "grouped") !== gap.groups) {
-              return err(gridError("validation", `Adapter returned a ${response.kind} response.`));
+              return invalid(`Adapter returned a ${response.kind} response.`);
             }
             done =
               totalCount === "exact" &&

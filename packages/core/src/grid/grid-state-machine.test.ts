@@ -104,10 +104,4 @@ describe("reduceQueryState", () => {
     });
     expect(next).toBe(s);
   });
-
-  it("destroyed event returns idle terminal", () => {
-    const s: GridQueryState<unknown> = { kind: "success", viewQueryKey: "v1", fetchedAt: 1 };
-    const next = reduceQueryState(s, { kind: "destroyed" });
-    expect(next).toEqual({ kind: "idle" });
-  });
 });

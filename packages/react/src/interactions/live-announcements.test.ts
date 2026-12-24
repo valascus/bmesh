@@ -171,18 +171,14 @@ describe("createDebouncedAnnouncer", () => {
     expect(emit).toHaveBeenCalledWith("second");
   });
 
-  it("can flush and cancel pending announcements", () => {
+  it("can cancel a pending announcement", () => {
     vi.useFakeTimers();
     const emit = vi.fn();
     const announcer = createDebouncedAnnouncer(250, emit);
 
-    announcer.announce("flush me");
-    announcer.flush();
-    expect(emit).toHaveBeenCalledWith("flush me");
-
     announcer.announce("cancel me");
     announcer.cancel();
     vi.advanceTimersByTime(250);
-    expect(emit).toHaveBeenCalledTimes(1);
+    expect(emit).not.toHaveBeenCalled();
   });
 });

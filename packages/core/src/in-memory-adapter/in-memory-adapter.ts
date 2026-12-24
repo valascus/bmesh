@@ -10,7 +10,7 @@ import {
   type AdapterCapabilities,
   type PaginationMode,
 } from "../adapter/capabilities";
-import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
+import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { ExportRequest } from "../adapter/export-request";
 import type { AggregateValue } from "../aggregates/aggregates";
 import type {
@@ -86,7 +86,6 @@ interface MaterializedRows<TRow> {
 
 interface MaterializedCacheEntry<TRow> {
   key: string;
-  version: number;
   value: MaterializedRows<TRow>;
 }
 
@@ -130,7 +129,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   #lastQuery: Query<TRow> | undefined;
   /** The view of `#lastQuery`, and what came, went and moved in it: a cursor follows these steps. */
   #view = { key: "", first: 0, steps: [] as Patch<TRow>[] };
-  /** Bumped on every change to `#rows`; cached views are only valid for their own version. */
+  /** Bumped on every change to `#rows`, for the cursors of before; the cached views go with it. */
   #dataVersion = 0;
   /** Most recently used first. */
   #materializeCache: MaterializedCacheEntry<TRow>[] = [];
@@ -363,7 +362,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     }
 
     if (!this.capabilities.exportFormats.includes(request.format)) {
-      return err(gridError("validation", `Export format "${request.format}" is not supported.`));
+      return invalid(`Export format "${request.format}" is not supported.`);
     }
 
     // ExportRequest omits range; reuse the view-shaping query fields with a full-extent range
@@ -507,13 +506,10 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
 
     const cacheKey = this.#queryShapesRows(query) ? this.#materializeKey(query) : undefined;
     if (cacheKey !== undefined) {
-      const index = this.#materializeCache.findIndex(
-        (entry) => entry.key === cacheKey && entry.version === this.#dataVersion,
-      );
-      if (index !== -1) {
-        const [hit] = this.#materializeCache.splice(index, 1);
-        this.#materializeCache.unshift(hit as MaterializedCacheEntry<TRow>);
-        return ok((hit as MaterializedCacheEntry<TRow>).value);
+      const hit = this.#materializeCache.find((entry) => entry.key === cacheKey);
+      if (hit) {
+        this.#remember(hit);
+        return ok(hit.value);
       }
     }
 
@@ -540,14 +536,14 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
         Record<string, AggregateValue>
       >;
     }
-    if (cacheKey !== undefined) {
-      this.#materializeCache.unshift({ key: cacheKey, version: this.#dataVersion, value });
-      this.#materializeCache.length = Math.min(
-        this.#materializeCache.length,
-        MATERIALIZE_CACHE_CAPACITY,
-      );
-    }
+    if (cacheKey !== undefined) this.#remember({ key: cacheKey, value });
     return ok(value);
+  }
+
+  /** Puts a view first in the cache; the one used longest ago goes. */
+  #remember(view: MaterializedCacheEntry<TRow>): void {
+    const others = this.#materializeCache.filter((entry) => entry !== view);
+    this.#materializeCache = [view, ...others].slice(0, MATERIALIZE_CACHE_CAPACITY);
   }
 
   /** Canonical view key, or undefined when not cacheable. */
@@ -693,37 +689,34 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
 
     if (query.sort?.length) {
       if (!this.capabilities.sorting.enabled) {
-        return err(gridError("validation", "Sorting is not supported by this adapter."));
+        return invalid("Sorting is not supported by this adapter.");
       }
       if (!this.capabilities.sorting.multi && query.sort.length > 1) {
-        return err(gridError("validation", "Multi-sort is not supported by this adapter."));
+        return invalid("Multi-sort is not supported by this adapter.");
       }
       for (const clause of query.sort) {
         if (!values.get(clause.field)?.sortValue) {
-          return err(gridError("validation", `Unknown sort field "${clause.field}".`));
+          return invalid(`Unknown sort field "${clause.field}".`);
         }
         if (clause.nulls === "first" && this.capabilities.sorting.nulls === "db-default") {
-          return err(gridError("validation", "This adapter does not honour SortClause.nulls."));
+          return invalid("This adapter does not honour SortClause.nulls.");
         }
       }
     }
 
     const search = this.#activeSearch(query.search);
     if (search) {
-      const supported = this.capabilities.search;
-      if (!supported) {
-        return err(gridError("validation", "Search is not supported by this adapter."));
-      }
+      const supported = this.capabilities.search!; // `mergeCapabilities` always gives one
       for (const field of search.fields) {
         const resolved = values.get(field);
         if (!resolved) {
-          return err(gridError("validation", `Unknown search field "${field}".`));
+          return invalid(`Unknown search field "${field}".`);
         }
         if (!resolved.searchText) {
-          return err(gridError("validation", `Field "${field}" is not searchable.`));
+          return invalid(`Field "${field}" is not searchable.`);
         }
         if (supported.fields !== "any" && !supported.fields.includes(field)) {
-          return err(gridError("validation", `Search on "${field}" is not supported.`));
+          return invalid(`Search on "${field}" is not supported.`);
         }
       }
     }
@@ -738,17 +731,12 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
         if (!valid.ok) return valid;
         if (aggregation.by !== undefined) {
           if (!this.capabilities.aggregations.byDimension) {
-            return err(
-              gridError(
-                "validation",
-                "Per-dimension aggregation is not supported by this adapter.",
-              ),
-            );
+            return invalid("Per-dimension aggregation is not supported by this adapter.");
           }
           const dimensions = typeof aggregation.by === "string" ? [aggregation.by] : aggregation.by;
           for (const dimension of dimensions) {
             if (!values.get(dimension)) {
-              return err(gridError("validation", `Unknown aggregation dimension "${dimension}".`));
+              return invalid(`Unknown aggregation dimension "${dimension}".`);
             }
           }
         }
@@ -760,17 +748,15 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
 
   #validateRange(query: Query<TRow>): AdapterResult<void> {
     if (query.range.kind !== this.capabilities.pagination) {
-      return err(
-        gridError("validation", `Adapter uses ${this.capabilities.pagination} pagination.`),
-      );
+      return invalid(`Adapter uses ${this.capabilities.pagination} pagination.`);
     }
 
     if (query.range.limit < 0) {
-      return err(gridError("validation", "Range limit must be greater than or equal to zero."));
+      return invalid("Range limit must be greater than or equal to zero.");
     }
 
     if (query.range.kind === "offset" && query.range.offset < 0) {
-      return err(gridError("validation", "Range offset must be greater than or equal to zero."));
+      return invalid("Range offset must be greater than or equal to zero.");
     }
 
     return ok(undefined);

@@ -1,4 +1,4 @@
-import { type AdapterResult, err, gridError, ok } from "../adapter/errors";
+import { invalid, ok, type AdapterResult } from "../adapter/errors";
 import type {
   AggregationClause,
   ComputedColumnRequest,
@@ -125,7 +125,7 @@ export const queryKeyOf = <TRow>(
   if (q.params !== undefined) {
     const valid = validateSerializableValue(q.params);
     if (!valid.ok) {
-      return err(gridError("validation", `params: ${valid.error.message}`));
+      return invalid(`params: ${valid.error.message}`);
     }
     paramsRepr = Object.keys(q.params).length === 0 ? "" : canonicalRepr(q.params);
   }

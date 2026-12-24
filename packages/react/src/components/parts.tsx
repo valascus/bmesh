@@ -167,7 +167,7 @@ const useGridRuntime = (part: string): GridRuntime => {
 };
 
 const EMPTY_CUSTOM_RENDERERS = /* @__PURE__ */ Object.freeze({}) as CustomRendererRegistry<never>;
-const devErrored = new WeakMap<object, Set<string>>();
+const devErrored = /* @__PURE__ */ new WeakMap<object, Set<string>>();
 const devErrorOnce = (api: object, code: string, message: string): void => {
   let codes = devErrored.get(api);
   if (codes === undefined) {

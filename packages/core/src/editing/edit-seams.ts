@@ -3,7 +3,7 @@
  * against, plus the runtime (`createEditSeams`, attached from outside via `editSeamsOf(api)` like
  * `geometryOf`). `GridApi` gains `startEdit` = `EditSeams.startEdit` when create-grid wires it.
  */
-import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
+import { invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { GridApi } from "../grid/grid-api";
 import { interactionOf } from "../interaction/open-row";
 
@@ -211,7 +211,7 @@ export const createEditSeams = <TRow>(api: GridApi<TRow>): EditSeamsRuntime<TRow
     },
     attachEditController(next) {
       if (controller !== undefined) {
-        return err(gridError("validation", "An edit controller is already attached to this grid."));
+        return invalid("An edit controller is already attached to this grid.");
       }
       controller = next;
       return ok(() => {
@@ -230,11 +230,11 @@ export const createEditSeams = <TRow>(api: GridApi<TRow>): EditSeamsRuntime<TRow
       const reason = rejectReason(rowId, columnId);
       if (reason !== undefined) {
         interactionOf(api).emitEditRejected({ rowId, columnId, reason, trigger: "api" });
-        return err(gridError("validation", `Cannot edit ${columnId} of ${rowId}: ${reason}.`));
+        return invalid(`Cannot edit ${columnId} of ${rowId}: ${reason}.`);
       }
       return activate(rowId, columnId, "api")
         ? ok(undefined)
-        : err(gridError("validation", `Cannot edit ${columnId} of ${rowId}: controller-declined.`));
+        : invalid(`Cannot edit ${columnId} of ${rowId}: controller-declined.`);
     },
     getRetainedRowIds: () => retainedView,
     whenClosed(rowId, run) {
