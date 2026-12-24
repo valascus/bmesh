@@ -137,7 +137,7 @@ export interface GridStore<TRow> extends Omit<SubscriptionsStore<GridSnapshot<TR
 /** The committed view query (a `Query` without its range). */
 export type ViewQuery<TRow> = Omit<Query<TRow>, "range">;
 
-/** Input of a view-query change (today's `setViewQuery`). `hasX` marks a present facet. */
+/** Input of a view-query change: what it names is replaced, by `undefined` too. */
 export interface SetViewQueryInput<TRow> {
   programmaticFilter?: FilterExpr<TRow> | undefined;
   columnFilters?: ColumnFiltersState | undefined;
@@ -146,11 +146,6 @@ export interface SetViewQueryInput<TRow> {
   aggregations?: readonly AggregationClause<TRow>[] | undefined;
   /** The filter slots, search and params (`query/query-surface.ts`). */
   surface?: SurfaceState<TRow>;
-  hasProgrammaticFilter?: boolean;
-  hasColumnFilters?: boolean;
-  hasSort?: boolean;
-  hasGroupBy?: boolean;
-  hasAggregations?: boolean;
 }
 
 export type CanonicalQueryKey = <TRow>(

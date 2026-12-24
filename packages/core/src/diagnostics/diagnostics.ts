@@ -150,11 +150,11 @@ let gridSeq = 0;
 export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsController => {
   const gridId = opts.gridId ?? `grid-${++gridSeq}`;
   const listeners = new Set<DiagnosticListener>();
-  let dev: ReturnType<typeof createDevWarnings> | undefined;
-  // Checked in place: bundlers fold the literal condition, not a constant that holds it.
-  if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-    dev = createDevWarnings();
-  }
+  // Undefined in production, and a bundler knows it: what is written as `if (dev)` goes too.
+  const dev =
+    typeof process !== "undefined" && process.env.NODE_ENV !== "production"
+      ? createDevWarnings()
+      : undefined;
   const byReason = zeroByReason();
   let rowAndGroupRequests = 0;
   let auxRequests = 0;
@@ -225,13 +225,13 @@ export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsCo
           state === RESIDENT ||
           (state !== undefined && state >= epochStart)
         ) {
-          dev?.warn({ kind: "duplicate-fetch", queryKey: r.queryKey, block: r.block });
+          if (dev) dev.warn({ kind: "duplicate-fetch", queryKey: r.queryKey, block: r.block });
         } else if (state !== undefined) {
           refetchAfterEviction += 1;
         }
         if (blocks.size >= MAX_TRACKED_BLOCKS) blocks.clear();
         blocks.set(r.dedupeKey, r.requestId);
-        dev?.rowRequest(r);
+        if (dev) dev.rowRequest(r);
       }
       if (listeners.size === 0) return;
       r.startedAt = now();
@@ -255,7 +255,7 @@ export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsCo
     dispose() {
       disposed = true;
       listeners.clear();
-      dev?.listeners.clear();
+      if (dev) dev.listeners.clear();
     },
     epoch: () => epoch,
     bumpEpoch() {
@@ -267,10 +267,12 @@ export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsCo
       if (listeners.size === 0) return;
       emit(event);
     },
-    warn: (warning) => dev?.warn(warning),
+    warn(warning) {
+      if (dev) dev.warn(warning);
+    },
     noteAdapterSwap(at = now()) {
       if (listeners.size > 0) emit({ kind: "adapter-swapped", gridId });
-      dev?.adapterSwap(at);
+      if (dev) dev.adapterSwap(at);
     },
   };
 };

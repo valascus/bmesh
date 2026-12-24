@@ -3,7 +3,7 @@
 // Pure: no grid, adapter, timer or fetch dependency. The grid (`selection-store.ts`) imports the
 // functions it needs by name, so a consumer that never touches `Sel` does not bundle the rest.
 
-import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
+import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { ComputedColumnRequest, FilterExpr, JsonValue, SearchSpec } from "../adapter/query";
 import type { Precision, SelectionFilter } from "../adapter/selection-filter";
 import type { Field } from "../columns/column-def";
@@ -912,7 +912,7 @@ export const deserialize = <TRow>(
   const parsed = parse<TRow>(raw);
   if (!parsed.ok) return parsed;
   return needsMaterialisation(parsed.value) && !sameScope(parsed.value.scope, scope)
-    ? err(gridError("validation", "The selection was saved under another query."))
+    ? invalid("The selection was saved under another query.")
     : ok({ ...parsed.value, scope });
 };
 

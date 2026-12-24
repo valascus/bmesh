@@ -1,4 +1,4 @@
-import { err, gridError, type AdapterResult } from "../adapter/errors";
+import { invalid, type AdapterResult } from "../adapter/errors";
 import type { GridApi } from "../grid/grid-api";
 import { pathKeyOf } from "../group-tree/path-key";
 import { groupToggleTarget, setGroup } from "./sel";
@@ -22,11 +22,11 @@ export const toggleGroupSelection = <TRow>(
   const { areGroupsCurrent, fetch, groupTree, version } = host.value;
   const row = groupTree.renderRow(groupId);
   if (row?.kind !== "group") {
-    return err(gridError("validation", `Group "${groupId}" is not loaded.`));
+    return invalid(`Group "${groupId}" is not loaded.`);
   }
   if (api.getSnapshot().selectionResolving) {
     // An id of this group that is not known to be in it would keep its state.
-    return err(gridError("validation", "The groups of the selected rows are still being read."));
+    return invalid("The groups of the selected rows are still being read.");
   }
   const { rowCount } = row.group;
   const pathKey = pathKeyOf(row.group);

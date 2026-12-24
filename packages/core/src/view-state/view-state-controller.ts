@@ -6,7 +6,7 @@
  * publications. Applying a view is one step: everything is checked first, then one `applyState`
  * inside one store batch writes it.
  */
-import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
+import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { FilterExpr } from "../adapter/query";
 import { isFieldBackedColumn, type ColumnDef, type Field } from "../columns/column-def";
 import {
@@ -370,9 +370,7 @@ const createViewStateController = <TRow>(
     }
     const filterSlots = Object.fromEntries(slots);
     if (dropped.length > 0 && options?.onUnknownRef === "error") {
-      return fail(
-        err(gridError("validation", `This grid cannot have all of the view (${listed(dropped)}).`)),
-      );
+      return fail(invalid(`This grid cannot have all of the view (${listed(dropped)}).`));
     }
 
     const { columns: layout, sort, groupBy, filters } = resolved.state;

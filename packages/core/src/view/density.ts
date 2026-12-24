@@ -13,7 +13,7 @@
  *   (`applyDensity` / `applyLook`) is the only writer.
  */
 import { deepValueEquals } from "../grid/state-codec";
-import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
+import { err, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { GridApi } from "../grid/grid-api";
 
 export interface DensityValue {
@@ -86,17 +86,15 @@ const validateDensity = (density: DensityValue): AdapterResult<void> | undefined
     (name) =>
       (name === "rowHeight" || density[name] !== undefined) && !isPositiveFinite(density[name]),
   );
-  return (
-    wrong && err(gridError("validation", `density.${wrong} must be a positive finite number.`))
-  );
+  return wrong && invalid(`density.${wrong} must be a positive finite number.`);
 };
 
 const validateLook = (look: Partial<LookValue>): AdapterResult<void> | undefined => {
   if (look.banded !== undefined && typeof look.banded !== "boolean") {
-    return err(gridError("validation", "look.banded must be a boolean."));
+    return invalid("look.banded must be a boolean.");
   }
   if (look.lines !== undefined && !LINES.includes(look.lines)) {
-    return err(gridError("validation", 'look.lines must be "horizontal", "all" or "none".'));
+    return invalid('look.lines must be "horizontal", "all" or "none".');
   }
   return undefined;
 };

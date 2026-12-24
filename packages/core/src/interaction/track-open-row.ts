@@ -7,7 +7,7 @@
  * asks for that row.
  */
 import type { GetRowsResult } from "../adapter/adapter";
-import { err, gridError } from "../adapter/errors";
+import { invalid } from "../adapter/errors";
 import type { QueryFacet } from "../diagnostics/fetch-reason";
 import { pageRange } from "../fetch/cursor-walk";
 import type { GridFetchScheduler } from "../fetch/fetch-scheduler";
@@ -186,7 +186,7 @@ const create = <TRow>(deps: OpenRowDeps<TRow>): void => {
             { signal, reason },
           ),
         )
-      : err(gridError("validation", "The adapter does not filter."));
+      : invalid("The adapter does not filter.");
     if (flight !== own) return; // dropped
     flight = undefined;
     if (host.getOpenRow() === rowId) take(rowId, own, answer);
