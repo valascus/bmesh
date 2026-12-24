@@ -111,20 +111,20 @@ const resolver: Resolver<PaymentForm> = (values) => {
 
 /** An editor of the whole line. It loads the accounts; the focus comes when its first field does. */
 const LineEditor = ({ context }: { readonly context: RowEditorContext<Line> }) => {
-  const { row, fieldProps, setValue } = context;
+  const { ref, row, groupProps, fieldProps, error, errorId, setValue, commit } = context;
   const [names, setNames] = useState<readonly string[]>();
   useEffect(() => {
     const timer = setTimeout(() => setNames(accounts), 300);
     return () => clearTimeout(timer);
   }, []);
   return (
-    <div {...context.groupProps} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+    <div {...groupProps} style={{ display: "flex", gap: 8, alignItems: "center" }}>
       {names === undefined ? (
         "Loading the accounts"
       ) : (
         <select
           {...fieldProps("account")}
-          ref={context.ref as Ref<HTMLSelectElement>}
+          ref={ref as Ref<HTMLSelectElement>}
           value={row.account ?? ""}
           onChange={(event) => setValue("account", event.target.value || null)}
         >
@@ -139,11 +139,11 @@ const LineEditor = ({ context }: { readonly context: RowEditorContext<Line> }) =
         value={row.amount ?? ""}
         onChange={(event) => setValue("amount", event.target.value || null)}
       />
-      <button type="button" onClick={context.commit}>
+      <button type="button" onClick={commit}>
         Done
       </button>
-      <span id={context.errorId("account")}>{context.error("account")}</span>
-      <span id={context.errorId("amount")}>{context.error("amount")}</span>
+      <span id={errorId("account")}>{error("account")}</span>
+      <span id={errorId("amount")}>{error("amount")}</span>
     </div>
   );
 };

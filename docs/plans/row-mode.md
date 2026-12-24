@@ -150,8 +150,8 @@ createRoot(document.getElementById("lines")).render(createElement(Lines));
 
 | Measure                                                      | Limit    | Now                          |
 | ------------------------------------------------------------ | -------- | ---------------------------- |
-| Rows over the plain grid (`u-editing-rows`), gzip            | 16,400 B | 15,599 B (41,492 B minified) |
-| Beside cells and new items (`u-editing-all` less both), gzip | 8,400 B  | 6,596 B                      |
+| Rows over the plain grid (`u-editing-rows`), gzip            | 16,400 B | 15,594 B (41,478 B minified) |
+| Beside cells and new items (`u-editing-all` less both), gzip | 8,400 B  | 6,590 B                      |
 | Plain grid, minified and gzip                                |          | the same to the byte         |
 | React commits per scroll frame, 200 open rows, both browsers | 1        | 1                            |
 | Elements in the grid then, at most                           | 2,500    | 2,098                        |
