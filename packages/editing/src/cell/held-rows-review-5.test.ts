@@ -56,7 +56,7 @@ describe("held rows, fifth review: a row that got another id while it is edited 
   });
 
   // Open (section 5.1 of the plan): the fix is commit 7f0d14a9, which costs about 45 B gzip.
-  it.fails("T-ED-33 (G02) a colleague changes the cell that is edited: the editor says so", async () => {
+  it.fails("G02, open: a colleague changes the cell that is edited: the editor says so", async () => {
     const h = await mountRenamed(() => {});
     const before = real(h);
     h.server.rows[h.server.rows.indexOf(before)] = { ...before, name: "theirs" };
@@ -73,7 +73,7 @@ describe("held rows, fifth review: a row that got another id while it is edited 
     expect(h.session.getView().editor?.hint ?? "no hint").toContain("theirs");
   });
 
-  it.fails("T-ED-33 (G03) the row is deleted: the editor closes, and the user hears why", async () => {
+  it.fails("G03, open: the row is deleted: the editor closes, and the user hears why", async () => {
     const h = await mountRenamed(() => {});
     const row = real(h);
     const index = h.listNow().indexOf(row);
