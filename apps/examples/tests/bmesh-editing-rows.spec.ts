@@ -166,6 +166,27 @@ test("T-ED-24 a sheet and a CSV file become lines", async ({ page }) => {
   expect((await values(page)).at(-1)).toMatchObject({ due: "2027-04-01", amount: "12.50" });
 });
 
+test("INV-4 lines that a paste cut are said to who sees the page too", async ({ page }) => {
+  await start(page);
+  await cell(page, "l2", "account").dblclick();
+  await field(page, "l2", "account").evaluate((element) => {
+    const data = new DataTransfer();
+    data.setData(
+      "text/plain",
+      Array.from({ length: 600 }, (_, at) => `Travel\t\t${at}`).join("\n"),
+    );
+    const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: data });
+    element.dispatchEvent(event);
+  });
+  await expect(said(page)).toHaveText("Only the first 498 rows were pasted");
+  // The region for screen readers is one pixel wide.
+  const widths = await page
+    .getByText("Only the first 498 rows were pasted")
+    .evaluateAll((all) => all.map((element) => element.getBoundingClientRect().width));
+  expect(Math.max(...widths)).toBeGreaterThan(50);
+});
+
 test("a posted line is locked, and right to left the fields are in their cells", async ({
   page,
 }) => {
