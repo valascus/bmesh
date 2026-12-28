@@ -34,16 +34,20 @@ const fixtureStore: DataSourceLoaderStore = {
   },
 };
 
-adapterContract("DataSourceLoaderAdapter contract (over Hono /load fixture)", () =>
+const create = (pagination: "offset" | "cursor" = "offset") =>
   createDataSourceLoaderAdapter<ContractRow>({
     store: fixtureStore,
     columns: contractColumns as ColumnDef<ContractRow>[],
     capabilities: {
+      pagination,
       filtering: { enabled: true, operators: ["eq"] },
       sorting: { enabled: true, multi: true },
       grouping: { enabled: true },
       aggregations: { enabled: true, functions: ["sum"] },
       totalCount: "exact",
     },
-  }),
-);
+  });
+
+adapterContract("DataSourceLoaderAdapter contract (over Hono /load fixture)", () => create(), {
+  createCursorAdapter: () => create("cursor"),
+});

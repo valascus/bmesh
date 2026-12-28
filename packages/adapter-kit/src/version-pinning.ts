@@ -3,16 +3,16 @@ import {
   gridError,
   ok,
   type Adapter,
-  type AdapterCapabilities,
   type AdapterResult,
-  type ColumnDef,
-  type ExportRequest,
+  type FetchReason,
   type GetRowsResponse,
   type GetRowsResult,
   type GridError,
-  type PatchObserver,
+  type GroupChildrenRequest,
   type Query,
 } from "@bmesh/core";
+import { resolveCapabilities } from "./capabilities";
+import { addMembers, type CallbackAdapterConfig } from "./create-callback-adapter";
 
 /**
  * Data-version pinning (design note: docs/guides/data-version-pinning.md). Every request of one
@@ -23,20 +23,30 @@ import {
 
 export type VersionedGetRows<TRow, TVersion> = (
   query: Query<TRow>,
-  ctx: { signal?: AbortSignal; version: TVersion | undefined },
+  ctx: { signal?: AbortSignal; reason?: FetchReason; version: TVersion | undefined },
 ) => Promise<AdapterResult<{ response: GetRowsResponse<TRow>; version: TVersion }>>;
 
-export interface VersionPinnedAdapterConfig<TRow, TVersion> {
-  columns: readonly ColumnDef<TRow>[];
-  capabilities: AdapterCapabilities;
+/**
+ * The optional members of `Adapter` are passed on as with `createCallbackAdapter`. Only `getRows` and
+ * `getGroupChildren` are pinned; another member that reads the source takes `getPinState().version`.
+ * While the read is `stale`, the selection methods and `getChildren` are refused as `getRows` is;
+ * `exportRows` is not, because an export is a new read of the data of now.
+ */
+export interface VersionPinnedAdapterConfig<TRow, TVersion> extends Omit<
+  CallbackAdapterConfig<TRow>,
+  "getRows" | "getGroupChildren"
+> {
   /** Read at `version` (`undefined` = current) and report the version the page was read at. */
   getRows: VersionedGetRows<TRow, TVersion>;
+  /** `getRows` for the children of one group: see `Adapter.getGroupChildren`. */
+  getGroupChildren?(
+    request: GroupChildrenRequest<TRow>,
+    ctx: Parameters<VersionedGetRows<TRow, TVersion>>[1],
+  ): ReturnType<VersionedGetRows<TRow, TVersion>>;
   /** True when the source refused the pinned version. Default: {@link isStaleVersionError}. */
   isStale?: (error: GridError) => boolean;
   /** Version equality. Default: `Object.is`. */
   sameVersion?: (a: TVersion, b: TVersion) => boolean;
-  subscribe?: (observer: PatchObserver<TRow>) => () => void;
-  exportRows?: Adapter<TRow>["exportRows"];
 }
 
 export interface StaleVersionCause<TVersion = unknown> {
@@ -112,16 +122,18 @@ export const createVersionPinnedAdapter = <TRow, TVersion>(
     );
   };
 
+  type Context = { signal?: AbortSignal; reason?: FetchReason };
+  type Read = (
+    ctx: Context & { version: TVersion | undefined },
+  ) => ReturnType<VersionedGetRows<TRow, TVersion>>;
+
   const readAt = async (
-    query: Query<TRow>,
-    signal: AbortSignal | undefined,
+    read: Read,
+    ctx: Context,
     requestEpoch: number,
   ): Promise<GetRowsResult<TRow>> => {
     const pinned = state.version;
-    const result = await config.getRows(query, {
-      ...(signal !== undefined ? { signal } : {}),
-      version: pinned,
-    });
+    const result = await read({ ...ctx, version: pinned });
     if (requestEpoch !== epoch) {
       // The pin was reset while this read was in flight: pass the result through untouched.
       return result.ok ? ok(result.value.response) : result;
@@ -144,10 +156,7 @@ export const createVersionPinnedAdapter = <TRow, TVersion>(
     return ok(response);
   };
 
-  const getRows = async (
-    query: Query<TRow>,
-    ctx: { signal?: AbortSignal } = {},
-  ): Promise<GetRowsResult<TRow>> => {
+  const pinnedRead = async (read: Read, ctx: Context): Promise<GetRowsResult<TRow>> => {
     if (ctx.signal?.aborted) return err(gridError("aborted", "The query was aborted."));
     const requestEpoch = epoch;
     if (state.stale && state.version !== undefined) {
@@ -157,21 +166,21 @@ export const createVersionPinnedAdapter = <TRow, TVersion>(
     if (state.version === undefined) {
       if (pinning) {
         await pinning;
-        if (requestEpoch !== epoch) return getRows(query, ctx);
-        if (state.version !== undefined || state.stale) return getRows(query, ctx);
+        if (requestEpoch !== epoch) return pinnedRead(read, ctx);
+        if (state.version !== undefined || state.stale) return pinnedRead(read, ctx);
       }
       let release: () => void = () => {};
       pinning = new Promise<void>((resolve) => {
         release = resolve;
       });
       try {
-        return await readAt(query, ctx.signal, requestEpoch);
+        return await readAt(read, ctx, requestEpoch);
       } finally {
         release();
         pinning = undefined;
       }
     }
-    return readAt(query, ctx.signal, requestEpoch);
+    return readAt(read, ctx, requestEpoch);
   };
 
   const reset = (): void => {
@@ -181,9 +190,9 @@ export const createVersionPinnedAdapter = <TRow, TVersion>(
   };
 
   const adapter: VersionPinnedAdapter<TRow, TVersion> = {
-    capabilities: config.capabilities,
+    capabilities: resolveCapabilities(config.capabilities),
     columns: config.columns,
-    getRows,
+    getRows: (query, ctx = {}) => pinnedRead((pin) => config.getRows(query, pin), ctx),
     getPinState: () => state,
     subscribePin(listener) {
       listeners.add(listener);
@@ -203,11 +212,27 @@ export const createVersionPinnedAdapter = <TRow, TVersion>(
       });
     },
   };
-  if (config.subscribe) adapter.subscribe = config.subscribe;
-  if (config.exportRows) {
-    const exportRows = config.exportRows;
-    adapter.exportRows = (request: ExportRequest<TRow>, ctx?: { signal?: AbortSignal }) =>
-      exportRows(request, ctx);
+  addMembers<TRow>(adapter, config, "getGroupChildren");
+  // What the source has of the refused version would not fit the rows on screen.
+  const unlessStale =
+    <TArgs extends unknown[], TValue>(read: (...args: TArgs) => Promise<AdapterResult<TValue>>) =>
+    async (...args: TArgs): Promise<AdapterResult<TValue>> =>
+      state.stale && state.version !== undefined ? err(staleError(state.version)) : read(...args);
+  const { getRowIds, countSelection, summariseSelection, matches, getChildren } = adapter;
+  if (getRowIds) adapter.getRowIds = unlessStale(getRowIds);
+  if (countSelection) adapter.countSelection = unlessStale(countSelection);
+  if (summariseSelection) adapter.summariseSelection = unlessStale(summariseSelection);
+  if (matches) adapter.matches = unlessStale(matches);
+  if (getChildren) adapter.getChildren = unlessStale(getChildren);
+  const { getGroupChildren } = config;
+  if (getGroupChildren) {
+    adapter.getGroupChildren = (request) => {
+      const { signal, reason } = request;
+      return pinnedRead((pin) => getGroupChildren.call(config, request, pin), {
+        ...(signal && { signal }),
+        ...(reason && { reason }),
+      });
+    };
   }
   return adapter;
 };

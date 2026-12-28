@@ -29,6 +29,12 @@ export interface CallbackCapabilitiesInput {
   search?: SearchCapabilities;
   /** Only when the server computes the `computedColumns` of a query. */
   computedColumns?: boolean;
+  /** Only when `exportRows` honours `ExportRequest.selectionFilter`. */
+  exportSelectionFilter?: boolean;
+  /** The page size of the server: the grid aligns its blocks of rows to it. */
+  pageSize?: number;
+  /** The largest `Range.limit` that the server takes in one request. */
+  maxPageSize?: number;
 }
 
 const conservativeDefaults = (): AdapterCapabilities => ({

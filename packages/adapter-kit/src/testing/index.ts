@@ -11,7 +11,9 @@ export {
   contractRows,
   untoldGroupChange,
 } from "@bmesh/core/testing";
-export type { AdapterContractOptions, ContractRow } from "@bmesh/core/testing";
+export type { AdapterContractOptions, ContractData, ContractRow } from "@bmesh/core/testing";
+export { groupContract, groupProblems } from "@bmesh/core/testing";
+export type { GroupContract } from "@bmesh/core/testing";
 export { createContractServer } from "@bmesh/core/testing";
 export type {
   ContractServer,
