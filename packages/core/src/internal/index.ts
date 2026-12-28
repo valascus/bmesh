@@ -4,6 +4,8 @@
  * `@bmesh/core/internal` holds the parts of the engine and what the other packages of bmesh need of core. An app and
  * the author of an adapter need nothing of it: what they use is in `@bmesh/core`. Both entries share their modules, so
  * a grid made with one is known to the other.
+ *
+ * @module
  */
 export type { DisplayRows, InternalGridApi } from "../grid/internal-grid-api";
 /** Pure vertical virtualizer: row offsets, a scaled scroll domain above 10,000,000 px and scroll anchoring (INV-24). */

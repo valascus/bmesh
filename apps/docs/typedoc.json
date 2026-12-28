@@ -1,6 +1,10 @@
 {
   "$schema": "https://typedoc.org/schema.json",
-  "entryPoints": ["../../packages/core/src/index.ts", "../../packages/react/src/index.ts"],
+  "entryPoints": [
+    "../../packages/core/src/index.ts",
+    "../../packages/core/src/internal/index.ts",
+    "../../packages/react/src/index.ts"
+  ],
   "tsconfig": "tsconfig.typedoc.json",
   "out": "public/api",
   "plugin": [],

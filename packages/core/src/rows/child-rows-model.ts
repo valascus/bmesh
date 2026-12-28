@@ -44,6 +44,7 @@ export interface ChildRowsApi {
   getChildRowsState(parentId: string): ChildRowsState | undefined;
 }
 
+/** What the packages of bmesh ask of the child rows. */
 export interface InternalChildRowsApi {
   /**
    * Child rows on display, for `aria-rowcount`: -1 while some are unknown, `undefined`
