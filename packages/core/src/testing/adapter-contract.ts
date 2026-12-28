@@ -7,7 +7,7 @@ import type { FilterExpr, Query, Range, SortClause } from "../adapter/query";
 import type { ColumnDef, Field } from "../columns/column-def";
 import { Operator } from "../filtering/operators";
 import { Sel, type Selection } from "../selection/sel";
-import { groupProblems, readAll } from "./group-contract";
+import { assertNewCursor, groupProblems, readAll } from "./group-contract";
 
 export interface ContractRow {
   id: string;
@@ -38,12 +38,14 @@ export interface ContractData<TRow> {
   readonly getRowId: (row: TRow) => string;
   /**
    * A condition that some rows meet and some do not, and the ids of those that do, in the order of
-   * `sort`. `exported`: texts that a CSV file of them has.
+   * `sort`. `exported`: texts that a CSV file of them has; `notExported`: texts of the other rows,
+   * which it must not have.
    */
   readonly filter: {
     readonly where: FilterExpr<TRow>;
     readonly ids: readonly string[];
     readonly exported?: readonly string[];
+    readonly notExported?: readonly string[];
   };
   /** A sort that leaves no two rows equal, and the ids of all rows in it. */
   readonly sort: { readonly by: SortClause<TRow>; readonly ids: readonly string[] };
@@ -74,6 +76,7 @@ const contractData: ContractData<ContractRow> = {
     },
     ids: ["3", "1"],
     exported: ["20", "30"],
+    notExported: ["matched"],
   },
   sort: { by: { field: "amount", direction: "asc" }, ids: ["2", "3", "1"] },
   multiSort: {
@@ -219,35 +222,50 @@ export function adapterContract<TRow>(
 
     it("filters, sorts, and paginates rows", async () => {
       const adapter = createAdapter();
-      const { sorting, totalCount } = adapter.capabilities;
-      const order = sorting.enabled ? [sort.by] : undefined;
+      const { sorting, totalCount, pagination } = adapter.capabilities;
+      const isFiltered = filters(adapter);
+      // No filter is sent when filtering is unsupported: every row is in scope.
+      const query = {
+        ...(isFiltered && { filter: filter.where }),
+        ...(sorting.enabled && { sort: [sort.by] }),
+      };
+      const ids = isFiltered ? filter.ids : sort.ids;
+      const windowAt = async (range: Range) => {
+        const result = await adapter.getRows({ range, ...query });
+        if (!result.ok) throw new Error(result.error.message);
+        expect(result.value.kind).toBe("flat");
+        return result.value as Extract<typeof result.value, { kind: "flat" }>;
+      };
 
-      if (!filters(adapter)) {
-        // No filter is sent when filtering is unsupported: every row is in scope.
-        const read = await readAll(adapter, (range) =>
-          adapter.getRows({ range, ...(order && { sort: order }) }),
-        );
-        if (order) expect(idsOf(read.rows)).toEqual(sort.ids);
+      let start: string;
+      if (!isFiltered) {
+        const read = await readAll(adapter, (range) => adapter.getRows({ range, ...query }));
+        if (sorting.enabled) expect(idsOf(read.rows)).toEqual(sort.ids);
         else expect(idsOf(read.rows).sort()).toEqual(idsOf(rows).sort());
         if (totalCount === "exact") expect(read.first.totalCount).toBe(rows.length);
-        return;
+        start = getRowId(read.rows[0]!);
+      } else {
+        const page = await windowAt(rangeOf(adapter, 1));
+        // The filter narrows to the rows of `filter.ids`, and the window slices to one: the first of
+        // them in the sort, or without sorting the first in source order.
+        start = sorting.enabled ? ids[0]! : idsOf(rows).find((id) => ids.includes(id))!;
+        expect(idsOf(page.rows)).toEqual([start]);
+        // The rows of the suite itself come as they are.
+        if (!isOwn) expect(page.rows).toEqual([rowOf(start)]);
+        if (totalCount === "exact") expect(page.totalCount).toBe(ids.length);
       }
-      const result = await adapter.getRows({
-        range: rangeOf(adapter, 1),
-        filter: filter.where,
-        ...(order && { sort: order }),
-      });
-      expect(result.ok).toBe(true);
-      if (!result.ok) return;
-      expect(result.value.kind).toBe("flat");
-      if (result.value.kind !== "flat") return;
-      // The filter narrows to the rows of `filter.ids`, and the window slices to one: the first of them
-      // in the sort, or without sorting the first in source order.
-      const expected = order ? filter.ids[0]! : idsOf(rows).find((id) => filter.ids.includes(id))!;
-      expect(idsOf(result.value.rows)).toEqual([expected]);
-      // The rows of the suite itself come as they are.
-      if (!isOwn) expect(result.value.rows).toEqual([rowOf(expected)]);
-      if (totalCount === "exact") expect(result.value.totalCount).toBe(filter.ids.length);
+
+      if (pagination !== "offset") return;
+      // The second row by its offset: an adapter that ignores it answers with the first one again.
+      const second = idsOf((await windowAt({ kind: "offset", offset: 1, limit: 1 })).rows);
+      if (sorting.enabled) {
+        expect(second).toEqual(ids.slice(1, 2));
+      } else {
+        // The order is the adapter's own: one row of the list, and not the one before it.
+        expect(second).toHaveLength(Math.min(1, ids.length - 1));
+        expect(second).not.toContain(start);
+        for (const id of second) expect(ids).toContain(id);
+      }
     });
 
     it("refuses a filter of a kind that it does not know, also inside another one", async ({
@@ -422,16 +440,22 @@ export function adapterContract<TRow>(
       if (after === undefined) throw new Error("expected a cursor after the first page");
 
       let last = start;
+      let second: typeof start | undefined;
       const walked = idsOf(start.rows);
-      while (walked.length < sort.ids.length) {
+      const cursors = new Set<string>();
+      while (walked.length < sort.ids.length && last.nextCursor !== undefined) {
+        assertNewCursor(cursors, last.nextCursor);
         last = await page(last.nextCursor);
+        second ??= last;
         if (last.rows.length === 0) break;
         walked.push(...idsOf(last.rows));
       }
       expect(walked).toEqual(sort.ids);
       expect(last.nextCursor).toBeUndefined();
 
-      const previous = await page(after, "prev");
+      // Back from where the second page starts. A cursor that stands on a row, as those of Relay, is
+      // another one than the one that led there. Without a `prevCursor` it is taken that they are one.
+      const previous = await page(second?.prevCursor ?? after, "prev");
       expect(idsOf(previous.rows)).toEqual(sort.ids.slice(0, 2));
       expect(previous.prevCursor).toBeUndefined();
     });
@@ -459,14 +483,17 @@ export function adapterContract<TRow>(
       if (answer.kind === "job") return skip("a job has no file yet");
       const count = isFiltered ? filter.ids.length : rows.length;
       if (answer.rowCount !== undefined) expect(answer.rowCount).toBe(count);
-      // Every row of the filter, so none was cut off by a page. Only a text can be read here.
+      // Every row of the filter, so none was cut off by a page, and no other one. Only a text can be
+      // read here.
       const texts = format === "csv" ? filter.exported : undefined;
-      if (!texts) {
+      const others = format === "csv" && isFiltered ? filter.notExported : undefined;
+      if (!texts && !others) {
         if (answer.rowCount === undefined) return skip("nothing to check the file by");
         return;
       }
       const file = await textOf(answer.data);
-      for (const text of texts) expect(file).toContain(text);
+      for (const text of texts ?? []) expect(file).toContain(text);
+      for (const text of others ?? []) expect(file).not.toContain(text);
     });
 
     // Selection seams (master plan §7.5): each is optional and gates its own case (INV-23).

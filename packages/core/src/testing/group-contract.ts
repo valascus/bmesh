@@ -26,6 +26,17 @@ export interface GroupContract<TRow> {
 
 const say = (ids: Iterable<string>): string => `[${[...ids].sort().join(", ")}]`;
 
+/** More pages than a check reads: of an adapter whose pages do not end. */
+const MAX_PAGES = 10_000;
+
+/** Throws for a cursor that was there before: the walk would start again from it, without an end. */
+export const assertNewCursor = (seen: Set<string>, cursor: string): void => {
+  if (seen.has(cursor)) {
+    throw new Error(`The cursor "${cursor}" came a second time: the pages would never end.`);
+  }
+  seen.add(cursor);
+};
+
 /** Every page of a list; `first`: the answer for the first one. */
 export const readAll = async <TRow>(
   { capabilities }: Adapter<TRow>,
@@ -40,7 +51,8 @@ export const readAll = async <TRow>(
   const limit = Math.min(capabilities.maxPageSize ?? capabilities.pageSize ?? 1_000, 1_000);
   let cursor: string | undefined;
   let first: GetRowsResponse<TRow> | undefined;
-  for (let offset = 0; ;) {
+  const cursors = new Set<string>();
+  for (let offset = 0, pages = 1; ; pages += 1) {
     const answer = await read(
       capabilities.pagination === "cursor"
         ? { kind: "cursor", direction: "next", limit, ...(cursor !== undefined && { cursor }) }
@@ -56,6 +68,11 @@ export const readAll = async <TRow>(
     cursor = page.nextCursor;
     const isLast = capabilities.pagination === "cursor" ? cursor === undefined : length < limit;
     if (isLast || length === 0) return { rows, groups, first };
+    if (capabilities.pagination === "cursor") assertNewCursor(cursors, cursor!);
+    // No timeout of a test runner ends a loop over answers that come at once.
+    if (pages === MAX_PAGES) {
+      throw new Error(`No end after ${MAX_PAGES} pages: does the adapter ignore the \`offset\`?`);
+    }
   }
 };
 

@@ -149,6 +149,7 @@ const taskData: ContractData<Task> = {
     where: { kind: "predicate", predicate: { field: "hours", op: "gte", value: 5 } },
     ids: ["t4", "t1", "t3"],
     exported: ["t4", "t1", "t3"],
+    notExported: ["t2", "t5"],
   },
   sort: { by: { field: "hours", direction: "desc" }, ids: ["t4", "t1", "t3", "t2", "t5"] },
   multiSort: {
@@ -181,17 +182,14 @@ adapterContract("InMemoryAdapter contract (a schema of its own)", () => taskAdap
 
 adapterContract(
   "InMemoryAdapter contract (a cursor adapter of its own, pages of two)",
-  () => {
-    const adapter = new InMemoryAdapter<Task>({
+  () =>
+    new InMemoryAdapter<Task>({
       rows: taskData.rows,
       columns: taskData.columns,
       getRowId: taskData.getRowId,
       pagination: "cursor",
       capabilities: { maxPageSize: 2 },
-    });
-    // Its `getRowIds` takes offsets only for offset pages, and the check asks by offset, as the grid does.
-    return Object.assign(adapter, { getRowIds: undefined }) as unknown as Adapter<Task>;
-  },
+    }),
   { data: taskData },
 );
 
