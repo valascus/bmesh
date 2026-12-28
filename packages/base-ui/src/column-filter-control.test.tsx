@@ -123,6 +123,27 @@ describe("BMeshColumnFilterControl", () => {
     expect(popover?.getAttribute("aria-modal")).toBeNull();
   });
 
+  it("marks its button while a filter is on, with the same name and the word of the app", () => {
+    const words = {
+      messages: (key: string, fallback: unknown) =>
+        key === "filter.triggerText" ? "Filtern" : fallback,
+    } as Partial<ColumnFilterSlotContext<Row>>;
+    const { rerender } = render(
+      <BMeshColumnFilterControl context={makeContext(undefined, words)} />,
+    );
+    const button = screen.getByRole("button", { name: "Filter: Account" });
+    expect(button.textContent).toBe("Filtern");
+    expect(button.hasAttribute("data-bmesh-filtered")).toBe(false);
+    rerender(
+      <BMeshColumnFilterControl
+        context={makeContext(undefined, { ...words, model: { op: "eq", value: "a" } })}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Filter: Account" })).toBe(button);
+    expect(button.hasAttribute("data-bmesh-filtered")).toBe(true);
+    expect(button.textContent).toBe("Filtern");
+  });
+
   it("debounces text scalar controls and clears timers on unmount", () => {
     vi.useFakeTimers();
     const setModel = vi.fn(() => ok);

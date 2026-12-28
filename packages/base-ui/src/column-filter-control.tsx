@@ -397,6 +397,7 @@ export const BMeshColumnFilterControl = <TRow,>({
       popup="dialog"
       isOpen={defaultOpen ?? false}
       data-bmesh-column-filter-trigger=""
+      data-bmesh-filtered={context.model === undefined ? undefined : ""}
       aria-label={catalogText(context.messages, "filter.trigger", { label: context.label })}
       root={(trigger) => (
         <DirectionProvider direction={direction}>
