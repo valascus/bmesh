@@ -32,18 +32,14 @@ export const outOfOrder = (values: readonly number[]): ReadonlySet<number> => {
 const MAX_WORK = 1e8;
 
 /**
- * `undefined` when that is more than {@link MAX_WORK}, or an id is there twice: then the view has to be
- * read again.
+ * The two versions by row id, in their order. `undefined` when that is more than {@link MAX_WORK}: then
+ * the view has to be read again.
  */
 export const structuralSteps = <TRow>(
   previous: ReadonlyMap<string, TRow>,
-  nextRows: readonly TRow[],
-  getRowId: (row: TRow) => string,
+  next: ReadonlyMap<string, TRow>,
 ): Patch<TRow>[] | undefined => {
   const steps: Patch<TRow>[] = [];
-  const nextIds = nextRows.map(getRowId);
-  const next = new Set(nextIds);
-  if (next.size < nextIds.length) return undefined;
   /** The rows that stay, with their places once the deleted ones are out. */
   const places = new Map<string, number>();
   [...previous].forEach(([rowId, row], index) => {
@@ -55,7 +51,7 @@ export const structuralSteps = <TRow>(
 
   // Each row that changed its order goes right behind the one it follows now, the first one first.
   // The list is one of numbers, the old places: a search in it is quick.
-  const kept = nextIds.filter((rowId) => places.has(rowId));
+  const kept = [...next.keys()].filter((rowId) => places.has(rowId));
   const order = kept.map((rowId) => places.get(rowId)!);
   const movers = outOfOrder(order);
   if (movers.size * order.length > MAX_WORK) return undefined;
@@ -70,9 +66,10 @@ export const structuralSteps = <TRow>(
     }
   }
 
-  nextRows.forEach((row, i) => {
-    const rowId = nextIds[i]!;
-    if (!places.has(rowId)) steps.push({ kind: "row-insert", rowId, row, index: i });
-  });
+  let index = 0;
+  for (const [rowId, row] of next) {
+    if (!places.has(rowId)) steps.push({ kind: "row-insert", rowId, row, index });
+    index += 1;
+  }
   return steps;
 };

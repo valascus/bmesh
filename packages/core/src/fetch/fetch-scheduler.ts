@@ -19,7 +19,8 @@ import type { LivePatch } from "../live/patch";
 import { namedBy, type QueryNames } from "../live/names-field";
 import type { GetRowsResponse, GetRowsResult } from "../adapter/adapter";
 import type { AdapterCapabilities } from "../adapter/capabilities";
-import { err, gridError, type AdapterResult, type GridError } from "../adapter/errors";
+import { listProblem, textOf } from "../adapter/check-answer";
+import { err, gridError, invalid, type AdapterResult, type GridError } from "../adapter/errors";
 import type { Query, Range } from "../adapter/query";
 import { trackedRequest } from "../diagnostics/diagnostics";
 import type { FetchOutcome, FetchReason } from "../diagnostics/fetch-reason";
@@ -82,7 +83,7 @@ import {
   SchedulerCancelledError,
   type RequestScheduler,
 } from "./request-scheduler";
-import { completePage, countOf, isCutShort } from "./short-page";
+import { completePage, countOf, isCutShort, itemsOf } from "./short-page";
 
 export interface FetchSchedulerOptions {
   readonly maxRowsPerRequest: number;
@@ -491,22 +492,35 @@ export const createFetchScheduler = <TRow>(
     diagnostics.beginRequest(tracked);
     let taskSignal: AbortSignal | undefined;
     const run = (s: AbortSignal) => send((taskSignal = s));
+    const failed = (error: unknown): AdapterResult<never> => {
+      // Dropped while queued (scroll-away, cancelOwner), or an adapter that throws on abort.
+      if (
+        error instanceof SchedulerCancelledError ||
+        signal.aborted ||
+        taskSignal?.aborted === true
+      ) {
+        return err(gridError("aborted", "Request cancelled."));
+      }
+      // An adapter that rejects (or throws) instead of returning an error result: a failed
+      // request like any other, so the blocks fail and can be retried. It may have been the
+      // network or a fault in the code of the adapter: nobody says.
+      const message = error instanceof Error ? error.message : "The adapter request rejected.";
+      return err(gridError("unknown", message, error));
+    };
     const result = requestScheduler
       .schedule(run, { owner, priority: init.priority, signal, label: init.reason.kind })
-      .then(complete, (error: unknown) => {
-        // Dropped while queued (scroll-away, cancelOwner), or an adapter that throws on abort.
-        if (
-          error instanceof SchedulerCancelledError ||
-          signal.aborted ||
-          taskSignal?.aborted === true
-        ) {
-          return err(gridError("aborted", "Request cancelled."));
+      .then((answer) => {
+        // What an odd answer makes throw here is a failed request too, not one that never ends.
+        try {
+          if (answer?.ok ? answer.value == null : !answer?.error) {
+            return err(gridError("adapter", "Expected { ok, value } or { ok, error }."));
+          }
+          const whole = complete ? complete(answer) : answer;
+          return whole instanceof Promise ? whole.catch(failed) : whole;
+        } catch (error) {
+          return failed(error);
         }
-        // An adapter that rejects (or throws) instead of returning an error result: a failed
-        // request like any other, so the blocks fail and can be retried.
-        const message = error instanceof Error ? error.message : "The adapter request rejected.";
-        return err(gridError("network", message, error));
-      });
+      }, failed);
     return { request: tracked, result };
   };
 
@@ -534,24 +548,34 @@ export const createFetchScheduler = <TRow>(
   /** Requests rows or groups; a page that a server cut short inside a block is completed. */
   const request: FetchScheduler<TRow>["request"] = (init, rowQuery, signal, opts) => {
     const { reason } = init;
-    const { groupPath: path, blockSize, expectedCount } = opts ?? {};
+    const { groupPath: path, blockSize, expectedCount, fields = [] } = opts ?? {};
     const { range } = rowQuery;
     const askRest = async (rest: Range): Promise<GetRowsResult<TRow>> => {
       const dedupeKey = `${init.dedupeKey}+${rest.limit}`;
       const more = request({ ...init, dedupeKey }, { ...rowQuery, range: rest }, signal, {
         groupPath: path,
+        fields,
       });
       const result = await more.result;
       diagnostics.endRequest(more.request, outcomeOf(result));
       diagnostics.noteEvicted(dedupeKey);
       return result;
     };
-    // A page that a server cut short inside a block: one more request brings the rest of it.
+    const wants = fields.length > 0 ? "grouped" : "flat";
+    // Checked first: nothing is asked for because of an answer that is wrong. Lines of a row may have
+    // an id twice. A page that a server cut short inside a block: one more request brings the rest of it.
     const whole = (
       answer: GetRowsResult<TRow>,
       of: Range = range,
     ): GetRowsResult<TRow> | Promise<GetRowsResult<TRow>> => {
-      if (blockSize === undefined || !answer.ok) return answer;
+      if (!answer.ok) return answer;
+      const { kind } = answer.value;
+      const problem =
+        kind === wants
+          ? listProblem(itemsOf(answer.value), ctx.getRowId, fields, !!opts?.send)
+          : `Expected a "${wants}" answer, not "${textOf(kind)}".`;
+      if (problem) return invalid(problem);
+      if (blockSize === undefined) return answer;
       const count = exactCount(answer.value, expectedCount);
       if (!isCutShort(answer.value, of, count)) return answer;
       return completePage(answer.value, of, blockSize, count, askRest, !list && ctx.getRowId);
@@ -734,7 +758,6 @@ export const createFetchScheduler = <TRow>(
       reason,
       landing: o.landing,
       landed: () => finishLanding(viewKey, reason),
-      wants: "flat",
       query: (flight) => query.toQuery(rangeOf(flight)),
       options: { blockSize: bs },
       fail(flight, error) {

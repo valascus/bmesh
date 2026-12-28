@@ -189,15 +189,15 @@ describe("T-BC-48 cursor, capped page: the last row goes between the two parts",
 });
 
 describe("T-BC-49 a page has a row more than twice", () => {
-  it("it shows once, and every other place of it has an id of its own", async () => {
+  it("it is an error that names the id, not a row that loads for ever", async () => {
     const places = new Set([3, 5, 7]);
     const g = await open(
       Array.from({ length: 40 }, (_, i): Partial<Item> => (places.has(i) ? { id: "x" } : {})),
     );
-    const shown = ids(g).slice(0, VISIBLE);
-    expect(shown.filter((id) => id === "x")).toHaveLength(1);
-    const own = g.grid.getSnapshot().rows.map((row) => row.rowId);
-    expect(new Set(own).size).toBe(own.length);
+    const { queryState, rows } = g.grid.getSnapshot();
+    expect(queryState).toMatchObject({ kind: "error", error: { kind: "validation" } });
+    expect(queryState.kind === "error" && queryState.error.message).toContain('"x"');
+    expect(rows).toEqual([]);
     g.grid.destroy();
   });
 });

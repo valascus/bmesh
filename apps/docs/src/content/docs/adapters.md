@@ -235,6 +235,13 @@ import { err, gridError } from "@bmesh/core";
 const refused = err(gridError("forbidden", "You may not read these rows."));
 ```
 
+Each row needs an id of its own: a text that is not empty, and once in the list. For ids that are numbers, give the text:
+`getRowId: (row) => String(row.id)`. `setData(rows)` of `InMemoryAdapter`
+refuses other rows with a throw (an `Error` with the `kind` and `message` of a `GridError`) before anything changes, so
+the rows of before stay. An adapter that is made with such rows does not throw, because that often happens while a page
+renders: the grid shows the error until `setData` brings good rows. What the grid says about the answers of a server is in
+[Answers that are none](../refresh-and-errors/#answers-that-are-none).
+
 `InMemoryAdapter` takes `InMemoryAdapterOptions`: `rows`, `columns`, `getRowId`, and optionally
 `capabilities`, `pagination`, `nullSortPolicy`, `pinnedTop`, `pinnedBottom`, `groupChildren` and
 `computedColumns`.

@@ -27,6 +27,8 @@ const ranged = async (
   return { ...g, heard, left: () => g.grid.getSnapshot().cellRanges };
 };
 
+const byId = (all: readonly Item[]) => new Map(all.map((r) => [r.id, r]));
+
 const channelOf = ({ grid }: Pick<Awaited<ReturnType<typeof open>>, "grid">) =>
   createRowStateChannel(
     () => grid.getSnapshot(),
@@ -267,7 +269,7 @@ const changing = async (mode: Mode, isGrouped: boolean, picked = range("r4", "r1
       });
       g.server.rows = next;
       if (mode === "polled") g.grid.refresh();
-      else g.server.emit([...structuralSteps(old, next, (r) => r.id)!, ...values]);
+      else g.server.emit([...structuralSteps(old, byId(next))!, ...values]);
       if (mode === "deferred") {
         await g.clock.run(100);
         expect(left()).toEqual(picked);
@@ -418,7 +420,7 @@ describe("T-EX-30 what a cell range is judged by", () => {
       if (isPolled) h.grid.refresh();
       else {
         const old = new Map(before.map((r) => [r.id, r]));
-        h.server.emit(structuralSteps(old, next, (r) => r.id)!);
+        h.server.emit(structuralSteps(old, byId(next))!);
       }
       await h.clock.run(2000);
       if (isPolled) await h.scroll(0);
@@ -445,7 +447,7 @@ describe("T-EX-30 what a cell range is judged by", () => {
     const before = g.server.rows;
     g.server.rows = moved("r11", "r14")(before).map((r) => (r.id === "r11" ? { ...r, v: 141 } : r));
     const old = new Map(before.map((r) => [r.id, r]));
-    g.server.emit(structuralSteps(old, g.server.rows, (r) => r.id)!);
+    g.server.emit(structuralSteps(old, byId(g.server.rows))!);
     await g.clock.run(100);
     void g.grid.applyPending();
     await g.clock.run(3000);
