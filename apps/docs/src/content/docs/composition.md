@@ -108,8 +108,8 @@ Geometry lives on a host attached to the api: `geometryOf(api)` from `@bmesh/cor
 `topBand`), `getColumnRect`, `getRowRect`, `onLayout`, `getRowElement`/`getCellElement` (nullable,
 never cache them), `scrollToRow` (a non-resident id is `not-found` and never fetches),
 `setScrollLeft(px, { origin })` and `getScrollLeft()`. The React Root attaches a DOM
-`GeometryProvider` that supplies `GeometryMeasurements`; `GeometryHost`, `createGeometryHost` and
-`sameLayout` are the framework-neutral pieces for other shells.
+`GeometryProvider` that supplies `GeometryMeasurements` to the `GeometryHost`. For a shell of your own,
+[`@bmesh/core/internal`](../internal/) has `createGeometryHost` and `sameLayout`, without a promise.
 
 ```tsx
 import { geometryOf } from "@bmesh/core";

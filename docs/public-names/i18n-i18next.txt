@@ -1,0 +1,8 @@
+Written by `bun run api:names`: do not edit.
+
+# @bmesh/i18n-i18next (5)
+BindGridToI18nextOptions: type
+I18nextLike: type
+I18nextTFunction: type
+bindGridToI18next: value
+mapLanguageToLocale: value

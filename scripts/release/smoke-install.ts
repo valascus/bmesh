@@ -21,6 +21,9 @@ import { runOrThrow } from "./run-command.ts";
  * does, and then uses every entry of every `exports`: JavaScript is imported in Node, types are checked
  * by TypeScript in both ways to resolve them, and style sheets are read.
  *
+ * The packages of one app share one instance of what they keep by grid or tell by class: no module of theirs is in
+ * two built files, and what one entry attaches to a grid the others find.
+ *
  * Then react-hook-form is uninstalled, and the entries of `@bmesh/editing` that do not need it are used again.
  *
  * There are no `overrides` here on purpose: a range that npm cannot follow has to fail.
@@ -106,6 +109,65 @@ for (const entry of ${JSON.stringify(styles)}) {
   if (!css.includes("{")) throw new Error(entry + " has no rules");
   console.log(entry + ": " + css.length + " characters");
 }
+`;
+
+/**
+ * Source modules that are in more than one built file of a package, by their source maps. A class or a `WeakMap` of
+ * such a module would exist twice, and one entry would not know the grids of the other.
+ */
+export const doubledModules = (dist: string): readonly string[] => {
+  const files = new Map<string, number>();
+  for (const map of readdirSync(dist, { recursive: true, encoding: "utf8" })) {
+    if (!map.endsWith(".js.map")) continue;
+    const { sources } = JSON.parse(readFileSync(join(dist, map), "utf8")) as { sources: string[] };
+    for (const source of new Set(sources.map((path) => resolve(dist, dirname(map), path)))) {
+      files.set(source, (files.get(source) ?? 0) + 1);
+    }
+  }
+  return [...files].flatMap(([source, count]) => (count > 1 ? [source] : [])).sort();
+};
+
+/** Run in the project: the root of core, its internal entry, react and editing know the same grid. */
+export const SHARED_CHECK = `
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import * as core from "@bmesh/core";
+import * as internal from "@bmesh/core/internal";
+import { createEditChannel, createEditSession } from "@bmesh/editing";
+import { useGridApi, useGridLayout, useLocalRows } from "@bmesh/react";
+const same = (what, isSame) => {
+  if (!isSame) throw new Error(what + " exists twice");
+};
+const columns = [{ id: "name", field: "name", type: "string" }];
+const getRowId = (row) => row.id;
+const rows = [{ id: "1", name: "a" }];
+let api, adapter, width;
+const App = () => {
+  adapter = useLocalRows({ rows, columns, getRowId });
+  api = useGridApi({ adapter, getRowId });
+  const seen = {};
+  core.geometryOf(api).attach({
+    measure: () => ({
+      header: seen, footer: undefined, topBand: undefined, scrollbar: { vertical: 0, horizontal: 0 },
+      body: { x: 0, y: 0, width: 321, height: 0 },
+    }),
+    rowElement: () => null, cellElement: () => null, setScrollLeft: () => {}, scrollLeft: () => 0,
+  });
+  width = useGridLayout(api, (layout) => layout.body.width);
+  return createElement("i");
+};
+renderToString(createElement(App));
+same("InMemoryAdapter, of the root and in react,", adapter instanceof core.InMemoryAdapter);
+same("the geometry of a grid, of the root and in react,", width === 321);
+same("a grid of react, in the internal entry,", typeof api._displayRows === "function");
+const channel = createEditChannel();
+const grid = core.createGrid({ adapter: channel.connect(new core.InMemoryAdapter({ rows, columns, getRowId })), getRowId, enabled: false });
+same("the edit seams before editing", internal.attachedEditSeamsOf(grid) === undefined);
+createEditSession({ api: grid, mode: "cell", channel, onCellEdit: async () => {} });
+const seams = internal.attachedEditSeamsOf(grid);
+same("the edit seams, of editing and in the internal entry,", seams !== undefined);
+same("the edit seams, of the root and in the internal entry,", seams === core.editSeamsOf(grid));
+console.log("one instance of core for its entries, react and editing");
 `;
 
 // `any` would pass each check, so an entry whose types are lost has to fail.
@@ -199,11 +261,14 @@ const main = async (): Promise<void> => {
     const missing = undeclaredImports(readManifest(dir), builtFiles(join(dir, "dist")));
     if (missing.length > 0)
       throw new Error(`${name} imports without naming: ${missing.join(", ")}`);
+    const doubled = doubledModules(join(dir, "dist"));
+    if (doubled.length > 0) throw new Error(`${name} has twice: ${doubled.join(", ")}`);
   }
 
   const entries = entriesOf(manifests);
   writeProjectFile("smoke.mjs", runtimeCheck(entries));
   writeProjectFile("smoke.ts", typeCheck(entries));
+  writeProjectFile("shared.mjs", SHARED_CHECK);
   const tsc = join(
     dirname(createRequire(import.meta.url).resolve("typescript/package.json")),
     "bin",
@@ -216,12 +281,13 @@ const main = async (): Promise<void> => {
       [tsc, ...options.split(" "), "--module", module, "--moduleResolution", resolution, file],
       workdir,
     );
-  const [imported] = await Promise.all([
+  const [imported, shared] = await Promise.all([
     runOrThrow("node", ["smoke.mjs"], workdir),
+    runOrThrow("node", ["shared.mjs"], workdir),
     typesFor("esnext", "bundler"),
     typesFor("nodenext", "nodenext"),
   ]);
-  process.stdout.write(imported);
+  process.stdout.write(imported + shared);
 
   // npm leaves an optional peer out, or this fails.
   await runOrThrow(

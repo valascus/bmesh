@@ -81,13 +81,13 @@ api.diagnostics.subscribeWarnings((w) => {
 
 ## Controller and helpers
 
-`createDiagnostics()` builds a `DiagnosticsController`, the grid-internal object behind
+These are in [`@bmesh/core/internal`](../internal/), without a promise. `createDiagnostics()` builds a `DiagnosticsController`, the grid-internal object behind
 `api.diagnostics`. The controller wraps each adapter call in a `TrackedRequest`, bumps the epoch on
 a refresh and emits lifecycle events. Use it directly only in tests and custom hosts. The detectors
 behind the warnings are exported as `createAdapterChurnDetector` and `createNoOpQueryChangeDetector`.
 
 ```ts
-import { createDiagnostics } from "@bmesh/core";
+import { createDiagnostics } from "@bmesh/core/internal";
 
 const diagnostics = createDiagnostics({ gridId: "orders" });
 diagnostics.api.getCounters();

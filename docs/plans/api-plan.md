@@ -243,7 +243,7 @@ stays in 4.
 | 11 `<DataGrid>`                                    | done (2026-12-28); its parts are `false` or a function, and the faults that the review found in the parts are mended for pages wired by hand too |
 | 12 Samples that run                                | done (2026-12-28); the combined sample is 83 lines, not about 70                                                                                 |
 | 13 The kit covers the contract                     | done (2026-12-28)                                                                                                                                |
-| 14 The surface                                     | open                                                                                                                                             |
+| 14 The surface                                     | done (2026-12-28); the root of core has 457 names, 79 moved; the rest are shown to apps or stand in a public type                                |
 | 15 Themes: rules once                              | done (2026-12-28), with deviation 2                                                                                                              |
 
 Deviation 1: item 3 does not refuse an overlay whose `dateFormat.timeZone` differs from the definition; development warns,

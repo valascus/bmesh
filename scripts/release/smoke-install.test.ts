@@ -1,8 +1,12 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { listPublishablePackages } from "./list-publishable-packages.ts";
 import { readManifest } from "./pack-packages.ts";
 import {
   CLIENT_ENTRIES,
+  doubledModules,
   entriesOf,
   OPTIONAL_PEER,
   runtimeCheck,
@@ -16,7 +20,12 @@ describe("install smoke test", () => {
   it("covers the sub-entries and the style sheets", () => {
     const { modules, styles } = entriesOf(manifests);
     expect(modules).toEqual(
-      expect.arrayContaining(["@bmesh/core", "@bmesh/core/testing", "@bmesh/editing/react"]),
+      expect.arrayContaining([
+        "@bmesh/core",
+        "@bmesh/core/internal",
+        "@bmesh/core/testing",
+        "@bmesh/editing/react",
+      ]),
     );
     expect(styles).toEqual(
       expect.arrayContaining(["@bmesh/react/styles.css", "@bmesh/themes/dark.css"]),
@@ -40,6 +49,23 @@ describe("install smoke test", () => {
   it("can install the lowest version of every peer", () => {
     for (const version of Object.values(vendorPeers(manifests, true))) {
       expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+    }
+  });
+
+  it("finds a module that is in two built files", () => {
+    const dir = mkdtempSync(join(tmpdir(), "bmesh-doubled-"));
+    try {
+      const dist = join(dir, "dist");
+      mkdirSync(join(dist, "internal"), { recursive: true });
+      const write = (file: string, sources: readonly string[]): void =>
+        writeFileSync(join(dist, file), JSON.stringify({ sources }));
+      write("index.js.map", ["../src/index.ts", "../src/host.ts"]);
+      write("internal/index.js.map", ["../../src/internal/index.ts"]);
+      expect(doubledModules(dist)).toEqual([]);
+      write("internal/index.js.map", ["../../src/internal/index.ts", "../../src/host.ts"]);
+      expect(doubledModules(dist)).toEqual([resolve(dir, "src/host.ts")]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 

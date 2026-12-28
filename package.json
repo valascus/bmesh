@@ -27,6 +27,7 @@
     "release:pack": "bun scripts/release/pack-packages.ts",
     "release:publish": "bun scripts/release/publish-packages.ts",
     "release:list": "bun scripts/release/list-publishable-packages.ts",
+    "api:names": "bun scripts/release/public-names.ts",
     "check:metadata": "bun scripts/release/check-package-metadata.ts",
     "check:peer-boundary": "bun scripts/release/check-peer-boundary.ts",
     "publint": "bun scripts/release/run-publint.ts",

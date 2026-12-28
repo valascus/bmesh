@@ -1,0 +1,33 @@
+Written by `bun run api:names`: do not edit.
+
+# @bmesh/adapter-devextreme-datasource-loader (30)
+CompactLoadFilterOptions: type
+DataSourceLoaderAdapterConfig: type
+DataSourceLoaderHttpError: value and type
+DataSourceLoaderStore: type
+FilterTranslationError: value and type
+GroupDescriptor: type
+GroupItem: type
+HttpDataSourceLoaderStoreOptions: type
+LoadFilter: type
+LoadFilterDialect: type
+LoadFilterLoweringContext: type
+LoadOptions: type
+LoadOptionsAddition: type
+LoadResultObject: type
+LoweredLoadFilter: type
+SortDescriptor: type
+SummaryDescriptor: type
+SummaryType: type
+combineLoweredFilters: value
+compactLoadFilter: value
+createDataSourceLoaderAdapter: value
+createHttpDataSourceLoaderStore: value
+defaultLoadFilterDialect: value
+isGroupItem: value
+joinLoadFilters: value
+loadFilterDepth: value
+mapResult: value
+materializeLoweredFilter: value
+translateFilter: value
+translateQuery: value

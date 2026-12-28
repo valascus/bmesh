@@ -29,6 +29,7 @@ const PAGES = [
   `${DOCS}/finance.md`,
   `${DOCS}/i18n.md`,
   `${DOCS}/interaction.md`,
+  `${DOCS}/internal.md`,
   `${DOCS}/lifecycle.md`,
   `${DOCS}/select-all.md`,
   `${DOCS}/state-url-sync.md`,

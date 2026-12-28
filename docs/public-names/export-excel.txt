@@ -1,0 +1,8 @@
+Written by `bun run api:names`: do not edit.
+
+# @bmesh/export-excel (5)
+ExcelCellStyle: type
+ExcelExportInput: type
+buildExcelWorkbook: value
+styleCell: value
+toneToFill: value

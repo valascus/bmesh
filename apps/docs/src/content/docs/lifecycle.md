@@ -94,13 +94,13 @@ grid.destroy();
 
 ## Machine and errors
 
-`createLifecycleMachine()` returns the pure `LifecycleMachine` behind the status (`start`, `stop`,
+[`@bmesh/core/internal`](../internal/) has the pieces, without a promise. `createLifecycleMachine()` returns the pure `LifecycleMachine` behind the status (`start`, `stop`,
 `destroy`, `isRunning`, `isDestroyed`; each transition returns whether it happened).
 `lifecycleError(status, operation)` builds the `lifecycle` `GridError` an api method returns when
 the grid is not running.
 
 ```ts
-import { createLifecycleMachine, lifecycleError } from "@bmesh/core";
+import { createLifecycleMachine, lifecycleError } from "@bmesh/core/internal";
 
 const machine = createLifecycleMachine();
 machine.start(); // true

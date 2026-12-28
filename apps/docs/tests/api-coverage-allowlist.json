@@ -1,27 +1,5 @@
 {
-  "@bmesh/core": [
-    "BlockWalk",
-    "ChildRows",
-    "ChildRowsDeps",
-    "GridMessageKey",
-    "ListRowsDeps",
-    "RenderRowHeightGetter",
-    "ShellMessageKey",
-    "computeRenderRowMetrics",
-    "deepValueEquals",
-    "differingFacts",
-    "enumLabel",
-    "formatGridMessage",
-    "formatSelectionMessage",
-    "formatShellMessage",
-    "formatTotalIn",
-    "gridMessages",
-    "measureText",
-    "noChildRowsApi",
-    "normalizeColumns",
-    "resolveGridMessage",
-    "resolverOf",
-    "shellMessages"
-  ],
-  "@bmesh/react": ["actionsOf"]
+  "@bmesh/react": {
+    "actionsOf": "Only <DataGrid> of @bmesh/base-ui uses it, and @bmesh/react has no internal entry."
+  }
 }
