@@ -1,71 +1,186 @@
 {
   "schema": 2,
   "note": "PF-BUNDLE v2 baseline (R-NFR-07, council budgets r3): gzip level 9 bytes of the consumer bundles of perf/consumer-bundle.ts. A PR may add at most 2% over it unless it is a phase-landing PR within its allowance (perf/bundle-allowances.json).",
-  "commit": "a25db53adb54b53ac6cb59a71adec01868b5d7e4",
-  "date": "2026-12-23T01:36:06.009Z",
+  "commit": "55c9f24600e1667cbe0ce0b7997edf010667720f",
+  "date": "2026-12-28T09:10:32.992Z",
   "bun": "1.5.0",
   "measurement": "perf/consumer-bundle.ts",
-  "aTypicalGzipBytes": 112094,
-  "bCoreOnlyGzipBytes": 56377,
-  "canaryReactGzipBytes": 2947,
-  "canaryCoreGzipBytes": 171,
+  "aTypicalGzipBytes": 115978,
+  "bCoreOnlyGzipBytes": 58870,
+  "canaryReactGzipBytes": 3415,
+  "canaryCoreGzipBytes": 172,
   "reportOnly": {
-    "useGridApiWithCoreGzipBytes": 60957,
-    "cFullCoreGzipBytes": 99194,
-    "cFullReactGzipBytes": 111111,
-    "wholeDistCoreGzipBytes": 172286,
-    "wholeDistReactGzipBytes": 80892
+    "useGridApiWithCoreGzipBytes": 63652,
+    "cFullCoreGzipBytes": 118820,
+    "cFullReactGzipBytes": 144818,
+    "wholeDistCoreGzipBytes": 216591,
+    "wholeDistReactGzipBytes": 110223
   },
   "scenarios": {
     "a-typical": {
-      "minBytes": 323728,
-      "gzipBytes": 112094,
-      "brotliBytes": 98435
+      "minBytes": 313954,
+      "gzipBytes": 115978,
+      "brotliBytes": 101932
+    },
+    "a-server": {
+      "minBytes": 292994,
+      "gzipBytes": 108271,
+      "brotliBytes": 94946
+    },
+    "u-editing-cells": {
+      "minBytes": 387829,
+      "gzipBytes": 144069,
+      "brotliBytes": 125357
+    },
+    "u-editing-items": {
+      "minBytes": 363200,
+      "gzipBytes": 134406,
+      "brotliBytes": 117082
+    },
+    "u-editing-both": {
+      "minBytes": 427230,
+      "gzipBytes": 157537,
+      "brotliBytes": 137079
+    },
+    "u-editing-rows": {
+      "minBytes": 356585,
+      "gzipBytes": 132005,
+      "brotliBytes": 115038
+    },
+    "u-editing-all": {
+      "minBytes": 449180,
+      "gzipBytes": 164160,
+      "brotliBytes": 143014
     },
     "b-core-only": {
-      "minBytes": 161922,
-      "gzipBytes": 56377,
-      "brotliBytes": 50559
+      "minBytes": 155327,
+      "gzipBytes": 58870,
+      "brotliBytes": 52918
     },
     "g-core-features": {
-      "minBytes": 199142,
-      "gzipBytes": 69723,
-      "brotliBytes": 61938
+      "minBytes": 201063,
+      "gzipBytes": 76106,
+      "brotliBytes": 67577
     },
     "p-product-page": {
-      "minBytes": 339239,
-      "gzipBytes": 117430,
-      "brotliBytes": 102723
+      "minBytes": 384160,
+      "gzipBytes": 142679,
+      "brotliBytes": 124061
+    },
+    "p-without-child-rows": {
+      "minBytes": 378212,
+      "gzipBytes": 140394,
+      "brotliBytes": 122190
+    },
+    "p-without-saved-views": {
+      "minBytes": 370073,
+      "gzipBytes": 137415,
+      "brotliBytes": 119673
+    },
+    "p-without-search": {
+      "minBytes": 373907,
+      "gzipBytes": 138750,
+      "brotliBytes": 120777
+    },
+    "p-without-live-updates": {
+      "minBytes": 365323,
+      "gzipBytes": 135288,
+      "brotliBytes": 117698
+    },
+    "p-without-checkboxes": {
+      "minBytes": 376144,
+      "gzipBytes": 139778,
+      "brotliBytes": 121822
+    },
+    "p-without-totals": {
+      "minBytes": 372445,
+      "gzipBytes": 138212,
+      "brotliBytes": 120300
     },
     "q-product-ui": {
-      "minBytes": 354006,
-      "gzipBytes": 121995,
-      "brotliBytes": 106378
+      "minBytes": 412049,
+      "gzipBytes": 151787,
+      "brotliBytes": 131664
+    },
+    "q-wired-by-hand": {
+      "minBytes": 421539,
+      "gzipBytes": 154970,
+      "brotliBytes": 134223
+    },
+    "q-data-grid": {
+      "minBytes": 423575,
+      "gzipBytes": 155636,
+      "brotliBytes": 134870
+    },
+    "s-product-columns": {
+      "minBytes": 426343,
+      "gzipBytes": 157151,
+      "brotliBytes": 136018
+    },
+    "t-columns-model": {
+      "minBytes": 402084,
+      "gzipBytes": 149200,
+      "brotliBytes": 129567
+    },
+    "o-block-export": {
+      "minBytes": 394690,
+      "gzipBytes": 146863,
+      "brotliBytes": 127573
+    },
+    "o-cell-copy": {
+      "minBytes": 396850,
+      "gzipBytes": 147706,
+      "brotliBytes": 128158
+    },
+    "o-open-row": {
+      "minBytes": 387914,
+      "gzipBytes": 144025,
+      "brotliBytes": 125230
+    },
+    "o-keep-on-top": {
+      "minBytes": 388113,
+      "gzipBytes": 144132,
+      "brotliBytes": 125325
+    },
+    "u-everything": {
+      "minBytes": 589970,
+      "gzipBytes": 216686,
+      "brotliBytes": 185790
+    },
+    "v-server-grid": {
+      "minBytes": 292890,
+      "gzipBytes": 108188,
+      "brotliBytes": 94910
+    },
+    "v-local-rows": {
+      "minBytes": 314796,
+      "gzipBytes": 116356,
+      "brotliBytes": 102126
     },
     "d-canary": {
-      "minBytes": 172135,
-      "gzipBytes": 60957,
-      "brotliBytes": 54455
+      "minBytes": 168332,
+      "gzipBytes": 63652,
+      "brotliBytes": 56967
     },
     "e-canary-react": {
-      "minBytes": 6618,
-      "gzipBytes": 2947,
-      "brotliBytes": 2647
+      "minBytes": 7439,
+      "gzipBytes": 3415,
+      "brotliBytes": 3123
     },
     "f-canary-core": {
       "minBytes": 188,
-      "gzipBytes": 171,
-      "brotliBytes": 129
+      "gzipBytes": 172,
+      "brotliBytes": 130
     },
     "c-core-full": {
-      "minBytes": 279714,
-      "gzipBytes": 99194,
-      "brotliBytes": 87011
+      "minBytes": 316327,
+      "gzipBytes": 118820,
+      "brotliBytes": 103752
     },
     "c-react-full": {
-      "minBytes": 320396,
-      "gzipBytes": 111111,
-      "brotliBytes": 97217
+      "minBytes": 392412,
+      "gzipBytes": 144818,
+      "brotliBytes": 125090
     }
   }
 }

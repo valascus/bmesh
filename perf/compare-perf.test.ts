@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PERF_BUDGETS, SIZE_SLACK, budgetById, type PerfBudget } from "./budgets.ts";
+import { BUNDLE_CAPS, PERF_BUDGETS, SIZE_SLACK, budgetById, type PerfBudget } from "./budgets.ts";
 import {
   buildsIn,
   budgetsInForce,
@@ -110,12 +110,12 @@ describe("budgets data", () => {
     }
   });
 
-  it("PF-BUNDLE gates (a) and (b) at the R-NFR-07 caps with the +2% ratchet, and both canaries gate", () => {
+  it("PF-BUNDLE gates (a) and (b) at their caps with the +2% ratchet, and both canaries gate", () => {
     const bundle = budgetById("PF-BUNDLE")!;
     expect(bundle.gating).toBe(true);
     expect(bundle.limits).toEqual({
       bCoreOnlyGzipBytes: 60 * 1024,
-      aTypicalGzipBytes: 110 * 1024,
+      aTypicalGzipBytes: 115_978,
     });
     expect(bundle.relativeLimits).toEqual({ bCoreOnlyGzipBytes: 0.02, aTypicalGzipBytes: 0.02 });
     const canary = budgetById("PF-BUNDLE-CANARY")!;
@@ -487,11 +487,11 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
     });
   const editing = (over: Record<string, number> = {}) =>
     measured({
-      editingCellsGzipBytes: 26_604,
+      editingCellsGzipBytes: 28_091,
       editingItemsGzipBytes: 18_140,
       editingRowsGzipBytes: 16_351,
       editingBothGzipBytes: 99_999, // reported only
-      editingCellsMinBytes: 71_234,
+      editingCellsMinBytes: 73_875,
       editingItemsMinBytes: 49_201,
       ...over,
     });
@@ -517,17 +517,22 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
     expect(run({ bCoreOnlyGzipBytes: 44_880, aTypicalGzipBytes: 83_640 }).failures).toEqual([]);
   });
 
-  it("fails a product page over its ceiling of 136 KB (council r8, Z3)", () => {
+  it("fails a product page over its ceiling", () => {
     const ok = { bCoreOnlyGzipBytes: 44_000, aTypicalGzipBytes: 82_000 };
-    expect(run(ok, 2_400, 130, 136 * 1024).failures).toEqual([]);
-    const { failures } = run(ok, 2_400, 130, 136 * 1024 + SIZE_SLACK + 1);
+    expect(run(ok, 2_400, 130, BUNDLE_CAPS.productPageGzipBytes).failures).toEqual([]);
+    const { failures } = run(ok, 2_400, 130, BUNDLE_CAPS.productPageGzipBytes + SIZE_SLACK + 1);
     expect(failures).toHaveLength(1);
     expect(failures[0]).toContain("productPageGzipBytes");
   });
 
   it("only warns of a size that is over its limit by up to 1 KB, but not for the canaries", () => {
     const ok = { bCoreOnlyGzipBytes: 44_000, aTypicalGzipBytes: 82_000 };
-    const { failures, warnings } = run(ok, 2_400, 130, 136 * 1024 + SIZE_SLACK);
+    const { failures, warnings } = run(
+      ok,
+      2_400,
+      130,
+      BUNDLE_CAPS.productPageGzipBytes + SIZE_SLACK,
+    );
     expect(failures).toEqual([]);
     expect(warnings).toEqual([expect.stringContaining("productPageGzipBytes")]);
     expect(run(ok, 3_585, 130).failures).toEqual([expect.stringContaining("canaryReactGzipBytes")]);
@@ -607,7 +612,7 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
       {
         "PF-BUNDLE": measured({
           bCoreOnlyGzipBytes: 61_441 + SIZE_SLACK,
-          aTypicalGzipBytes: 112_641 + SIZE_SLACK,
+          aTypicalGzipBytes: BUNDLE_CAPS.aTypicalGzipBytes + 1 + SIZE_SLACK,
         }),
         "PF-BUNDLE-PAGE": page(),
         "PF-BUNDLE-COLUMNS": columnsPage(),

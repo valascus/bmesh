@@ -82,8 +82,8 @@ describe("PF-BUNDLE v2 baseline and allowances (R-NFR-07)", () => {
   it("the caps in the allowance table are the R-NFR-07 caps and match budgets.ts", () => {
     expect(allowances.caps).toEqual(BUNDLE_CAPS);
     expect(BUNDLE_CAPS.bCoreOnlyGzipBytes).toBe(60 * 1024);
-    expect(BUNDLE_CAPS.aTypicalGzipBytes).toBe(110 * 1024);
-    expect(BUNDLE_CAPS.productPageGzipBytes).toBe(136 * 1024);
+    expect(BUNDLE_CAPS.aTypicalGzipBytes).toBe(115_978); // the owner, 2026-12-28
+    expect(BUNDLE_CAPS.productPageGzipBytes).toBe(142_679); // the owner, 2026-12-28
     expect(BUNDLE_CAPS.columnPartsGzipBytes).toBe(14_626); // council r9, Y3
     expect(BUNDLE_CAPS.canaryReactGzipBytes).toBe(3.5 * 1024);
     expect(BUNDLE_CAPS.canaryCoreGzipBytes).toBe(0.5 * 1024);

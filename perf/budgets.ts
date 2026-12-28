@@ -65,20 +65,23 @@ export const GROUP_REFERENCE_BUILD = "32b6733";
 export const BUNDLE_CAPS = {
   /** (b) core-only: `createGrid` + `InMemoryAdapter`. */
   bCoreOnlyGzipBytes: 60 * 1024,
-  /** (a) typical: core + `<BMesh>` / `useGridApi`. */
-  aTypicalGzipBytes: 110 * 1024,
+  /**
+   * (a) typical: core + `<BMesh>` / `useGridApi`. The size on 2026-12-28: the owner took it with the fixes of
+   * `docs/plans/api-plan.md`, as those of (b), of the product page and of cell editing.
+   */
+  aTypicalGzipBytes: 115_978,
   /**
    * A product page with every part that the council named (`p-product-page`; r5 V1, r8 Z3;
-   * final since r9, Y3).
+   * final since r9, Y3; raised by the owner on 2026-12-28).
    */
-  productPageGzipBytes: 136 * 1024,
+  productPageGzipBytes: 142_679,
   /**
    * Every part of P8-d (`s-product-columns`), over the product page of the same tree: measured 14,200 plus 3%
    * (council r9, Y3).
    */
   columnPartsGzipBytes: 14_626,
-  /** Cell editing over the typical grid of the same tree (`u-editing-cells`; council r10, Z3, provisional). */
-  editingCellsGzipBytes: 26_604,
+  /** Cell editing over the typical grid of the same tree (`u-editing-cells`; the owner, 2026-12-28). */
+  editingCellsGzipBytes: 28_091,
   /** Creating items over the same grid (`u-editing-items`; council r10, Z3, provisional). */
   editingItemsGzipBytes: 18_140,
   /** Canary: a `useGridApi`-only import with `@bmesh/core` external. */
@@ -452,7 +455,7 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     id: "PF-BUNDLE",
     metric: "Consumer-bundle gzip sizes per R-NFR-07 (perf/consumer-bundle.ts)",
     budget:
-      "(b) core-only <= 60 KB; (a) typical <= 110 KB; each PR <= baseline + 2% (phase-landing PRs within their allowance)",
+      "(b) core-only <= 58,870 B; (a) typical <= 115,978 B (the owner, 2026-12-28); each PR <= baseline + 2% (phase-landing PRs within their allowance)",
     unit: "bytes",
     limits: {
       bCoreOnlyGzipBytes: BUNDLE_CAPS.bCoreOnlyGzipBytes,
@@ -472,7 +475,7 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     id: "PF-BUNDLE-PAGE",
     metric: "Gzip size of a product page: core and react with all parts a product uses",
     budget:
-      "<= 136 KB (council r8, Z3: provisional, stops growth and approves nothing); search, live updates, totals and the checkbox column grow by at most 3% of their minified size (council of 2026-12-23), and their gzip size stays within 180 B of the ceiling before it",
+      "<= 142,679 B (the owner, 2026-12-28); search, live updates, totals and the checkbox column grow by at most 3% of their minified size (council of 2026-12-23), and their gzip size stays within 180 B of the ceiling before it",
     unit: "bytes",
     limits: {
       productPageGzipBytes: BUNDLE_CAPS.productPageGzipBytes,
@@ -528,7 +531,7 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     id: "PF-BUNDLE-EDITING",
     metric: "Size of cell editing and of creating items, each over the typical grid",
     budget:
-      "<= 26,604 B (council of 2026-12-23, docs/plans/cells-council.md) and <= 18,140 B gzip (council r10, Z3), both provisional, and each at most 3% over its recorded minified size; both together are reported",
+      "<= 28,091 B (the owner, 2026-12-28) and <= 18,140 B gzip (council r10, Z3, provisional), and minified at most 73,875 and 49,201 B; both together are reported",
     unit: "bytes",
     // Minified for the growth, as in PF-BUNDLE-OPT-IN. Recorded on 2026-12-23: 69,160 and 47,768 B.
     limits: {
@@ -536,7 +539,7 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
       editingItemsGzipBytes: BUNDLE_CAPS.editingItemsGzipBytes,
       // Row mode: 15,875 B at its landing (2026-12-24) plus 3%, under the 16,400 of the council.
       editingRowsGzipBytes: plus3(15_875),
-      editingCellsMinBytes: 71_234,
+      editingCellsMinBytes: 73_875,
       editingItemsMinBytes: 49_201,
     },
     reported: ["editingBothGzipBytes"],

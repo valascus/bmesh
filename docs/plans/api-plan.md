@@ -4,6 +4,8 @@
 > GPT-6.3 Astra signed this text word for word. Gemini Neon had a seat and could not vote: its key had expired.
 > **The owner said on 2026-12-28: build all of it, take no feature away, and let a few milliseconds go only where that
 > makes something else much better.** So O2 and O3 of section 5 go as the council proposed. O1 is not part of this plan.
+> On 2026-12-28 the owner also raised the limits to the sizes after the plan (O3): the growth is the fixes, and the hunt for
+> bytes is done.
 > The state of each item is in section 7, the notes of the council for whoever builds it in section 8.
 
 What to improve in bmesh, why, and what changes. The engine stays; the plan mends the places where apps,

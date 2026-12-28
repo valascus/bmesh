@@ -95,3 +95,10 @@ Unanimous (Opus 5.6, Fable 5.2, Gemini Neon, all high).
 - **Core-only.** (b) reached 54.5 KB after the size work and 55.1 after the fetch fixes. The P4-exit target becomes 56.0 KB with child rows included. P5 gets 2 KB on (b) and P7 1 KB, which leaves 1 KB that only the council can assign. The cap stays 60 KB.
 - **Opt-in features.** Child rows are opt-in. Row selection is opt-in in `createGrid` and passed by `useGridApi`; that breaks headless callers that select today. The owner approved it on 2026-12-22. A method of a feature that is not turned on returns an error or warns in development. The size of the core with both turned on is reported.
 - **PF-GROUP.** "16 ms to paint" is below what the browser needs to insert a window of data rows, and the harness reported a collapse as the toggle. The metric is now script plus style and layout, for expand and collapse apart, against a floor measured in the same run.
+
+## Amendment 2026-12-28 (the owner)
+
+After [`api-plan.md`](../plans/api-plan.md) the owner raised four limits to the sizes of that day, in gzip: (a) typical 115,978 B, (b) core-only 58,870 B, the product
+page 142,679 B, and cell editing over (a) 28,091 B (73,875 B minified). Most of the growth is the correction of wrong rows, sums and dates; a hunt
+had taken 7 KB minified out of core before. What is left would cost an API (grouping as an import of its own) or the texts that help a developer. The 1 KB
+of slack, the 2% over the recorded baseline and all other limits stay.

@@ -99,14 +99,14 @@ Adapt the number of parts to the computer. Measure sizes with the Bun version th
 
 | What                                                                       | Limit                                   |
 | -------------------------------------------------------------------------- | --------------------------------------- |
-| Typical grid                                                               | 112,556 B (now 112,847)                 |
-| Core only                                                                  | 56,818 B (now 57,378)                   |
-| Product page                                                               | 139,264 B (136 KB), final (now 139,215) |
+| Typical grid                                                               | 115,978 B (the owner, 2026-12-28)       |
+| Core only                                                                  | 58,870 B (the owner, 2026-12-28)        |
+| Product page                                                               | 142,679 B (the owner, 2026-12-28)       |
 | Column parts, over the product page                                        | 14,626 B                                |
 | Checkbox column, **minified**                                              | 8,106 B                                 |
 | Search / live updates / totals, **minified** (council of 2026-12-23)       | 9,795 / 19,325 / 11,968 B               |
 | Opt-in parts, **minified**: block export, cell copy, open row, keep on top | 10,753 / 13,074 / 3,889 / 4,033 B       |
-| Editing cells / new items / rows of a form (provisional)                   | 26,604 / 18,140 / 16,351 B              |
+| Editing cells / new items / rows of a form                                 | 28,091 / 18,140 / 16,351 B              |
 
 - **A build fails only when a size is more than 1 KB over its limit** (the owner, 2026-12-24). Up to there it is a warning, and nobody hunts for bytes because of it. Only the two tree-shaking canaries are exact.
 - The room under the first two ceilings is for faults that users can see. No feature gets bytes there.
@@ -148,7 +148,7 @@ No request for a re-render, a resize, a column move or a selection; no duplicate
 
 The part is closed (2026-12-24). What follows is rare and loses no data; it stays until somebody meets it.
 
-1. Sizes: cells stand at 26,798 B gzip and 71,413 B minified; the ceilings of the council are 26,604 and 71,234 B ([`cells-council.md`](./cells-council.md)), and the build fails from 1 KB over them.
+1. Sizes: settled. The owner raised the ceiling of cells to 28,091 B gzip and 73,875 B minified on 2026-12-28.
 2. While pages that have landed wait for others that are on their way, nothing is published, also not the scroll offset (T-ED-29 seeds 9100204, 80200104 and 200000199: "the scroll position jumped"). The rows of the new place come with the last page. The same with T-ED-35 seeds 43000386, 43000345, 90200452 and 120300527 passes since a flat list keeps its place.
 3. T-ED-29 seeds 90400552 and 180001053: a row whose save is on its way, and does not change its place, is lost from the loaded rows when another row that moved pushes it over the edge of a page that is read again. It was not on screen. To keep every such row apart is not the answer: that opens gaps (T-ED-35 seeds 90200408 and 41000456).
 4. T-ED-29 seeds 90400679 and 180000228: after a scroll that loaded rows, all rows stand one place too far down while the page of a row that is edited above them is still to be read.
