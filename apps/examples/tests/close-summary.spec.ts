@@ -476,7 +476,7 @@ test("T-SUM-09 T-PX-47 R-PRO-47: every edge case, in its words and figures", asy
   const seen: Record<string, string> = {};
   for (const name of cases) seen[name] = (await words(page, `case-${name}`)).join(" | ");
   const usual = "95% matched · 6 untagged · 4 tagged";
-  const amounts = "£1,250.50 | -£12.40";
+  const amounts = "£1,250.50 | \u2212£12.40";
   const running = "Step 2 of 2 · Approver | 08/01/2027";
   const waiting = "– | – | Open | Not started | 08/01/2027";
   expect(seen).toEqual({
