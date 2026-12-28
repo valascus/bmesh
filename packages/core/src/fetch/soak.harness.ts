@@ -1955,6 +1955,7 @@ export const soak = async (
     liveMode() {
       // A gap that a change nobody told of left in `apply` mode needs a refresh, like a failed page.
       failed ||= [...screen().rows.values()].some(({ text }) => text === "loading");
+      news += 1; // `apply` shows what waits, and may read the rows again
       grid.setLiveMode(grid.getSnapshot().live?.mode === "defer" ? "apply" : "defer");
     },
     /** Another apply soon after one, with a change and a scroll between them. */
