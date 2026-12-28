@@ -167,7 +167,7 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
         return invalid(`Totals: "${id}" is not a column with a field.`);
       }
       const by = of?.by;
-      made.push({ function: "sum", field: column.field, as: id, ...(by ? { by } : {}) });
+      made.push({ function: "sum", field: column.field, as: id, ...(by && { by }) });
     }
     return ok(made);
   };

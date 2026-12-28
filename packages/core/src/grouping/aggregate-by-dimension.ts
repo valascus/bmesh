@@ -97,7 +97,7 @@ export function aggregateByDimension<TRow>(
   for (const { dims, rows: bucketRows } of [...buckets.values()].sort((a, b) =>
     compareDimensions(a.dims, b.dims),
   )) {
-    const base = { dimension: dims[0] ?? null, ...(multi ? { dimensions: dims } : {}) };
+    const base = { dimension: dims[0] ?? null, ...(multi && { dimensions: dims }) };
     if (clause.function === "count" || valueAccessor === undefined) {
       result.push({ ...base, value: bucketRows.length, count: bucketRows.length });
       continue;

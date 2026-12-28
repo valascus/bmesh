@@ -191,7 +191,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
         },
         aggregations: { ...defaults.aggregations, byDimension: true },
         search: { fields: "any", ignoresCase: true },
-        ...(options.computedColumns ? { computedColumns: true } : {}),
+        ...(options.computedColumns && { computedColumns: true }),
       },
       options.capabilities,
     );

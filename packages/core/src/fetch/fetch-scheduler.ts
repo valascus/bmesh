@@ -412,8 +412,8 @@ export const createFetchScheduler = <TRow>(
   const notePinned = (viewKey: string, response: GetRowsResponse<TRow>): void => {
     const { pinnedTop, pinnedBottom } = response;
     viewOf(viewKey).pinned = {
-      ...(pinnedTop !== undefined ? { pinnedTop } : {}),
-      ...(pinnedBottom !== undefined ? { pinnedBottom } : {}),
+      ...(pinnedTop !== undefined && { pinnedTop }),
+      ...(pinnedBottom !== undefined && { pinnedBottom }),
     };
     projection.setAdapterPinned(response);
   };

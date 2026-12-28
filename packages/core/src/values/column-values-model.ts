@@ -232,7 +232,7 @@ export function resolveSortClauses<TRow>(
   return sort.map((clause) => {
     const sortValue = model.get(clause.field)?.sortValue;
     return sortValue
-      ? { sortValue, direction: clause.direction, ...(clause.nulls ? { nulls: clause.nulls } : {}) }
+      ? { sortValue, direction: clause.direction, ...(clause.nulls && { nulls: clause.nulls }) }
       : undefined;
   });
 }
