@@ -1198,6 +1198,7 @@ export const createFetchScheduler = <TRow>(
         views.clear();
       },
       beforeLanding: rememberPainted,
+      isOld: ({ issued }) => issued < heard,
       landed(flight) {
         retryAttempt = 0;
         if (flights.all.size === 0) deps.groups().sweep();
@@ -1264,6 +1265,8 @@ export const createFetchScheduler = <TRow>(
     else cancelGroupedPublish ??= tasks.frame(publishGrouped);
   };
 
+  /** Issue number of the last thing the adapter said that may change which rows a grouped view has. */
+  let heard = 0;
   let restartReason: FetchReason = { kind: "invalidate", source: "adapter" };
   const planGrouped = (
     snap: GridSnapshot<TRow>,
@@ -1555,9 +1558,10 @@ export const createFetchScheduler = <TRow>(
       schedulePlan();
     },
     announced(patch) {
-      const viewKey = query.rowKey();
-      const view = views.get(viewKey);
-      if (view && (!patch || ctx.named(patch, true))) view.doubt = flights.stamp();
+      if (patch && !ctx.named(patch, true)) return;
+      heard = flights.stamp();
+      const view = views.get(query.rowKey());
+      if (view) view.doubt = heard;
     },
     groupedTotal: () => groupFetch?.totalCount(),
     matches() {

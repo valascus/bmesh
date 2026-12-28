@@ -132,6 +132,8 @@ export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<
     childCount: number,
     /** Each `group-update` that came after it was read. */
     late?: LateGroups,
+    /** Rows came or went since it was asked for: its counts are shown, and are not sure. */
+    isOld?: boolean,
   ): BlockSettleOutcome;
   landRows(
     scope: PathKey,
@@ -341,6 +343,7 @@ export const createGroupTreeController = <TRow>(
     items,
     childCount,
     late,
+    isOld,
   ) => {
     const parent = groups.get(scope);
     const adopted = items.map((item) => adopt(parent, item));
@@ -404,7 +407,7 @@ export const createGroupTreeController = <TRow>(
     );
     // What the server said of a group since is newer, and no count of the selection is exact by this one.
     if (late?.size) keys.forEach((key) => settleLate(late, key));
-    else deps.groupsLanded?.(scope, counted);
+    else if (!isOld) deps.groupsLanded?.(scope, counted);
     return outcome;
   };
 

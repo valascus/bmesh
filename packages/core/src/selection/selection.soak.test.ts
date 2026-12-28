@@ -131,6 +131,11 @@ describe("Selection soak", () => {
     const out = await soak(configs["deferred: flat, narrow"]!, 920315, 40);
     expect(out.failure).toBeUndefined();
   });
+  // Groups that were asked for before a deletion landed between its patch and the frame that applies it.
+  it("a count that a patch has just made wrong is not said to be exact: seed 910081", async () => {
+    const out = await soak(configs["two levels, groups not counted"]!, 910081, 40);
+    expect(out.failure).toBeUndefined();
+  });
   // A soak that never reads a gap says nothing about how gaps are read.
   it("reads rows for at least a third of its Shift-ranges, and some of them are selected", () => {
     console.log(`ranges ${JSON.stringify(total)}`);

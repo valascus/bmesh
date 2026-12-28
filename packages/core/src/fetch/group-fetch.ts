@@ -68,6 +68,8 @@ export interface GroupFetchDeps<TRow> {
   onRootResponse(response: GetRowsResponse<TRow>): void;
   /** Rows are about to be replaced: the ones on screen and `rowIds` are compared afterwards. */
   beforeLanding(rowIds: readonly string[]): void;
+  /** The adapter has said since that rows came or went: this reply may not count them (INV-7). */
+  isOld(flight: Flight): boolean;
   /** Replies were applied: load what they revealed and publish. */
   landed(flight: Flight): void;
   /** A reply failed. */
@@ -201,12 +203,13 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     count: number,
     /** What the server said of its groups since. */
     late?: Flight["regrouped"],
+    isOld?: boolean,
   ): void => {
     const bs = groups.tree().blockSize;
     const slice = items.slice((b - first) * bs, (b - first + 1) * bs);
     if (isLeafScope(scope)) groups.landRows(scope, b, epoch, slice as TRow[], count, late);
     else {
-      groups.landGroups(scope, b, epoch, slice as GroupRow<TRow>[], count, late);
+      groups.landGroups(scope, b, epoch, slice as GroupRow<TRow>[], count, late, isOld);
       if (!(slice as GroupRow<TRow>[]).some((group) => group.children)) return;
       // Their children came inline, newer than what is on its way for the same groups.
       const landed = groupsIn([{ scope, blockIndex: b }]);
@@ -249,7 +252,7 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     for (let i = 0; i < blocks; i += 1) {
       const b = first + i;
       if (i >= flight.count && !tree.request(scope, b, epoch)) continue;
-      landBlock(scope, b, epoch, items, first, count, flight.regrouped);
+      landBlock(scope, b, epoch, items, first, count, flight.regrouped, deps.isOld(flight));
     }
     // A shrink: blocks past the new end hold rows that no longer exist. The first block of an
     // empty list stays: known to be empty, nothing to fetch.
