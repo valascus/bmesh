@@ -257,7 +257,7 @@ The owner wants these fixed before the rest of 5.4 (2026-12-23).
 Found on 2026-12-23, also open:
 
 - With more groups than one page holds, a new group above pushes the last group of a page to the next one. Until that page is read, its rows are not in the list, and the view goes by other rows. Nothing is lost.
-- After a sort or a filter an open detail row that stays drawn has the estimated height (96 px) and not its own, and the next rows can cover it, until it is closed or scrolled away. Nobody measures it once more, as its content did not change. The measured heights are dropped on purpose there (a test of `create-grid.commands.test.ts` asks for it); a live change and a refresh keep them since 2026-12-28.
+- A detail row that an app closes and opens again in one task (`setDetailExpansion([])` and then with its id) has the estimated height, and the next rows cover it: core drops the measured height when a detail closes, and the browser draws nothing in between that would be measured.
 - A composition (IME) in a cell can still break in one rare case: a live change sends its row, while it is out of sight, to the other side of the window, and the user then scrolls there step by step.
 - A plain element that has the focus in a detail row loses Enter, Space, Home and the arrows to the grid. `data-bmesh-interactive` on it avoids that. No test yet.
 

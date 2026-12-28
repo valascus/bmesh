@@ -122,3 +122,89 @@ test("T-VZ-18 review: after a live change an open detail has all of its height, 
   await move(page, "t2-9", 1, "t2-3");
   expect(await room()).toBe(150);
 });
+
+/** Goes down the whole list: how many pixels of a detail the row after it covers at most, and which were seen. */
+const readThrough = async (page: Page) => {
+  const seen = new Set<string>();
+  let covered = 0;
+  const end = await page.locator(".bmesh-viewport").evaluate((own) => own.scrollHeight);
+  for (let top = 0; top < end; top += 400) {
+    await page.locator(".bmesh-viewport").evaluate((own, y) => (own.scrollTop = y), top);
+    await page.waitForTimeout(80);
+    const now = await page.evaluate(() => (window as unknown as { look: () => Look }).look());
+    for (const id of now.details) seen.add(id);
+    covered = Math.max(covered, now.covered);
+  }
+  return { details: [...seen].sort(), covered };
+};
+interface Look {
+  readonly details: readonly string[];
+  readonly covered: number;
+}
+
+for (const [what, before, act] of [
+  ["a sort", "[]", 'setSort([{ field: "id", direction: "desc" }])'],
+  [
+    "a filter",
+    "[]",
+    'setFilter({ kind: "not", child: { kind: "predicate", predicate: { field: "team", op: "eq", value: "t2" } } })',
+  ],
+  ["a new grouping", "[]", 'setGroupBy([{ field: "team" }])'],
+  ["a sort in groups", '[{ field: "team" }]', 'setSort([{ field: "id", direction: "desc" }])'],
+] as const) {
+  for (const ids of [["t0-2"], ["t0-2", "t0-5", "t1-15"]]) {
+    test(`T-VZ-18 after ${what} no row covers an open detail (${ids.length} open)`, async ({
+      page,
+    }) => {
+      await open(page, "30,30,30");
+      await page.evaluate(`${anchorOf}.api.setGroupBy(${before})`);
+      await page.evaluate(`${anchorOf}.api.expandAllGroups()`);
+      await page.evaluate(`${anchorOf}.api.setDetailExpansion(${JSON.stringify(ids)})`);
+      await page.waitForTimeout(300);
+      await page.evaluate(() => {
+        const look = (): Look => {
+          const rows = [...document.querySelectorAll(".bmesh-viewport [data-bmesh-row-id]")]
+            .map((row) => ({ row, top: row.getBoundingClientRect().top }))
+            .sort((a, b) => a.top - b.top);
+          let covered = 0;
+          const details: string[] = [];
+          rows.forEach(({ row }, i) => {
+            const content = row.querySelector(".bmesh-detail-content");
+            if (!content) return;
+            details.push(row.getAttribute("data-bmesh-row-id")!);
+            const next = rows[i + 1]?.top ?? Infinity;
+            covered = Math.max(covered, content.getBoundingClientRect().bottom - next);
+          });
+          return { details, covered };
+        };
+        Object.assign(window, { look });
+      });
+      // Each has been drawn and measured once.
+      const all = ids.map((id) => `detail:${id}`).sort();
+      expect(await readThrough(page)).toEqual({ details: all, covered: 0 });
+      await scrollTo(page, 96);
+      // In no frame, also not in the first one with the new rows.
+      await page.evaluate(() => {
+        const own = window as unknown as { look: () => Look; worst: number };
+        own.worst = 0;
+        const frame = (): void => {
+          own.worst = Math.max(own.worst, own.look().covered);
+          requestAnimationFrame(frame);
+        };
+        frame();
+      });
+      await page.evaluate(`${anchorOf}.api.${act}`);
+      await page.waitForTimeout(500);
+      // Another query starts at its top.
+      expect(await page.locator(".bmesh-viewport").evaluate((own) => own.scrollTop)).toBe(0);
+      const first = await page.evaluate(
+        `${anchorOf}.placeOf(${anchorOf}.api.getSnapshot().rowIdByIndex[0])`,
+      );
+      expect(first).toBeCloseTo(0, 0);
+      await page.evaluate(`${anchorOf}.api.expandAllGroups()`);
+      await page.waitForTimeout(300);
+      expect(await readThrough(page)).toEqual({ details: all, covered: 0 });
+      expect(await page.evaluate("window.worst")).toBe(0);
+    });
+  }
+}

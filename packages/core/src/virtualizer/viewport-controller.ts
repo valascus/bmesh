@@ -83,7 +83,10 @@ export interface ViewportControllerDeps<TRow> {
 }
 
 export interface ViewportController<TRow> {
-  /** Measured heights; `version()` also bumps on a density change (projection memo key). */
+  /**
+   * Measured heights. They belong to a row and not to a query: a detail that stays drawn after a sort is not measured
+   * once more. One is dropped when its detail closes. `version()` also bumps on a density change (projection memo key).
+   */
   readonly heights: HeightModel<TRow>;
   /** The live base row height (density). */
   rowHeight(): number;
@@ -111,8 +114,6 @@ export interface ViewportController<TRow> {
   /** The fetch plan's visible range: index space below the threshold, virtualizer above it. */
   planRange(viewport: ViewportState, totalRows: number, prefetchRows: number): VisibleRange;
   readonly api: Pick<GridApi<TRow>, ViewportApiKeys>;
-  /** Drops measured heights (reset coordinator). */
-  reset(): void;
   /** Cancels the pending scroll emit (stop / destroy / adapter swap). */
   halt(): void;
   dispose(): void;
@@ -458,7 +459,6 @@ export const createViewportController = <TRow>(
     frame,
     planRange,
     api,
-    reset: () => heights.clear(),
     halt() {
       pendingScrollEmitCancel = undefined;
     },

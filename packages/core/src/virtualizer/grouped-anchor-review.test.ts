@@ -134,24 +134,46 @@ it("T-VZ-18 at the end of a list that is too long a row comes in below the scree
   expect(now).toBeCloseTo(9, 3);
 });
 
-for (const how of ["a live change", "a refresh that starts anew"] as const) {
-  it(`T-VZ-18 review 5: after ${how} of a grouped list an open detail has the height that was measured`, async () => {
+const AGAIN = {
+  "a live change": (m) => m.move("t1-9", 1, "t1-3", false),
+  "a refresh that starts anew": (m) => void m.h.grid.refresh({ mode: "reset" }),
+  "a sort": (m) => void m.h.grid.setSort([{ field: "team", direction: "asc" }]),
+  "a filter": (m) =>
+    void m.h.grid.setFilter({
+      kind: "predicate",
+      predicate: { field: "team", op: "eq", value: "t0" },
+    }),
+  "a new grouping": (m) => void m.h.grid.setGroupBy([]),
+  "another adapter": (m) =>
+    void m.h.grid.setAdapter(
+      new InMemoryAdapter<Row>({
+        rows: Array.from({ length: 9 }, (_, i) => ({ id: `t0-${i}`, team: "t0" })),
+        columns: [{ id: "team", field: "team", type: "string" }],
+        getRowId: ({ id }) => id,
+      }),
+    ),
+} satisfies Record<string, (m: Awaited<ReturnType<typeof mount>>) => Promise<void> | void>;
+for (const [how, act] of Object.entries(AGAIN)) {
+  it(`T-VZ-18 review 5: after ${how} an open detail has the height that was measured, in view and out of it`, async () => {
     const m = await mount([100, 100], 0, true);
-    m.h.grid.setDetailExpansion(["t0-2"]);
-    m.h.grid.setRenderRowHeight("detail:t0-2", 5 * HEIGHT);
-    const heightOf = (): number | undefined => {
-      const { rowIdByIndex, renderRowMetrics } = m.h.grid.getSnapshot();
-      return renderRowMetrics!.heights[rowIdByIndex.indexOf("detail:t0-2")];
+    const { grid } = m.h;
+    grid.setDetailExpansion(["t0-2", "t0-60"]);
+    for (const id of ["t0-2", "t0-60"]) grid.setRenderRowHeight(`detail:${id}`, 5 * HEIGHT);
+    await act(m);
+    for (let i = 0; i < 12; i += 1) await m.h.advance(LATENCY);
+    grid.expandAllGroups();
+    for (let i = 0; i < 6; i += 1) await m.h.advance(LATENCY);
+    const heightOf = (id: string): number | undefined => {
+      const { rowIdByIndex, renderRowMetrics } = grid.getSnapshot();
+      return renderRowMetrics!.heights[rowIdByIndex.indexOf(`detail:${id}`)];
     };
-    expect(heightOf()).toBe(5 * HEIGHT);
-    // `setData` says it to the grid as a live change.
-    if (how === "a live change") await m.move("t1-9", 1, "t1-3", false);
-    else {
-      m.h.grid.refresh({ mode: "reset" });
-      for (let i = 0; i < 6; i += 1) await m.h.advance(LATENCY);
-    }
-    const now = heightOf();
+    const near = heightOf("t0-2");
+    // The other one is loaded and not drawn: its room is counted once it comes into view.
+    grid.setViewport({ scrollTop: 55 * HEIGHT });
+    for (let i = 0; i < 6; i += 1) await m.h.advance(LATENCY);
+    const far = heightOf("t0-60");
     m.h.destroy();
-    expect(now).toBe(5 * HEIGHT);
+    expect(near).toBe(5 * HEIGHT);
+    if (how !== "another adapter") expect(far).toBe(5 * HEIGHT);
   });
 }
