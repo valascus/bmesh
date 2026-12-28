@@ -94,7 +94,7 @@ const expected = (view: ViewState, { data, slots, search }: App): readonly strin
 
 /** The rows of the grid; with groups, how many the top level counts. */
 const onScreen = (h: Harness): readonly string[] | number => {
-  if (h.grid.getViewState().groupBy.length === 0) return h.grid.getLoadedRowIds();
+  if (h.grid.getViewState()!.groupBy.length === 0) return h.grid.getLoadedRowIds();
   return h.grid
     .getSnapshot()
     .rows.reduce(
@@ -367,7 +367,7 @@ const run = async (seed: number, steps: number): Promise<void> => {
     await h.settle();
     h.reset();
     const now = () => [h.grid.getState(), h.grid.getFilterSlots(), h.grid.getNormalizedColumns()];
-    const [view, before] = [h.grid.getViewState(), now()];
+    const [view, before] = [h.grid.getViewState()!, now()];
     const wasAll = h.grid.getSelection().base !== "none";
     const rowsBefore = expected(view, app);
     const isDamaged = next() < 0.25;
@@ -381,7 +381,7 @@ const run = async (seed: number, steps: number): Promise<void> => {
     expect(h.seen.applied.length, at).toBe(result.ok ? 1 : 0);
     if (!result.ok) {
       expect(now(), at).toEqual(before);
-      expect(h.grid.getViewState(), at).toBe(view);
+      expect(h.grid.getViewState()!, at).toBe(view);
       expect(h.seen.publications, at).toBe(0);
       await h.settle();
       expect(h.reasons(), at).toEqual([]);
@@ -389,9 +389,9 @@ const run = async (seed: number, steps: number): Promise<void> => {
     }
     const { applied, dropped, ignored } = result.value;
     expect(unreported(raw as Json, applied, dropped, ignored), at).toEqual([]);
-    expect(diffViewState(applied, h.grid.getViewState()), at).toEqual([]);
+    expect(diffViewState(applied, h.grid.getViewState()!), at).toEqual([]);
     await h.settle();
-    expect(diffViewState(applied, h.grid.getViewState()), at).toEqual([]);
+    expect(diffViewState(applied, h.grid.getViewState()!), at).toEqual([]);
     const requests =
       applied.groupBy.length === 0 ? h.reasons() : h.reasons().filter((r) => r.startsWith("query"));
     expect(requests.length, `${at} ${requests.join()}`).toBeLessThanOrEqual(1);

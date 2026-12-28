@@ -15,6 +15,7 @@ that needs it.
 
 | Adapter                         | Package                                       | For                                    |
 | ------------------------------- | --------------------------------------------- | -------------------------------------- |
+| `useLocalRows`                  | `@bmesh/react`                                | Rows that a component holds            |
 | `InMemoryAdapter`               | `@bmesh/core`                                 | Rows that the browser holds            |
 | `createCallbackAdapter`         | `@bmesh/adapter-kit`                          | Any source, one function per operation |
 | `createRestAdapter`             | `@bmesh/adapter-rest`                         | A JSON endpoint                        |
@@ -22,6 +23,29 @@ that needs it.
 
 Make the adapter outside of your component, or in a `useState` initialiser: a new adapter object is a new
 source, and the grid reads it again.
+
+## Rows of a component
+
+```tsx
+import { BMesh, useLocalRows } from "@bmesh/react";
+
+const Rows = ({ rows }: { rows: readonly Row[] }) => {
+  const adapter = useLocalRows({ rows, columns, getRowId });
+  return <BMesh adapter={adapter} columns={columns} getRowId={getRowId} aria-label="Rows" />;
+};
+```
+
+`useLocalRows` makes one `InMemoryAdapter` for each mount. A new `rows` array is compared with the one before, and the
+grid shows what changed. It is never a new source: the selection, the open groups and the scroll stay, and equal rows in a
+new array ask for nothing. Change rows by making a new array; one that is changed in place is not seen.
+
+- `UseLocalRowsOptions` are the [options of `InMemoryAdapter`](#what-an-adapter-says-and-returns). Only `rows` is followed. `columns`,
+  `getRowId` and the others are read once. When the columns become another schema, the console says so in development:
+  give the component a new `key` with them. Headers, widths and renderers may change: the grid takes those from its own
+  `columns`.
+- Rows without an id of their own (see below) are refused. The grid shows what is wrong with them as the error of the
+  reads that follow, and keeps the rows that it has. The next good `rows` end it.
+- A grid on a server does not have the code of the in-memory adapter.
 
 ## A function of your own
 
@@ -239,7 +263,7 @@ Each row needs an id of its own: a text that is not empty, and once in the list.
 `getRowId: (row) => String(row.id)`. `setData(rows)` of `InMemoryAdapter`
 refuses other rows with a throw (an `Error` with the `kind` and `message` of a `GridError`) before anything changes, so
 the rows of before stay. An adapter that is made with such rows does not throw, because that often happens while a page
-renders: the grid shows the error until `setData` brings good rows. What the grid says about the answers of a server is in
+renders: the grid shows the error until `setData` brings good rows. `useLocalRows` never throws for rows. What the grid says about the answers of a server is in
 [Answers that are none](../refresh-and-errors/#answers-that-are-none).
 
 `InMemoryAdapter` takes `InMemoryAdapterOptions`: `rows`, `columns`, `getRowId`, and optionally
@@ -294,9 +318,11 @@ A grouped grid loads every level in blocks: the groups in the window, then the c
 ones. An adapter answers those requests in one of two ways.
 
 - **`getRows` only.** The grid sends the group's path as extra `eq` filters and the remaining levels
-  as `groupBy` (empty for the rows of a group). Every adapter that supports filters works this way.
+  as `groupBy` (empty for the rows of a group). Every adapter that declares `eq` works this way.
 - **`getGroupChildren(req)`** (optional). It receives a `GroupChildrenRequest`: the grid's full
-  `query`, the group's `path`, a `range` among its direct children, `signal` and `reason`. Return a
+  `query`, the group's `path`, a `range` among its direct children, `signal` and `reason`. The range is of
+  the pagination that you declare: with cursor pages it is a cursor, and an implementation that reads `range.offset`
+  finds none. Type it `GroupChildrenRequest<Row, CursorRange>` then, or leave the method out. Return a
   `grouped` response with `groupCount` above the last level, and a `flat` one with `totalCount` for
   rows. `InMemoryAdapter` implements it; the REST and DevExtreme adapters do
   not. A wrapper that only forwards `getRows` still works, through the filter form.
@@ -312,6 +338,43 @@ Return `rowCount` on every group (it sizes the scrollbar before the rows load) a
 you know it. A group with `rowCount: 0` is not shown but keeps its server position. Children sent
 inline as `GroupRow.children` are used without a request. `InMemoryAdapter` does that with
 `groupChildren: "inline"`; by default it pages.
+
+### A group means its rows
+
+The `path` of a group has a key for each level, and an `eq` with these keys has to find exactly the rows of the
+group: the grid opens a group with it, and a ticked group is sent as it. The keys of a server go back exactly as
+they came. `GroupRow.key` is what the user sees, and may be another text.
+
+`InMemoryAdapter` groups by the value that its filter compares: `filterValue` when the column has one, `1.0` and
+`1.00` of an amount as one group, and a date by the day and the hour that the cell shows. The label is the value of
+the first row in the group, and the groups stand in the order of their labels.
+
+An adapter that wraps another one forwards `normaliseGroupKey` too. Without it the grid cannot tell that a row with
+`1.00` is in the group with the key `1`: a row that was ticked before keeps its own tick when that group is ticked and
+unticked, and the count says "about" meanwhile. An adapter whose key reads more than the field of the group sends, when
+only such a field changed, a `cell-update` of the group's field as the last patch.
+
+Not every group can be said that way: the key is an object, a symbol or `undefined`, `eq` is not an operator of the column or of the adapter
+(`capabilities.filtering`), or you declare `grouping: { enabled: true, pathIsFilter: false }`. Then nothing is sent:
+
+- the group cannot be ticked. `toggleGroupSelection` and `setSelection` return an error, a saved selection of it is
+  left out and `events.selectionNarrowed` says so, and `canSelectGroups(api, path)` tells before;
+- it opens only when you bring its rows yourself, inline or by `getGroupChildren`. Else `toggleGroup` returns an
+  error, and the row has the reason in `whyClosed`.
+
+`groupContract` of `@bmesh/core/testing` checks this with your own rows, in a test file:
+
+```ts
+import { groupContract } from "@bmesh/core/testing";
+
+groupContract("orders by status", {
+  createAdapter: () => nextAdapter, // your adapter, over these rows
+  getRowId,
+  groupBy: ["status"],
+  // The ids in each group. Take values that look alike: 1.0 and 1.00, "A" and "a", null and "".
+  expected: [["1", "2"], ["3"]],
+});
+```
 
 ## Simulating server latency
 

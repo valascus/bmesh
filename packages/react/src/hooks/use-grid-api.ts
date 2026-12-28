@@ -28,8 +28,8 @@ import {
  * - **Read once per `gridKey`**: `initialState` and the construction scalars (`rowHeight`,
  *   `detailRows`, `prefetchRows`, ...). A later change is ignored with a dev warning.
  * - **Latest-ref**: `columns` (applied in place through `setColumnOverlays`; identity never
- *   rebuilds or fetches) and `getRowId` (a changed function after start is ignored with a dev
- *   warning).
+ *   rebuilds or fetches; with a new `adapter` in the same render they are one step) and `getRowId`
+ *   (a changed function after start is ignored with a dev warning).
  * - **Controlled by value**: `adapter` (by identity: a change is an in-place `setAdapter`, one
  *   fetch) and `enabled` (maps to `start()`/`stop()`).
  *
@@ -55,6 +55,12 @@ export type UseGridApiOptions<TRow> = Omit<
   gridKey?: string;
 } & GridOptionValues<TRow>;
 
+/** What a grid shows: its adapter, and the columns that go with it. */
+interface GridSource<TRow> {
+  readonly adapter: UseGridApiOptions<TRow>["adapter"];
+  readonly columns: readonly ReactColumnOverlay<TRow>[] | undefined;
+}
+
 /** Construction scalars that are read once per gridKey (compared by value for the dev warning). */
 const READ_ONCE_SCALARS = [
   "rowHeight",
@@ -74,16 +80,18 @@ interface GridHolder<TRow> {
   readonly gridKey: string | undefined;
   readonly api: GridApi<TRow>;
   readonly getRowId: UseGridApiOptions<TRow>["getRowId"];
-  /** Overlays handed to the grid at construction. */
-  readonly initialColumns: readonly ReactColumnOverlay<TRow>[] | undefined;
+  /** The adapter and the overlays handed to the grid at construction. */
+  readonly initial: GridSource<TRow>;
   /** What the read-once options were at construction. Development only: for the warnings. */
   readonly readOnce: ReadonlyMap<string, unknown> | undefined;
 }
 
 /** Mutable per-api bookkeeping, touched only from effects (never during render). */
 interface Bookkeeping {
-  /** Overlays last handed to the grid (construction or setColumnOverlays). */
-  columns: readonly ReactColumnOverlay<never>[] | undefined;
+  /** The adapter and the overlays last handed to the grid, also when it refused the overlays. */
+  source: GridSource<never>;
+  /** It did refuse them: it has other ones, or none. */
+  isRefused: boolean;
   /** Bumped by every effect mount and cleanup; a deferred destroy runs only if unchanged. */
   epoch: number;
   /** The `selectionPolicy` option was applied: taking it away restores the default. */
@@ -102,7 +110,8 @@ const bookkeepingOf = <TRow>(holder: GridHolder<TRow>): Bookkeeping => {
   let entry = bookkeeping.get(key);
   if (entry === undefined) {
     entry = {
-      columns: holder.initialColumns as Bookkeeping["columns"],
+      source: holder.initial as unknown as GridSource<never>,
+      isRefused: false,
       epoch: 0,
       hasPolicy: false,
       warned: new Set(),
@@ -171,7 +180,7 @@ const createHolder = <TRow>(options: UseGridApiOptions<TRow>): GridHolder<TRow> 
     gridKey: options.gridKey,
     api,
     getRowId: options.getRowId,
-    initialColumns: options.columns,
+    initial: { adapter: options.adapter, columns: options.columns },
     readOnce:
       typeof process !== "undefined" && process.env.NODE_ENV !== "production"
         ? readOnceValues(options)
@@ -238,19 +247,39 @@ const syncChannelOptions = <TRow>(
   }
 };
 
-/** Applies `columns` in place unless they equal (shallowly) what the grid already has. */
-const syncColumns = <TRow>(
-  holder: GridHolder<TRow>,
-  columns: readonly ReactColumnOverlay<TRow>[] | undefined,
-): void => {
+/**
+ * Hands the grid a new adapter, with the columns of the same render in one step: they need not fit the
+ * adapter of before, nor the old ones the new. Columns alone are applied in place, unless they equal
+ * (shallowly) what the grid already has.
+ */
+const syncSource = <TRow>(holder: GridHolder<TRow>, source: GridSource<TRow>): void => {
+  const { api } = holder;
+  const { adapter, columns } = source;
   const entry = bookkeepingOf(holder);
-  if (overlaysEqual(entry.columns as readonly ReactColumnOverlay<TRow>[] | undefined, columns)) {
-    return;
-  }
-  entry.columns = columns as Bookkeeping["columns"];
-  const result = holder.api.setColumnOverlays(columns ?? []);
+  const last = entry.source as unknown as typeof source;
+  const isOther = !overlaysEqual(last.columns, columns);
+  const isSwap = adapter !== last.adapter;
+  if (!isSwap && !isOther) return;
+  // Equal columns stay as they are: the app may have set its own since.
+  const next = isOther || entry.isRefused ? (columns ?? []) : undefined;
+  const result = isSwap ? api.setAdapter(adapter, next) : api.setColumnOverlays(next!);
+  // The rows of the old adapter never stay because of columns: then the new one comes with those that the
+  // grid has, with none, or with its first one shown when it hides them all. What the app restricts
+  // (`scope`, `params`) is refused each time.
+  const isIn =
+    isSwap &&
+    (result.ok ||
+      [undefined, [], adapter.columns.slice(0, 1).map(({ id }) => ({ id, hidden: false }))].some(
+        (own) => api.setAdapter(adapter, own).ok,
+      ));
+  entry.source = source as unknown as GridSource<never>;
+  entry.isRefused = !result.ok;
   if (!result.ok && typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-    console.error(`[bmesh] setColumnOverlays rejected the columns: ${result.error.message}`);
+    console.error(
+      isIn
+        ? `[bmesh] The columns do not fit the new adapter and were left out: ${result.error.message}`
+        : `[bmesh] ${isSwap ? "setAdapter" : "setColumnOverlays"} refused, the grid stays as it was: ${result.error.message}`,
+    );
   }
 };
 
@@ -339,26 +368,19 @@ export const useGridApi = <TRow>(options: UseGridApiOptions<TRow>): GridApi<TRow
   const api = holder.api;
   const enabled = options.enabled !== false;
 
-  // Controlled: adapter identity → in-place swap. A no-op on mount (same identity).
+  // Controlled: adapter identity → in-place swap, with the columns of the same render; columns alone
+  // are applied in place, and their identity never rebuilds or fetches. A no-op on mount.
+  const { adapter, columns } = options;
   useLayoutEffect(() => {
     if (api.status === "destroyed") return;
-    const result = api.setAdapter(options.adapter);
-    if (!result.ok && typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-      console.error(`[bmesh] setAdapter rejected the new adapter: ${result.error.message}`);
-    }
-  }, [api, options.adapter]);
+    syncSource(holder, { adapter, columns });
+  }, [api, holder, adapter, columns]);
 
   // Controlled-by-value and latest-ref §7.6 options: every commit, structurally compared.
   useLayoutEffect(() => {
     if (api.status === "destroyed") return;
     syncChannelOptions(holder, options);
   });
-
-  // Latest-ref: columns are applied in place; identity alone never rebuilds or fetches.
-  useLayoutEffect(() => {
-    if (api.status === "destroyed") return;
-    syncColumns(holder, options.columns);
-  }, [api, holder, options.columns]);
 
   // Lifecycle: enabled → start/stop. Destroy is deferred so a StrictMode (or enabled-toggle)
   // re-mount within the same task cancels it.

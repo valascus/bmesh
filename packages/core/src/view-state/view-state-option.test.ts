@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createGrid } from "../grid/create-grid";
-import { GridConfigError } from "../grid/grid-config-error";
 import type { CreateGridOptions } from "../grid/grid-api";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { diffViewState, type ViewState } from "./view-state";
@@ -26,7 +25,7 @@ const setup = (options: Partial<CreateGridOptions<Row>> = {}) => {
   return { api, getRows };
 };
 const saved = (patch: Partial<ViewState> = {}): ViewState => ({
-  ...setup({ viewState: viewState(), enabled: false }).api.getDefaultViewState(),
+  ...setup({ viewState: viewState(), enabled: false }).api.getDefaultViewState()!,
   sort: [{ columnId: "amount", direction: "desc" }],
   ...patch,
 });
@@ -37,17 +36,13 @@ afterEach(() => {
 });
 
 describe.each(["development", "production"])("view state is opt-in (%s)", (mode) => {
-  it("T-VS-18 without the option reading throws and applying is refused: no empty view to save", () => {
+  it("T-VS-18 without the option reading gives nothing and applying is refused: no empty view to save", () => {
     vi.stubEnv("NODE_ENV", mode);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     const { api } = setup();
-    for (const read of [
-      () => api.getViewState(),
-      () => api.getDefaultViewState(),
-      () => api.subscribeViewState(() => {}),
-    ]) {
-      expect(read).toThrow(GridConfigError);
-      expect(read).toThrow("viewState: viewState()");
-    }
+    expect(api.getViewState()).toBeUndefined();
+    expect(api.getDefaultViewState()).toBeUndefined();
+    expect(() => api.subscribeViewState(() => {})()).not.toThrow();
     for (const result of [api.applyViewState(saved()), api.resetViewState()]) {
       expect(result).toMatchObject({ ok: false, error: { kind: "validation" } });
     }
@@ -61,7 +56,7 @@ describe.each(["development", "production"])("view state is opt-in (%s)", (mode)
     await vi.waitFor(() => expect(api.getSnapshot().rows.length).toBeGreaterThan(0));
     expect(getRows).toHaveBeenCalledTimes(1);
     expect(getRows.mock.calls[0]![0].sort).toEqual([{ field: "amount", direction: "desc" }]);
-    expect(api.getViewState().sort).toEqual([{ columnId: "amount", direction: "desc" }]);
+    expect(api.getViewState()!.sort).toEqual([{ columnId: "amount", direction: "desc" }]);
     expect(errors).not.toHaveBeenCalled();
   });
 
@@ -80,7 +75,7 @@ describe.each(["development", "production"])("view state is opt-in (%s)", (mode)
     });
     expect(errors).toHaveBeenCalledTimes(1);
     expect(errors.mock.calls[0]![0]).toContain("filters:gone");
-    expect(api.getViewState().sort).toEqual([{ columnId: "amount", direction: "desc" }]);
+    expect(api.getViewState()!.sort).toEqual([{ columnId: "amount", direction: "desc" }]);
   });
 });
 
@@ -88,7 +83,7 @@ it("T-VS-18 no saved view yet (`null` or `undefined`) is not an error", () => {
   const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   for (const initial of [null, undefined]) {
     const { api } = setup({ viewState: viewState({ initial }) });
-    expect(api.getViewState()).toEqual(api.getDefaultViewState());
+    expect(api.getViewState()!).toEqual(api.getDefaultViewState()!);
   }
   expect(errors).not.toHaveBeenCalled();
 });
@@ -100,33 +95,33 @@ describe("T-VS-37 a default view of the page's own", () => {
     const { api, getRows } = setup({ viewState: viewState({ defaults: { sort } }) });
     await vi.waitFor(() => expect(getRows).toHaveBeenCalled());
     expect(getRows.mock.calls[0]![0].sort).toEqual([{ field: "amount", direction: "desc" }]);
-    expect(api.getDefaultViewState().sort).toEqual(sort);
+    expect(api.getDefaultViewState()!.sort).toEqual(sort);
     // As the page opens, nothing is changed.
-    expect(diffViewState(api.getViewState(), api.getDefaultViewState())).toEqual([]);
+    expect(diffViewState(api.getViewState()!, api.getDefaultViewState()!)).toEqual([]);
 
     api.setSort([]);
     api.setColumnVisibility("id", false);
-    expect(diffViewState(api.getViewState(), api.getDefaultViewState())).toEqual([
+    expect(diffViewState(api.getViewState()!, api.getDefaultViewState()!)).toEqual([
       "hidden",
       "sort",
     ]);
     expect(api.resetViewState().ok).toBe(true);
-    expect(diffViewState(api.getViewState(), api.getDefaultViewState())).toEqual([]);
-    expect(api.getViewState().sort).toEqual(sort);
+    expect(diffViewState(api.getViewState()!, api.getDefaultViewState()!)).toEqual([]);
+    expect(api.getViewState()!.sort).toEqual(sort);
     api.destroy();
   });
 
   it("a saved view goes before it, also one without a sort", () => {
     const initial = saved({ sort: [] });
     const { api } = setup({ viewState: viewState({ initial, defaults: { sort } }) });
-    expect(api.getViewState().sort).toEqual([]);
-    expect(diffViewState(api.getViewState(), api.getDefaultViewState())).toEqual(["sort"]);
+    expect(api.getViewState()!.sort).toEqual([]);
+    expect(diffViewState(api.getViewState()!, api.getDefaultViewState()!)).toEqual(["sort"]);
     api.destroy();
   });
 
   it("without it the default is as before: the columns as they are defined, and no sort", () => {
     const { api } = setup({ viewState: viewState() });
-    expect(api.getDefaultViewState()).toMatchObject({ sort: [], groupBy: [], filters: {} });
+    expect(api.getDefaultViewState()!).toMatchObject({ sort: [], groupBy: [], filters: {} });
     api.destroy();
   });
 });

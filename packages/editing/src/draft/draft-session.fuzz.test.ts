@@ -98,7 +98,7 @@ const run = async (seed: number): Promise<void> => {
     }
     settleEarlier(flight);
     if (created.length > 0) {
-      if (grouped() || t.api.keepOnTop === undefined) causes += 1;
+      if (grouped() || !t.api.keepOnTop([]).ok) causes += 1;
       else for (const { id } of created) onTop.add(id);
     }
   };
@@ -262,7 +262,7 @@ const run = async (seed: number): Promise<void> => {
         break;
       }
       await t.settle();
-      onTop = new Set(t.api.getKeepOnTopIds?.() ?? []); // released, or the query was the same
+      onTop = new Set(t.api.getKeepOnTopIds()); // released, or the query was the same
       t.requests.length = 0;
       causes = 0;
     } else if (kind === 18) {
@@ -287,7 +287,7 @@ const run = async (seed: number): Promise<void> => {
     expect(new Set(shown).size, said).toBe(shown.length);
     if (!grouped()) {
       const gone = new Set([...onTop].filter((each) => !t.server.rows.some((r) => r.id === each)));
-      const top = t.api.getKeepOnTopIds?.() ?? [];
+      const top = t.api.getKeepOnTopIds();
       const isDeferred = t.api.getSnapshot().live?.mode === "defer";
       for (const each of onTop) {
         if (gone.has(each)) {

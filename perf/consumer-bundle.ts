@@ -39,6 +39,8 @@
  *                  that it adds)
  *   o-*            p with one of the optional parts that a page may add (PF-BUNDLE-OPT-IN)
  *   u-everything   s with all of those and all of @bmesh/editing (report only: the owner is told, r9)
+ *   v-server-grid  one list of columns and an adapter of the app: no rows in memory (report only)
+ *   v-local-rows   the same grid with `useLocalRows`: the difference is what local rows cost (report only)
  *   d-canary       `import { useGridApi } from "@bmesh/react"` alone, core bundled in (report only: it can
  *                  never be smaller than createGrid)
  *   e-canary-react the same import with `@bmesh/core` external (PF-BUNDLE-CANARY: React tree-shaking)
@@ -236,6 +238,21 @@ const Lines = () => {
   return createElement(BMesh, { api, overlay: createElement(RowEditing, { session }) });
 };`;
 
+/** One list of columns for a grid; `adapter` is an expression in its component. */
+const oneListGrid = (adapter: string, imports = ""): string => `
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { BMesh, defineColumns, useGridApi } from "@bmesh/react";
+${imports}
+const columns = defineColumns([{ field: "id", type: "string" }, { field: "name", type: "string" }]);
+const getRowId = (row) => row.id;
+const App = ({ source }) => {
+  const adapter = ${adapter};
+  return createElement(BMesh, { api: useGridApi({ adapter, columns, getRowId }) });
+};
+createRoot(document.getElementById("app")).render(createElement(App, { source: globalThis.__source }));
+`;
+
 /** The scenarios of `@bmesh/editing`; what they cost is their size less `a-typical`. */
 export const EDITING_SCENARIOS = [
   "u-editing-cells",
@@ -315,6 +332,11 @@ globalThis.__editing = [editing, editingParts];`,
         .join(", "),
       props: COLUMN_PROPS,
     },
+  ),
+  "v-server-grid": oneListGrid("source"),
+  "v-local-rows": oneListGrid(
+    "useLocalRows({ rows: source, columns, getRowId })",
+    `import { useLocalRows } from "@bmesh/react";`,
   ),
   "d-canary": `
 import { useGridApi } from "@bmesh/react";

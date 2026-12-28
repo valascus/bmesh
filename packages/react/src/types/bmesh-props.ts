@@ -156,6 +156,7 @@ export interface GroupRowRenderContext<TRow, TMeta = unknown> {
   readonly level: number;
   /** The grouping column. */
   readonly column: NormalizedColumn<TRow>;
+  /** What the user sees. Of rows in memory the value of the first row; `path` has the key of the group. */
   readonly key: unknown;
   /** The key through the grouping column's formatting; "(empty)" for null, undefined, "" and NaN. */
   readonly label: string;
@@ -165,6 +166,8 @@ export interface GroupRowRenderContext<TRow, TMeta = unknown> {
   /** Adapter metadata, e.g. `ServerGroupMeta`. */
   readonly meta: TMeta | undefined;
   readonly expanded: boolean;
+  /** `false`: nothing can bring its rows, and it stays closed (`GroupRenderRow.whyClosed`). */
+  readonly canExpand: boolean;
   /** Load state of the children: "unloaded" while collapsed. */
   readonly status: GroupTreeNodeStatus;
   toggleExpanded(): void;
@@ -173,6 +176,9 @@ export interface GroupRowRenderContext<TRow, TMeta = unknown> {
   /** Spread on a custom toggle button to keep the keyboard and ARIA. */
   readonly toggleProps: {
     readonly "aria-expanded": boolean;
+    /** Only on a group that stays closed, with the reason in `title`. */
+    readonly "aria-disabled"?: true;
+    readonly title?: string;
     readonly "data-bmesh-group-toggle": "";
     readonly onClick: () => void;
     readonly tabIndex: -1;

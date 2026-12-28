@@ -127,10 +127,11 @@ export const SavedViewsExample = () => {
     querySurface: querySurface(),
     viewState: viewState({ initial: onScreen.load }),
   });
-  const { viewState: view, reset } = useViewState(api);
+  const { viewState: shownView, reset } = useViewState(api);
+  const view = shownView!; // the grid has the `viewState` option
   usePersistedViewState(onScreen, view);
   useEffect(
-    () => api.events.viewApplied?.subscribe((applied) => setMessage(describeResult(applied))),
+    () => api.events.viewApplied.subscribe((applied) => setMessage(describeResult(applied))),
     [api],
   );
   const total = useGridSelector(api, (s) => s.totalCount);
@@ -139,7 +140,7 @@ export const SavedViewsExample = () => {
   // The baseline is what the grid made of the saved view, not the saved view itself.
   const baseline = decodeViewState(book.current?.applied);
   const isDirty = diffViewState(
-    baseline.ok ? baseline.value.state : api.getDefaultViewState(),
+    baseline.ok ? baseline.value.state : api.getDefaultViewState()!,
     view,
   ).length;
 

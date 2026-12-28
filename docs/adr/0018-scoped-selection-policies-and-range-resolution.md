@@ -75,3 +75,5 @@ A range is fixed **when the gesture is made**: the rows on display between its e
 ## Note, 2026-12-28
 
 The reserved capability `selectionSearchAndParams` is removed: nothing read it. It can come back with the code that sends a search or params.
+
+A ticked group is refused when no filter finds exactly its rows (ADR-0017). A saved selection with such a group keeps only its ticked ids: without the one group, a select-all would stand for more rows than the user chose.

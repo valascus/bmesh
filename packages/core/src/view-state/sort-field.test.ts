@@ -47,7 +47,7 @@ describe("T-CP-36 what can be sorted", () => {
     await h.settle();
     const [first] = h.grid.getLoadedRows();
     expect(first!.amount).toBe(110);
-    const view = h.grid.getViewState();
+    const view = h.grid.getViewState()!;
     expect(view.sort).toEqual([{ columnId: "tens", direction: "asc" }]);
     h.grid.setSort();
     expect(applied(h, view).dropped).toEqual([]);
@@ -60,7 +60,7 @@ describe("T-CP-36 what can be sorted", () => {
     applied(h, changed(h, { sort: [{ columnId: "server", direction: "desc" }] }));
     const state = h.grid.getState();
     expect(state.sort).toEqual([{ field: "amount_total", direction: "desc" }]);
-    expect(h.grid.getViewState().sort).toEqual([{ columnId: "server", direction: "desc" }]);
+    expect(h.grid.getViewState()!.sort).toEqual([{ columnId: "server", direction: "desc" }]);
     h.grid.setSort();
     expect(h.grid.applyState(state).ok).toBe(true);
     expect(h.grid.getState().sort).toEqual(state.sort);

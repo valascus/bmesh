@@ -190,7 +190,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       totals: snapshot.totals,
       live: snapshot.live ?? NOT_DEFERRED,
       drafts: snapshot.drafts ?? NO_DRAFTS,
-      keepOnTopIds: api.getKeepOnTopIds?.() ?? NO_IDS,
+      keepOnTopIds: api.getKeepOnTopIds(),
       get windowRowIds() {
         readsWindow = true;
         return getStructure().windowRowIds;

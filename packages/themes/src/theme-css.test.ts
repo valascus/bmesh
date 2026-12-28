@@ -10,7 +10,8 @@ const declarationsFor = (css: string, selector: string): Map<string, string> => 
   const declarations = new Map<string, string>();
   const root = postcss.parse(css);
   root.walkRules((rule) => {
-    if (rule.selector.replace(/\r\n/g, "\n") !== selector) return;
+    // A selector list is indented inside `@layer`.
+    if (rule.selector.replace(/\r?\n\s*/g, "\n") !== selector) return;
     rule.walkDecls((decl: Declaration) => {
       declarations.set(decl.prop, decl.value);
     });
@@ -56,6 +57,7 @@ describe("@bmesh/themes baseline CSS", () => {
     const files = [
       "../../react/src/styles.css",
       "tokens.css",
+      "rules.css",
       "light.css",
       "dark.css",
       "finance.css",
@@ -73,10 +75,8 @@ describe("@bmesh/themes baseline CSS", () => {
   });
 
   it("does not duplicate reusable baseline rules in color theme files", () => {
-    const lightCss = readThemeCss("light.css");
-    const darkCss = readThemeCss("dark.css");
-
-    for (const css of [lightCss, darkCss]) {
+    for (const file of ["rules.css", "light.css", "dark.css"]) {
+      const css = readThemeCss(file);
       expect(css).not.toContain(".bmesh-header-cell-label");
       expect(css).not.toContain("padding-block: var(--bmesh-row-padding-block)");
       expect(css).not.toContain("min-block-size: var(--bmesh-row-height)");
@@ -94,14 +94,15 @@ describe("@bmesh/themes baseline CSS", () => {
     }
   });
 
-  it("defines up/down flash colors and a reduced-motion guard in each theme scope", () => {
+  it("defines up/down flash colors and a reduced-motion guard once, for every theme", () => {
+    const css = readThemeCss("rules.css");
+    expect(css).toContain('[data-bmesh-cell-flash="up"]');
+    expect(css).toContain('[data-bmesh-cell-flash="down"]');
+    expect(css).toContain('[data-bmesh-cell-flash="neutral"]');
+    expect(css).toContain("@keyframes");
+    expect(css).toContain("prefers-reduced-motion");
     for (const file of ["light.css", "dark.css"]) {
-      const css = readThemeCss(file);
-      expect(css).toContain('[data-bmesh-cell-flash="up"]');
-      expect(css).toContain('[data-bmesh-cell-flash="down"]');
-      expect(css).toContain('[data-bmesh-cell-flash="neutral"]');
-      expect(css).toContain("@keyframes");
-      expect(css).toContain("prefers-reduced-motion");
+      expect(readThemeCss(file)).toContain('@import "./rules.css";');
     }
   });
 
@@ -129,43 +130,34 @@ describe("@bmesh/themes baseline CSS", () => {
     }
   });
 
-  it("applies banded (zebra) striping to odd data rows via a row-parity hook in each theme", () => {
-    for (const file of ["light.css", "dark.css"]) {
-      const css = readThemeCss(file);
-      // Striping must key off a parity attribute (rows are virtualized + absolutely positioned,
-      // so :nth-child cannot drive it).
-      expect(css).toContain('data-bmesh-row-parity="odd"');
-      expect(css).toContain("var(--bmesh-row-stripe-bg)");
-    }
+  it("applies banded (zebra) striping to odd data rows via a row-parity hook", () => {
+    // Striping must key off a parity attribute (rows are virtualized + absolutely positioned,
+    // so :nth-child cannot drive it).
+    const css = readThemeCss("rules.css");
+    expect(css).toContain('data-bmesh-row-parity="odd"');
+    expect(css).toContain("var(--bmesh-row-stripe-bg)");
   });
 
   it("keeps selected/hover row backgrounds at higher specificity than the zebra stripe", () => {
     // The zebra rule uses zero-specificity :where(); selected/hover use non-:where() class
     // selectors so they always win over the stripe.
-    for (const file of ["light.css", "dark.css"]) {
-      const css = readThemeCss(file);
-      const theme = file === "light.css" ? "light" : "dark";
-      expect(css).toContain(`[data-bmesh-theme="${theme}"] .bmesh-row-selected`);
-      expect(css).toContain(`[data-bmesh-theme="${theme}"] .bmesh-row:hover`);
-    }
+    const css = readThemeCss("rules.css");
+    expect(css).toContain("[data-bmesh-theme] .bmesh-row-selected");
+    expect(css).toContain("[data-bmesh-theme] .bmesh-row:hover");
   });
 
-  it("applies a vertical column divider to cells and header cells in each theme", () => {
-    for (const file of ["light.css", "dark.css"]) {
-      const css = readThemeCss(file);
-      expect(css).toContain("border-inline-end");
-      expect(css).toContain("var(--bmesh-column-divider-color)");
-    }
+  it("applies a vertical column divider to cells and header cells", () => {
+    const css = readThemeCss("rules.css");
+    expect(css).toContain("border-inline-end");
+    expect(css).toContain("var(--bmesh-column-divider-color)");
   });
 
-  it("makes the selected-row background cover the full row in each theme", () => {
+  it("makes the selected-row background cover the full row", () => {
     // The selected row paints over the parity stripe and reads as one band; the visual fix
     // ensures the selected background also covers pinned rows.
-    for (const file of ["light.css", "dark.css"]) {
-      const css = readThemeCss(file);
-      expect(css).toContain(".bmesh-row-selected");
-      // Selected styling must also reach pinned rows so the band is consistent across panes.
-      expect(css).toContain(".bmesh-pinned-row.bmesh-row-selected");
-    }
+    const css = readThemeCss("rules.css");
+    expect(css).toContain(".bmesh-row-selected");
+    // Selected styling must also reach pinned rows so the band is consistent across panes.
+    expect(css).toContain(".bmesh-pinned-row.bmesh-row-selected");
   });
 });

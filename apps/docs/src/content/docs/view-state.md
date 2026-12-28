@@ -43,9 +43,11 @@ The grid opens with it when there is no `initial`, `resetViewState()` goes back 
 `useViewState` compares with it. The columns of the default view are as their definitions say: `hidden`,
 `width`, `pinned` and the order. Use it instead of a sort in `initialState`, not with one.
 
-Without the option (its type is `ViewStateModel`) `getViewState`, `getDefaultViewState`,
-`subscribeViewState` and `useViewState` throw a `GridConfigError`, and `applyViewState` and
-`resetViewState` return an error. An empty view would be worse: the app could save it over a real one.
+Without the option (its type is `ViewStateModel`) `getViewState` and `getDefaultViewState` give
+`undefined`, `useViewState` gives `undefined` for `viewState` and `defaultViewState`, and
+`applyViewState` and `resetViewState` return an error. Not an empty view: the app could save it over a
+real one. The readers are typed `ViewState | undefined`, so a grid with the option writes
+`api.getViewState()!`.
 
 ## ViewState
 
@@ -174,10 +176,10 @@ if (!result.ok) toast(result.error.message);
 else if (result.value.dropped.some((d) => d.widensResult))
   toast("You see more rows than this view had.");
 
-const off = api.events.viewApplied?.subscribe(({ applied, dropped, ignored }) => {});
+const off = api.events.viewApplied.subscribe(({ applied, dropped, ignored }) => {});
 ```
 
-`events.viewApplied` exists only with the `viewState` option.
+`events.viewApplied` fires only with the `viewState` option.
 
 ### Is the view changed?
 

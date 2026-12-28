@@ -4,6 +4,7 @@
  * cache. Nothing here touches the adapter's rows, so column-only changes never cause a fetch
  * (T-FD-01, T-FD-03, T-FD-12).
  */
+import { definedProps } from "../grid/internal/defined-props";
 import { changedFields, sameItems } from "../grid/internal/equality";
 import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
 import { getColumnValue, type ColumnDef } from "../columns/column-def";
@@ -22,11 +23,12 @@ import {
 } from "../grid/default-format-value";
 import type { ColumnsChangeOrigin } from "../grid/events";
 import type { GridSnapshot } from "../grid/grid-snapshot";
-import type { GridState } from "../grid/grid-state";
+import type { GridState, InitialGridState } from "../grid/grid-state";
 import type { ColumnValues, GridContext } from "../grid/internal/seams";
 import type { SubscriptionsStore } from "../grid/subscriptions";
 import type { BMeshMessages } from "../i18n/messages";
 import { sortFieldOf } from "../query/check-query";
+import { warnIgnored } from "./warn-ignored";
 import { warnOtherZone } from "./warn-other-zone";
 
 type ColumnsState<TRow> = GridState<TRow>["columns"];
@@ -57,8 +59,8 @@ export interface ColumnValuesDeps<TRow> {
   readonly ctx: GridContext<TRow>;
   /** The overlays given at creation (replaced by `setColumnOverlays`). */
   readonly overlays: readonly ColumnOverlay<TRow>[];
-  /** Restored state: only its `columns` slice is read here. */
-  readonly initialState?: Pick<GridState<TRow>, "columns"> | undefined;
+  /** Restored state, or a part of one: only its `columns` slice is read here. */
+  readonly initialState?: Pick<InitialGridState<TRow>, "columns"> | undefined;
   readonly locale: string;
   readonly messages: BMeshMessages;
   /** Epoch ms: the clock of the formats. */
@@ -88,12 +90,13 @@ export interface ColumnValuesModule<TRow> extends ColumnValues<TRow> {
   ): AdapterResult<void>;
   /** The columns state as somebody chose it last; other columns can add to it what they hide. */
   chosenState(): ColumnsState<TRow>;
-  /** Normalise `schema` against the current overlays without committing anything. */
+  /** Normalise `schema` against the current overlays, or these, without committing anything. */
   normalizeFor(
     schema: readonly ColumnDef<TRow>[],
+    overlays?: readonly ColumnOverlay<TRow>[],
   ): AdapterResult<readonly NormalizedColumn<TRow>[]>;
-  /** Commit columns produced by `normalizeFor` (adapter swap). */
-  commit(next: readonly NormalizedColumn<TRow>[]): void;
+  /** Commit columns produced by `normalizeFor`, with the overlays that it got (adapter swap). */
+  commit(next: readonly NormalizedColumn<TRow>[], overlays?: readonly ColumnOverlay<TRow>[]): void;
 }
 
 declare const process: { readonly env: Record<string, string | undefined> };
@@ -112,18 +115,25 @@ export const createColumnValues = <TRow>(
   });
   if (!initial.ok) return initial;
   let normalized = initial.value;
-  const saidZones = new Set<string>();
-  const checkZones = (): void => {
+  const said = new Set<string>();
+  const checkColumns = (): void => {
     if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-      warnOtherZone(normalized, saidZones);
+      warnOtherZone(normalized, said);
+      warnIgnored(normalized, said);
     }
   };
-  checkZones();
+  checkColumns();
   /** O(1) column lookup for the per-cell paths (getCellValue/getFormattedCellValue). */
   let normalizedById = indexColumns(normalized);
 
+  const given = deps.initialState?.columns;
   let columnsState: ColumnsState<TRow> = withHiddenDefaults(
-    deps.initialState?.columns ?? defaultColumnsState(normalized),
+    // What a part of a state does not say is as the columns are defined.
+    {
+      ...defaultColumnsState(normalized),
+      ...(given && { order: [], hidden: [] }),
+      ...definedProps({ ...given }),
+    },
     normalized,
   );
   /** The last state that somebody chose: `columnsState` without what new columns added to it. */
@@ -219,11 +229,15 @@ export const createColumnValues = <TRow>(
   ): AdapterResult<readonly NormalizedColumn<TRow>[]> =>
     normalizeColumns<TRow>({ schema, overlays: withOverlays });
 
-  const commit = (next: readonly NormalizedColumn<TRow>[]): void => {
+  const commit = (
+    next: readonly NormalizedColumn<TRow>[],
+    withOverlays: readonly ColumnOverlay<TRow>[] = overlays,
+  ): void => {
+    overlays = withOverlays;
     columnsState = stateFor(next);
     normalized = next;
     normalizedById = indexColumns(next);
-    checkZones();
+    checkColumns();
   };
 
   const value = (row: TRow, columnId: string): unknown => {
@@ -268,8 +282,7 @@ export const createColumnValues = <TRow>(
         if (guard) return guard;
         const result = normalizeFor(ctx.schema(), newOverlays);
         if (!result.ok) return result;
-        commit(result.value);
-        overlays = newOverlays;
+        commit(result.value, newOverlays);
         rerenderColumnLayout();
         return ok(undefined);
       },

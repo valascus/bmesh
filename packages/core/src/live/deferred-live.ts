@@ -993,16 +993,20 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     for (const earlier of timed) {
       if (earlier.className === className) for (const rowId of rowIds) earlier.rowIds.delete(rowId);
     }
-    base.highlight(rowIds, className);
-    if (o?.ttlMs === undefined) return;
+    const result = base.highlight(rowIds, className);
+    if (!result.ok || o?.ttlMs === undefined) return result;
     const own: Timed = { className, rowIds: new Set(rowIds) };
     timed.add(own);
     tasks.after(o.ttlMs, () => endHighlight(own));
+    return result;
   };
 
   const liveApi: LiveApi = {
     applyPending,
-    markStale: () => readAgain("marked"),
+    markStale: () => {
+      readAgain("marked");
+      return ok(undefined);
+    },
     setLiveMode(next, byOption = false) {
       const refused = refusal(byOption);
       if (next === mode) return ok(undefined);
@@ -1120,6 +1124,10 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       const { invalidate, refresh, retry } = api;
       Object.assign(api, liveApi, {
         highlight,
+        markStale: () =>
+          api.status === "destroyed"
+            ? err(gridError("lifecycle", "Grid has been destroyed."))
+            : liveApi.markStale(),
         refresh(o) {
           rereads();
           return refresh(o);

@@ -525,7 +525,7 @@ describe("CellEditing", () => {
     act(() => h.session.park());
     open("r0", "amount");
     fireEvent.input(input(), { target: { value: "5" } });
-    const view = h.api.getViewState();
+    const view = h.api.getViewState()!;
     const apply = async (next: object): Promise<void> => {
       act(() => void expect(h.api.applyViewState({ ...view, ...next }).ok).toBe(true));
       await h.settled();

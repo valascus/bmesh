@@ -395,8 +395,9 @@ tells its own cell and nothing else. `setText` takes typed text and `setValue` a
 
 ### Rows on top
 
-`keepOnTop()` of `@bmesh/core` is a grid option of its own (`KeepOnTopModel`); it adds the methods of
-`KeepOnTopApi`:
+`keepOnTop()` of `@bmesh/core` is a grid option of its own (`KeepOnTopModel`); with it the methods of
+`KeepOnTopApi` work. Without it `keepOnTop` and `releaseKeepOnTop` return an error and
+`getKeepOnTopIds` is empty:
 
 ```ts
 const grid = createGrid({ adapter, getRowId, keepOnTop: keepOnTop() });

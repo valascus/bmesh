@@ -10,7 +10,7 @@
  * The boxes take no pointer events (styles.css): a click on one is a click on its cell, which keeps the
  * DOM focus on the cell, where the keys of the grid are. A screen reader clicks the box itself.
  */
-import { useCallback } from "react";
+import { useCallback, type ReactElement } from "react";
 import {
   canSelectAllMatching,
   canSelectGroups,
@@ -141,12 +141,14 @@ const attachCheckboxes = <TRow,>(
     const box = boxIn(slot);
     if (row?.kind !== "group" || !box || (!isChanged && slots.get(slot) === row)) return;
     slots.set(slot, row);
-    const { path, rowCount } = row.group;
-    const key = encodePathKey(path.map((p) => ({ field: String(p.field), value: p.key })));
-    show(box, triState(api.getSelection(), key));
+    const { rowCount } = row.group;
+    const path = row.group.path.map((p) => ({ field: String(p.field), value: p.key }));
+    show(box, triState(api.getSelection(), encodePathKey(path)));
     // Not `disabled`: it says why (§8.4.4b). A click does nothing then: `toggleGroupSelection` refuses it.
-    setAttr(box, "aria-disabled", reason && "true");
-    setAttr(box, "title", reason);
+    const why =
+      reason ?? (canSelectGroups(api, path).ok ? undefined : text("bmesh.selection.noGroup"));
+    setAttr(box, "aria-disabled", why && "true");
+    setAttr(box, "title", why);
     const label = slot.getAttribute(SLOT)!;
     const count = rowCount as number | null;
     box.setAttribute(
@@ -389,16 +391,25 @@ const renderBare = <TRow,>(props: HeaderProps<TRow>) => (
   <SelectionHeader {...props} hasBox={false} />
 );
 
+/** An overlay for a grid of any row, so that the rows are inferred from what stands beside it. */
+interface SelectionColumn {
+  id: string;
+  type: "selection";
+  width: number;
+  pinned: "start" | "end";
+  renderHeader: <TRow>(props: HeaderProps<TRow>) => ReactElement;
+}
+
 /**
  * A column of checkboxes, for the `columns` of `useGridApi`: `columns: [selectionColumn(), ...]`. It
  * needs the header of the grid (`<BMesh>`, or `<BMesh.Header>` among the parts). Group rows get a
  * checkbox too. The names come from the messages and `interaction.rowName`.
  */
-export const selectionColumn = <TRow,>({
+export const selectionColumn = <_TRow = unknown,>({
   header = "checkbox",
   width = 40,
   pin = "start",
-}: SelectionColumnOptions = {}): ReactColumnOverlay<TRow> => ({
+}: SelectionColumnOptions = {}): SelectionColumn => ({
   id: SELECTION_COLUMN_ID,
   type: "selection",
   width,

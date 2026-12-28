@@ -3,8 +3,8 @@
  * grid without the option bundles only this file.
  */
 import type { GridApi } from "../grid/grid-api";
-import { GridConfigError } from "../grid/grid-config-error";
-import { missingOption, refuses } from "../grid/internal/missing-option";
+import type { GridContext } from "../grid/internal/seams";
+import { refuses, warnsMissing } from "../grid/internal/missing-option";
 import type { ViewStateControllerDeps } from "./view-state-controller";
 
 export type ViewStateApi<TRow> = Pick<
@@ -26,17 +26,23 @@ export interface ViewStateModel {
   open<TRow>(api: ViewStateApi<TRow>): void;
 }
 
-/** Not an empty view: the app could save that over a real one. */
-const fail = (): never => {
-  throw new GridConfigError(missingOption("viewState"));
-};
-const refuse = /* @__PURE__ */ refuses("viewState");
+const refused = /* @__PURE__ */ refuses("viewState");
 
 /** The methods of a grid without the option, in production too. */
-export const noViewStateApi: ViewStateApi<unknown> = {
-  applyViewState: refuse,
-  resetViewState: refuse,
-  getViewState: fail,
-  getDefaultViewState: fail,
-  subscribeViewState: fail,
+export const noViewStateApi = (
+  ctx: Pick<GridContext<unknown>, "diagnostics">,
+): ViewStateApi<unknown> => {
+  // Not an empty view: the app could save that over a real one.
+  const say = warnsMissing(ctx, "viewState");
+  const nothing = (): undefined => void say();
+  return {
+    applyViewState: refused,
+    resetViewState: refused,
+    getViewState: nothing,
+    getDefaultViewState: nothing,
+    subscribeViewState: () => {
+      say();
+      return () => {};
+    },
+  };
 };

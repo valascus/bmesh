@@ -23,13 +23,23 @@ import type {
   SearchSpec,
   SortClause,
 } from "../adapter/query";
-import type { ColumnDef } from "../columns/column-def";
+import {
+  isFieldBackedColumn,
+  type ColumnDef,
+  type FieldBackedColumnDef,
+} from "../columns/column-def";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import { rowTest } from "../filtering/evaluate-filter";
 import type { SelectionFilter, SelectionSummary } from "../adapter/selection-filter";
 import { aggregateRows } from "../grouping/aggregate";
 import { aggregateByDimension } from "../grouping/aggregate-by-dimension";
-import { groupKeyId, groupRows, type GroupChildren, type GroupRow } from "../grouping/group-rows";
+import {
+  groupColumnOf,
+  groupKeyId,
+  groupRows,
+  type GroupChildren,
+  type GroupRow,
+} from "../grouping/group-rows";
 import type { Patch, PatchObserver } from "../live/patch";
 import { decodeCursor, encodeCursor, type CursorPayload } from "./cursor";
 import { structuralSteps } from "../live/structural-steps";
@@ -38,6 +48,7 @@ import { exportCsv } from "./export-csv";
 import { fitClauses, partMisfit, type QueryMisfit } from "../query/check-query";
 import { queryKeyOf } from "../query/canonical-key";
 import type { ColumnComputer, RowSource } from "./compute-columns";
+import { groupKeyReader } from "../values/read-value";
 import {
   createColumnValuesModel,
   createSearchPredicate,
@@ -143,7 +154,8 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   #dataVersion = 0;
   /** Most recently used first. */
   #materializeCache: MaterializedCacheEntry<TRow>[] = [];
-  #observers = new Set<PatchObserver<TRow>>();
+  /** @internal The grids that listen. */
+  protected readonly _observers = new Set<PatchObserver<TRow>>();
   readonly #getRowId: (row: TRow) => string;
   readonly #pinnedTop: readonly TRow[];
   readonly #pinnedBottom: readonly TRow[];
@@ -151,6 +163,8 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   readonly #inlineGroupChildren: boolean;
   /** Resolved value roles per column (master plan §7.15, D-24). */
   readonly #values: ColumnValuesModel<TRow>;
+  /** Computed columns that a grid asked for, by field: only a query has them. */
+  readonly #computed = new Map<string, FieldBackedColumnDef<TRow>>();
 
   constructor(options: InMemoryAdapterOptions<TRow>) {
     this.columns = [...options.columns];
@@ -251,7 +265,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
    * large group, or many groups, filters and groups the rows once.
    */
   async getGroupChildren(
-    req: GroupChildrenRequest<TRow>,
+    req: GroupChildrenRequest<TRow, Range>,
   ): Promise<AdapterResult<GetRowsResponse<TRow>>> {
     const { path, range, signal } = req;
     const query: Query<TRow> = { ...req.query, range };
@@ -267,11 +281,13 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       kind: "groups",
       groups: materialized.value.groupedRows,
     };
-    for (const part of path) {
-      const id = groupKeyId(part.key);
+    for (const [level, part] of path.entries()) {
+      const id = groupKeyId(this.normaliseGroupKey(part.field, part.key));
       const group: GroupRow<TRow> | undefined =
         children.kind === "groups"
-          ? children.groups.find((g) => g.field === part.field && groupKeyId(g.key) === id)
+          ? children.groups.find(
+              (g) => g.field === part.field && groupKeyId(g.path[level]!.key) === id,
+            )
           : undefined;
       // The group emptied since the caller saw it: it has no children any more.
       children = group?.children ?? { kind: "rows", rows: [] };
@@ -298,6 +314,18 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     });
   }
 
+  /**
+   * The key of the group that a row is in: the value that a filter on the field compares, in one form for
+   * all that are equal to it. Without a row, of a value that a filter would compare.
+   */
+  normaliseGroupKey(field: string, value: unknown, row?: TRow): unknown {
+    const column = this.#computed.get(field) ?? groupColumnOf(this.columns, field);
+    if (!column) return value;
+    return groupKeyReader(column)(
+      row !== undefined && column.filterValue ? column.filterValue(row) : value,
+    );
+  }
+
   /** Group rows are shared with the cached view: consumers get copies. */
   #groupForResponse(group: GroupRow<TRow>): GroupRow<TRow> {
     if (this.#inlineGroupChildren) return { ...group };
@@ -306,9 +334,9 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   }
 
   subscribe(observer: PatchObserver<TRow>): () => void {
-    this.#observers.add(observer);
+    this._observers.add(observer);
     return () => {
-      this.#observers.delete(observer);
+      this._observers.delete(observer);
     };
   }
 
@@ -327,7 +355,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     const rowsOf = last && isGrouped ? { ...last, groupBy: [], aggregations: [] } : last;
     const query =
       rowsOf && this.#computer
-        ? this.#computer.live(this.#values, rowsOf, this.#observers.size > 1)
+        ? this.#computer.live(this.#values, rowsOf, this._observers.size > 1)
         : rowsOf;
     // A cursor of a list of groups cannot follow a row to another group. A grid that got an error for its
     // rows has none that steps could start from.
@@ -348,14 +376,19 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     // went or moved. Whether new values change its groups is for the grid to say (ADR-0003).
     if (!steps || (isGrouped && steps.length > 0)) {
       this.#newView();
-      for (const observer of this.#observers) observer.onInvalidate?.();
+      for (const observer of this._observers) observer.onInvalidate?.();
       return [];
     }
     // Also so that they fit in the arguments of a call.
     if (this.#view.steps.length + steps.length > MAX_STEPS) this.#newView();
     else this.#view.steps.push(...steps);
     const { columns, rows } = this.#sourceOf(query);
-    const patches = [...changedCells(previousById, nextById, columns), ...steps];
+    const patches = [
+      ...changedCells(previousById, nextById, columns, (field, row) =>
+        groupKeyId(this.normaliseGroupKey(field, undefined, row)),
+      ),
+      ...steps,
+    ];
     const id = this.#getRowId;
     // Rows that changed and that this view does not show, or that have another place in it: an empty
     // push says so, for a grid that shows another view.
@@ -366,7 +399,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
           const was = before[i]!;
           return row === was || (previousById.has(id(row)) && id(row) === id(was));
         }));
-    for (const observer of this.#observers) {
+    for (const observer of this._observers) {
       if (patches.length > 0) observer.onPatches?.(patches, last);
       if (!isTold) observer.onPatches?.([], last);
     }
@@ -514,7 +547,12 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   /** The rows and columns a query reads: the adapter's own, plus its computed columns. */
   #sourceOf(query: Query<TRow> | undefined): RowSource<TRow> {
     const own = { rows: this.#rows, columns: this.columns, values: this.#values };
-    return this.#computer?.source(own, query?.computedColumns ?? []) ?? own;
+    const source = this.#computer?.source(own, query?.computedColumns ?? []) ?? own;
+    for (const { id } of query?.computedColumns ?? []) {
+      const column = source.columns.find((other) => other.id === id);
+      if (column && isFieldBackedColumn(column)) this.#computed.set(column.field, column);
+    }
+    return source;
   }
 
   #materialize(query: Query<TRow>): AdapterResult<MaterializedRows<TRow>> {
@@ -692,7 +730,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       if (place === undefined) {
         // Rows would be skipped or come twice: the grid starts again, and nobody waits for this page.
         const restarts = cursor !== undefined && isView;
-        if (restarts) for (const o of this.#observers) o.onInvalidate?.();
+        if (restarts) for (const o of this._observers) o.onInvalidate?.();
         return err(gridError(restarts ? "aborted" : "adapter", "Malformed or outdated cursor."));
       }
       position = place;

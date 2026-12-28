@@ -175,11 +175,12 @@ export interface ChildRowsModel {
 /** @internal The methods of a grid without the option: those that return no result warn in development. */
 export const noChildRowsApi = (ctx: Pick<GridContext<unknown>, "diagnostics">): ChildRowsApi => {
   const refused = refuses("childRows");
+  const say = warnsMissing(ctx, "childRows");
   return {
     toggleChildren: refused,
     retryChildren: refused,
     invalidateRow: refused,
-    getChildRowsState: warnsMissing(ctx, "childRows"),
+    getChildRowsState: () => void say(),
     _childRowCount: () => undefined,
   };
 };

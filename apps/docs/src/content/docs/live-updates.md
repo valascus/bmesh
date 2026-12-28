@@ -173,6 +173,7 @@ Whether a grid has the option is decided when it is created.
 ## Highlight rows for a time
 
 With the `live` option, `api.highlight(ids, "my-class", { ttlMs: 3000 })` takes the class off again.
+Without it the rows get the class and keep it, and the result is an error that says so.
 
 ## Listen to one row
 

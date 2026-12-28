@@ -1146,6 +1146,8 @@ export const soak = async (
         readonly loose: boolean;
         readonly silent: boolean;
         readonly news: number;
+        /** Rows that the grid had not heard of at the gesture. */
+        readonly unheard: ReadonlySet<string>;
         readonly from: string | undefined;
         readonly rows: ReadonlyMap<string, Item>;
       }
@@ -1197,6 +1199,8 @@ export const soak = async (
   const viewKey = (): string =>
     JSON.stringify([grid.getEffectiveFilter(), grid.getState().sort, grid.getState().groupBy]);
   /** `least`: the patch is on its way for at least so long. */
+  /** Rows that the server has and that no grid can know yet: the word of them is on its way. */
+  const unheard = new Set<string>();
   const tell = (patches: readonly LivePatch<Item>[], least = 0): void => {
     const from = server;
     if (
@@ -1211,8 +1215,11 @@ export const soak = async (
     const madeIn = viewKey();
     lastArrival = Math.max(lastArrival, clock.t + least + int(300));
     onTheWay += 1;
+    const came = patches.flatMap((p) => (p.kind === "row-insert" ? [p.rowId] : []));
+    for (const id of came) unheard.add(id);
     clock.scheduleAfter(lastArrival - clock.t, () => {
       onTheWay -= 1;
+      for (const id of came) unheard.delete(id);
       news += 1;
       const positions = patches.some((p) => p.kind !== "cell-update" && p.kind !== "row-update");
       // An answer may have counted the change already, and nothing in the patch tells: for a row that
@@ -1601,6 +1608,7 @@ export const soak = async (
         loose,
         silent,
         news,
+        unheard: new Set(unheard),
         from: anchored?.id === from && anchored.query === queryText() ? from : undefined,
         rows: new Map(server.rows.map((row) => [row.id, row])),
       };
@@ -1990,7 +1998,7 @@ export const soak = async (
       for (const o of server.observers) o.onInvalidate?.("changed");
       if (!heard()) silent = true;
     },
-    markStale: () => grid.markStale("soak"),
+    markStale: () => void grid.markStale("soak"),
     /** A patch waits for a row whose value changes again before the user scrolls to it. */
     async overtaken() {
       const ahead = topRow() + 20 + int(40);
@@ -2115,7 +2123,10 @@ export const soak = async (
           : result.capped
             ? want.slice(0, Math.max(-1, ...got.map((id) => want.indexOf(id))) + 1)
             : want;
-      const missed = nearest.filter((id) => !got.includes(id) && (told ? !gone(id) : !changed(id)));
+      // A row that the grid hears of after the gesture is not one that the user covered.
+      const missed = nearest.filter(
+        (id) => !got.includes(id) && !was.unheard.has(id) && (told ? !gone(id) : !changed(id)),
+      );
       if (missed.length > 0) fail(`range to ${rowId} missed ${missed.join()}`);
     } else {
       const missed = [...was.shown].filter((id) => !got.includes(id) && !gone(id));

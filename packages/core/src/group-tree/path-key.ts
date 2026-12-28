@@ -125,6 +125,16 @@ export const decodePathKey = (key: PathKey): GroupPath => {
   return path;
 };
 
+/** Which group of its list a group row is: the last part of its path. Its own `key` is what the user sees. */
+export const ownKeyOf = (group: {
+  readonly field: unknown;
+  readonly key: unknown;
+  readonly path: readonly { readonly field: unknown; readonly key: unknown }[];
+}): unknown => {
+  const own = group.path.at(-1);
+  return own && own.field === group.field ? own.key : group.key;
+};
+
 /** The key of a group row. */
 export const pathKeyOf = (group: {
   readonly path: readonly { readonly field: unknown; readonly key: unknown }[];

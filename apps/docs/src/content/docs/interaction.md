@@ -163,9 +163,9 @@ The panel is app UI: close it when the row disappears, and return focus with
 
 ### A panel that follows the row
 
-Pass `openRow: trackOpenRow()` (an `OpenRowModel`) to `useGridApi` or `createGrid`. It adds
-`api.events.rowRemoved` (`RowRemovedEvent`), and keeps the row object of the panel up to date when the
-row is far outside of the loaded window. Without the option none of this is bundled, and a refresh says
+Pass `openRow: trackOpenRow()` (an `OpenRowModel`) to `useGridApi` or `createGrid`. With it
+`api.events.rowRemoved` (`RowRemovedEvent`) fires, and the row object of the panel is kept up to date when
+the row is far outside of the loaded window. Without the option none of this is bundled, and a refresh says
 nothing about a row that it did not read.
 
 ```tsx
@@ -185,7 +185,7 @@ const Panel = ({ api }: { api: GridApi<Row> }) => {
   );
   useEffect(
     () =>
-      api.events.rowRemoved?.subscribe(({ rowIds }) => {
+      api.events.rowRemoved.subscribe(({ rowIds }) => {
         const host = interactionOf(api);
         if (rowIds.includes(host.getOpenRow() ?? "")) host.setOpenRow(undefined);
       }),

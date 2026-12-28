@@ -2,7 +2,7 @@
  * What an adapter answers, and the rows that an app hands over, are checked before the grid uses
  * them: a row without an id of its own has a place that never loads.
  */
-import { encodePathKey } from "../group-tree/path-key";
+import { encodePathKey, ownKeyOf } from "../group-tree/path-key";
 import type { GroupChildren, GroupRow } from "../grouping/group-rows";
 
 /** What came instead, for a message. An object may have no text of its own: this never throws. */
@@ -45,7 +45,7 @@ export const listProblem = <TRow>(
         const inline = inlineItems(item.children, below[0]);
         const problem = inline && listProblem(inline, getRowId, below);
         if (problem) return problem;
-        id = item.path && encodePathKey([{ field, value: item.key }]);
+        id = item.path && encodePathKey([{ field, value: ownKeyOf(item) }]);
       }
       if (!id || typeof id !== "string") {
         return wrong(id, typeof id === "number" ? ", a number: use String(id)" : "");

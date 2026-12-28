@@ -21,7 +21,7 @@ import type { GetRowsResponse, GetRowsResult } from "../adapter/adapter";
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import { listProblem, textOf } from "../adapter/check-answer";
 import { err, gridError, invalid, type AdapterResult, type GridError } from "../adapter/errors";
-import type { Query, Range } from "../adapter/query";
+import type { OffsetRange, Query, Range } from "../adapter/query";
 import { trackedRequest } from "../diagnostics/diagnostics";
 import type { FetchOutcome, FetchReason } from "../diagnostics/fetch-reason";
 import type { GridSnapshot } from "../grid/grid-snapshot";
@@ -590,8 +590,15 @@ export const createFetchScheduler = <TRow>(
       const of = list ? list.start() : range;
       const ranged = { ...rowQuery, range: of };
       if (init.scope === "root") askedFor = ranged; // the query of a group is not the one of the view
-      return path && of.kind === "offset" && adapter.getGroupChildren
-        ? adapter.getGroupChildren({ query: ranged, path, range: of, signal: s, reason })
+      return path && adapter.getGroupChildren
+        ? // Its type says offsets; one with cursor pages gets a cursor.
+          adapter.getGroupChildren({
+            query: ranged,
+            path,
+            range: of as OffsetRange,
+            signal: s,
+            reason,
+          })
         : adapter.getRows(ranged, { signal: s, reason });
     };
     return track(init, send, signal, list ? list.finish : whole);

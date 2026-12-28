@@ -18,6 +18,7 @@ import { attachedEditSeamsOf } from "../editing/edit-seams";
 import type { ApiExtension, ExportDataOptions, GridApi, TextAmounts } from "../grid/grid-api";
 import { encodePathKey } from "../group-tree/path-key";
 import { defaultFormatValue } from "../grid/default-format-value";
+import { groupKeyIn } from "../selection/path-of-row";
 import { viewFacets } from "../query/view-facets";
 import { rowReader, type Described } from "../selection/row-reader";
 import { needsMaterialisation, toFilter } from "../selection/sel";
@@ -197,11 +198,11 @@ const readScope = async <TRow>(
         );
         all = sorted.map(({ row }) => row);
       }
-      const keyOf = (row: TRow, field: string): unknown => {
-        const value = (row as Record<string, unknown>)[field];
-        return adapter.normaliseGroupKey ? adapter.normaliseGroupKey(field, value) : value;
-      };
-      const ordered = await inGroupOrder(all, groupBy, keyOf, placeOf as never, breath);
+      const keyOf = (row: TRow, field: string): unknown => groupKeyIn(adapter, row, field);
+      // Groups of rows in memory are in the order of what they show; of a server only the keys are known.
+      const labelOf = (row: TRow, field: string, key: unknown): unknown =>
+        adapter.local ? (row as Record<string, unknown>)[field] : key;
+      const ordered = await inGroupOrder(all, groupBy, keyOf, labelOf, placeOf as never, breath);
       return ok({ rows: ordered, gone, readAt });
     } finally {
       run.end();

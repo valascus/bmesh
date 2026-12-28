@@ -14,6 +14,8 @@ import type { CellRendererProps, ReactColumnOverlay } from "../types/react-colum
 import { RowElementMapProvider } from "../intent/row-element-map";
 import { BodyRows } from "./body/body-rows";
 
+const NO_IDS: readonly string[] = [];
+
 interface Row {
   id: string;
   amount: number;
@@ -58,6 +60,7 @@ const makeSnapshot = (overrides: Partial<ReturnType<typeof makeSnapshotBase>> = 
 
 const makeApi = (overrides: Partial<GridApi<Row>> = {}): GridApi<Row> =>
   ({
+    getKeepOnTopIds: () => NO_IDS,
     subscribe: () => () => {},
     getSelectionCount: () => ({ value: 0, precision: "exact" as const }),
     getSnapshot: makeSnapshot,

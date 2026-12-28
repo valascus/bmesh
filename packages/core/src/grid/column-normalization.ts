@@ -2,11 +2,16 @@ import { isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
 import type { AdapterResult } from "../adapter/errors";
 import { invalid, ok } from "../adapter/errors";
 import type { ColumnOverlay, NormalizedColumn } from "./column-overlay";
+import { deepValueEquals } from "./state-codec";
 
 export interface NormalizeColumnsOptions<TRow> {
   schema: readonly ColumnDef<TRow>[];
   overlays: readonly ColumnOverlay<TRow>[];
 }
+
+/** What an overlay may only say again: another one would ask the adapter for what the column cannot do. */
+const REFUSED = ["field", "type", "filterOperators"] as const;
+type Facts = { readonly [K in (typeof REFUSED)[number]]?: unknown };
 
 /** @internal For the checks of `columnErrors` in `@bmesh/editing`. */
 export const normalizeColumns = <TRow>(
@@ -37,18 +42,8 @@ export const normalizeColumns = <TRow>(
 
   // 3. Classify overlays.
   for (const ov of overlays) {
-    if (schemaIds.has(ov.id)) {
-      // Overlay matches a schema column.
-      if ((ov as { field?: unknown }).field !== undefined) {
-        return invalid(`Overlay "${ov.id}" cannot redeclare field; field belongs to schema.`);
-      }
-      if (ov.type !== undefined) {
-        return invalid(`Overlay "${ov.id}" cannot override schema type.`);
-      }
-      if ((ov as { filterOperators?: unknown }).filterOperators !== undefined) {
-        return invalid(`Overlay "${ov.id}" cannot override schema filterOperators.`);
-      }
-    } else {
+    // Those of a schema column are looked at below, beside it.
+    if (!schemaIds.has(ov.id)) {
       // View-only entry.
       if (ov.type !== "actions" && ov.type !== "custom" && ov.type !== "selection") {
         return invalid(`View-only column "${ov.id}" must declare type: "actions" or "custom".`);
@@ -74,6 +69,13 @@ export const normalizeColumns = <TRow>(
   // 4. Build schema column list with optional overlays attached.
   for (const col of schema) {
     const ov = overlayById.get(col.id);
+    // One list for both holds a computed column as the adapter has it: the app may have given it another
+    // expression since.
+    const said = (col.source && ov && "source" in ov ? {} : (ov ?? {})) as Facts;
+    const other = REFUSED.find(
+      (fact) => said[fact] !== undefined && !deepValueEquals(said[fact], (col as Facts)[fact]),
+    );
+    if (other) return invalid(`Column "${col.id}" has another "${other}" in the adapter.`);
     schemaNormalized.push({
       kind: "schema",
       id: col.id,

@@ -84,6 +84,27 @@ describe("@bmesh/editing: a page bundles only the mode that it uses (council r9,
   );
 });
 
+describe("rows in memory (docs/plans/api-plan.md, R3)", () => {
+  const LOCAL = [
+    `${CORE}in-memory-adapter/in-memory-adapter.ts`,
+    `${REACT}hooks/use-local-rows.ts`,
+  ];
+  it(
+    "a server grid does not have them, and one with `useLocalRows` does",
+    () => {
+      const server = modulesOf("v-server-grid");
+      expect(server.get(`${CORE}grid/create-grid.ts`)).toBeGreaterThan(1_000);
+      expect(server.get(`${REACT}columns/define-columns.ts`)).toBeGreaterThan(0);
+      for (const file of LOCAL) expect(server.get(file) ?? 0, file).toBe(0);
+      const local = modulesOf("v-local-rows");
+      for (const file of LOCAL) expect(local.get(file) ?? 0, file).toBeGreaterThan(300);
+      // Nor does a grid that makes its own `InMemoryAdapter` have the hook.
+      expect(modulesOf("a-typical").get(LOCAL[2]!) ?? 0).toBe(0);
+    },
+    BUNDLING_MS,
+  );
+});
+
 /** What council budgets r5 (V1) puts into the product page, each as soon as it has landed. */
 const PAGE_PARTS: Readonly<Record<string, string>> = {
   grid: `${REACT}components/bmesh.tsx`,

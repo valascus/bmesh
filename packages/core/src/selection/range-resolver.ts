@@ -114,7 +114,7 @@ const topEndpoint = <TRow>(
   host: SelectionHost<TRow>,
   rowId = "",
 ): RangeEndpoint | undefined => {
-  const tops = api.getKeepOnTopIds?.() ?? [];
+  const tops = api.getKeepOnTopIds();
   const at = tops.indexOf(rowId);
   return at < 0
     ? undefined
@@ -284,7 +284,8 @@ const readGaps = async <TRow>(
             const { group } = gap;
             if (idsOnly) return adapter.getRowIds!({ query: query.toQuery(range), range, signal });
             const native = group && adapter.getGroupChildren;
-            const child = group && !native ? scopedGroupQuery(query, group, range) : undefined;
+            const child =
+              group && !native ? scopedGroupQuery(query, group, range, host.ctx) : undefined;
             if (child && !child.ok) return child;
             const rowQuery = child?.value ?? query.toQuery(range);
             const got = await (native
@@ -491,7 +492,7 @@ export const resolveRange = async <TRow>(
   options: ResolveRangeOptions = {},
 ): Promise<RangeResult> => {
   const host = selectionHostOf(api, "resolveRange");
-  const tops = api.getKeepOnTopIds?.();
+  const tops = api.getKeepOnTopIds();
   return host.ok ? resolveOn(host.value, anchor, focus, options, tops) : failed(host.error);
 };
 
@@ -534,7 +535,7 @@ export const selectRange = async <TRow>(
   const run = host.startRange(true, signal);
   const anchor = topEndpoint(api, host, api.getSnapshot().selectionAnchorId) ?? host.anchor();
   const focus = rangeEndpoint(api, rowId);
-  const tops = api.getKeepOnTopIds?.();
+  const tops = api.getKeepOnTopIds();
   const found = anchor && focus ? resolve(host, run, anchor, focus, limit, tops) : STALE;
   let result = found instanceof Promise ? await found : found;
   // Given up in the moment between the last answer and now.
