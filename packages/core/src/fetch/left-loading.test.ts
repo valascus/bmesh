@@ -91,4 +91,33 @@ describe("a place that goes on loading", () => {
       expect(log.length - sent).toBe(5);
     });
   }
+
+  it("a server whose first page always has a row in both parts is asked four times while changes wait, not more", async () => {
+    const g = await open(
+      Array.from({ length: 40 }, () => ({})),
+      { pagination: "cursor", cap: 7 },
+      { live: deferredLive() },
+    );
+    const { grid, clock, server, log } = g;
+    const sent = log.length;
+    grid.setSort([{ field: "account", direction: "asc" }]);
+    // Whenever a first part was read, its last row goes behind the cursor that it gave.
+    const read = new Set<unknown>();
+    for (let t = 0; t < 1_000; t += 1) {
+      await clock.run(10);
+      for (const request of log.slice(sent)) {
+        const { range } = request;
+        if (!request.open || read.has(request)) continue;
+        if (range.kind !== "cursor" || range.cursor !== undefined) continue;
+        read.add(request);
+        const rows = server.view({ sort: request.query.sort! });
+        rows[6]!.pos = (rows[6]!.pos + rows[7]!.pos) / 2 + 1e-7;
+      }
+    }
+    expect(grid.getSnapshot().live?.stale).toBe(true);
+    // Two parts for each try.
+    const firstPage = log.slice(sent).filter(({ reason }) => reason?.kind !== "window");
+    expect(firstPage.length).toBeLessThanOrEqual(8);
+    grid.destroy();
+  });
 });

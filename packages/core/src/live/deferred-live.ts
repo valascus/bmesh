@@ -629,6 +629,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       if (repeats && reread && !taken) {
         // The first page of a query: there is no refresh that would read it again (`torn`).
         if (tries < MAX_TRIES) return again();
+        // Nor does a newer list: the same page would be asked for as often again.
+        hasReadNewer = true;
         lose();
       }
       if (reread) {
