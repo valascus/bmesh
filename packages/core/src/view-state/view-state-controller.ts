@@ -8,7 +8,12 @@
  */
 import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { FilterExpr } from "../adapter/query";
-import { isFieldBackedColumn, type ColumnDef, type Field } from "../columns/column-def";
+import {
+  isFieldBackedColumn,
+  isGroupable,
+  type ColumnDef,
+  type Field,
+} from "../columns/column-def";
 import {
   getColumnFilterOperators,
   normalizeColumnFilterModel,
@@ -95,6 +100,10 @@ const createViewStateController = <TRow>(
   const defOf = (id: string): ColumnDef<TRow> | undefined => {
     const column = columns.byId(id);
     return column?.kind === "schema" ? column.column : undefined;
+  };
+  const isGroupableId = (id: string): boolean => {
+    const column = defOf(id);
+    return column !== undefined && isGroupable(column);
   };
   ctx.autoWidth = createAutoWidths<TRow>(
     {
@@ -352,9 +361,7 @@ const createViewStateController = <TRow>(
       canSort: (id) =>
         deps.api()._sortField(id) !== undefined && (sorting.multi || (sorts += 1) === 1),
       canGroup: (id, level) =>
-        grouping.enabled &&
-        level < (grouping.maxDepth ?? Infinity) &&
-        fieldOf(columns.byId(id)) !== undefined,
+        grouping.enabled && level < (grouping.maxDepth ?? Infinity) && isGroupableId(id),
       filter: filterFor,
     });
     const dropped: DroppedRef[] = [
@@ -406,6 +413,8 @@ const createViewStateController = <TRow>(
           ),
           {
             partial: true,
+            // What does not fit is in `dropped` already.
+            onUnknownRef: "error",
             surface: surface?.view.withSlots(
               query.state().surface!,
               filterSlots as never,

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import type { AdapterResult, Field, NormalizedColumn } from "@bmesh/core";
+import { isGroupable, type AdapterResult, type Field, type NormalizedColumn } from "@bmesh/core";
 import { autosizeColumn } from "../column-ui/autosize";
 import {
   clearAllSorts,
@@ -235,7 +235,8 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     const grouped = field !== undefined && groupBy.some((clause) => clause.field === field);
     const groupingCapabilities = api.getCapabilities().grouping;
     const canGroup =
-      field !== undefined &&
+      column.kind === "schema" &&
+      isGroupable(column.column) &&
       groupingCapabilities.enabled &&
       (grouped ||
         groupingCapabilities.maxDepth === undefined ||

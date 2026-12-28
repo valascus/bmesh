@@ -158,11 +158,25 @@ describe("createGrid column filters", () => {
     grid.destroy();
   });
 
-  // ADR-0011 / T0.1: an unknown columnFilter ref at the applyState RESTORE ingress rejects the
-  // WHOLE apply (no sub-predicate surgery) rather than dropping it with a warning — dropping a
-  // predicate silently broadens a financial dataset. (Live/runtime column-schema drift OUTSIDE
-  // applyState still drops-with-warning via processColumnFilters; see setColumnFilter tests.)
-  it("rejects a restored apply that references an unknown column filter", () => {
+  // ADR-0011, note of 2026-12-28: a restored state loses a filter that the grid cannot have, by name.
+  const withGhost = {
+    version: 3,
+    columns: { order: ["amount", "account", "status"], widths: {}, hidden: [], pinned: {} },
+    sort: undefined,
+    columnFilters: { missing: { op: "eq", value: "x" }, account: { op: "eq", value: "Cash" } },
+    expandedGroups: [],
+    expandedDetail: [],
+    selection: EMPTY_SELECTION_STATE,
+  } as const;
+  const ghostIsNamed = {
+    kind: "column-filter-dropped",
+    facet: "columnFilters",
+    columnId: "missing",
+    reason: "missing-column",
+    message: 'Column filter for missing column "missing" was dropped.',
+  };
+
+  it("names the unknown column filter of a restored apply, and keeps the others", () => {
     const grid = createGrid({
       adapter: makeAdapter(),
       getRowId,
@@ -172,46 +186,34 @@ describe("createGrid column filters", () => {
     const warnings: unknown[] = [];
     grid.events.warning.subscribe((event) => warnings.push(event));
 
-    const result = grid.applyState({
-      version: 3,
-      columns: { order: ["amount", "account", "status"], widths: {}, hidden: [], pinned: {} },
-      sort: undefined,
-      columnFilters: { missing: { op: "eq", value: "x" } },
-      expandedGroups: [],
-      expandedDetail: [],
-      selection: EMPTY_SELECTION_STATE,
-    });
+    expect(grid.applyState(withGhost).ok).toBe(true);
+    expect(grid.getState().columnFilters).toEqual({ account: { op: "eq", value: "Cash" } });
+    expect(warnings).toEqual([ghostIsNamed]);
 
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.error.kind).toBe("validation");
-      expect(result.error.message).toBe('Saved state references unknown column "missing".');
+    const refused = grid.applyState(withGhost, { onUnknownRef: "error" });
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) {
+      expect(refused.error.kind).toBe("validation");
+      expect(refused.error.message).toContain("columnFilters:missing");
     }
-    // The apply was rejected wholesale, so no predicate was silently dropped.
-    expect(warnings).toEqual([]);
+    expect(warnings).toHaveLength(1);
     grid.destroy();
   });
 
-  // ADR-0011 / T0.1: an unknown columnFilter ref at the initialState RESTORE ingress rejects the
-  // whole restore (throws GridConfigError) rather than dropping it with a warning.
-  it("rejects an initialState that references an unknown column filter", () => {
-    expect(() =>
-      createGrid({
-        adapter: makeAdapter(),
-        getRowId,
-        scheduler: createManualScheduler(),
-        enabled: false,
-        initialState: {
-          version: 3,
-          columns: { order: ["amount", "account", "status"], widths: {}, hidden: [], pinned: {} },
-          sort: undefined,
-          columnFilters: { missing: { op: "eq", value: "x" } },
-          expandedGroups: [],
-          expandedDetail: [],
-          selection: EMPTY_SELECTION_STATE,
-        },
-      }),
-    ).toThrow('Saved state references unknown column "missing".');
+  it("names the unknown column filter of an initialState, and keeps the others", () => {
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId,
+      scheduler: createManualScheduler(),
+      enabled: false,
+      initialState: withGhost,
+    });
+    const warnings: unknown[] = [];
+    grid.events.warning.subscribe((event) => warnings.push(event));
+    grid.start();
+    expect(grid.getState().columnFilters).toEqual({ account: { op: "eq", value: "Cash" } });
+    expect(warnings).toEqual([ghostIsNamed]);
+    grid.destroy();
   });
 
   it("rejects an unsupported operator passed through the runtime API", async () => {
@@ -236,7 +238,7 @@ describe("createGrid column filters", () => {
     if (!result.ok) {
       expect(result.error.kind).toBe("validation");
       expect(result.error.message).toBe(
-        'Column filter operator "contains" is not supported for column "account".',
+        'The adapter does not declare "contains" in "capabilities.filtering.operators".',
       );
     }
     expect(grid.getState().columnFilters).toBeUndefined();
@@ -263,7 +265,7 @@ describe("createGrid column filters", () => {
     grid.destroy();
   });
 
-  it("rejects restored column filters on known view-only columns", () => {
+  it("drops restored column filters on known view-only columns", () => {
     const grid = createGrid({
       adapter: makeAdapter(),
       getRowId,
@@ -272,6 +274,8 @@ describe("createGrid column filters", () => {
       columns: [{ id: "actions", type: "actions", actions: [] }],
     });
 
+    const warnings: unknown[] = [];
+    grid.events.warning.subscribe((event) => warnings.push(event));
     const result = grid.applyState({
       version: 3,
       columns: {
@@ -287,8 +291,9 @@ describe("createGrid column filters", () => {
       selection: EMPTY_SELECTION_STATE,
     });
 
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.kind).toBe("validation");
+    expect(result.ok).toBe(true);
+    expect(grid.getState().columnFilters).toBeUndefined();
+    expect(warnings).toMatchObject([{ facet: "columnFilters", columnId: "actions" }]);
     grid.destroy();
   });
 

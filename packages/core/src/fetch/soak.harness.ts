@@ -207,6 +207,8 @@ export interface Config {
   groupBy: readonly string[];
   count: "exact" | "approximate" | "none";
   native: boolean;
+  /** The place of a row is a column too, so that the grid can sort by it. */
+  sortsByPlace?: boolean;
   inline: boolean;
   shared: boolean;
   /** Undeclared page cap. */
@@ -514,6 +516,9 @@ export const adapterOn = (
         : []),
       { id: "n", field: "n", type: "number" },
       { id: "v", field: "v", type: "number" },
+      ...(config.sortsByPlace
+        ? [{ id: "pos", field: "pos" as const, type: "number" as const }]
+        : []),
     ],
     getRows: (q, ctx) => send(q, [], q.range, ctx?.signal, ctx?.reason),
     ...(config.native

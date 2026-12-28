@@ -29,6 +29,7 @@ import type {
   SearchSpec,
   SortClause,
 } from "../adapter/query";
+import { isFieldBackedColumn } from "../columns/column-def";
 import type { QueryFacet } from "../diagnostics/fetch-reason";
 import {
   getColumnFilterOperators,
@@ -36,13 +37,12 @@ import {
   type ColumnFilterModel,
   type ColumnFiltersState,
 } from "../filtering/column-filter-model";
-import { processColumnFilters, type ColumnFilterWarning } from "../filtering/column-filter-process";
+import { processColumnFilters } from "../filtering/column-filter-process";
 import type { NormalizedColumn } from "../grid/column-overlay";
 import { valueOrThrow } from "../grid/grid-config-error";
 import type { FilterChangeOptions, GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import type { SavedGridState } from "../grid/grid-state";
-import { validateAggregations, validateGroupBy } from "../grid/group-validation";
 import {
   aggregationClausesEqual,
   columnFiltersEqual,
@@ -63,13 +63,13 @@ import type {
 import { queryNames, type QueryNames } from "../live/names-field";
 import type { ColumnValuesModule } from "../values/column-values";
 import { queryKeyOf } from "./canonical-key";
+import { fitClauses, undeclared, type QueryMisfit } from "./check-query";
 import type {
   QuerySurface,
   ResolvedQuery,
   ResolveTarget,
   SurfaceState,
 } from "./query-surface-model";
-import { extractStateRefs } from "./state-refs";
 
 /** The view-query facets the grid tracks today. */
 export interface ViewQueryState<TRow> {
@@ -104,7 +104,8 @@ export interface FilterInputs<TRow> {
 }
 
 export interface PreparedQuery<TRow> extends QueryAssignInput<TRow> {
-  readonly warnings: readonly ColumnFilterWarning[];
+  /** The clauses that `target` cannot have: they are not in this query. */
+  readonly warnings: readonly QueryMisfit[];
 }
 
 /** What a query is prepared for, where that is not the grid as it is. */
@@ -135,8 +136,9 @@ export interface GridQueryController<TRow>
     readonly own?: ResolvedQuery<TRow>["own"];
   };
   /**
-   * A query from its filters and other facets, with what the surface adds, for `assign`. An error
-   * when `target` (default: the grid as it is) cannot answer it.
+   * A query from its filters and other facets, with what the surface adds, for `assign`: the one
+   * check of every way in (INV-5). A clause that `target` (default: the grid as it is) cannot have is
+   * left out and is in `warnings`. An error when no query is left that can be asked.
    */
   prepare(
     filters: FilterInputs<TRow>,
@@ -148,27 +150,19 @@ export interface GridQueryController<TRow>
    * debounce. The caller owns the reset, the fetch and the events, and tells the selection.
    */
   assign(next: QueryAssignInput<TRow>): QueryCommit;
-  emitColumnFilterWarnings(warnings: readonly ColumnFilterWarning[]): void;
-  /** Emits the change event of a facet when the committed one is another than `previous`. */
-  readonly said: {
-    readonly [K in "sort" | "groupBy" | "aggregations"]: (
-      previous: ViewQueryState<TRow>[K],
-      source: "api" | "state",
-    ) => void;
-  };
-  /** Emits the initial-state column-filter warnings, once (on the first start). */
+  /** Names the clauses that a state lost: an event, or the console while nobody listens to it. */
+  sayDropped(warnings: readonly QueryMisfit[]): void;
+  /** Emits the change event of the sort, groups and sums that are other ones than in `previous`. */
+  said(previous: ViewQueryState<TRow>, source: "api" | "state"): void;
+  /** Names what the initial state lost, once (on the first start). */
   emitInitialWarnings(): void;
-  clearInitialWarnings(): void;
   /** The initial state had column filters that were dropped: its query matches more than it says. */
   lostFilters(): boolean;
 }
 
 export interface QueryControllerDeps<TRow> {
   readonly ctx: GridContext<TRow>;
-  readonly columns: Pick<
-    ColumnValuesModule<TRow>,
-    "columns" | "byId" | "columnsState" | "normalizeFor"
-  >;
+  readonly columns: Pick<ColumnValuesModule<TRow>, "columns" | "byId" | "columnsState">;
   readonly surface?: QuerySurface<TRow> | undefined;
   /** The query region's frames and timers (the debounce). */
   readonly tasks: TaskScope;
@@ -196,9 +190,9 @@ const touchesFacet = <TRow>(input: SetViewQueryInput<TRow>, base: QueryState<TRo
   return Object.entries(input).some(([facet, value]) => value !== before[facet]);
 };
 
-/** Of the warnings of a query: a dropped filter shows more rows, a dropped sort the same. */
-export const isFilterLost = (warnings: readonly ColumnFilterWarning[]): boolean =>
-  warnings.some(({ kind }) => kind !== "single-sort");
+/** Of what a query lost: a filter less shows more rows, a sort, a group or a sum less the same. */
+export const isFilterLost = (warnings: readonly QueryMisfit[]): boolean =>
+  warnings.some(({ facet }) => !["sort", "groupBy", "aggregations"].includes(facet));
 
 export const createQueryController = <TRow>(
   deps: QueryControllerDeps<TRow>,
@@ -214,16 +208,6 @@ export const createQueryController = <TRow>(
     return k.ok ? k.value : "";
   };
 
-  // ─── Initial state checks ─────────────────────────────────────────────────────
-  // ADR-0011 / T0.1: an unknown columnFilter ref at the initialState RESTORE ingress rejects the
-  // whole restore (no sub-predicate surgery) rather than dropping it — dropping a predicate
-  // silently broadens a financial dataset. (Live column-schema drift after load still drops.)
-  if (initialState?.columnFilters !== undefined) {
-    const unknown = Object.keys(initialState.columnFilters).find((id) => !columns.byId(id));
-    if (unknown !== undefined) {
-      valueOrThrow(invalid(`Saved state references unknown column "${unknown}".`));
-    }
-  }
   const { surface } = deps;
   let committedState!: QueryState<TRow>;
   /** `=== committedState` when nothing is pending. */
@@ -233,35 +217,35 @@ export const createQueryController = <TRow>(
     facets: ViewQueryState<TRow>,
     target: PrepareTarget<TRow> = {},
   ): AdapterResult<PreparedQuery<TRow>> => {
-    const { programmaticFilter } = filters;
-    const { capabilities } = target.adapter ?? ctx.adapter();
+    const adapter = target.adapter ?? ctx.adapter();
+    const { capabilities, local = false } = adapter;
+    const schema = target.adapter
+      ? (surface?.schemaFor(target.adapter) ?? target.adapter.columns)
+      : ctx.schema();
+    const warnings: QueryMisfit[] = [];
+    const { filter: programmaticFilter, ...fit } = fitClauses(
+      { ...facets, filter: filters.programmaticFilter },
+      { columns: schema, capabilities, local },
+      warnings,
+    );
     const processed = processColumnFilters({
-      ...filters,
+      columnFilters: filters.columnFilters,
+      programmaticFilter,
       columns: target.columns ?? columns.columns(),
       capabilities,
     });
-    if (!processed.ok) return processed;
-    const { filter, columnFilters, warnings } = processed.value;
-    // An adapter that takes one sort gets the first, and what is lost is said (INV-5).
-    const sort = capabilities.sorting.multi
-      ? facets.sort
-      : facets.sort?.filter(
-          ({ field }, index) =>
-            !index ||
-            void warnings.push({
-              kind: "single-sort",
-              columnId: field,
-              message: `The sort by "${field}" was dropped.`,
-            }),
-        );
-    const state = target.state ?? desiredState?.surface;
-    const viewQuery = viewFacets({ ...facets, sort, filter });
+    warnings.push(...processed.warnings);
+    const { filter, columnFilters } = processed;
+    const viewQuery = viewFacets({ ...facets, ...fit, filter });
     // Without a query surface the query is what it is given.
     const resolved: AdapterResult<ResolvedQuery<TRow>> =
-      surface?.resolve(viewQuery, state!, committedState?.viewQuery, {
-        hidden: columns.columnsState().hidden,
-        ...target,
-      }) ?? ok({ viewQuery });
+      surface?.resolve(
+        viewQuery,
+        (target.state ?? desiredState?.surface)!,
+        committedState?.viewQuery,
+        { hidden: columns.columnsState().hidden, ...target },
+        warnings,
+      ) ?? ok({ viewQuery });
     if (!resolved.ok) return resolved;
     const key = computeKey(resolved.value.viewQuery);
     return key.ok
@@ -269,12 +253,12 @@ export const createQueryController = <TRow>(
           programmaticFilter,
           columnFilters,
           warnings,
-          surface: state,
+          surface: undefined,
           key: key.value,
           // As it was asked: a search that became a filter is still one.
           names: queryNames(
             { ...resolved.value.viewQuery, ...resolved.value.own },
-            (target.adapter ?? ctx.adapter()).columns,
+            adapter.columns,
           ),
           ...resolved.value,
         })
@@ -306,13 +290,18 @@ export const createQueryController = <TRow>(
     return facets;
   };
 
-  const emitColumnFilterWarnings = (warnings: readonly ColumnFilterWarning[]): void => {
-    for (const warning of warnings) {
+  const sayDropped = (warnings: readonly QueryMisfit[]): void => {
+    for (const { facet, kind, columnId, message } of warnings) {
+      // In production too: the rows are other ones than the state says.
+      if (!events.warning.hasSubscribers()) {
+        console.warn(`[bmesh] ${facet} was dropped. ${message}`);
+      }
       events.warning.emit({
         kind: "column-filter-dropped",
-        columnId: warning.columnId,
-        reason: warning.kind,
-        message: warning.message,
+        facet,
+        columnId,
+        reason: kind,
+        message,
       });
     }
   };
@@ -378,9 +367,10 @@ export const createQueryController = <TRow>(
     const prepared = prepare(asked, viewFacets(asked), { state });
     if (!prepared.ok) return prepared;
     const next = prepared.value;
-
-    const validation = columns.normalizeFor(ctx.schema(), extractStateRefs(next.viewQuery));
-    if (!validation.ok) return validation;
+    // A setter is refused as a whole, before anything is committed. `setColumnFilter` checked its own; a
+    // column filter that stopped to fit meanwhile must not block the others.
+    const misfit = next.warnings.find(({ facet }) => facet !== "columnFilters");
+    if (misfit) return invalid(misfit.message);
 
     const columnFiltersChanged = !columnFiltersEqual(next.columnFilters, base.columnFilters);
     const facetsChanged = fullKey(next.viewQuery) !== fullKey(base.viewQuery);
@@ -394,7 +384,7 @@ export const createQueryController = <TRow>(
       ctx.diagnostics.warn({ kind: "no-op-query-change", queryKey: next.key });
     }
     desiredState = next;
-    emitColumnFilterWarnings(next.warnings);
+    sayDropped(next.warnings);
     if (columnFiltersChanged) publishColumnFilters(next.columnFilters);
 
     let published = columnFiltersChanged;
@@ -427,25 +417,22 @@ export const createQueryController = <TRow>(
   });
 
   /** Tells the app of a facet that is another one than before, whoever changed it. */
-  const said: GridQueryController<TRow>["said"] = {
-    sort(previousSort, source) {
-      const { sort } = committedState.viewQuery;
-      if (!sortClausesEqual(previousSort, sort)) {
-        events.sortChange.emit({ sort, previousSort, source });
-      }
-    },
-    groupBy(previousGroupBy, source) {
-      const { groupBy } = committedState.viewQuery;
-      if (!groupClausesEqual(previousGroupBy, groupBy)) {
-        events.groupByChange.emit({ groupBy, previousGroupBy, source });
-      }
-    },
-    aggregations(previousAggregations, source) {
-      const { aggregations } = committedState.viewQuery;
-      if (!aggregationClausesEqual(previousAggregations, aggregations)) {
-        events.aggregationsChange.emit({ aggregations, previousAggregations, source });
-      }
-    },
+  const said: GridQueryController<TRow>["said"] = (previous, source) => {
+    const { sort, groupBy, aggregations } = committedState.viewQuery;
+    const {
+      sort: previousSort,
+      groupBy: previousGroupBy,
+      aggregations: previousAggregations,
+    } = previous;
+    if (!sortClausesEqual(previousSort, sort)) {
+      events.sortChange.emit({ sort, previousSort, source });
+    }
+    if (!groupClausesEqual(previousGroupBy, groupBy)) {
+      events.groupByChange.emit({ groupBy, previousGroupBy, source });
+    }
+    if (!aggregationClausesEqual(previousAggregations, aggregations)) {
+      events.aggregationsChange.emit({ aggregations, previousAggregations, source });
+    }
   };
 
   // ─── Setters api fragment ─────────────────────────────────────────────────────
@@ -453,6 +440,27 @@ export const createQueryController = <TRow>(
   const filterDebounce = (o: FilterChangeOptions | undefined): { debounceMs: number } => ({
     debounceMs: o?.debounce === true ? deps.filterDebounceMs : 0,
   });
+
+  /** How a column can be filtered: only one with a field is in the query by its column filter. */
+  const operatorsOf = (columnId: string): readonly ColumnFilterModel["op"][] => {
+    const column = columns.byId(columnId);
+    return column?.kind === "schema" && isFieldBackedColumn(column.column)
+      ? getColumnFilterOperators({ column, capabilities: ctx.capabilities() })
+      : [];
+  };
+
+  /** Sets a sort, groups or sums, and tells of it. */
+  const set = (input: SetViewQueryInput<TRow>): AdapterResult<void> => {
+    const previous = desiredState.viewQuery;
+    const result = change(input, { debounceMs: 0 });
+    if (result.ok) {
+      if (!groupClausesEqual(previous.groupBy, committedState.viewQuery.groupBy)) {
+        deps.groupTree.onGroupByChanged();
+      }
+      said(previous, "api");
+    }
+    return result;
+  };
 
   const api: Pick<GridApi<TRow>, QuerySetterKeys> = {
     setFilter(filter, o) {
@@ -466,12 +474,14 @@ export const createQueryController = <TRow>(
       } else {
         const normalizedModel = normalizeColumnFilterModel(model);
         if (normalizedModel) {
-          const column = columns.byId(columnId);
-          if (!column) return invalid(`Column "${columnId}" does not exist.`);
-          const operators = getColumnFilterOperators({ column, capabilities: ctx.capabilities() });
-          if (!operators.includes(normalizedModel.op)) {
+          const { op } = normalizedModel;
+          if (!columns.byId(columnId)) return invalid(`Column "${columnId}" does not exist.`);
+          if (!operatorsOf(columnId).includes(op)) {
+            const { enabled, operators } = ctx.capabilities().filtering;
             return invalid(
-              `Column filter operator "${normalizedModel.op}" is not supported for column "${columnId}".`,
+              enabled && operators.includes(op)
+                ? `Column filter operator "${op}" is not supported for column "${columnId}".`
+                : undeclared("filtering.operators", op).message,
             );
           }
           nextFilters[columnId] = normalizedModel;
@@ -485,47 +495,15 @@ export const createQueryController = <TRow>(
     clearAllColumnFilters(o) {
       return change({ columnFilters: undefined }, filterDebounce(o));
     },
-    getEffectiveFilterOperators(columnId) {
-      const column = columns.byId(columnId);
-      if (!column) return [];
-      return getColumnFilterOperators({ column, capabilities: ctx.capabilities() });
-    },
+    getEffectiveFilterOperators: operatorsOf,
     getEffectiveFilter() {
       // A pending debounced change is what the caller asked for: commit it first.
       if (!deps.isDestroyed()) commit();
       return committedState.viewQuery.filter;
     },
-    setSort(sort) {
-      const previousSort = desiredState.viewQuery.sort;
-      const result = change({ sort }, { debounceMs: 0 });
-      if (result.ok) said.sort(previousSort, "api");
-      return result;
-    },
-    setGroupBy(groupBy) {
-      if (deps.isDestroyed()) return destroyedErr();
-      const validation = validateGroupBy(groupBy, ctx.schema(), ctx.capabilities().grouping);
-      if (!validation.ok) return validation;
-      const previousGroupBy = desiredState.viewQuery.groupBy;
-      const result = change({ groupBy }, { debounceMs: 0 });
-      if (result.ok && !groupClausesEqual(previousGroupBy, committedState.viewQuery.groupBy)) {
-        deps.groupTree.onGroupByChanged();
-        said.groupBy(previousGroupBy, "api");
-      }
-      return result;
-    },
-    setAggregations(aggregations) {
-      if (deps.isDestroyed()) return destroyedErr();
-      const validation = validateAggregations(
-        aggregations,
-        ctx.schema(),
-        ctx.capabilities().aggregations,
-      );
-      if (!validation.ok) return validation;
-      const previousAggregations = desiredState.viewQuery.aggregations;
-      const result = change({ aggregations }, { debounceMs: 0 });
-      if (result.ok) said.aggregations(previousAggregations, "api");
-      return result;
-    },
+    setSort: (sort) => set({ sort }),
+    setGroupBy: (groupBy) => set({ groupBy }),
+    setAggregations: (aggregations) => set({ aggregations }),
   };
 
   // Sums change no row of a view, nor its place: `totals()` adds some to what it asks for.
@@ -561,14 +539,11 @@ export const createQueryController = <TRow>(
     },
     assign,
     said,
-    emitColumnFilterWarnings,
+    sayDropped,
     emitInitialWarnings() {
       const warnings = pendingInitialWarnings;
       pendingInitialWarnings = [];
-      emitColumnFilterWarnings(warnings);
-    },
-    clearInitialWarnings() {
-      pendingInitialWarnings = [];
+      sayDropped(warnings);
     },
     lostFilters: () => isFilterLost(pendingInitialWarnings),
   };

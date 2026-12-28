@@ -154,7 +154,6 @@ const standalone = (numberFormat: Intl.NumberFormatOptions) => {
       project: (snapshot) => snapshot,
     }),
     isDestroyed: () => false,
-    stateRefs: () => ({ sortIds: [], filterIds: [], groupIds: [], aggIds: [] }),
   });
   if (!result.ok) throw new Error(result.error.message);
   return { values: result.value, cells };

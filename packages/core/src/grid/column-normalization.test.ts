@@ -120,16 +120,6 @@ describe("normalizeColumns", () => {
     expect(r.ok).toBe(false);
   });
 
-  it("rejects state.sort referencing a view-only column", () => {
-    const overlays: ColumnOverlay<Row>[] = [{ id: "row-actions", type: "actions", actions: [] }];
-    const r = normalizeColumns<Row>({
-      schema,
-      overlays,
-      stateRefs: { sortIds: ["row-actions"], filterIds: [], groupIds: [], aggIds: [] },
-    });
-    expect(r.ok).toBe(false);
-  });
-
   it("rejects view-only custom column without valueGetter (cannot resolve value)", () => {
     const overlays: ColumnOverlay<Row>[] = [{ id: "computed", type: "custom" }];
     const r = normalizeColumns<Row>({ schema, overlays });

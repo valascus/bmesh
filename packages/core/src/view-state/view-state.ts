@@ -191,7 +191,14 @@ const FACET_VALUES: Readonly<Record<ViewFacet, (s: ViewState) => unknown>> = {
   labels: (s) => s.columns.labels ?? {},
   computedColumns: (s) =>
     byText(
-      (s.computedColumns ?? []).map((c) => [c.id, c.expression, c.dataType, c.header, c.timeZone]),
+      (s.computedColumns ?? []).map((c) => [
+        c.id,
+        c.expression,
+        c.dataType,
+        c.header,
+        c.timeZone,
+        c.groupable,
+      ]),
     ),
   sort: (s) => s.sort,
   groupBy: (s) => s.groupBy.map((g) => ({ columnId: g.columnId, direction: g.direction ?? "asc" })),
@@ -410,7 +417,9 @@ const decode = (raw: unknown, isSlot: (expr: unknown) => boolean): DecodedView =
     },
     ...(computedColumns !== undefined && {
       computedColumns: listAt(computedColumns, "computedColumns").map((column) => {
-        const { id, expression, dataType, header, timeZone } = isRecord(column) ? column : {};
+        const { id, expression, dataType, header, timeZone, groupable } = isRecord(column)
+          ? column
+          : {};
         if (![id, expression, dataType, header ?? "", timeZone ?? ""].every(isText)) {
           refuse("computedColumns");
         }
@@ -420,6 +429,7 @@ const decode = (raw: unknown, isSlot: (expr: unknown) => boolean): DecodedView =
           dataType,
           header,
           timeZone,
+          groupable: typeof groupable === "boolean" ? groupable : undefined,
         }) as unknown as ComputedColumnDef;
       }),
     }),

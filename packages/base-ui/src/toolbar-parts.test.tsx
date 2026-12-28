@@ -5,6 +5,7 @@ import {
   InMemoryAdapter,
   Operator,
   querySurface,
+  type AdapterCapabilities,
   type ColumnDef,
   type GridApi,
 } from "@bmesh/core";
@@ -46,13 +47,15 @@ const Toolbar = ({ api }: { api: GridApi<Row> }) => {
   );
 };
 
-const setup = async () => {
+const setup = async (capabilities: Partial<AdapterCapabilities> = {}, searches = true) => {
   const getRowId = (row: Row) => row.id;
   const adapter = new InMemoryAdapter<Row>({
     rows: [{ id: "1", name: "A", status: "open" }],
     columns,
     getRowId,
+    capabilities,
   });
+  if (!searches) delete adapter.capabilities.search;
   const api = createGrid<Row>({ adapter, getRowId, querySurface: querySurface() });
   grids.push(api);
   api.start();
@@ -76,6 +79,14 @@ const GRID_PARTS =
   /^(BMesh|Root|Grid|Header|HeaderCell|Body|Cell|PinnedColumnPane|BodyRows|VirtualRow|Viewport)$/;
 
 describe("toolbar parts", () => {
+  it("INV-23 shows no search box where the adapter cannot search", async () => {
+    await setup();
+    expect(screen.queryByRole("searchbox")).not.toBeNull();
+    cleanup();
+    await setup({ filtering: { enabled: true, operators: ["eq"] } }, false);
+    expect(screen.queryByRole("searchbox")).toBeNull();
+  });
+
   it("T-CP-15 T-RN-08 a popover mounts when it opens, and the grid renders nothing", async () => {
     await setup();
     expect(document.querySelector("[data-bmesh-toolbar-popover]")).toBeNull();

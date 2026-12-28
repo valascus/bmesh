@@ -41,6 +41,10 @@ The first grid had one filter. A quick filter of the page, the filter of a colum
 - `getEffectiveFilter()` commits a search that waits. A listener that calls it on every change ends the waiting.
 - In memory, a column that is drawn by the app now sorts and filters by `sortValue` and `filterValue`, where it used the raw field before.
 
+## Note, 2026-12-28
+
+The slots `user` and `quick:*` and the search are the user's: what a new adapter cannot have of them is left out at the swap and named. `params` and every other slot are restrictions of the app: they are never dropped. A swap that cannot have one is refused, and in the options of the grid it throws. `setParams` is refused for an adapter that answers from memory. `setFilter` may ask a server for each operator that it declares, whatever the type of the column; slots go by the type too, as before. `ComputedColumnDef` has `groupable`.
+
 ## Amendment 2026-12-28: one reading of a value
 
 `values/read-value.ts` reads a value by the type of its column. The filter, the sort, `min` and `max` of the in-memory adapter use it, and a cell reads a date with the same function.

@@ -1,5 +1,5 @@
-import type { ComputedColumnRequest } from "../adapter/query";
 import type { ColumnDef } from "../columns/column-def";
+import type { ComputedColumnDef } from "./query-surface-model";
 
 /** The time zone of a date column, for a request. */
 export const zoneOf = <TRow>(column: ColumnDef<TRow>): { readonly timeZone?: string } =>
@@ -12,13 +12,7 @@ export const zoneOf = <TRow>(column: ColumnDef<TRow>): { readonly timeZone?: str
  * `valueGetter`, and with another expression what reads through it goes too.
  */
 export const computedColumnDef = <TRow>(
-  {
-    id,
-    expression,
-    dataType,
-    timeZone,
-    header,
-  }: ComputedColumnRequest & { readonly header?: string },
+  { id, expression, dataType, timeZone, header, groupable }: ComputedColumnDef,
   own?: ColumnDef<TRow>,
 ): ColumnDef<TRow> & { readonly field?: string } => {
   const replaced: Record<string, unknown> = { header: id, ...own, type: dataType };
@@ -34,5 +28,6 @@ export const computedColumnDef = <TRow>(
   if (dataType === "enum") replaced["values"] ??= [];
   if (timeZone !== undefined) replaced["timeZone"] = timeZone;
   if (header !== undefined) replaced["header"] = header;
+  if (groupable !== undefined) replaced["groupable"] = groupable;
   return { ...replaced, id, source: { kind: "computed", expression } } as never;
 };

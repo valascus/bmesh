@@ -13,7 +13,6 @@ import type { FilterExpr, SearchSpec } from "../adapter/query";
 import { isFieldBackedColumn, type ColumnDef, type Field } from "../columns/column-def";
 import type { QueryFacet } from "../diagnostics/fetch-reason";
 import { getColumnFilterOperators } from "../filtering/column-filter-model";
-import { validateFilter } from "../filtering/evaluate-filter";
 import { Operator, validOperatorsByColumnType } from "../filtering/operators";
 import { isFilterExpr } from "../filtering/is-filter-expr";
 import { MAX_FILTER_VALUES, typedOperand } from "../filtering/typed-operand";
@@ -23,6 +22,7 @@ import type { ViewQuery } from "../grid/internal/seams";
 import { canonicalRepr, validateSerializableValue } from "../grid/query-key";
 import { resolveColumnValues } from "../values/column-values-model";
 import { canonicalFilterKey, rowBlockKey } from "./canonical-key";
+import { filterMisfit, undeclared } from "./check-query";
 import { computedColumnDef, zoneOf } from "./computed-column-def";
 import { DEFAULT_FILTER_DEBOUNCE_MS } from "./query-controller";
 import type {
@@ -52,6 +52,9 @@ export interface QuerySurfaceOptions<TRow> {
 
 const REMOTE_SEARCH_DEBOUNCE_MS = 250;
 
+/** The slots that a user fills. The others belong to the app, such as `scope`. */
+const isOfUser = (name: string): boolean => /^(user$|quick:)/.test(name);
+
 const isComputed = <TRow>(column: ColumnDef<TRow>): boolean => column.source?.kind === "computed";
 
 const and = <TRow>(
@@ -68,25 +71,14 @@ const namesOf = <TRow>(column: ColumnDef<TRow>): readonly string[] => [
   ...(column.serverKey === undefined ? [] : [column.serverKey]),
 ];
 
-/** The columns as `validateFilter` sees them: one that only the server knows is found by its key. */
-const queryable = <TRow>(schema: readonly ColumnDef<TRow>[]): readonly ColumnDef<TRow>[] =>
-  schema.map((column) => {
-    const { serverKey } = resolveColumnValues(column);
-    return isFieldBackedColumn(column) || column.filterValue || serverKey === undefined
-      ? column
-      : ({ ...column, field: serverKey } as ColumnDef<TRow>);
-  });
-
 /** Checks a filter as a slot is checked: against the columns and the adapter, and that it has a key. */
 const checkFilter = <TRow>(
   filter: FilterExpr<TRow>,
   columns: readonly ColumnDef<TRow>[],
-  capabilities: AdapterCapabilities,
+  { capabilities, local = false }: Adapter<TRow>,
 ): AdapterResult<void> => {
-  const valid = validateFilter(filter, { columns: queryable(columns), capabilities });
-  if (!valid.ok) return valid;
-  const key = canonicalFilterKey(filter);
-  return key.ok ? ok(undefined) : key;
+  const misfit = filterMisfit(filter, { columns, capabilities, local }, true);
+  return misfit ? invalid(misfit.message) : ok(undefined);
 };
 
 /** The filter with typed values; undefined when one does not fit its column. */
@@ -123,8 +115,15 @@ const typedFilter = <TRow>(
 };
 
 const definitionOf = <TRow>(column: ColumnDef<TRow>): readonly unknown[] => {
-  const { id, type, header, source } = column;
-  return [id, type, zoneOf(column).timeZone ?? null, header ?? null, source?.expression ?? null];
+  const { id, type, header, source, groupable } = column;
+  return [
+    id,
+    type,
+    zoneOf(column).timeZone ?? null,
+    header ?? null,
+    source?.expression ?? null,
+    groupable ?? null,
+  ];
 };
 
 const partsOf = ({
@@ -133,12 +132,14 @@ const partsOf = ({
   dataType,
   header,
   timeZone,
+  groupable,
 }: ComputedColumnDef): readonly unknown[] => [
   id,
   expression,
   dataType,
   timeZone ?? null,
   header ?? null,
+  groupable ?? null,
 ];
 
 const equal = (a: unknown, b: unknown): boolean =>
@@ -164,8 +165,7 @@ const createQuerySurface = <TRow>(
     | undefined;
   /** `quick:*` slots that no view keeps. */
   const passing = new Set<string>();
-  const inViews = (name: string): boolean =>
-    name === "user" || (name.startsWith("quick:") && !passing.has(name));
+  const inViews = (name: string): boolean => isOfUser(name) && !passing.has(name);
   /** The last search made: an equal one is the same object. */
   let spec: SearchSpec | undefined;
 
@@ -224,18 +224,28 @@ const createQuerySurface = <TRow>(
   const askedFor = (query: ViewQuery<TRow> | undefined): ReadonlySet<string> =>
     new Set([...(query?.computedColumns ?? []).map((c) => c.id), ...(query?.search?.fields ?? [])]);
 
-  const resolve: QuerySurface<TRow>["resolve"] = (query, state, base, target) => {
+  const resolve: QuerySurface<TRow>["resolve"] = (query, asked, base, target, misfits) => {
     const { adapter = ctx.adapter(), hidden } = target;
     const { capabilities, local } = adapter;
     const next = adapter === ctx.adapter() ? ok(schema()) : merge(adapter);
     if (!next.ok) return next;
     const columns = next.value;
-    const slots = Object.values(state.slots);
-    for (const slot of slots) {
-      const valid = checkFilter(slot, columns, capabilities);
-      if (!valid.ok) return valid;
+    // Params, and every slot but the user's, are restrictions of the app: rows without them are none that
+    // it wants to show. The query is refused, not the restriction dropped.
+    if (local && asked.params) {
+      const names = Object.keys(asked.params).join(", ");
+      return invalid(`Rows in memory cannot use params: ${names}.`);
     }
-    const filter = and([query.filter, ...slots]);
+    let state = asked;
+    for (const [name, slot] of Object.entries(asked.slots)) {
+      const misfit = filterMisfit(slot, { columns, capabilities, local: local === true }, true);
+      if (!misfit) continue;
+      if (!isOfUser(name)) return invalid(`Slot "${name}": ${misfit.message}`);
+      misfits.push({ ...misfit, facet: "filterSlots", columnId: name });
+      const { [name]: _, ...slots } = state.slots;
+      state = { ...state, slots };
+    }
+    const filter = and([query.filter, ...Object.values(state.slots)]);
     const values = columns.map((column) => resolveColumnValues(column));
     const { search: searching, computedColumns: computes } = capabilities;
 
@@ -280,7 +290,14 @@ const createQuerySurface = <TRow>(
           });
           return operators.includes(Operator.Contains) ? [serverKey ?? id] : [];
         });
-        if (fields.length === 0) return invalid("No column of this grid can be searched.");
+        if (fields.length === 0) {
+          const { enabled, operators } = capabilities.filtering;
+          return invalid(
+            searching || (enabled && operators.includes(Operator.Contains))
+              ? "No column of this grid can be searched."
+              : undeclared("search").message,
+          );
+        }
         search = { text: state.text, fields, mode: "contains" };
         if (equal(spec, search)) search = spec;
         else spec = search;
@@ -294,6 +311,7 @@ const createQuerySurface = <TRow>(
       }
       const all = and([filter, lowered]);
       return ok({
+        surface: state,
         own: viewFacets({ filter, search }),
         viewQuery: viewFacets({
           ...query,
@@ -305,14 +323,23 @@ const createQuerySurface = <TRow>(
       });
     };
 
-    // A computed column that was hidden stays in the query until rows are fetched for another reason:
-    // hiding a column never fetches (D-17, E-175).
-    if (before.size === 0 || !base) return build(false);
-    const kept = build(true);
-    if (kept.ok && keyOf(kept.value.viewQuery) === keyOf(base)) return kept;
-    // A search whose only column was hidden goes on searching it.
-    const exact = build(false);
-    return exact.ok ? exact : kept;
+    const choose = (): AdapterResult<ResolvedQuery<TRow>> => {
+      // A computed column that was hidden stays in the query until rows are fetched for another reason:
+      // hiding a column never fetches (D-17, E-175).
+      if (before.size === 0 || !base) return build(false);
+      const kept = build(true);
+      if (kept.ok && keyOf(kept.value.viewQuery) === keyOf(base)) return kept;
+      // A search whose only column was hidden goes on searching it.
+      const exact = build(false);
+      return exact.ok ? exact : kept;
+    };
+    const resolved = choose();
+    // Only a search can fail here.
+    if (resolved.ok) return resolved;
+    const { message } = resolved.error;
+    misfits.push({ facet: "search", kind: "unsupported", columnId: state.text, message });
+    state = { ...state, text: "" };
+    return choose();
   };
 
   const changed: QuerySurface<TRow>["changed"] = (prev, next) => {
@@ -398,7 +425,7 @@ const createQuerySurface = <TRow>(
       isFilter: (filter) => isFilterExpr(filter),
       fit(name, filter) {
         const fit = inViews(name) ? typedFilter(filter, schema()) : undefined;
-        return fit && checkFilter(fit, schema(), capabilitiesNow()).ok ? fit : undefined;
+        return fit && checkFilter(fit, schema(), ctx.adapter()).ok ? fit : undefined;
       },
       slots: ({ slots }) =>
         Object.fromEntries(Object.entries(slots).filter(([name]) => inViews(name))),
@@ -480,7 +507,7 @@ const createQuerySurface = <TRow>(
         return applied;
       },
       getFilterSlots: () => surfaceState().slots,
-      validateFilter: (filter) => checkFilter(filter, schema(), capabilitiesNow()),
+      validateFilter: (filter) => checkFilter(filter, schema(), ctx.adapter()),
       setParams(params) {
         const valid = validateSerializableValue(params);
         if (!valid.ok) return invalid(`params: ${valid.error.message}`);
@@ -524,8 +551,8 @@ const createQuerySurface = <TRow>(
           });
           if (unfit) return invalid(`Column "${unfit.id}" has a filter its new type cannot have.`);
           const filter = query.programmaticFilter();
-          if (filter && checkFilter(filter, before, capabilities).ok) {
-            const valid = checkFilter(filter, next.value, capabilities);
+          if (filter && checkFilter(filter, before, adapter).ok) {
+            const valid = checkFilter(filter, next.value, adapter);
             if (!valid.ok) return valid;
           }
           columns.commit(normalized.value);
