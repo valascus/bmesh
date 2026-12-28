@@ -2,7 +2,6 @@ import type {
   ActionsColumnDef,
   ColumnDef,
   CustomColumnDef,
-  Field,
   FieldBackedColumnDef,
 } from "@bmesh/core";
 import type { ReactNode } from "react";
@@ -11,12 +10,14 @@ import type { CellRendererProps, ReactColumnOverlay } from "../types/react-colum
 /** A column of one list for both: the definition that the adapter reads, and how the grid shows it. */
 export type DataColumn<TRow> = ColumnDef<TRow> & ReactColumnOverlay<TRow>;
 
+/** `Field`, in a form that the compiler can read for the row of a generic component too. */
+type FieldName<TRow> = keyof TRow & string;
 /** `Omit` for each member of a union. */
 type Without<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 type Look<TRow> = Omit<ReactColumnOverlay<TRow>, keyof ColumnDef<TRow> | "actions" | "subtype">;
 
 /** A column with a `field`: its `id` is the field when it has none, and `value` is what the field holds. */
-type FieldColumn<TRow, K extends Field<TRow>> = Without<
+type FieldColumn<TRow, K extends FieldName<TRow>> = Without<
   FieldBackedColumnDef<TRow>,
   "id" | "field" | "valueGetter"
 > &
@@ -28,11 +29,17 @@ type FieldColumn<TRow, K extends Field<TRow>> = Without<
     readonly renderCell?: (props: CellRendererProps<TRow, TRow[K]>) => ReactNode;
   };
 
-/** What `defineColumns` takes. */
-export type ColumnInput<TRow> =
-  | { [K in Field<TRow>]: FieldColumn<TRow, K> }[Field<TRow>]
-  | (Without<ActionsColumnDef<TRow> | CustomColumnDef<TRow>, "field"> &
-      Look<TRow> & { readonly field?: never });
+/** A column without a `field`. */
+type OtherColumn<TRow> = Without<ActionsColumnDef<TRow> | CustomColumnDef<TRow>, "field"> &
+  Look<TRow> & { readonly field?: never };
+
+/**
+ * What `defineColumns` takes. The columns without a field are said for each field too: beside the mapped
+ * type, and not in it, the compiler finds no member for the row of a generic component.
+ */
+export type ColumnInput<TRow> = {
+  [K in FieldName<TRow>]: FieldColumn<TRow, K> | OtherColumn<TRow>;
+}[FieldName<TRow>];
 
 /**
  * One list of columns, for the adapter and for the grid: `defineColumns<Payment>([{ field: "payee",

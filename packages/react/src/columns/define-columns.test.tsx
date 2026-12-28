@@ -1,7 +1,10 @@
 /** `defineColumns`: one list for the adapter and the grid. The types are checked by `bun run typecheck`. */
 import { createCallbackAdapter } from "@bmesh/adapter-kit";
-import { InMemoryAdapter, normalizeColumns, type ColumnDef } from "@bmesh/core";
+import { InMemoryAdapter, normalizeColumns, type ColumnDef, type GridApi } from "@bmesh/core";
 import { describe, expect, expectTypeOf, it } from "vitest";
+import { BMesh } from "../components/bmesh";
+import { useGridApi } from "../hooks/use-grid-api";
+import { useLocalRows } from "../hooks/use-local-rows";
 import { selectionColumn } from "../selection/selection-column";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
 import { defineColumns } from "./define-columns";
@@ -69,6 +72,41 @@ describe("defineColumns", () => {
     for (const adapter of [local, server]) {
       expect(normalizeColumns({ schema: adapter.columns, overlays })).toMatchObject({ ok: true });
     }
+  });
+
+  it("takes the row of a generic component", () => {
+    const listOf = <TRow extends Payment>(more: readonly ColumnDef<TRow>[] = []) => [
+      ...defineColumns<TRow>([
+        { field: "payee", type: "string", renderCell: ({ value, row }) => `${value}${row.payee}` },
+        { id: "twice", type: "custom", valueGetter: (row) => row.count * 2 },
+      ]),
+      ...more,
+    ];
+    expect(listOf<Payment>().map(({ id }) => id)).toEqual(["payee", "twice"]);
+  });
+
+  it("the grid infers the row beside `selectionColumn()`, and takes definitions written by hand", () => {
+    const Page = () => {
+      const adapter = useLocalRows({ rows: [], columns, getRowId });
+      const byHand: ColumnDef<Payment>[] = [{ id: "payee", field: "payee", type: "string" }];
+      const api = useGridApi({ adapter, getRowId, columns: [selectionColumn(), ...columns] });
+      expectTypeOf(api).toEqualTypeOf<GridApi<Payment>>();
+      const own = useGridApi({ adapter, getRowId, columns: byHand });
+      expectTypeOf(own).toEqualTypeOf<GridApi<Payment>>();
+      return (
+        <>
+          <BMesh api={api} />
+          <BMesh adapter={adapter} getRowId={getRowId} columns={byHand} />
+          <BMesh
+            adapter={adapter}
+            getRowId={getRowId}
+            columns={[selectionColumn<Payment>({ width: 50 }), ...byHand]}
+          />
+          <BMesh adapter={adapter} getRowId={getRowId} columns={[selectionColumn(), ...columns]} />
+        </>
+      );
+    };
+    expect(Page).toBeTypeOf("function");
   });
 
   it("refuses at compile time what cannot work", () => {
