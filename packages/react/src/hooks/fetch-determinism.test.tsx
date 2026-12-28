@@ -166,6 +166,15 @@ describe("fetch determinism (INV-1, D-3)", () => {
       apis.add(api);
       return null;
     };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const reasons: (string | undefined)[] = [];
+    for (const { adapter } of adapters) {
+      const getRows = adapter.getRows.bind(adapter);
+      adapter.getRows = (query, ctx) => {
+        reasons.push(ctx?.reason?.kind);
+        return getRows(query, ctx);
+      };
+    }
     render(<Host />);
     await act(async () => {
       await settleReal();
@@ -187,8 +196,11 @@ describe("fetch determinism (INV-1, D-3)", () => {
       expect(stats.requests).toBe(1); // initial for [0], one adapter-swap fetch for each other
       expect(stats.observers).toBe(0 + (stats === adapters[4]!.stats ? 1 : 0));
     }
-    // TODO(P0 diagnostics stream): assert the `adapter-churn` dev warning (> 1 swap/s) once
-    // the diagnostics module lands; the swap fetch should carry FetchReason "adapter-swap".
+    expect(reasons).toEqual(["initial", ...Array<string>(4).fill("adapter-swap")]);
+    // Four swaps within a second are named, once (R-APP-28).
+    const churn = warn.mock.calls.filter(([said]) => String(said).includes("adapter-churn"));
+    expect(churn).toHaveLength(1);
+    warn.mockRestore();
   });
 });
 
