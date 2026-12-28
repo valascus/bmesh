@@ -18,7 +18,8 @@ import "@bmesh/themes/light.css";
 import "@bmesh/themes/density-compact.css";
 ```
 
-Every rule is in `@layer bmesh`, so your own CSS outside a layer wins over it.
+The tokens are declared in `@layer bmesh`, the rules that paint are outside any layer. The theming page shows
+how to let the utilities of Tailwind 4 win over them.
 
 ## A theme of your own
 
