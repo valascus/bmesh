@@ -56,3 +56,19 @@ The attributes can be placed on `<html>`, an app container, or a single grid wra
 - `--bmesh-numeric-font-variant`
 
 Tone token names are specifically reserved for downstream packages such as `@bmesh/finance`.
+
+## Amendment (2026-12-28): rules once, tokens in a cascade layer
+
+- The rules that paint the grid stand once, in `rules.css`, and only read tokens. `light.css` and `dark.css`
+  declare tokens and nothing else. A theme of an app therefore needs values only.
+- The selector convention for the rules is `[data-bmesh-theme]` with any value. The values stay under
+  `[data-bmesh-theme="light"]` and `[data-bmesh-theme="dark"]`.
+- The declarations of tokens by the themes are in `@layer bmesh`, so a value of an app outside a layer wins.
+  The rules are not (ADR-0005). The look options of `tokens.css` set tokens too and stay outside with the rules.
+- What light and dark mixed differently is a token: `--bmesh-row-selected-tint`,
+  `--bmesh-cell-range-selected-tint`, `--bmesh-cell-range-selected-on-row-tint`, `--bmesh-loading-skeleton-tint`
+  and `--bmesh-select-all-banner-tint`. `tokens.css` declares their light values.
+- The full list of tokens is the one on the docs page "Theming" (`apps/docs/src/content/docs/theming.md`), no
+  longer the list above. `packages/themes/src/theme-tokens.test.ts` compares it with what the styles declare
+  and read. The names stay stable and change only additively, among them three that no rule of bmesh reads:
+  `--bmesh-draft-band-bg`, `--bmesh-editing-error-color` and `--bmesh-editing-pending-color`.

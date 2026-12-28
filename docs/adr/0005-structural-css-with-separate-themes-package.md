@@ -15,3 +15,18 @@
 
 - Discipline required: any visual rule (color, border, font) in `@bmesh/react`'s structural CSS is a bug. Custom themes will fight it.
 - `@bmesh/themes` is a tiny package that may end up co-versioned with `@bmesh/react` to avoid mismatch confusion.
+
+## Amendment (2026-12-28): tokens in the cascade layer `bmesh`, rules outside
+
+The rules that the light and dark themes share are a file of their own, `rules.css`, which both import. The
+token declarations of `@bmesh/themes` are in `@layer bmesh`. Its rules are in no layer.
+
+With the rules in the layer too, any CSS of an app outside a layer won over them: `* { padding: 0 }`, the
+preflight of Tailwind 3 before the themes, or Tailwind 4 loaded after them (its `base` came after `bmesh`)
+took the padding and the lines of the grid, and `.bmesh-row { background }` hid hover and selection.
+
+An app that wants Tailwind's utilities to win imports the themes with `layer(bmesh)` and names the order of
+the layers itself. For that case `@bmesh/react` keeps what a theme overrides in its own layer,
+`bmesh-structural-fallback`: the opaque background of grid and rows, and the `background` shorthand of the
+panes (a theme tints the panes of a selected row). Only the panes' `background-color: inherit` stays outside.
+The name is not `bmesh.…`: loaded first, it would put `bmesh` before the layer of a preflight.

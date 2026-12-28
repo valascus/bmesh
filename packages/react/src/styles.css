@@ -223,12 +223,18 @@
    on a body row, strip or cell while scrolling. Pinned panes stay sticky inside the Body and take
    the row's background so main cells scroll under them. */
 .bmesh-pane {
-  background: inherit;
+  background-color: inherit;
 }
 
 /* Unthemed fallback so pinned panes and the grid are opaque: layered, so ANY unlayered theme row background
    (stripes, hover, selection) wins regardless of specificity or load order. */
 @layer bmesh-structural-fallback {
+  /* The rest of what a pane takes from its row. Here, and not above: the themes tint the panes of a selected
+     row, and an app may put the themes into a layer (`layer(bmesh)`), which anything outside would win over. */
+  .bmesh-pane {
+    background: inherit;
+  }
+
   .bmesh,
   .bmesh-row,
   .bmesh-group-row,

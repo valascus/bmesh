@@ -36,6 +36,7 @@
       "import": "./dist/index.js"
     },
     "./tokens.css": "./dist/tokens.css",
+    "./rules.css": "./dist/rules.css",
     "./light.css": "./dist/light.css",
     "./dark.css": "./dist/dark.css",
     "./density-compact.css": "./dist/density-compact.css",

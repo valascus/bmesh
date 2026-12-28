@@ -1,222 +1,50 @@
-:where([data-bmesh-theme="light"]) {
-  --bmesh-color-surface: #ffffff;
-  --bmesh-color-surface-raised: #f7f8fa;
-  --bmesh-color-border: #d6dbe1;
-  --bmesh-color-text: #18202a;
-  --bmesh-color-muted: #607080;
-  --bmesh-color-accent: #0f6f7f;
-  --bmesh-tone-danger-bg: #fff1f0;
-  --bmesh-tone-danger-fg: #8f211b;
-  --bmesh-tone-danger-border: #efb4ad;
-  --bmesh-tone-success-bg: #edf8f1;
-  --bmesh-tone-success-fg: #17663a;
-  --bmesh-tone-success-border: #9ed7b4;
-  --bmesh-tone-warning-bg: #fff7e6;
-  --bmesh-tone-warning-fg: #7a4d00;
-  --bmesh-tone-warning-border: #e5c372;
-  --bmesh-tone-info-bg: #edf5ff;
-  --bmesh-tone-info-fg: #1f5f98;
-  --bmesh-tone-info-border: #a8cbed;
-  --bmesh-tone-neutral-bg: #f1f4f7;
-  --bmesh-tone-neutral-fg: #4c5b68;
-  --bmesh-tone-neutral-border: #c8d0d8;
-  --bmesh-row-hover-bg: #f2f8f9;
-  --bmesh-row-selected-bg: #dceff2;
-  --bmesh-row-border-color: #e5e9ee;
-  --bmesh-row-stripe-bg: #f7f9fb;
-  --bmesh-column-divider-color: #edf0f3;
-  --bmesh-cell-focus-outline-color: #0f6f7f;
-  --bmesh-header-bg: #f2f4f6;
-  --bmesh-header-fg: #2d3742;
-  --bmesh-header-border-block-end: #c9d1d9;
-  --bmesh-header-resize-handle-color: #8a98a6;
-  --bmesh-paired-highlight-bg: #fff3bf;
-  --bmesh-row-banded-bg: var(--bmesh-row-stripe-bg);
-  --bmesh-row-changed-accent: #0f6f7f;
-  --bmesh-editing-pending-color: #8a5a00;
-  --bmesh-editing-error-color: #b3261e;
-  --bmesh-draft-band-bg: #fff8e1;
-  --bmesh-paired-highlight-accent: #f08c00;
-  --bmesh-row-changed-bg: #e7f5ff;
-  --bmesh-row-changed-accent: #1c7ed6;
-}
+@import "./rules.css";
 
-:where([data-bmesh-theme="light"] .bmesh) {
-  background: var(--bmesh-color-surface);
-  color: var(--bmesh-color-text);
-  border: 1px solid var(--bmesh-color-border);
-  font-family: var(--bmesh-font-family);
-  font-size: var(--bmesh-font-size);
-}
-
-:where([data-bmesh-theme="light"] .bmesh-header) {
-  background: var(--bmesh-header-bg);
-  color: var(--bmesh-header-fg);
-  border-block-end: 1px solid var(--bmesh-header-border-block-end);
-}
-
-:where([data-bmesh-theme="light"] .bmesh-header-cell) {
-  background: var(--bmesh-header-bg);
-  color: var(--bmesh-header-fg);
-  font-weight: 600;
-}
-
-:where([data-bmesh-theme="light"] .bmesh-row) {
-  background: var(--bmesh-color-surface);
-  border-block-end: 1px solid var(--bmesh-row-border-color);
-}
-
-/* Zebra striping (Phase 11). Rows are virtualized + absolutely positioned, so :nth-child cannot
- * drive parity — the react row box emits data-bmesh-row-parity. Zero-specificity :where() keeps
- * the stripe below the selected/hover/paired rules (which use real class specificity below). */
-:where([data-bmesh-theme="light"] .bmesh-row[data-bmesh-row-parity="odd"]) {
-  background: var(--bmesh-row-banded-bg);
-}
-
-/* Hover wins over the stripe: real class specificity (no :where()). */
-[data-bmesh-theme="light"] .bmesh-row:hover {
-  background: var(--bmesh-row-hover-bg);
-}
-
-:where([data-bmesh-theme="light"] .bmesh-cell) {
-  color: var(--bmesh-color-text);
-}
-
-/* Column dividers (Phase 11). Cells are box-sizing:border-box, so the trailing border does not
- * grow the cell box. Transparent by default (token baseline); each theme paints a subtle line. */
-:where([data-bmesh-theme="light"] .bmesh-cell),
-:where([data-bmesh-theme="light"] .bmesh-header-cell) {
-  border-inline-end: 1px solid var(--bmesh-column-divider-color);
-}
-
-/* Selected row wins over the stripe and hover: real class specificity. Covers the body row box and
- * pinned rows so the selected band reads consistently across panes and the full row height. */
-[data-bmesh-theme="light"] .bmesh-row-selected,
-[data-bmesh-theme="light"] .bmesh-pinned-row.bmesh-row-selected {
-  background: var(--bmesh-row-selected-bg);
-}
-
-/* Partner-row highlight. Apps apply it with `api.highlight(ids, "bmesh-paired-highlight")`, which
- * puts the class on the public row box. */
-:where([data-bmesh-theme="light"] .bmesh-row.bmesh-paired-highlight),
-:where([data-bmesh-theme="light"] .bmesh-pinned-row.bmesh-paired-highlight) {
-  background-color: var(--bmesh-paired-highlight-bg);
-  box-shadow: inset 2px 0 0 0 var(--bmesh-paired-highlight-accent);
-}
-
-/* Rows that `applyPending()` changed (deferred live mode); the grid takes the class off again. */
-:where([data-bmesh-theme="light"] .bmesh-row.bmesh-row-changed) {
-  background-color: var(--bmesh-row-changed-bg);
-  box-shadow: inset 2px 0 0 0 var(--bmesh-row-changed-accent);
-}
-
-/* The tint of the selected cells, painted once per pane: a pane is as wide as its cells. An image, so
- * that a pinned pane keeps the opaque color it takes from its row. No custom property: the cells would
- * inherit it, and every one of them would be styled again. */
-[data-bmesh-theme="light"] .bmesh-row-selected > .bmesh-pane,
-[data-bmesh-theme="light"] .bmesh-row-selected > .bmesh-row-main > .bmesh-row-inner {
-  background-image: linear-gradient(
-    color-mix(in srgb, var(--bmesh-color-accent) 13%, transparent) 0 0
-  );
-}
-
-:where([data-bmesh-theme="light"] .bmesh-cell-range-selected) {
-  background: color-mix(in srgb, var(--bmesh-color-accent) 18%, transparent);
-}
-
-/* On top of the tint of a selected row: together the 18% of any other range. */
-:where([data-bmesh-theme="light"] .bmesh-row-selected .bmesh-cell-range-selected) {
-  background: color-mix(in srgb, var(--bmesh-color-accent) 5.75%, transparent);
-}
-
-:where([data-bmesh-theme="light"] .bmesh-error-banner) {
-  background: var(--bmesh-tone-danger-bg);
-  color: var(--bmesh-tone-danger-fg);
-  border: 1px solid var(--bmesh-tone-danger-border);
-  padding: 8px 10px;
-}
-
-:where([data-bmesh-theme="light"] .bmesh-empty-state) {
-  background: var(--bmesh-tone-neutral-bg);
-  color: var(--bmesh-tone-neutral-fg);
-  border: 1px solid var(--bmesh-tone-neutral-border);
-  padding: 12px;
-}
-
-:where([data-bmesh-theme="light"] .bmesh-loading-skeleton-row) {
-  background: color-mix(in srgb, var(--bmesh-color-muted) 14%, var(--bmesh-color-surface));
-  border-block-end: 1px solid var(--bmesh-row-border-color);
-}
-
-:where([data-bmesh-theme="light"] .bmesh-column-resize-handle) {
-  background: transparent;
-}
-
-:where([data-bmesh-theme="light"] .bmesh-column-resize-handle:hover) {
-  background: var(--bmesh-header-resize-handle-color);
-}
-
-:where([data-bmesh-theme="light"] .bmesh-header-cell-drop-before)::before,
-:where([data-bmesh-theme="light"] .bmesh-header-cell-drop-after)::after {
-  background: var(--bmesh-color-accent);
-}
-
-:where([data-bmesh-theme="light"] .bmesh-select-all-banner) {
-  background: color-mix(in srgb, var(--bmesh-color-accent) 12%, var(--bmesh-color-surface));
-  color: var(--bmesh-color-text);
-  border-block-end: 1px solid var(--bmesh-color-border);
-  padding: 8px 10px;
-}
-
-:where([data-bmesh-theme="light"] .bmesh-select-all-banner-action) {
-  background: transparent;
-  border: 0;
-  color: var(--bmesh-color-accent);
-  text-decoration: underline;
-  font: inherit;
-}
-
-@keyframes bmesh-cell-flash-up-light {
-  from {
-    background-color: color-mix(in srgb, var(--bmesh-tone-success-bg) 70%, transparent);
-  }
-  to {
-    background-color: transparent;
-  }
-}
-
-@keyframes bmesh-cell-flash-down-light {
-  from {
-    background-color: color-mix(in srgb, var(--bmesh-tone-danger-bg) 70%, transparent);
-  }
-  to {
-    background-color: transparent;
-  }
-}
-
-@keyframes bmesh-cell-flash-neutral-light {
-  from {
-    background-color: color-mix(in srgb, var(--bmesh-color-accent) 30%, transparent);
-  }
-  to {
-    background-color: transparent;
-  }
-}
-
-:where([data-bmesh-theme="light"] .bmesh-cell[data-bmesh-cell-flash="up"]) {
-  animation: bmesh-cell-flash-up-light var(--bmesh-cell-flash-duration) ease-out;
-}
-
-:where([data-bmesh-theme="light"] .bmesh-cell[data-bmesh-cell-flash="down"]) {
-  animation: bmesh-cell-flash-down-light var(--bmesh-cell-flash-duration) ease-out;
-}
-
-:where([data-bmesh-theme="light"] .bmesh-cell[data-bmesh-cell-flash="neutral"]) {
-  animation: bmesh-cell-flash-neutral-light var(--bmesh-cell-flash-duration) ease-out;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :where([data-bmesh-theme="light"] .bmesh-cell[data-bmesh-cell-flash]) {
-    animation: none;
+@layer bmesh {
+  :where([data-bmesh-theme="light"]) {
+    --bmesh-color-surface: #ffffff;
+    --bmesh-color-surface-raised: #f7f8fa;
+    --bmesh-color-border: #d6dbe1;
+    --bmesh-color-text: #18202a;
+    --bmesh-color-muted: #607080;
+    --bmesh-color-accent: #0f6f7f;
+    --bmesh-tone-danger-bg: #fff1f0;
+    --bmesh-tone-danger-fg: #8f211b;
+    --bmesh-tone-danger-border: #efb4ad;
+    --bmesh-tone-success-bg: #edf8f1;
+    --bmesh-tone-success-fg: #17663a;
+    --bmesh-tone-success-border: #9ed7b4;
+    --bmesh-tone-warning-bg: #fff7e6;
+    --bmesh-tone-warning-fg: #7a4d00;
+    --bmesh-tone-warning-border: #e5c372;
+    --bmesh-tone-info-bg: #edf5ff;
+    --bmesh-tone-info-fg: #1f5f98;
+    --bmesh-tone-info-border: #a8cbed;
+    --bmesh-tone-neutral-bg: #f1f4f7;
+    --bmesh-tone-neutral-fg: #4c5b68;
+    --bmesh-tone-neutral-border: #c8d0d8;
+    --bmesh-row-hover-bg: #f2f8f9;
+    --bmesh-row-selected-bg: #dceff2;
+    --bmesh-row-border-color: #e5e9ee;
+    --bmesh-row-stripe-bg: #f7f9fb;
+    --bmesh-column-divider-color: #edf0f3;
+    --bmesh-cell-focus-outline-color: #0f6f7f;
+    --bmesh-header-bg: #f2f4f6;
+    --bmesh-header-fg: #2d3742;
+    --bmesh-header-border-block-end: #c9d1d9;
+    --bmesh-header-resize-handle-color: #8a98a6;
+    --bmesh-paired-highlight-bg: #fff3bf;
+    --bmesh-row-banded-bg: var(--bmesh-row-stripe-bg);
+    --bmesh-editing-pending-color: #8a5a00;
+    --bmesh-editing-error-color: #b3261e;
+    --bmesh-draft-band-bg: #fff8e1;
+    --bmesh-paired-highlight-accent: #f08c00;
+    --bmesh-row-changed-bg: #e7f5ff;
+    --bmesh-row-changed-accent: #1c7ed6;
+    --bmesh-row-selected-tint: 13%;
+    --bmesh-cell-range-selected-tint: 18%;
+    --bmesh-cell-range-selected-on-row-tint: 5.75%;
+    --bmesh-loading-skeleton-tint: 14%;
+    --bmesh-select-all-banner-tint: 12%;
   }
 }
