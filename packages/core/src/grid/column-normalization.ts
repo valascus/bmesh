@@ -9,23 +9,11 @@ export interface NormalizeColumnsOptions<TRow> {
   overlays: readonly ColumnOverlay<TRow>[];
 }
 
-/**
- * What the adapter decides (ADR-0008). An overlay may say it again, as in one list for both, and not
- * otherwise. Functions are not compared: a component makes them anew, and those of the adapter count.
- */
-const FACTS = [
-  "field",
-  "type",
-  "filterOperators",
-  "values",
-  "currency",
-  "timeZone",
-  "serverKey",
-  "groupable",
-  "editable",
-] as const;
+/** What an overlay may only say again: another one would ask the adapter for what the column cannot do. */
+const REFUSED = ["field", "type", "filterOperators"] as const;
+type Facts = { readonly [K in (typeof REFUSED)[number]]?: unknown };
 
-/** @internal For the checks of `columnErrors` in `@bmesh/editing` and of `useLocalRows`. */
+/** @internal For the checks of `columnErrors` in `@bmesh/editing`. */
 export const normalizeColumns = <TRow>(
   options: NormalizeColumnsOptions<TRow>,
 ): AdapterResult<readonly NormalizedColumn<TRow>[]> => {
@@ -81,22 +69,13 @@ export const normalizeColumns = <TRow>(
   // 4. Build schema column list with optional overlays attached.
   for (const col of schema) {
     const ov = overlayById.get(col.id);
-    const said = (ov ?? {}) as Readonly<Record<string, unknown>>;
-    const own = col as unknown as Readonly<Record<string, unknown>>;
-    const other = FACTS.find(
-      (fact) =>
-        said[fact] !== undefined &&
-        typeof said[fact] !== "function" &&
-        !deepValueEquals(said[fact], own[fact]),
+    // One list for both holds a computed column as the adapter has it: the app may have given it another
+    // expression since.
+    const said = (col.source && ov && "source" in ov ? {} : (ov ?? {})) as Facts;
+    const other = REFUSED.find(
+      (fact) => said[fact] !== undefined && !deepValueEquals(said[fact], (col as Facts)[fact]),
     );
     if (other) return invalid(`Column "${col.id}" has another "${other}" in the adapter.`);
-    if (
-      isFieldBackedColumn(col)
-        ? (own.valueGetter ?? said.valueGetter)
-        : !own.valueGetter && said.valueGetter
-    ) {
-      return invalid(`The valueGetter of column "${col.id}" is never called: the adapter decides.`);
-    }
     schemaNormalized.push({
       kind: "schema",
       id: col.id,

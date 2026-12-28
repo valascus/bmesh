@@ -8,6 +8,7 @@ import type { Adapter } from "../adapter/adapter";
 import type { Query } from "../adapter/query";
 import type { ColumnDef } from "../columns/column-def";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
+import { scopedSelection } from "../selection/selection-store";
 import type { ColumnOverlay } from "./column-overlay";
 import { normalizeColumns } from "./column-normalization";
 import { createGrid } from "./create-grid";
@@ -89,32 +90,44 @@ describe("a schema fact that the grid is told again", () => {
     ["field", { field: "b" }],
     ["type", { type: "number" }],
     ["filterOperators", { filterOperators: ["eq"] }],
-    ["values", { values: ["open"] }],
-    ["currency", { currency: "EUR" }],
-    ["timeZone", { timeZone: "UTC" }],
-    ["serverKey", { serverKey: "state" }],
-    ["groupable", { groupable: false }],
-    ["editable", { editable: true }],
   ])("is refused by name when `%s` is another one", (fact, more) => {
     const message = messageOf([A, STATUS], [{ ...STATUS, ...more }]);
     expect(message).toContain('"status"');
     expect(message).toContain(`"${fact}"`);
   });
 
-  it("says that a column with a field is not in the adapter", () => {
-    expect(messageOf([A], [A, B])).toContain('"b"');
+  it.each([
+    ["values", { values: ["open"] }],
+    ["currency", { currency: "EUR" }],
+    ["timeZone", { timeZone: "UTC" }],
+    ["serverKey", { serverKey: "state" }],
+    ["groupable", { groupable: false }],
+    ["editable", { editable: true }],
+    ["valueGetter", { valueGetter: () => "other" }],
+  ])("another `%s` is ignored as ever, and development says so once", async (fact, more) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const overlays = [{ ...STATUS, ...more }] as ColumnOverlay<Row>[];
+    const grid = await open({ adapter: source("x", [A, STATUS]).adapter, columns: overlays });
+    expect(grid.setColumnOverlays([...overlays]).ok).toBe(true);
+    expect(grid.setAdapter(source("y", [A, STATUS]).adapter).ok).toBe(true);
+    await settle();
+    expect(ids(grid)).toEqual(["y1", "y2", "y3"]);
+    expect(grid.getCellValue("y1", "status")).toBe("open");
+    expect(warn.mock.calls.map(([text]) => String(text))).toEqual([
+      expect.stringMatching(new RegExp(`"${fact}" of column "status"`)),
+    ]);
   });
 
-  it("a `valueGetter` that nobody calls is an error, in the definition and in the overlay", () => {
-    const valueGetter = (row: Row) => row.a;
-    expect(messageOf([{ ...A, valueGetter }], [])).toContain("valueGetter");
-    expect(messageOf([A], [{ id: "a", valueGetter }])).toContain("valueGetter");
-    expect(messageOf([{ id: "x", type: "custom" }], [{ id: "x", valueGetter }])).toContain(
-      "valueGetter",
-    );
-    // Also when the field is there and undefined: then the getter is called.
-    const loose = { id: "x", type: "custom", field: undefined, valueGetter } as never;
-    expect(messageOf([loose], [])).toBeUndefined();
+  it("a `valueGetter` beside a field in the definition is ignored too, and said", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const both = { ...A, valueGetter: () => "other" };
+    const grid = await open({ adapter: source("x", [both, B]).adapter, columns: [both] });
+    expect(grid.getCellValue("x1", "a")).toBe("xa1");
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("says that a column with a field is not in the adapter", () => {
+    expect(messageOf([A], [A, B])).toContain('"b"');
   });
 
   it("overlays without facts stay as they are", async () => {
@@ -163,6 +176,31 @@ describe("an adapter and its columns in one step", () => {
     expect(after.queries).toHaveLength(0);
   });
 
+  it("shows a column that the user hid when it is the only one left", async () => {
+    const grid = await open({ adapter: source("x", [A, B]).adapter });
+    expect(grid.setColumnVisibility("a", false).ok).toBe(true);
+    expect(grid.setAdapter(source("y", [A]).adapter).ok).toBe(true);
+    await settle();
+    expect(ids(grid)).toEqual(["y1", "y2", "y3"]);
+    expect(grid.getSnapshot().columnLayout.visibleMain.map(({ id }) => id)).toEqual(["a"]);
+    expect(grid.getState().columns.hidden).toEqual([]);
+  });
+
+  it("shows then one that is not hidden by its definition", async () => {
+    const grid = await open({ adapter: source("x", [A, B]).adapter });
+    grid.setColumnVisibility("a", false);
+    const hiddenStatus = { ...STATUS, hidden: true };
+    expect(grid.setAdapter(source("y", [hiddenStatus, A]).adapter).ok).toBe(true);
+    expect(grid.getSnapshot().columnLayout.visibleMain.map(({ id }) => id)).toEqual(["a"]);
+  });
+
+  it("keeps hidden what the user hid while another column shows", async () => {
+    const grid = await open({ adapter: source("x", [A, B, STATUS]).adapter });
+    grid.setColumnVisibility("a", false);
+    expect(grid.setAdapter(source("y", [A, B]).adapter).ok).toBe(true);
+    expect(grid.getState().columns.hidden).toEqual(["a"]);
+  });
+
   it("the same adapter with other columns is `setColumnOverlays`: nothing is read", async () => {
     const { adapter, queries } = source("x", [A, B]);
     const grid = await open({ adapter });
@@ -202,6 +240,26 @@ describe("a partial `initialState`", () => {
       expansionDefaults: undefined,
     });
     expect(ids(grid)).toEqual(["x1", "x2", "x3"]);
+  });
+
+  it("starts with ticked rows and open groups", async () => {
+    const { adapter } = source("x", [A, B, STATUS]);
+    const first = await open({ adapter, selection: scopedSelection() });
+    first.setGroupBy([{ field: "status" }]);
+    await settle();
+    const group = first.getSnapshot().rows.find(({ kind }) => kind === "group")!;
+    first.toggleGroup(group.rowId);
+    await settle();
+    first.selectRows(["x2"]);
+    const { selection, expandedGroups } = first.getState();
+    expect(expandedGroups).toHaveLength(1);
+
+    const initialState = { groupBy: [{ field: "status" as const }], selection, expandedGroups };
+    const grid = await open({ adapter, selection: scopedSelection(), initialState });
+    await settle();
+    expect(ids(grid)).toEqual(["x1", "x2", "x3"]);
+    expect([grid.isRowSelected("x2"), grid.isRowSelected("x1")]).toEqual([true, false]);
+    expect(grid.getState()).toMatchObject({ selection, expandedGroups });
   });
 
   it("a part of `columns` leaves the others at their defaults", async () => {

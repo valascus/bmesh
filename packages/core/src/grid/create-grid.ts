@@ -18,6 +18,7 @@ import { createProjection, type LegacyProjection } from "../projection/projectio
 import { nothingSelected, EMPTY_SELECTION_STATE } from "../selection/sel";
 import { noSelection } from "../selection/no-selection";
 import { createRangeCorners } from "../selection/range-corners";
+import { defaultColumnsState } from "./column-layout";
 import type { RowFormatConfig } from "./conditional-format";
 import { createDiagnostics } from "../diagnostics/diagnostics";
 import { createGridEventChannels, gridEventObservables } from "./internal/events";
@@ -604,7 +605,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const renormalized = columns.normalizeFor(schemaOf(next), overlays);
       if (!renormalized.ok) return renormalized;
       const nextNormalized = renormalized.value;
-      const visible = columns.validateVisible(nextNormalized);
+      const defined = defaultColumnsState(nextNormalized);
+      const visible = columns.validateVisible(nextNormalized, defined);
       if (!visible.ok) return visible;
       const nextQuery = query.prepare(
         { programmaticFilter: query.programmaticFilter(), columnFilters: query.columnFilters() },
@@ -622,6 +624,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       capabilities = next.capabilities;
       fetch.swapAdapter(capabilities);
       columns.commit(nextNormalized, overlays);
+      // The user hid each column that is left: the first one shows, rather than none.
+      const state = columns.columnsState();
+      if (!columns.validateVisible(nextNormalized, state).ok) {
+        const first = defined.order.find((id) => !defined.hidden.includes(id));
+        columns.setColumnsState({ ...state, hidden: state.hidden.filter((id) => id !== first) });
+      }
       query.assign(nextQuery.value);
       resetData("adapter-swap");
       store.update(({ columnFilters: _, ...s }) => ({

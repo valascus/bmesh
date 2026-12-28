@@ -28,6 +28,7 @@ import type { ColumnValues, GridContext } from "../grid/internal/seams";
 import type { SubscriptionsStore } from "../grid/subscriptions";
 import type { BMeshMessages } from "../i18n/messages";
 import { sortFieldOf } from "../query/check-query";
+import { warnIgnored } from "./warn-ignored";
 import { warnOtherZone } from "./warn-other-zone";
 
 type ColumnsState<TRow> = GridState<TRow>["columns"];
@@ -114,13 +115,14 @@ export const createColumnValues = <TRow>(
   });
   if (!initial.ok) return initial;
   let normalized = initial.value;
-  const saidZones = new Set<string>();
-  const checkZones = (): void => {
+  const said = new Set<string>();
+  const checkColumns = (): void => {
     if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-      warnOtherZone(normalized, saidZones);
+      warnOtherZone(normalized, said);
+      warnIgnored(normalized, said);
     }
   };
-  checkZones();
+  checkColumns();
   /** O(1) column lookup for the per-cell paths (getCellValue/getFormattedCellValue). */
   let normalizedById = indexColumns(normalized);
 
@@ -235,7 +237,7 @@ export const createColumnValues = <TRow>(
     columnsState = stateFor(next);
     normalized = next;
     normalizedById = indexColumns(next);
-    checkZones();
+    checkColumns();
   };
 
   const value = (row: TRow, columnId: string): unknown => {

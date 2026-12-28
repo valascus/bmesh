@@ -70,11 +70,12 @@ const A = { id: "a", field: "a", type: "number" } as const;
 const B = { id: "b", field: "b", type: "number" } as const;
 
 describe("a cell patch and the cells that depend on another field", () => {
-  it("writes each column of the field", async () => {
-    const grid = await mount([A, { ...A, id: "again" }]);
-    expect(grid.cell("again").textContent).toBe("1");
+  it("writes each column of the field, and the field wins over a valueGetter beside it", async () => {
+    const both = { id: "both", field: "a", type: "number", valueGetter: () => 77 } as const;
+    const grid = await mount([A, { ...A, id: "again" }, both]);
+    expect(grid.cell("both").textContent).toBe("1");
     await grid.push(patchA(5));
-    expect(["a", "again"].map((id) => grid.cell(id).textContent)).toEqual(["5", "5"]);
+    expect(["a", "again", "both"].map((id) => grid.cell(id).textContent)).toEqual(["5", "5", "5"]);
   });
 
   it("writes a column that computes its value, with a source, without a field, or with an undefined one", async () => {
