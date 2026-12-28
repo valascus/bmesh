@@ -4,7 +4,7 @@ import { useShellMessages, usePortalContainer } from "@bmesh/react";
 import { useRef, useState, type ReactNode } from "react";
 import { keepFocus } from "./keep-focus";
 import { LateTrigger } from "./late-trigger";
-import { directionOf, type Direction } from "./use-header-menu";
+import { directionOf, themeOfGrid, type Direction, type PopupTheme } from "./use-header-menu";
 
 export interface BMeshToolbarPopoverProps<TRow> {
   api: GridApi<TRow>;
@@ -31,6 +31,7 @@ export const BMeshToolbarPopover = <TRow,>({
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const actionsRef = useRef<Popover.Root.Actions | null>(null);
   const [direction, setDirection] = useState<Direction>("ltr");
+  const [theme, setTheme] = useState<PopupTheme>({});
   return (
     <LateTrigger
       ref={triggerRef}
@@ -41,11 +42,13 @@ export const BMeshToolbarPopover = <TRow,>({
           modal="trap-focus"
           actionsRef={actionsRef}
           onOpenChange={(open) => {
-            if (open) setDirection(directionOf(triggerRef.current));
+            if (!open) return;
+            setDirection(directionOf(triggerRef.current));
+            setTheme(themeOfGrid(api, portalContainer, triggerRef.current));
           }}
         >
           <Popover.Trigger {...trigger} />
-          <Popover.Portal container={portalContainer}>
+          <Popover.Portal container={portalContainer} {...theme}>
             <Popover.Positioner side="bottom" align="start" sideOffset={4}>
               <Popover.Popup ref={keepFocus} data-bmesh-toolbar-popover="" dir={direction}>
                 <header>

@@ -152,6 +152,189 @@
   font: inherit;
 }
 
+/* The parts of `@bmesh/base-ui` around the grid. What opens in `<body>` (menus, filter popover, confirm
+   dialog) is in `tokens.css`. */
+:where(
+  [data-bmesh-theme] :is(.bmesh-bulk-toolbar, .bmesh-select-all-banner, .bmesh-filter-chip-bar)
+) {
+  font-family: var(--bmesh-font-family);
+  font-size: var(--bmesh-font-size);
+}
+
+:where([data-bmesh-theme] .bmesh-bulk-toolbar) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-block: 6px;
+  padding-inline: var(--bmesh-cell-padding-inline);
+  background: color-mix(
+    in srgb,
+    var(--bmesh-color-accent) var(--bmesh-select-all-banner-tint),
+    var(--bmesh-color-surface)
+  );
+  color: var(--bmesh-color-text);
+}
+
+:where([data-bmesh-theme] .bmesh-toolbar-selection) {
+  margin-inline-end: 6px;
+  font-weight: 600;
+  font-variant-numeric: var(--bmesh-numeric-font-variant);
+}
+
+/* Bar and banner in one room are one line of one colour. The shadow of the bar, which the room clips, is that
+   colour in the gap and, without a banner, up to the end. */
+:where(
+  [data-bmesh-theme] .bmesh-selection-room > :is(.bmesh-bulk-toolbar, .bmesh-select-all-banner)
+) {
+  box-sizing: border-box;
+  flex-wrap: nowrap;
+  block-size: 100%;
+  padding-block: 0;
+  border: 0;
+}
+
+:where([data-bmesh-theme] .bmesh-selection-room > .bmesh-bulk-toolbar) {
+  box-shadow: 0 0 0 100vmax
+    color-mix(
+      in srgb,
+      var(--bmesh-color-accent) var(--bmesh-select-all-banner-tint),
+      var(--bmesh-color-surface)
+    );
+}
+
+:where([data-bmesh-theme] .bmesh-filter-chip-bar) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-block: 6px;
+}
+
+:where([data-bmesh-theme] .bmesh-filter-chip) {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-inline-size: 100%;
+  min-block-size: max(24px, var(--bmesh-row-height) - 8px);
+  padding-inline-start: 8px;
+  background: var(--bmesh-tone-neutral-bg);
+  color: var(--bmesh-tone-neutral-fg);
+  border: 1px solid var(--bmesh-tone-neutral-border);
+  border-radius: 3px;
+  overflow-wrap: anywhere;
+}
+
+/* Their buttons, with the tones and lines of the row actions. The height follows the rows, 24px at least. */
+:where(
+  [data-bmesh-theme] :is(.bmesh-bulk-toolbar, .bmesh-filter-chip-bar) button,
+  [data-bmesh-theme] .bmesh-empty-state > .bmesh-state-action,
+  [data-bmesh-theme] :is([data-bmesh-export-menu-trigger], [data-bmesh-column-filter-trigger])
+) {
+  box-sizing: border-box;
+  min-block-size: max(24px, var(--bmesh-row-height) - 8px);
+  padding-block: 0;
+  padding-inline: 8px;
+  border: 1px solid var(--bmesh-color-border);
+  border-radius: 3px;
+  font-family: var(--bmesh-font-family);
+  font-size: var(--bmesh-font-size);
+  cursor: pointer;
+}
+
+:where(
+  [data-bmesh-theme]
+    :is(.bmesh-bulk-toolbar, .bmesh-filter-chip-bar)
+    button:not([class*="bmesh-cell-tone-"]),
+  [data-bmesh-theme] .bmesh-empty-state > .bmesh-state-action,
+  [data-bmesh-theme] :is([data-bmesh-export-menu-trigger], [data-bmesh-column-filter-trigger])
+) {
+  background: var(--bmesh-color-surface);
+  color: var(--bmesh-color-text);
+}
+
+:where([data-bmesh-theme] .bmesh-bulk-toolbar .bmesh-cell-tone-danger) {
+  background: var(--bmesh-tone-danger-bg);
+  color: var(--bmesh-tone-danger-fg);
+  border-color: var(--bmesh-tone-danger-border);
+}
+
+:where([data-bmesh-theme] .bmesh-bulk-toolbar .bmesh-cell-tone-success) {
+  background: var(--bmesh-tone-success-bg);
+  color: var(--bmesh-tone-success-fg);
+  border-color: var(--bmesh-tone-success-border);
+}
+
+:where([data-bmesh-theme] .bmesh-bulk-toolbar .bmesh-cell-tone-warning) {
+  background: var(--bmesh-tone-warning-bg);
+  color: var(--bmesh-tone-warning-fg);
+  border-color: var(--bmesh-tone-warning-border);
+}
+
+:where([data-bmesh-theme] .bmesh-bulk-toolbar .bmesh-cell-tone-info) {
+  background: var(--bmesh-tone-info-bg);
+  color: var(--bmesh-tone-info-fg);
+  border-color: var(--bmesh-tone-info-border);
+}
+
+:where([data-bmesh-theme] .bmesh-bulk-toolbar .bmesh-cell-tone-neutral) {
+  background: var(--bmesh-tone-neutral-bg);
+  color: var(--bmesh-tone-neutral-fg);
+  border-color: var(--bmesh-tone-neutral-border);
+}
+
+:where([data-bmesh-theme] .bmesh-empty-state > .bmesh-state-action) {
+  margin-inline-start: 8px;
+}
+
+/* No wider and no higher than the button of the browser: the title of the column needs the room. */
+:where([data-bmesh-theme] [data-bmesh-column-filter-trigger]) {
+  min-block-size: 21px;
+  padding-inline: 5px;
+}
+
+:where([data-bmesh-theme] .bmesh-filter-chip button) {
+  flex: none;
+  min-block-size: 22px;
+  min-inline-size: 24px;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  border: 0;
+}
+
+:where(
+  [data-bmesh-theme]
+    :is(.bmesh-bulk-toolbar, .bmesh-filter-chip-bar)
+    button:hover:not(:disabled, [aria-disabled="true"]),
+  [data-bmesh-theme] .bmesh-empty-state > .bmesh-state-action:hover,
+  [data-bmesh-theme]
+    :is([data-bmesh-export-menu-trigger], [data-bmesh-column-filter-trigger]):is(
+      :hover,
+      [data-popup-open]
+    )
+) {
+  background-image: linear-gradient(color-mix(in srgb, currentcolor 8%, transparent) 0 0);
+}
+
+:where(
+  [data-bmesh-theme]
+    :is(.bmesh-bulk-toolbar, .bmesh-select-all-banner, .bmesh-filter-chip-bar)
+    button:focus-visible,
+  [data-bmesh-theme] .bmesh-empty-state > .bmesh-state-action:focus-visible,
+  [data-bmesh-theme]
+    :is([data-bmesh-export-menu-trigger], [data-bmesh-column-filter-trigger]):focus-visible
+) {
+  outline: 2px solid var(--bmesh-color-text);
+  outline-offset: 1px;
+}
+
+:where([data-bmesh-theme] .bmesh-bulk-toolbar button:is(:disabled, [aria-disabled="true"])) {
+  opacity: 0.5;
+  cursor: default;
+}
+
 @keyframes bmesh-cell-flash-up {
   from {
     background-color: color-mix(in srgb, var(--bmesh-tone-success-bg) 70%, transparent);

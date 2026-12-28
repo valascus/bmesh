@@ -46,5 +46,8 @@
     --bmesh-cell-range-selected-on-row-tint: 7.32%;
     --bmesh-loading-skeleton-tint: 15%;
     --bmesh-select-all-banner-tint: 18%;
+    --bmesh-color-scheme: dark;
+    --bmesh-dialog-backdrop: rgb(0 0 0 / 55%);
+    --bmesh-dialog-shadow: 0 12px 32px rgb(0 0 0 / 45%);
   }
 }

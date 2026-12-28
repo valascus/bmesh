@@ -1,3 +1,4 @@
+import { DirectionProvider } from "@base-ui/react/direction-provider";
 import { Menu } from "@base-ui/react/menu";
 import {
   shellMessages,
@@ -7,8 +8,9 @@ import {
   type ExportFormat,
   type GridApi,
 } from "@bmesh/core";
-import { downloadBlob, printGrid } from "@bmesh/react";
-import { useCallback } from "react";
+import { downloadBlob, printGrid, usePortalContainer } from "@bmesh/react";
+import { useCallback, useRef, useState } from "react";
+import { directionOf, themeOfGrid, type Direction, type PopupTheme } from "../use-header-menu";
 
 export interface BMeshExportMenuProps<TRow> {
   api: GridApi<TRow>;
@@ -54,6 +56,10 @@ export const BMeshExportMenu = <TRow,>({
   xlsxBuilder,
   onResult,
 }: BMeshExportMenuProps<TRow>) => {
+  const portalContainer = usePortalContainer(api);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const [direction, setDirection] = useState<Direction>("ltr");
+  const [theme, setTheme] = useState<PopupTheme>({});
   const messages = api.getSnapshot().messages;
   const readLabel = (key: keyof typeof exportMenuMessageFallbacks): string => {
     const value = messages?.[exportMenuKey[key]];
@@ -82,22 +88,31 @@ export const BMeshExportMenu = <TRow,>({
   }, [api]);
 
   return (
-    <Menu.Root modal={false}>
-      <Menu.Trigger type="button" data-bmesh-export-menu-trigger="">
-        {readLabel("menuLabel")}
-      </Menu.Trigger>
-      <Menu.Portal>
-        <Menu.Positioner side="bottom" align="start">
-          <Menu.Popup data-bmesh-export-menu="">
-            <Menu.Item onClick={() => void runExport("csv")}>{readLabel("csv")}</Menu.Item>
-            {xlsxBuilder ? (
-              <Menu.Item onClick={() => void runExport("xlsx")}>{readLabel("excel")}</Menu.Item>
-            ) : null}
-            <Menu.Separator />
-            <Menu.Item onClick={runPrint}>{readLabel("print")}</Menu.Item>
-          </Menu.Popup>
-        </Menu.Positioner>
-      </Menu.Portal>
-    </Menu.Root>
+    <DirectionProvider direction={direction}>
+      <Menu.Root
+        modal={false}
+        onOpenChange={(open) => {
+          if (!open) return;
+          setDirection(directionOf(triggerRef.current));
+          setTheme(themeOfGrid(api, portalContainer, triggerRef.current));
+        }}
+      >
+        <Menu.Trigger ref={triggerRef} type="button" data-bmesh-export-menu-trigger="">
+          {readLabel("menuLabel")}
+        </Menu.Trigger>
+        <Menu.Portal container={portalContainer} {...theme}>
+          <Menu.Positioner side="bottom" align="start" dir={direction}>
+            <Menu.Popup data-bmesh-export-menu="" dir={direction}>
+              <Menu.Item onClick={() => void runExport("csv")}>{readLabel("csv")}</Menu.Item>
+              {xlsxBuilder ? (
+                <Menu.Item onClick={() => void runExport("xlsx")}>{readLabel("excel")}</Menu.Item>
+              ) : null}
+              <Menu.Separator />
+              <Menu.Item onClick={runPrint}>{readLabel("print")}</Menu.Item>
+            </Menu.Popup>
+          </Menu.Positioner>
+        </Menu.Portal>
+      </Menu.Root>
+    </DirectionProvider>
   );
 };

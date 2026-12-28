@@ -44,6 +44,8 @@ export interface GeometryMeasurements {
 /** What the shell attaches. `TElement` is the shell's element type (HTMLElement in the DOM). */
 export interface GeometryProvider<TElement = unknown> {
   measure(): GeometryMeasurements;
+  /** The Root of the grid. */
+  rootElement?(): TElement | null;
   rowElement(rowId: string): TElement | null;
   cellElement(rowId: string, columnId: string): TElement | null;
   setScrollLeft(px: number, origin: "api" | "link"): void;
@@ -72,6 +74,8 @@ export interface GridGeometryApi<TElement = unknown> {
 
 /** Internal surface used by the shell. */
 export interface GeometryHost<TElement = unknown> extends GridGeometryApi<TElement> {
+  /** The Root of the grid, also while it draws no row; `null` while it is not mounted. */
+  getRootElement(): TElement | null;
   /** Attaches the shell's provider; returns the detach. A second attach replaces the first. */
   attach(provider: GeometryProvider<TElement>): () => void;
   /** Called by the shell after a commit, a resize or a scroll (coalesced to one per frame). */
@@ -208,6 +212,7 @@ export const createGeometryHost = <TRow, TElement = unknown>(
         listeners.delete(listener);
       };
     },
+    getRootElement: () => provider?.rootElement?.() ?? null,
     getRowElement: (rowId) => provider?.rowElement(rowId) ?? null,
     getCellElement: (rowId, columnId) => provider?.cellElement(rowId, columnId) ?? null,
     scrollToRow(rowId, opts) {

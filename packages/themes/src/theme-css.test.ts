@@ -160,4 +160,27 @@ describe("@bmesh/themes baseline CSS", () => {
     // Selected styling must also reach pinned rows so the band is consistent across panes.
     expect(css).toContain(".bmesh-pinned-row.bmesh-row-selected");
   });
+
+  it("paints the parts of base-ui without specificity, so that a class of an app wins", () => {
+    const parts =
+      /bulk-toolbar|toolbar-selection|selection-room|select-all-banner|filter-chip|column-filter|export-menu|confirm-/;
+    let found = 0;
+    for (const file of ["tokens.css", "rules.css"]) {
+      postcss.parse(readThemeCss(file)).walkRules((rule) => {
+        if (!parts.test(rule.selector)) return;
+        found += 1;
+        // Nothing of the selector is left beside `:where(…)` and pseudo-elements, which a `:where` cannot hold.
+        let rest = rule.selector;
+        for (let last = ""; last !== rest;) {
+          last = rest;
+          rest = rest.replace(/(:where|:is|:not)?\([^()]*\)/g, (all, name) =>
+            name === ":where" ? "" : all.replace(/[()]/g, "").replace(/::/g, "PSEUDO"),
+          );
+        }
+        expect(rest.replace(/::[a-z-]+/g, "").replace(/[\s,]/g, ""), rule.selector).toBe("");
+        expect(rest, rule.selector).not.toContain("PSEUDO");
+      });
+    }
+    expect(found).toBeGreaterThan(30);
+  });
 });
