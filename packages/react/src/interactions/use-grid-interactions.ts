@@ -674,8 +674,10 @@ export const createGridInteractions = <TRow>(
       element !== cellElement &&
       cellElement.contains(element) &&
       element.closest(GROUP_TOGGLE) === null;
+    // Behind a key that waits for its cell this one waits as well, below.
     if (
       !widgetMode &&
+      !waiting?.keys.length &&
       (snapshot.columnGroups as ShellColumnGroups | undefined)?.onKeyDown(
         api,
         target,
@@ -684,6 +686,8 @@ export const createGridInteractions = <TRow>(
         goTo,
       )
     ) {
+      // It went on from where the move that waited goes; one that it began itself stays.
+      if (pendingMove === waiting) dropMove();
       return;
     }
     // A row menu that was opened with the pointer, so the focus is on the cell: the browser closes it.
