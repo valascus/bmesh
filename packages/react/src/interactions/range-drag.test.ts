@@ -55,6 +55,7 @@ const setup = (withEdge = true) => {
   } as unknown as GridApi<unknown>;
   if (withEdge) internalOf(api)._dragAt = edgeScroll(api);
   const focus = {
+    grid: () => document.body,
     moveTo: ({ rowId }: CellRef) => focused.push(rowId),
   } as unknown as FocusControllerRuntime;
   const cellAt = (target: EventTarget | null): CellRef | undefined => {
