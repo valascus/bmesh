@@ -6,7 +6,8 @@
  *
  * The random test knows which rows went by themselves, because it moved them. The grid has to find out. The screen
  * is judged when all answers have landed. `BMESH_GROUP_PLACE_SEED` repeats one sequence, `BMESH_GROUP_PLACE_FROM`
- * and `BMESH_GROUP_PLACE_RUNS` choose others.
+ * and `BMESH_GROUP_PLACE_RUNS` choose others. With many rows at once 2 of 600 sequences fail (71 and 364): three such
+ * changes in one step can leave few of the rows that stayed.
  */
 import { describe, expect, it, vi } from "vitest";
 import type { Adapter } from "../adapter/adapter";
@@ -45,6 +46,8 @@ interface Options {
   readonly mode?: Mode;
   /** The teams are in two groups of their own. */
   readonly isDeep?: boolean;
+  /** Up to 30 rows at once are added or put elsewhere. */
+  readonly isBulk?: boolean;
   readonly shown?: number;
   readonly rowHeight?: number;
   readonly page?: number;
@@ -373,6 +376,8 @@ const run = async (seed: number, options: Options): Promise<string[]> => {
      */
     const lost = new Set<string>();
     const windows: ReturnType<typeof m.painted>[] = [];
+    /** 14 rows that go up past 4 are the same as 4 that go down past 14: then nobody can say which went. */
+    let isUnclear = false;
     /** A list that is shorter for a while has no room to give. */
     let wasAtEnd = false;
     /** The group of each row and of each group. */
@@ -420,7 +425,24 @@ const run = async (seed: number, options: Options): Promise<string[]> => {
         const found = next(3) > 0 && near.length > 0 ? near[next(near.length)] : own.rows[0];
         // An earlier change of this step can have deleted it.
         const id = teams.some(({ rows }) => rows.includes(found!)) ? found : undefined;
-        if (kind === 0) {
+        if (options.isBulk && next(3) > 0 && id !== undefined) {
+          const from = teams.find(({ rows }) => rows.includes(id))!;
+          const at = from.rows.indexOf(id);
+          const isNew = next(4) === 0;
+          const size = 1 + next(30);
+          const block = isNew
+            ? Array.from({ length: size }, () => `new${(made += 1)}`)
+            : from.rows.slice(at, at + size);
+          for (const row of block) take(m, row);
+          const to = next(4) === 0 ? other : from;
+          const index = next(to.rows.length + 1);
+          to.rows.splice(index, 0, ...block);
+          if (!isNew) for (const row of block) left.add(row);
+          isUnclear ||= !isNew && to === from && Math.abs(index - at) < 1.5 * block.length;
+          log.push(
+            `${isNew ? "add" : "move"} ${block.length} rows from ${id} to ${to.key} at ${index}`,
+          );
+        } else if (kind === 0) {
           const row = `new${(made += 1)}`;
           const index = next(own.rows.length + 1);
           own.rows.splice(index, 0, row);
@@ -475,7 +497,7 @@ const run = async (seed: number, options: Options): Promise<string[]> => {
     const isThere = (id: string): boolean =>
       !left.has(rowOf(id)) && grid.getRenderRow(id) !== undefined;
     const steady = whole.find(isThere);
-    if (steady === undefined || lost.has(steady)) continue;
+    if (steady === undefined || lost.has(steady) || isUnclear) continue;
     // When rows come into view above it, they are the first ones for what lands after that.
     const isBare = (at: ReturnType<typeof m.painted>): boolean =>
       [...at].every(([id, { y }]) => y < 0 || y >= at.get(steady)!.y || whole.includes(id));
@@ -521,6 +543,8 @@ const FIXED: readonly (readonly [seed: number, kind: string])[] = [
   [2, "live"],
   [910_083, "polled"],
   [269, "polled, two levels"],
+  // One detail got as much higher as another one got lower, and the rows between them were drawn where they were.
+  [5_046, "live"],
   // A list that is too long for the browser, in several steps.
   [910_112, "polled"],
   [910_125, "polled, two levels"],
@@ -532,6 +556,7 @@ describe("T-VZ-18 what is on screen keeps its place in a grouped list, whatever 
     ["live", { mode: "live" }],
     ["deferred", { mode: "deferred" }],
     ["polled, two levels", { mode: "polled", isDeep: true }],
+    ["polled, many rows at once", { mode: "polled", isBulk: true }],
   ] as const) {
     it(`stays (${name})`, async () => {
       const seeds = ONE

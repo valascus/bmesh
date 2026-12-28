@@ -11,7 +11,7 @@ interface Row {
 const HEIGHT = 32;
 
 /** Open teams of these sizes, and the row in place `top` of the list is the first one on screen. */
-const mount = async (sizes: readonly number[], top: number) => {
+const mount = async (sizes: readonly number[], top: number, detailRows = false) => {
   let rows = sizes.flatMap((size, t) =>
     Array.from({ length: size }, (_, i): Row => ({ id: `t${t}-${i}`, team: `t${t}` })),
   );
@@ -24,6 +24,7 @@ const mount = async (sizes: readonly number[], top: number) => {
     adapter: memory,
     getRowId: ({ id }) => id,
     maxRowsPerRequest: 50,
+    detailRows,
     initialViewport: { containerHeight: 20 * HEIGHT, rowHeight: HEIGHT },
   });
   const land = async (): Promise<void> => {
@@ -44,7 +45,7 @@ const mount = async (sizes: readonly number[], top: number) => {
       return at < 0 ? undefined : rowsStartIndex + at - viewport.scrollTop / HEIGHT;
     },
     /** A colleague puts `count` rows from `from` on before the row `to`, in its group; the grid reads again. */
-    async move(from: string, count: number, to: string): Promise<void> {
+    async move(from: string, count: number, to: string, isRefreshed = true): Promise<void> {
       const at = rows.findIndex(({ id }) => id === from);
       const { team } = rows.find(({ id }) => id === to)!;
       const block = rows.slice(at, at + count).map((row) => ({ ...row, team }));
@@ -52,7 +53,7 @@ const mount = async (sizes: readonly number[], top: number) => {
       const index = rest.findIndex(({ id }) => id === to);
       rows = [...rest.slice(0, index), ...block, ...rest.slice(index)];
       memory.setData(rows);
-      h.grid.refresh();
+      if (isRefreshed) h.grid.refresh();
       await land();
     },
   };
@@ -107,3 +108,50 @@ it("T-VZ-18 review 3: a jump to the end of a list that is too long, where detail
   h.destroy();
   expect((rowsStartOffset + offset - viewport.scrollTop) / height).toBeCloseTo(9, 3);
 });
+
+it("T-VZ-18 at the end of a list that is too long a row comes in below the screen: what is on it stays", async () => {
+  const height = 40_000;
+  const server = createTestServer(makeRows(600), { isLive: true });
+  const h = await mountServer(server, {
+    maxRowsPerRequest: 50,
+    initialViewport: { containerHeight: height * 10, rowHeight: height },
+  });
+  const { scrollHeight = 0, viewport } = h.grid.getSnapshot();
+  h.grid.setViewport({ scrollTop: scrollHeight - viewport.containerHeight });
+  for (let i = 0; i < 6; i += 1) await h.advance(LATENCY);
+  const placeOf = (id: string): number => {
+    const snap = h.grid.getSnapshot();
+    const offset = snap.renderRowMetrics!.offsets[snap.rowIdByIndex.indexOf(id)]!;
+    return ((snap.rowsStartOffset ?? 0) + offset - snap.viewport.scrollTop) / height;
+  };
+  expect(placeOf("r599")).toBeCloseTo(9, 3);
+  const row = { id: "new", n: -1 };
+  server.rows = [...server.rows, row];
+  server.emit([{ kind: "row-insert", rowId: row.id, row, index: 600 }]);
+  for (let i = 0; i < 6; i += 1) await h.advance(LATENCY);
+  const now = placeOf("r599");
+  h.destroy();
+  expect(now).toBeCloseTo(9, 3);
+});
+
+for (const how of ["a live change", "a refresh that starts anew"] as const) {
+  it(`T-VZ-18 review 5: after ${how} of a grouped list an open detail has the height that was measured`, async () => {
+    const m = await mount([100, 100], 0, true);
+    m.h.grid.setDetailExpansion(["t0-2"]);
+    m.h.grid.setRenderRowHeight("detail:t0-2", 5 * HEIGHT);
+    const heightOf = (): number | undefined => {
+      const { rowIdByIndex, renderRowMetrics } = m.h.grid.getSnapshot();
+      return renderRowMetrics!.heights[rowIdByIndex.indexOf("detail:t0-2")];
+    };
+    expect(heightOf()).toBe(5 * HEIGHT);
+    // `setData` says it to the grid as a live change.
+    if (how === "a live change") await m.move("t1-9", 1, "t1-3", false);
+    else {
+      m.h.grid.refresh({ mode: "reset" });
+      for (let i = 0; i < 6; i += 1) await m.h.advance(LATENCY);
+    }
+    const now = heightOf();
+    m.h.destroy();
+    expect(now).toBe(5 * HEIGHT);
+  });
+}

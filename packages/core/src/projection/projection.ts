@@ -173,8 +173,11 @@ export const reuseProjection = <TRow>(
     ...next,
     rows: snap.rows,
     rowIdByIndex: snap.rowIdByIndex,
-    ...(snap.renderRowMetrics?.totalHeight === next.renderRowMetrics?.totalHeight &&
-      snap.renderRowMetrics && { renderRowMetrics: snap.renderRowMetrics }),
+    // Each height: one row can grow by what another one lost.
+    ...(snap.renderRowMetrics &&
+      sameItems(snap.renderRowMetrics.heights, next.renderRowMetrics?.heights ?? []) && {
+        renderRowMetrics: snap.renderRowMetrics,
+      }),
   };
   return SHOWN.every((part) => reused[part] === snap[part]) ? snap : reused;
 };
@@ -653,22 +656,30 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
         const nowOf = (rowId: string): number | undefined =>
           ctx.deferred?.anchors(rowId) === false ? undefined : indexOf(rowId);
         // The first one that is still there. After a scroll upwards the published rows can start below the screen.
-        for (const [rowId, old] of rowsStartIndex > last ? [] : rows) {
-          const index = nowOf(rowId);
-          if (index === undefined) continue;
-          // A frame without a change ends here.
-          if (index === old) return [old, index];
-          // Or it went elsewhere by itself: then the first one on screen that did not.
-          const gone = goneElsewhere(drawn, nowOf, deps.groups.api._parentGroupId);
-          const [id, was] = rows.find(
-            ([each, at]) =>
-              at <= last &&
-              !gone.has(ownerOf(drawn[at - rowsStartIndex]!)) &&
-              nowOf(each) !== undefined,
-          ) ?? [rowId, old];
-          return [was, nowOf(id)!];
-        }
-        return undefined;
+        let now: number | undefined;
+        const found =
+          rowsStartIndex > last
+            ? undefined
+            : rows.find(([rowId]) => (now = nowOf(rowId)) !== undefined);
+        // A frame without a change ends here.
+        if (!found || now === found[1]) return found && [found[1], found[1]];
+        // Or it went elsewhere by itself: then the first one on screen that did not.
+        const gone = goneElsewhere(
+          drawn,
+          (rowId) =>
+            nowOf(rowId) === undefined
+              ? undefined
+              : (deps.groups.renderRow(rowId) as { readonly posInSet?: number }).posInSet,
+          deps.groups.api._parentGroupId,
+        );
+        const [id, was] =
+          rows.find(
+            ([rowId, old]) =>
+              old <= last &&
+              !gone.has(ownerOf(drawn[old - rowsStartIndex]!)) &&
+              nowOf(rowId) !== undefined,
+          ) ?? found;
+        return [was, nowOf(id)!];
       }
       // A row can go elsewhere by itself. The view follows only a shift that more than half of the rows that were
       // on screen have, those that are gone counted in, and those that are drawn and in no loaded block, as a held

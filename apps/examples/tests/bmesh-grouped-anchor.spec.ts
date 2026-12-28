@@ -110,3 +110,15 @@ for (const [what, sizes] of [
     expect(Math.abs((await placeOf(page, id))! - before! + 64)).toBeLessThanOrEqual(1);
   });
 }
+
+test("T-VZ-18 review: after a live change an open detail has all of its height, and the next row is below it", async ({
+  page,
+}) => {
+  await open(page, "100,100,100");
+  await page.evaluate(`${anchorOf}.api.setDetailExpansion(["t0-2", "t0-5"])`);
+  const room = async (): Promise<number> =>
+    (await placeOf(page, "t0-3"))! - (await placeOf(page, "detail:t0-2"))!;
+  await expect.poll(room).toBe(150);
+  await move(page, "t2-9", 1, "t2-3");
+  expect(await room()).toBe(150);
+});
