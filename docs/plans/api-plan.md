@@ -239,7 +239,7 @@ stays in 4.
 | 7 One list of columns, local rows, a partial start | done (2026-12-28), with deviation 3                                                                                                              |
 | 8 React basics                                     | done (2026-12-28); with it the warnings of development show under a Vite dev server                                                              |
 | 9 One rule for a feature that is off               | done (2026-12-28)                                                                                                                                |
-| 10 Editing without the channel                     | open                                                                                                                                             |
+| 10 Editing without the channel                     | done (2026-12-28); edits, marks and answers never go over to another source                                                                      |
 | 11 `<DataGrid>`                                    | done (2026-12-28); its parts are `false` or a function, and the faults that the review found in the parts are mended for pages wired by hand too |
 | 12 Samples that run                                | open                                                                                                                                             |
 | 13 The kit covers the contract                     | done (2026-12-28)                                                                                                                                |
