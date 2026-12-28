@@ -2,16 +2,11 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { isGroupable, type AdapterResult, type Field, type NormalizedColumn } from "@bmesh/core";
 import { autosizeColumn } from "../column-ui/autosize";
 import {
-  clearAllSorts,
   clearColumnSort,
   cycleColumnSort,
   groupColumn,
   hideColumn,
-  pinColumnEnd,
-  pinColumnStart,
-  setColumnWidth,
   ungroupColumn,
-  unpinColumn,
 } from "../column-ui/column-actions";
 import {
   getColumnReorderDrop,
@@ -117,14 +112,14 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
       cycleSort: (multi) => onSort((f) => cycleColumnSort(api, f, { multi })),
       setSort: (direction) => onSort((field) => api.setSort([{ field, direction }])),
       clearSort: () => onSort((f) => clearColumnSort(api, f)),
-      clearAllSorts: () => announceResult(clearAllSorts(api)),
+      clearAllSorts: () => announceResult(api.setSort()),
       groupBy: () => onField((f) => groupColumn(api, f)),
       ungroup: () => onField((f) => ungroupColumn(api, f)),
-      pinStart: () => announceResult(pinColumnStart(api, column.id)),
-      pinEnd: () => announceResult(pinColumnEnd(api, column.id)),
-      unpin: () => announceResult(unpinColumn(api, column.id)),
+      pinStart: () => announceResult(api.setColumnPinning(column.id, "start")),
+      pinEnd: () => announceResult(api.setColumnPinning(column.id, "end")),
+      unpin: () => announceResult(api.setColumnPinning(column.id, null)),
       hide: () => announceResult(hideColumn(api, column.id)),
-      setWidth: (width) => announceResult(setColumnWidth(api, column.id, width)),
+      setWidth: (width) => announceResult(api.setColumnWidth(column.id, width)),
       autosize: () => {
         const gridRoot: ParentNode =
           headerRootRef.current?.closest("[data-bmesh-root]") ?? document;
