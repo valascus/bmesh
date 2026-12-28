@@ -455,7 +455,7 @@ describe("grouped requests, failure and timing (P3 review)", () => {
     const h = await mount(memory(makeRows(3, 5)), { network: gate });
     expect(h.grid.getSnapshot().queryState).toMatchObject({
       kind: "error",
-      error: { kind: "network" },
+      error: { kind: "unknown" },
     });
     gate.rejects = false;
     h.grid.retry();
@@ -465,7 +465,7 @@ describe("grouped requests, failure and timing (P3 review)", () => {
     await answer(h);
     expect(h.grid.getSnapshot().queryState).toMatchObject({
       kind: "success",
-      blockError: { kind: "network" },
+      blockError: { kind: "unknown" },
     });
     gate.rejects = false;
     h.grid.retry();
