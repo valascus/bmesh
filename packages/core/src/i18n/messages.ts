@@ -65,6 +65,7 @@ export const gridMessages = {
   "bmesh.tree.empty": "No lines",
   "bmesh.group.expand": "Show {label}",
   "bmesh.group.collapse": "Hide {label}",
+  "bmesh.group.locked": "The rows of this group cannot be shown on their own",
   "bmesh.group.label": "{header}: {value}",
   "bmesh.group.empty": "(empty)",
   "totals.unknown": "not known",
@@ -132,6 +133,7 @@ export const selectionMessages = {
   "bmesh.selection.loadedRows": "Select the loaded rows",
   "bmesh.selection.updating": "Updating selection",
   "bmesh.selection.noGroups": "Whole groups cannot be selected during this search",
+  "bmesh.selection.noGroup": "This group cannot be selected as a whole",
 } as const satisfies Record<string, BMeshMessageValue>;
 
 /** The messages of the packages around the grid. */
