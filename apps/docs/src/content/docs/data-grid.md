@@ -70,7 +70,8 @@ and the answer is no.
 
 The bulk bar and the banner share one line above the grid. It keeps its height while it is empty, so a tick
 moves no row under the pointer. A grid has that line when it has `bulkActions` or the checkbox column; without
-both it shows neither bar nor banner (`bulkActions={[]}` asks for them). Filter chips are above it and take no
+both it shows neither bar nor banner (`bulkActions={[]}` asks for them). A grid that selects nothing
+(`createGrid` without `selection`) has no such line. Filter chips are above it and take no
 room while there is none. The variable `--bmesh-selection-room` (default `2.5rem`) sets the height.
 
 ## Props
