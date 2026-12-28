@@ -45,7 +45,7 @@
  *   v-local-rows   the same grid with `useLocalRows`: the difference is what local rows cost (report only)
  *   d-canary       `import { useGridApi } from "@bmesh/react"` alone, core bundled in (report only: it can
  *                  never be smaller than createGrid)
- *   e-canary-react the same import with `@bmesh/core` external (PF-BUNDLE-CANARY: React tree-shaking)
+ *   e-canary-react the same import with `@bmesh/core` and its internal entry external (PF-BUNDLE-CANARY: React tree-shaking)
  *   f-canary-core  `import { GridConfigError } from "@bmesh/core"` alone (PF-BUNDLE-CANARY: module-level
  *                  code that every core import would drag in)
  *   c-core-full    `export * from "@bmesh/core"` (every export kept alive)
@@ -377,7 +377,7 @@ globalThis.__canary = GridConfigError;
 const EXTERNAL = ["react", "react-dom", "react/*", "react-dom/*"];
 /** Externals on top of `EXTERNAL`, per scenario. */
 const EXTRA_EXTERNAL: Readonly<Record<string, readonly string[]>> = {
-  "e-canary-react": ["@bmesh/core"],
+  "e-canary-react": ["@bmesh/core", "@bmesh/core/internal"],
   "q-product-ui": ["@base-ui/react", "@base-ui/react/*"],
   "q-wired-by-hand": ["@base-ui/react", "@base-ui/react/*"],
   "q-data-grid": ["@base-ui/react", "@base-ui/react/*"],
@@ -400,6 +400,9 @@ const srcPlugin = (root: string): Bun.BunPlugin => ({
   setup(build) {
     build.onResolve({ filter: /^@bmesh\/(core|react|base-ui|editing)$/ }, (args) => ({
       path: join(root, "packages", args.path.slice("@bmesh/".length), "src", "index.ts"),
+    }));
+    build.onResolve({ filter: /^@bmesh\/core\/internal$/ }, () => ({
+      path: join(root, "packages", "core", "src", "internal", "index.ts"),
     }));
     build.onResolve({ filter: /^@bmesh\/editing\/react$/ }, () => ({
       path: join(root, "packages", "editing", "src", "react", "index.ts"),

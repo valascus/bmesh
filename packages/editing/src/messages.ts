@@ -2,11 +2,11 @@ import {
   cellEditingMessages,
   draftMessages,
   fieldMessages,
-  resolverOf,
   rowEditingMessages,
   type BMeshMessages,
   type BMeshMessageValue,
 } from "@bmesh/core";
+import { resolverOf } from "@bmesh/core/internal";
 
 export interface EditingMessageOptions {
   /** Catalog overrides; keys that are absent fall back to the core English defaults. */

@@ -7,6 +7,7 @@ import type { Range } from "../adapter/query";
 import { createManualScheduler } from "../testing/manual-scheduler";
 import { createSelectingGrid as createGrid } from "../testing/selecting-grid";
 import { GridConfigError } from "./create-grid";
+import { internalOf } from "./internal-grid-api";
 
 interface Row {
   id: string;
@@ -180,13 +181,13 @@ describe("createGrid (construction + eager fetch)", () => {
     grid.events.warning.subscribe((e) => warnings.push(e));
     grid.destroy();
 
-    const handled = grid._notifyContextMenu({
+    const handled = internalOf(grid)._notifyContextMenu({
       target: "cell",
       rowId: "0",
       columnId: "amount",
       anchor: { x: 0, y: 0, width: 0, height: 0 },
     });
-    grid._emitWarning({
+    internalOf(grid)._emitWarning({
       kind: "action-failed",
       actionId: "x",
       scope: "row",

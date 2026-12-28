@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { GridApi, GridSnapshot } from "@bmesh/core";
 import { usePendingIntents } from "./pending-intents";
 import type { RowElementMap } from "./row-element-map";
+import { internalOf } from "../internal-api";
 
 interface Row {
   id: string;
@@ -36,7 +37,7 @@ const makeSnapshot = (overrides: Partial<GridSnapshot<Row>> = {}): GridSnapshot<
   }) as GridSnapshot<Row>;
 
 const Harness = ({ api, rowMap }: { api: GridApi<Row>; rowMap: RowElementMap }) => {
-  usePendingIntents(api, rowMap);
+  usePendingIntents(internalOf(api), rowMap);
   return null;
 };
 

@@ -7,6 +7,7 @@ import { act, cleanup, fireEvent } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { prng, ROW, Server } from "../../../core/src/fetch/soak.harness";
 import { mountView, stubLayout, type ViewConfig } from "./soak.harness";
+import { internalOf } from "../internal-api";
 
 const config: ViewConfig = {
   pagination: "offset",
@@ -103,7 +104,7 @@ for (const groupBy of [[], ["region"]]) {
       await run(1_000);
     };
     await scrollTo(60);
-    const id = api._displayRows().rowAt(65)!.rowId!;
+    const id = internalOf(api)._displayRows().rowAt(65)!.rowId!;
     const rowOf = () => container.querySelector<HTMLElement>(`[data-bmesh-row-id="${id}"]`)!;
     act(() => rowOf().querySelector<HTMLElement>("[data-bmesh-column-id]")!.focus());
     await scrollTo(0);
@@ -114,8 +115,9 @@ for (const groupBy of [[], ["region"]]) {
     act(() => void api.refresh()); // reads the window only
     await rest();
     // A scroll reads ahead: the block of the focused row lands, and the window stays as it is.
-    for (let i = 1; i < 60 && api._displayRows().indexOf(id) !== 66; i += 1) await scrollTo(i);
-    const index = api._displayRows().indexOf(id)!;
+    for (let i = 1; i < 60 && internalOf(api)._displayRows().indexOf(id) !== 66; i += 1)
+      await scrollTo(i);
+    const index = internalOf(api)._displayRows().indexOf(id)!;
     expect(index).toBe(66);
     const { top } = rowOf().closest<HTMLElement>(".bmesh-row-positioner")!.style;
     expect({ top, aria: rowOf().getAttribute("aria-rowindex") }).toEqual({

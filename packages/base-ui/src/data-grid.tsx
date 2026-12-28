@@ -39,6 +39,7 @@ import { BMeshConfirmDialog } from "./confirm-dialog";
 import { BMeshContextMenu, type BMeshContextMenuProps } from "./context-menu";
 import { DefaultFilterChipBar } from "./filter-chip-bar";
 import { BMeshSelectAllBanner } from "./select-all-banner";
+import { internalOf } from "./internal-api";
 
 /**
  * A part of `<DataGrid>`: left out it is the one of this package, `false` takes it away, and a function of its
@@ -226,7 +227,7 @@ const SelectionRoom = <TRow,>({
       zone.some((column) => column.id === SELECTION_COLUMN_ID),
     ),
   );
-  return !api.selectAllMatching._isOff && (hasBulkActions || hasCheckboxes) ? (
+  return !internalOf(api).selectAllMatching._isOff && (hasBulkActions || hasCheckboxes) ? (
     <div className="bmesh-selection-room">{children}</div>
   ) : null;
 };

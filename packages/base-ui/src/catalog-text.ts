@@ -1,4 +1,4 @@
-import { shellMessages, type ShellMessageKey } from "@bmesh/core";
+import { shellMessages, type ShellMessageKey } from "@bmesh/core/internal";
 
 /** The `(key, fallback)` reader the react package hands to slot contexts. */
 export type CatalogReader = (key: string, fallback: string) => string;

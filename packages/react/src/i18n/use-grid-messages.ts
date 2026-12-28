@@ -1,13 +1,8 @@
 import { useCallback, useContext, useSyncExternalStore } from "react";
-import { formatGridMessage, formatMessage, formatShellMessage } from "@bmesh/core";
-import type {
-  BMeshMessageKey,
-  BMeshMessages,
-  GridApi,
-  GridMessageKey,
-  MessageParams,
-  ShellMessageKey,
-} from "@bmesh/core";
+import { formatMessage } from "@bmesh/core";
+import { formatGridMessage, formatShellMessage } from "@bmesh/core/internal";
+import type { BMeshMessageKey, BMeshMessages, GridApi, MessageParams } from "@bmesh/core";
+import type { GridMessageKey, ShellMessageKey } from "@bmesh/core/internal";
 import { BMeshContext } from "../hooks/use-grid-api-context";
 import { gridSourceOf } from "../store/grid-source";
 

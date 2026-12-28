@@ -2,7 +2,7 @@
  * The rules of `DraftSource` (see its type) as a test that an app runs against its own source, in any test
  * runner: `expect(await checkDraftSource({ … })).toEqual([])`.
  */
-import { deepValueEquals } from "@bmesh/core";
+import { deepValueEquals } from "@bmesh/core/internal";
 import type { DraftSource } from "../types";
 
 export interface DraftSourceTrial<TRow> {

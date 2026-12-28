@@ -1,5 +1,6 @@
-import { formatGridMessage } from "@bmesh/core";
-import type { GridMessageKey, BMeshMessages, MessageParams } from "@bmesh/core";
+import { formatGridMessage } from "@bmesh/core/internal";
+import type { BMeshMessages, MessageParams } from "@bmesh/core";
+import type { GridMessageKey } from "@bmesh/core/internal";
 
 interface ApiWithSnapshot {
   readonly getSnapshot?: () => { readonly messages?: BMeshMessages; readonly locale?: string };

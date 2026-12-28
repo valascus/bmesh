@@ -19,7 +19,7 @@ import {
 } from "@bmesh/core";
 import { resolveGridRole } from "../../aria/aria-attrs";
 import { columnTypeOf, visibleColumnsOf } from "../../columns/column-facts";
-import { useCustomRenderers, useGridApiContext } from "../../hooks/use-grid-api-context";
+import { useCustomRenderers } from "../../hooks/use-grid-api-context";
 import { shallowEqual, useGridSelector, useSnapshotSelector } from "../../hooks/use-grid-selector";
 import type { GridInteractionHandlers } from "../../interactions/use-grid-interactions";
 import { useRowElementMap } from "../../intent/row-element-map";
@@ -47,6 +47,7 @@ import {
   type BodyLayoutColumns,
   type RowRegistration,
 } from "./virtual-row";
+import { useInternalApi } from "../../internal-api";
 
 export interface BodyRowsProps<TRow = unknown> {
   interactions: GridInteractionHandlers;
@@ -165,7 +166,7 @@ const BodyRowsImpl = <TRow,>({
 }: BodyRowsProps<TRow>) => {
   // Reads the live viewport during render (visible-first slices); must not be memoised.
   "use no memo";
-  const api = useGridApiContext<TRow>();
+  const api = useInternalApi<TRow>();
   const source = gridSourceOf(api);
   const rowMap = useRowElementMap();
   const registry = useCustomRenderers<TRow>();

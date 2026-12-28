@@ -30,13 +30,13 @@ import { visibleColumnsOf } from "../columns/column-facts";
 import { effectiveLayout } from "../columns/money-floor";
 import { isWholeMatch, shownCount } from "../selection/shown-count";
 import {
-  formatGridMessage,
   geometryOf,
   type FilterSlotName,
   type GridApi,
   type GridQueryState,
   type GridSnapshot,
 } from "@bmesh/core";
+import { formatGridMessage, type InternalGridApi } from "@bmesh/core/internal";
 import { ariaRowsOf, resolveGridRole } from "../aria/aria-attrs";
 import { bodyScrollerOf, createDomGeometryProvider } from "../geometry/dom-geometry";
 import { gridOptionsOf } from "../hooks/grid-options";
@@ -78,6 +78,7 @@ import { createScrollXController, ScrollXProvider } from "./horizontal-window";
 import { PinnedRowPanel, type PinnedRowView } from "./pinned-row-panel";
 import { isGridBusy, resolveGridState, StateRow } from "./slots";
 import { Viewport } from "./viewport";
+import { internalOf, useInternalApi } from "../internal-api";
 
 // ─── Public prop types ────────────────────────────────────────────────────────
 
@@ -373,11 +374,11 @@ const partsOf = <TRow,>(children: ReactNode) => {
 export const useAriaRows = <TRow,>(api: GridApi<TRow>): number =>
   useChromeSelector(
     api,
-    useMemo(() => ariaRowsOf(api), [api]),
+    useMemo(() => ariaRowsOf(internalOf(api)), [api]),
   );
 
 const useAnnouncements = <TRow,>(
-  api: GridApi<TRow>,
+  api: InternalGridApi<TRow>,
   chrome: ChromeSlice<TRow>,
   announce: RootRuntime["announce"],
 ): void => {
@@ -444,7 +445,9 @@ const useAnnouncements = <TRow,>(
       events.cellRangesChange.subscribe(({ cellRanges: [range] }) => {
         if (range === undefined) return;
         const current = api.getSnapshot();
-        const displayed = { indexOf: (id: string) => api._displayRows().indexOf(id) ?? -1 };
+        const displayed = {
+          indexOf: (id: string) => api._displayRows().indexOf(id) ?? -1,
+        };
         const cellCount = rangeCellCount(range, displayed, getVisibleColumnIds(current));
         debounced.announce(format({ kind: "rangeSelected", cellCount }));
       }),
@@ -463,7 +466,7 @@ const Grid = <TRow,>({
 }: BMeshGridProps): ReactElement => {
   // Reads `api.getState()` in render: compiled, the role would be that of the first grouping for ever.
   "use no memo";
-  const api = useGridApiContext<TRow>();
+  const api = useInternalApi<TRow>();
   const { rowMap, announce } = useRootRuntime("Grid");
   const chrome = useChrome(api);
   const gridTestId = useTestId(api, "grid");

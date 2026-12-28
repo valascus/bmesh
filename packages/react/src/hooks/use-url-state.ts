@@ -11,6 +11,7 @@ import {
   type GridWarningEvent,
   type StateFieldKey,
 } from "@bmesh/core";
+import { internalOf } from "../internal-api";
 
 type RestoreReason = Extract<GridWarningEvent, { kind: "state-url-restore-failed" }>["reason"];
 
@@ -263,7 +264,7 @@ export const useUrlState = <TRow>(api: GridApi<TRow>, opts?: UseUrlStateOptions)
       sync.entry = undefined;
       window.history.replaceState(window.history.state, "", urlWith(namespace, undefined));
       applyStart();
-      api._emitWarning({ kind: "state-url-restore-failed", reason, message });
+      internalOf(api)._emitWarning({ kind: "state-url-restore-failed", reason, message });
     };
     const applyFromHash = (): void => {
       const raw = readHashParam(namespace);

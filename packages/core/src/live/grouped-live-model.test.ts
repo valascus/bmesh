@@ -20,6 +20,7 @@ import { scopedSelection } from "../selection/selection-store";
 import { totals } from "../totals/totals";
 import { deferredLive } from "./deferred-live";
 import type { LivePatch, PatchObserver } from "./patch";
+import { internalOf } from "../grid/internal-grid-api";
 
 interface Row {
   readonly id: string;
@@ -260,7 +261,7 @@ const wrong = (host: Host, grid: GridApi<Row>): string[] => {
     if (own !== its) out.push(`at ${rowsStartIndex + i}: ${own}, the server has ${its}`);
   });
   if (rows.length === 0 && want.length > 0) out.push("nothing on screen");
-  const size = grid._displayRows().size();
+  const size = internalOf(grid)._displayRows().size();
   if (size !== want.length) out.push(`${size} rows, the server has ${want.length}`);
   const count = grid.getSelectionCount();
   if (isAll(grid) && count.precision === "exact") {

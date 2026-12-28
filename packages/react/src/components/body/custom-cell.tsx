@@ -9,7 +9,7 @@ import type {
   NormalizedColumn,
   TreeInfo,
 } from "@bmesh/core";
-import { formatGridMessage } from "@bmesh/core";
+import { formatGridMessage } from "@bmesh/core/internal";
 import { actionsOf, columnTypeOf } from "../../columns/column-facts";
 import { gridOptionsOf } from "../../hooks/grid-options";
 import { readMessage } from "../../i18n/read-message";

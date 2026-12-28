@@ -3,18 +3,16 @@ import type { CSSProperties, ReactNode } from "react";
 import {
   defaultFormatValue,
   encodePathKey,
-  formatGridMessage,
   type AggregateValue,
-  type GridMessageKey,
   type BMeshMessages,
   type ColumnLayoutState,
-  type GridApi,
   type GroupRow as GroupData,
   type GroupTreeNodeStatus,
   type MessageParams,
   type NormalizedColumn,
   type RenderRow,
 } from "@bmesh/core";
+import { formatGridMessage, type GridMessageKey, type InternalGridApi } from "@bmesh/core/internal";
 import { columnHeaderOf, columnTypeOf } from "../columns/column-facts";
 import type { RowElementMap } from "../intent/row-element-map";
 import { formatContextOf } from "../rendering/format-context";
@@ -40,7 +38,7 @@ interface ColumnPlace {
 
 /** Everything group rows share: computed once per column layout, locale, messages and renderer. */
 export interface GroupRowEnv<TRow> {
-  readonly api: GridApi<TRow>;
+  readonly api: InternalGridApi<TRow>;
   readonly rowMap: RowElementMap | undefined;
   readonly renderGroupRow: BMeshSlots<TRow>["renderGroupRow"] | undefined;
   readonly places: readonly ColumnPlace[];
@@ -109,7 +107,7 @@ const placesOf = <TRow,>(layout: ColumnLayoutState<TRow>): ColumnPlace[] => {
 };
 
 export const createGroupRowEnv = <TRow,>(input: {
-  api: GridApi<TRow>;
+  api: InternalGridApi<TRow>;
   layout: ColumnLayoutState<TRow>;
   locale?: string | undefined;
   messages?: BMeshMessages | undefined;

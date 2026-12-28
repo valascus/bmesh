@@ -5,7 +5,6 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  createInteractionHost,
   deferredLive,
   keepOnTop,
   querySurface,
@@ -17,6 +16,7 @@ import {
   trackOpenRow,
   viewState,
 } from "@bmesh/core";
+import { createInteractionHost } from "@bmesh/core/internal";
 import { flush, mountCells } from "./cell.harness";
 import { HEIGHT, mountHeld, onlyOpen, type Mounted, type Row } from "./held-rows.harness";
 

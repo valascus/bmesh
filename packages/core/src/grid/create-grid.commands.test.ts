@@ -6,6 +6,7 @@ import { createManualScheduler } from "../testing/manual-scheduler";
 import { createSelectingGrid as createGrid } from "../testing/selecting-grid";
 import { GridConfigError } from "./create-grid";
 import type { DetailExpansionChangeEvent, GridScrollEvent } from "./events";
+import { internalOf } from "./internal-grid-api";
 
 interface Row {
   id: string;
@@ -835,9 +836,9 @@ describe("createGrid imperative commands", () => {
     const req = grid.getSnapshot().pendingScrollRequest;
     expect(req).toBeDefined();
     if (!req) throw new Error("expected request");
-    grid._ackScrollRequest(req.id + 100);
+    internalOf(grid)._ackScrollRequest(req.id + 100);
     expect(grid.getSnapshot().pendingScrollRequest?.id).toBe(req.id);
-    grid._ackScrollRequest(req.id);
+    internalOf(grid)._ackScrollRequest(req.id);
     expect(grid.getSnapshot().pendingScrollRequest).toBeUndefined();
     grid.destroy();
   });
@@ -851,7 +852,7 @@ describe("createGrid imperative commands", () => {
     grid.focusCell(firstId);
     const req = grid.getSnapshot().pendingFocusRequest;
     if (!req) throw new Error("expected request");
-    grid._ackFocusRequest(req.id);
+    internalOf(grid)._ackFocusRequest(req.id);
     expect(grid.getSnapshot().pendingFocusRequest).toBeUndefined();
     grid.destroy();
   });
@@ -865,7 +866,7 @@ describe("createGrid imperative commands", () => {
     });
     const events: unknown[] = [];
     grid.events.rowFocus.subscribe((e) => events.push(e));
-    grid._notifyRowFocus("r1", "keyboard");
+    internalOf(grid)._notifyRowFocus("r1", "keyboard");
     expect(events).toEqual([{ rowId: "r1", source: "keyboard" }]);
     grid.destroy();
   });

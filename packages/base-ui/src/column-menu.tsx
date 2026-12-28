@@ -1,5 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
-import { shellMessages, type AdapterResult } from "@bmesh/core";
+import type { AdapterResult } from "@bmesh/core";
+import { shellMessages } from "@bmesh/core/internal";
 import {
   canMoveColumn,
   columnWidthFacts,

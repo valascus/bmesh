@@ -7,6 +7,7 @@ import type { Item } from "../fetch/soak.harness";
 import type { GridApi } from "../grid/grid-api";
 import { getChildRowId } from "../grid/render-row";
 import { line, parents, start } from "./child-rows.harness";
+import { internalOf } from "../grid/internal-grid-api";
 
 describe("child rows in a running grid", () => {
   it("T-TR-19 a parent that declares a wrong number of lines is not read again on every value patch", async () => {
@@ -36,7 +37,7 @@ describe("child rows in a running grid", () => {
     expect(kinds().filter((k) => k.startsWith("data"))).toHaveLength(12);
     expect(under("r0")).toEqual([line("r0", 1), line("r0", 2), "children:r0"]);
     expect(grid.getChildRowsState("r0")).toEqual({ status: "error", count: 2 });
-    expect(grid._childRowCount()).toBe(3);
+    expect(internalOf(grid)._childRowCount()).toBe(3);
     // The lines stay during a retry, and when it fails.
     grid.retryChildren("r0");
     expect(under("r0")).toEqual([line("r0", 1), line("r0", 2)]);
@@ -181,7 +182,7 @@ describe("child rows in a running grid", () => {
     await clock.run(500);
     grid.toggleChildren("r0");
     const top = (id: string) =>
-      grid._displayRows().indexOf(id)! * 32 - grid.getSnapshot().viewport.scrollTop;
+      internalOf(grid)._displayRows().indexOf(id)! * 32 - grid.getSnapshot().viewport.scrollTop;
     grid.setViewport({ scrollTop: 20 * 32 });
     await clock.run(500);
     grid.setViewport({ scrollTop: 23 * 32 + 7 }); // first visible: the third line
@@ -218,7 +219,7 @@ describe("child rows in a running grid", () => {
     expect(asked()).toEqual(["r1"]);
     expect(log.length - at).toBeLessThan(8);
     expect(kinds().some((k) => k.startsWith("placeholder"))).toBe(false);
-    expect(grid._displayRows().size()).toBe(700);
+    expect(internalOf(grid)._displayRows().size()).toBe(700);
     grid.destroy();
   });
 
@@ -243,7 +244,7 @@ describe("child rows in a running grid", () => {
     await clock.run(500);
     await scroll(20);
     const place = (id: string) =>
-      grid._displayRows().indexOf(id)! * 32 - grid.getSnapshot().viewport.scrollTop;
+      internalOf(grid)._displayRows().indexOf(id)! * 32 - grid.getSnapshot().viewport.scrollTop;
     const id = grid
       .getSnapshot()
       .rows.find((r) => r.kind === "data" && place(r.rowId!) >= 0)!.rowId!;

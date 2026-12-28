@@ -34,6 +34,7 @@ import {
   type Item,
   type PendingSave,
 } from "./cell.harness";
+import { internalOf } from "../internal-api";
 
 export const RUNS = Number(process.env.BMESH_EDIT_RUNS ?? 400);
 /** A long list takes longer: the suite runs a quarter of them. */
@@ -336,7 +337,7 @@ export const run = async (seed: number, mode: Mode, fails = false): Promise<stri
     isLeft(save) || orphanSaves.has(save) || lateSaves.has(save);
   const isVisible = (rowId: string): boolean =>
     h.api.getSnapshot().rowIdByIndex.includes(rowId) ||
-    h.api._displayRows().indexOf(rowId) !== undefined;
+    internalOf(h.api)._displayRows().indexOf(rowId) !== undefined;
 
   // ── The user ──
 
@@ -409,7 +410,7 @@ export const run = async (seed: number, mode: Mode, fails = false): Promise<stri
       ],
       // At rest the rows of the next publication count: a row that just left is not saved unseen.
       isVisible:
-        (h.api._displayRows().indexOf(rowId) !== undefined ||
+        (internalOf(h.api)._displayRows().indexOf(rowId) !== undefined ||
           (isVisible(rowId) && !/^(success|error)$/.test(h.api.getSnapshot().queryState.kind))) &&
         h.api.getSnapshot().columnLayout.visibleMain.some(({ id }) => id === key.split(".")[1]),
     };
@@ -475,7 +476,7 @@ export const run = async (seed: number, mode: Mode, fails = false): Promise<stri
     log.push(`commit ${key}=${String(text)} by ${source}`);
     if (TRACE !== undefined)
       log.push(
-        `   visible ${before.isVisible} index ${h.api._displayRows().indexOf(key.split(".")[0]!)} ${h.api.getSnapshot().queryState.kind} ${phaseOn(key)} typed ${isTyped}`,
+        `   visible ${before.isVisible} index ${internalOf(h.api)._displayRows().indexOf(key.split(".")[0]!)} ${h.api.getSnapshot().queryState.kind} ${phaseOn(key)} typed ${isTyped}`,
       );
     await Promise.resolve();
     if (source === "tab") takeBack();
@@ -1824,7 +1825,7 @@ export const runPlaces = async (seed: number, mode: Mode, fails = false): Promis
       const busyBefore = hasBusy();
       /** The row that it comes after, of those that nobody saved. */
       const placeOf = (id: string): string | undefined => {
-        const rows = api._displayRows();
+        const rows = internalOf(api)._displayRows();
         let at = rows.indexOf(id) ?? 0;
         while ((at -= 1) >= 0) {
           const row = rows.rowAt(at);
@@ -1847,7 +1848,7 @@ export const runPlaces = async (seed: number, mode: Mode, fails = false): Promis
       asked = pages();
       // Rows that are here already may be read again: that lets nothing go.
       const isHere = Array.from({ length: 6 }, (_, i) => Math.floor(to / 32) + i).every(
-        (i) => api._displayRows().rowAt(i)?.kind === "data" || i >= listNow().length,
+        (i) => internalOf(api)._displayRows().rowAt(i)?.kind === "data" || i >= listNow().length,
       );
       api.setViewport({ scrollTop: to });
       await settle();

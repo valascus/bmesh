@@ -26,6 +26,7 @@ import { definedProps } from "./internal/defined-props";
 import { createTaskScope } from "./internal/task-scope";
 import type { GridContext, GridStore, LiveController, ResetKind } from "./internal/seams";
 import type { CreateGridOptions, GridApi } from "./grid-api";
+import type { InternalGridApi } from "./internal-grid-api";
 import type { GridSnapshot } from "./grid-snapshot";
 import { versionError } from "./grid-state";
 import { deepValueEquals } from "./state-codec";
@@ -565,7 +566,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   });
 
   // ─── API ──────────────────────────────────────────────────────────────────────
-  const api: GridApi<TRow> = {
+  const api: InternalGridApi<TRow> = {
     ...storeApi.api,
     _dragRange: corners.drag,
     ...noLiveApi(ctx),

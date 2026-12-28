@@ -1,12 +1,12 @@
 import { Menu } from "@base-ui/react/menu";
-import {
-  shellMessages,
-  type AdapterResult,
-  type ExportDataResult,
-  type ExportContentBuilder,
-  type ExportFormat,
-  type GridApi,
+import type {
+  AdapterResult,
+  ExportDataResult,
+  ExportContentBuilder,
+  ExportFormat,
+  GridApi,
 } from "@bmesh/core";
+import { shellMessages } from "@bmesh/core/internal";
 import { downloadBlob, printGrid } from "@bmesh/react";
 import { useCallback } from "react";
 

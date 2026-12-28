@@ -7,6 +7,7 @@ import { deferredLive } from "../live/deferred-live";
 import { scopedSelection } from "../selection/selection-store";
 import { childRows } from "./child-rows";
 import { keepOnTop } from "./keep-on-top";
+import { internalOf } from "../grid/internal-grid-api";
 
 const start = async (
   count: number,
@@ -35,7 +36,7 @@ const start = async (
 describe("rows on top: live changes", () => {
   it("T-CR-18 a change of the created row counts, however many other rows change meanwhile", async () => {
     const t = await start(1200);
-    const done = t.grid._awaitRows!();
+    const done = internalOf(t.grid)._awaitRows!();
     const row = t.create("new1");
     for (const other of t.server.rows.slice(0, 1100)) t.update(other, 1);
     t.update(row, 7);
@@ -162,7 +163,7 @@ describe("rows on top: live changes and other queries", () => {
   it("T-CR-18 many changes during a create cost as much as there are, and none is lost", async () => {
     const t = await start(60);
     t.grid.keepOnTop!([t.create("old1")]);
-    const done = t.grid._awaitRows!();
+    const done = internalOf(t.grid)._awaitRows!();
     const row = t.create("new1");
     const spent = async (count: number): Promise<number> => {
       // What this process worked, and not how long it took: other programs may have had the processor.
@@ -187,7 +188,7 @@ describe("rows on top: live changes and other queries", () => {
 
   it("T-CR-18 a whole row and then fields of it, in the order they came", async () => {
     const t = await start(20);
-    const done = t.grid._awaitRows!();
+    const done = internalOf(t.grid)._awaitRows!();
     const row = t.create("new1");
     const cell = (field: "v" | "n", value: number): void =>
       t.server.emit([{ kind: "cell-update", rowId: "new1", field, value, previousValue: 0 }]);

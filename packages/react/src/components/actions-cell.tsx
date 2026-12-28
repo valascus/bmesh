@@ -1,5 +1,6 @@
 import { useMemo, useReducer, useRef, useState, type KeyboardEvent } from "react";
-import type { ActionContext, GridApi, GridMessageKey, MessageParams, RowAction } from "@bmesh/core";
+import type { ActionContext, GridApi, MessageParams, RowAction } from "@bmesh/core";
+import type { GridMessageKey } from "@bmesh/core/internal";
 import { resolveRowActionState } from "@bmesh/core";
 import { useOwnMessages } from "../i18n/use-grid-messages";
 import { createActionRunner } from "../interactions/action-runner";

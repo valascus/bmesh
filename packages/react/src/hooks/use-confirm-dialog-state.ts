@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { GridApi, GridWarningEvent } from "@bmesh/core";
+import type { GridApi } from "@bmesh/core";
+import { internalOf } from "../internal-api";
 import { formatApiMessage } from "../i18n/format-api-message";
 import type { ConfirmTone } from "../interactions/run-row-action";
 import type { ShownCount } from "../selection/shown-count";
-
-interface WarningEmitter {
-  _emitWarning?: (event: GridWarningEvent) => void;
-}
 
 /** The rows that a bulk action would run on, as certain as that is known. */
 export interface ConfirmSelection extends ShownCount {
@@ -86,7 +83,7 @@ export const useConfirmDialogState = <TRow = unknown>(api?: GridApi<TRow>): Conf
         resolverRef.current = resolve;
       });
       const targetRemoved = (): void => {
-        (api as unknown as WarningEmitter)._emitWarning?.({
+        internalOf(api as GridApi<TRow>)._emitWarning?.({
           kind: "action-confirm-dismissed",
           actionId: req.actionId,
           reason: "target-removed",

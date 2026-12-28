@@ -8,16 +8,15 @@
  */
 import {
   err,
-  formatShellMessage,
   gridError,
   ok,
   type AdapterResult,
-  type ShellMessageKey,
   type ColumnLayoutState,
   type GridApi,
   type GridState,
   type NormalizedColumn,
 } from "@bmesh/core";
+import { formatShellMessage, type ShellMessageKey } from "@bmesh/core/internal";
 import {
   columnHeaderOf,
   columnOrderOf,

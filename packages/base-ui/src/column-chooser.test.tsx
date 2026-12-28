@@ -8,6 +8,7 @@ import {
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BMeshColumnChooser } from "./column-chooser";
+import { internalOf } from "./internal-api";
 
 interface Row {
   id: string;
@@ -71,14 +72,14 @@ describe("BMeshColumnChooser", () => {
 
   it("T-CR-03, E-160 says that a column shows while items are created, also one that the view hides", async () => {
     const api = makeGrid(["note"]);
-    api._setDrafts({ count: 1, forcedVisibleColumns: ["note"] });
+    internalOf(api)._setDrafts({ count: 1, forcedVisibleColumns: ["note"] });
     const dialog = within(await openChooser(api));
     const note = dialog.getByRole<HTMLInputElement>("checkbox", { name: "Note" });
     expect([note.checked, note.disabled]).toEqual([true, true]);
     expect(document.getElementById(note.getAttribute("aria-describedby")!)?.textContent).toBe(
       "(shown while you create items)",
     );
-    act(() => api._setDrafts(undefined));
+    act(() => internalOf(api)._setDrafts(undefined));
     expect([note.checked, note.disabled]).toEqual([false, false]);
   });
 

@@ -1,6 +1,7 @@
 /** T-ED-33: what the second review of the held rows found (2026-12-23), against `held-rows.harness.ts`. */
 import { describe, expect, it } from "vitest";
 import { mountHeld, onlyOpen, type Mounted } from "./held-rows.harness";
+import { internalOf } from "../internal-api";
 
 const small = { rows: 70, block: 5, shown: 6 } as const;
 /** Rows next to each other on screen that are not neighbours in the list of the server. `held`: may be anywhere. */
@@ -47,7 +48,7 @@ describe("held rows, second review", () => {
     await h.settle();
     expect.soft(h.screen()[0]).toBe("k12");
     // Nothing above has gone from the start of the list but the saved row.
-    expect(h.api._displayRows().rowAt(0)).toMatchObject({ rowId: "k0" });
+    expect(internalOf(h.api)._displayRows().rowAt(0)).toMatchObject({ rowId: "k0" });
   });
 
   it("T-ED-33 (R02) a row above that went while the grid was stopped: the list keeps its first row, and what is not sure loads (live patches)", async () => {
@@ -59,8 +60,11 @@ describe("held rows, second review", () => {
     h.server.change("k3", null); // nobody hears of it
     h.api.start();
     await h.settle();
-    expect(h.api._displayRows().rowAt(0)).toMatchObject({ rowId: "k0" });
-    const ids = Array.from({ length: 16 }, (_, i) => h.api._displayRows().rowAt(i)?.rowId ?? "-");
+    expect(internalOf(h.api)._displayRows().rowAt(0)).toMatchObject({ rowId: "k0" });
+    const ids = Array.from(
+      { length: 16 },
+      (_, i) => internalOf(h.api)._displayRows().rowAt(i)?.rowId ?? "-",
+    );
     const all = h.server.list().map(({ id }) => id);
     const missing = ids.filter((id, i) => {
       const before = ids[i - 1];

@@ -1,10 +1,6 @@
 /** What the columns themselves ask of a value: a number, a date, an option, required, decimals, length. */
-import {
-  normalizeColumns,
-  type BMeshMessages,
-  type ColumnDef,
-  type NormalizedColumn,
-} from "@bmesh/core";
+import type { BMeshMessages, ColumnDef, NormalizedColumn } from "@bmesh/core";
+import { normalizeColumns } from "@bmesh/core/internal";
 import { cellEditorOf, fieldOf, type CellEditorSpec, type ParsedCell } from "../cell/cell-values";
 
 /** `editable` of the column says yes for this row. */

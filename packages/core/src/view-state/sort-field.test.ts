@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Adapter } from "../adapter/adapter";
 import type { ColumnDef } from "../columns/column-def";
 import { applied, changed, schema, setup, type Harness, type Row } from "./view.harness";
+import { internalOf } from "../grid/internal-grid-api";
 
 const custom = (id: string, more: object): ColumnDef<Row> =>
   ({ id, type: "custom", valueGetter: () => "", ...more }) as ColumnDef<Row>;
@@ -14,7 +15,7 @@ const columnDefs: readonly ColumnDef<Row>[] = [
   custom("shown", {}),
 ];
 const ids = ["state", "tens", "server", "both", "shown", "gone"];
-const fieldsOf = ({ grid }: Harness) => ids.map((id) => grid._sortField(id));
+const fieldsOf = ({ grid }: Harness) => ids.map((id) => internalOf(grid)._sortField(id));
 
 /** The same columns on a server: what an adapter is that does not say `local`. */
 const remote = (h: Harness, sorting = true): Adapter<Row> => ({
@@ -43,7 +44,9 @@ describe("T-CP-36 what can be sorted", () => {
   it("sorts the rows by the callback, and a view has the sort under the id of the column", async () => {
     const h = await setup({ columnDefs });
     h.grid.setAdapter(h.source);
-    expect(h.grid.setSort([{ field: h.grid._sortField("tens")!, direction: "asc" }]).ok).toBe(true);
+    expect(
+      h.grid.setSort([{ field: internalOf(h.grid)._sortField("tens")!, direction: "asc" }]).ok,
+    ).toBe(true);
     await h.settle();
     const [first] = h.grid.getLoadedRows();
     expect(first!.amount).toBe(110);

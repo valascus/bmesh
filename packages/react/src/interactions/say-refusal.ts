@@ -2,6 +2,7 @@ import { geometryOf, type GridApi } from "@bmesh/core";
 import { gridOptionsOf } from "../hooks/grid-options";
 import { frameAnnouncerClock } from "./announcer";
 import { CAPTURE_PASSIVE, listen } from "./listen";
+import { internalOf } from "../internal-api";
 
 /**
  * Says why an act was refused after the user had chosen it: on the screen at its row until the next key or
@@ -14,7 +15,7 @@ export const sayRefusal = <TRow>(
   rowId: string,
   reason: string,
 ): void => {
-  api._emitWarning({
+  internalOf(api)._emitWarning({
     kind: "action-failed",
     actionId,
     scope: "row",

@@ -1,6 +1,7 @@
 import type { GridApi } from "@bmesh/core";
 import type { MouseEvent } from "react";
 import { selectForMenu } from "./use-grid-interactions";
+import { internalOf } from "../internal-api";
 
 const anchorOf = (event: MouseEvent<HTMLElement>, element: Element = event.currentTarget) => {
   const rect = element.getBoundingClientRect();
@@ -13,7 +14,11 @@ export const handleRowContextMenu = <TRow>(
   event: MouseEvent<HTMLElement>,
 ): void => {
   selectForMenu(api, rowId);
-  const handled = api._notifyContextMenu({ target: "row", rowId, anchor: anchorOf(event) });
+  const handled = internalOf(api)._notifyContextMenu({
+    target: "row",
+    rowId,
+    anchor: anchorOf(event),
+  });
   if (handled) event.preventDefault();
 };
 
@@ -27,7 +32,7 @@ export const handleCellContextMenu = <TRow>(
   cellElement?: Element,
 ): void => {
   selectForMenu(api, rowId);
-  const handled = api._notifyContextMenu({
+  const handled = internalOf(api)._notifyContextMenu({
     target: "cell",
     rowId,
     columnId,
@@ -43,6 +48,10 @@ export const handleHeaderContextMenu = <TRow>(
   columnId: string,
   event: MouseEvent<HTMLElement>,
 ): void => {
-  const handled = api._notifyContextMenu({ target: "header", columnId, anchor: anchorOf(event) });
+  const handled = internalOf(api)._notifyContextMenu({
+    target: "header",
+    columnId,
+    anchor: anchorOf(event),
+  });
   if (handled) event.preventDefault();
 };

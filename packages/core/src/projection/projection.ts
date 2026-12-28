@@ -16,7 +16,7 @@
 import type { GetRowsResponse } from "../adapter/adapter";
 import type { Block } from "../fetch/block-cache";
 import { destroyedErr, err, gridError, ok } from "../adapter/errors";
-import type { GridApi } from "../grid/grid-api";
+import type { InternalGridApi } from "../grid/internal-grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import { sameItems, uniqueStrings } from "../grid/internal/equality";
 import type {
@@ -572,7 +572,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
 
   const loadedFlatIds = (): string[] => uniqueStrings(cache.blocks().flatMap((b) => b.ids));
 
-  const api: Pick<GridApi<TRow>, ProjectionApiKeys> = {
+  const api: Pick<InternalGridApi<TRow>, ProjectionApiKeys> = {
     getRow: rowOf,
     getRenderRow: renderRowOf,
     getLoadedRows: () =>

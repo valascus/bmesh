@@ -1,5 +1,4 @@
 import {
-  differingFacts,
   err,
   gridError,
   InMemoryAdapter,
@@ -11,6 +10,7 @@ import {
   type InMemoryAdapterOptions,
   type Query,
 } from "@bmesh/core";
+import { differingFacts } from "@bmesh/core/internal";
 import { useLayoutEffect, useRef, useState } from "react";
 
 /** The options of `InMemoryAdapter`. Only a change of `rows` is followed; the others are read once. */

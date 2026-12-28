@@ -4,6 +4,7 @@ import { editSeamsOf, type LivePatch } from "@bmesh/core";
 import { createEditSession } from "./cell-session";
 import { mountCells, type CellHarness, type Item } from "./cell.harness";
 import { mountHeld, type Row } from "./held-rows.harness";
+import { internalOf } from "../internal-api";
 
 /** A list of small blocks, drawn without rows around it, sorted by the column that is edited. */
 const mountList = async (live: boolean, prefetchBlocks = 0): Promise<CellHarness> => {
@@ -99,7 +100,7 @@ describe("held rows, fourth review", () => {
     const patch: LivePatch<Item> = { kind: "row-update", rowId: "r2", row, previousRow: stored };
     h.emit([patch]);
     await h.settle();
-    const rows = h.api._displayRows();
+    const rows = internalOf(h.api)._displayRows();
     const ids = Array.from({ length: 10 }, (_, i) => rows.rowAt(i)).flatMap((each) =>
       each?.kind === "data" && ["r2", "real"].includes(each.rowId) ? [each.rowId] : [],
     );
@@ -176,6 +177,6 @@ describe("held rows, known and open", () => {
       await h.settle();
     }
     // All of them are there and in order, one place too low.
-    expect(h.api._displayRows().indexOf("r13")).toBe(13);
+    expect(internalOf(h.api)._displayRows().indexOf("r13")).toBe(13);
   });
 });

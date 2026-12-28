@@ -3,13 +3,8 @@
  * status row standing for lines that are loading, failed or absent.
  */
 import type { CSSProperties, ReactNode } from "react";
-import {
-  formatGridMessage,
-  type BMeshMessages,
-  type ChildRenderRow,
-  type GridApi,
-  type TreeInfo,
-} from "@bmesh/core";
+import type { BMeshMessages, ChildRenderRow, GridApi, TreeInfo } from "@bmesh/core";
+import { formatGridMessage } from "@bmesh/core/internal";
 import { gridOptionsOf } from "../../hooks/grid-options";
 import type { BMeshSlots } from "../../types/bmesh-props";
 

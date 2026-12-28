@@ -22,7 +22,7 @@ if (packageNames.length === 0) {
 
 const entriesFor = (name: string): string[] => {
   const entries = [fromRoot("packages", name, "src", "index.ts")];
-  for (const subpath of ["testing", "react", "react-hook-form"]) {
+  for (const subpath of ["internal", "testing", "react", "react-hook-form"]) {
     const entry = fromRoot("packages", name, "src", subpath, "index.ts");
     if (existsSync(entry)) entries.push(entry);
   }

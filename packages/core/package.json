@@ -33,6 +33,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./internal": {
+      "types": "./dist/internal/index.d.ts",
+      "import": "./dist/internal/index.js"
+    },
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "import": "./dist/testing/index.js"
@@ -42,7 +46,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsdown src/index.ts src/testing/index.ts --format esm --platform neutral --deps.never-bundle vitest --deps.never-bundle @bmesh/core --dts --clean --out-dir dist --sourcemap"
+    "build": "tsdown src/index.ts src/internal/index.ts src/testing/index.ts --format esm --platform neutral --deps.never-bundle vitest --deps.never-bundle @bmesh/core --dts --clean --out-dir dist --sourcemap"
   },
   "peerDependencies": {
     "hono": "^4.0.0 || ^5.0.0",

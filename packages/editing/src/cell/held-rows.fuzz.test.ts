@@ -13,6 +13,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { mountHeld, onlyOpen, HEIGHT } from "./held-rows.harness";
+import { internalOf } from "../internal-api";
 
 const RUNS = Number(process.env.BMESH_HELD_RUNS ?? 60);
 const FROM = Number(process.env.BMESH_HELD_FROM ?? 1);
@@ -137,7 +138,7 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
       return shift === undefined || Math.abs(top - was.top - by - shift * HEIGHT) < 1;
     };
     // At the ends of the list there is no room to give. Without a count it ends with what was read.
-    const size = Math.min(api._displayRows().size(), server.list().length);
+    const size = Math.min(internalOf(api)._displayRows().size(), server.list().length);
     const isEnd =
       was.ids.size === 0 || top === 0 || was.top === 0 || top >= (size - SHOWN - 1) * HEIGHT;
     if (isRight(0)) {
@@ -174,7 +175,7 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
   });
   const quiet = (): boolean => server.asks.length === 0;
   /** No scroller goes past the end of the list, and that of one without a count is what was read. */
-  const lastTop = (): number => Math.max(0, api._displayRows().size() - SHOWN);
+  const lastTop = (): number => Math.max(0, internalOf(api)._displayRows().size() - SHOWN);
   const land = async (): Promise<void> => {
     await h.settle();
     for (let i = 0; i < 40 && !quiet(); i += 1) {

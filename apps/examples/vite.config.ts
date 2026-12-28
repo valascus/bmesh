@@ -31,6 +31,10 @@ export default defineConfig({
         replacement: fromRoot("packages/react/src/styles.css"),
       },
       { find: "@bmesh/react", replacement: fromRoot("packages/react/src/index.ts") },
+      {
+        find: "@bmesh/core/internal",
+        replacement: fromRoot("packages/core/src/internal/index.ts"),
+      },
       { find: "@bmesh/core", replacement: fromRoot("packages/core/src/index.ts") },
       { find: /^@bmesh\/themes\/(.*\.css)$/, replacement: fromRoot("packages/themes/src/$1") },
     ],

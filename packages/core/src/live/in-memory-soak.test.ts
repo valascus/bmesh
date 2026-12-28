@@ -9,6 +9,7 @@ import { Clock, prng, ROW, VISIBLE } from "../fetch/soak.harness";
 import { createGrid } from "../grid/create-grid";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { deferredLive } from "./deferred-live";
+import { internalOf } from "../grid/internal-grid-api";
 
 interface Row {
   id: string;
@@ -80,7 +81,7 @@ const run = async (
     for (let i = 0; i < 40; i += 1) {
       await clock.run(250);
       // A browser never leaves its scroller past the end: a cursor view can be shorter again.
-      const end = Math.max(0, grid._displayRows().size() - VISIBLE);
+      const end = Math.max(0, internalOf(grid)._displayRows().size() - VISIBLE);
       if (more && grid.getScroll().top > end * ROW) grid.setViewport({ scrollTop: end * ROW });
       else if (open > 0) idle = 0;
       else if ((idle += 1) > (more ? 1 : 0)) break;
@@ -106,8 +107,8 @@ const run = async (
         failure ??= `${when}: ${is} at ${first + i}, the list has ${want?.id}=${want?.v} (${live!.pendingCount} wait)`;
       }
     });
-    if (view !== "cursor" && grid._displayRows().size() !== Math.max(list.length, 0)) {
-      failure ??= `${when}: size ${grid._displayRows().size()}, the list has ${list.length}`;
+    if (view !== "cursor" && internalOf(grid)._displayRows().size() !== Math.max(list.length, 0)) {
+      failure ??= `${when}: size ${internalOf(grid)._displayRows().size()}, the list has ${list.length}`;
     }
   };
   const change = (): void => {

@@ -4,10 +4,8 @@
  * click policy; the roving focus controller (`focus-controller.ts`) moves focus imperatively.
  */
 import {
-  attachedEditSeamsOf,
   cancelRange,
   interactionOf,
-  resolveInteractionOptions,
   type CellRef,
   type GridApi,
   type GridSnapshot,
@@ -15,6 +13,11 @@ import {
   type RenderRow,
   type ResolvedInteractionOptions,
 } from "@bmesh/core";
+import {
+  attachedEditSeamsOf,
+  resolveInteractionOptions,
+  type InternalGridApi,
+} from "@bmesh/core/internal";
 import type {
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
@@ -126,7 +129,7 @@ interface BodyModel {
   skips(index: number): boolean;
 }
 
-const bodyModelOf = <TRow>(api: GridApi<TRow>, snapshot: GridSnapshot<TRow>): BodyModel => {
+const bodyModelOf = <TRow>(api: InternalGridApi<TRow>, snapshot: GridSnapshot<TRow>): BodyModel => {
   const rows = api._displayRows();
   return {
     get count() {
@@ -206,7 +209,7 @@ export const selectForMenu = <TRow>(api: GridApi<TRow>, rowId: string): void => 
 };
 
 export const useGridInteractions = <TRow>(
-  api: GridApi<TRow>,
+  api: InternalGridApi<TRow>,
   options: UseGridInteractionsOptions = {},
 ): GridInteractions => {
   // Latest options without changing the handlers' identity: rows and cells are memoised on it.
@@ -228,7 +231,7 @@ export const useGridInteractions = <TRow>(
 };
 
 export const createGridInteractions = <TRow>(
-  api: GridApi<TRow>,
+  api: InternalGridApi<TRow>,
   optionsRef: { readonly current: UseGridInteractionsOptions },
   disposedRef: { readonly current: boolean } = { current: false },
 ): GridInteractions => {

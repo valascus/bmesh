@@ -8,6 +8,7 @@ import type { Block, BlockCacheCore } from "../fetch/block-cache";
 import type { FlightsDeps } from "../fetch/flights";
 import type { Query } from "../adapter/query";
 import type { GridApi } from "../grid/grid-api";
+import type { InternalGridApi } from "../grid/internal-grid-api";
 import type {
   BlockCacheView,
   FetchScheduler,
@@ -21,7 +22,7 @@ import type { LivePatch } from "../live/patch";
 import type { ChildRenderRow, DataRenderRow, RenderRow } from "../grid/render-row";
 import type { VisibleRange } from "../grid/viewport";
 import type { NodeStatus } from "../group-tree/group-tree";
-import type { KeepOnTopApi } from "./keep-on-top-model";
+import type { InternalKeepOnTopApi, KeepOnTopApi } from "./keep-on-top-model";
 
 export interface ChildRowsState {
   /** `unloaded`: expanded, but not on display since. `stale`: read again when on display. */
@@ -41,8 +42,11 @@ export interface ChildRowsApi {
   invalidateRow(rowId: string): AdapterResult<void>;
   /** `undefined` for a parent that is collapsed and has no cached lines. */
   getChildRowsState(parentId: string): ChildRowsState | undefined;
+}
+
+export interface InternalChildRowsApi {
   /**
-   * @internal Child rows on display, for `aria-rowcount`: -1 while some are unknown, `undefined`
+   * Child rows on display, for `aria-rowcount`: -1 while some are unknown, `undefined`
    * when the grid has no child rows.
    */
   _childRowCount(): number | undefined;
@@ -66,7 +70,7 @@ export interface ChildRowsDeps<TRow> {
   readonly groupTree: Pick<GroupedRows<TRow>, "row"> & {
     /** The number of rows under a parent changed: resizes its slot. */
     syncChildren(rowId: string): void;
-    readonly api: Pick<GridApi<TRow>, "_groupedRowCount" | "_parentGroupId">;
+    readonly api: Pick<InternalGridApi<TRow>, "_groupedRowCount" | "_parentGroupId">;
   };
   /** Late-bound: it reads the child rows. */
   projection(): {
@@ -113,8 +117,9 @@ export type BlockWalk<TRow> = (
 export interface ChildRows<TRow> {
   /** Also what `aria-rowcount` and the parent of a row are, now that there are child rows. */
   readonly api: ChildRowsApi &
-    Pick<GridApi<TRow>, "_groupedRowCount" | "_parentGroupId"> &
-    Partial<KeepOnTopApi<TRow>>;
+    InternalChildRowsApi &
+    Pick<InternalGridApi<TRow>, "_groupedRowCount" | "_parentGroupId"> &
+    Partial<KeepOnTopApi<TRow> & InternalKeepOnTopApi>;
   /** Changes whenever any row under any parent does (projection memo key). */
   version(): number;
   /** True once a parent was expanded: rows can appear above the viewport. */
@@ -173,7 +178,9 @@ export interface ChildRowsModel {
 }
 
 /** @internal The methods of a grid without the option: those that return no result warn in development. */
-export const noChildRowsApi = (ctx: Pick<GridContext<unknown>, "diagnostics">): ChildRowsApi => {
+export const noChildRowsApi = (
+  ctx: Pick<GridContext<unknown>, "diagnostics">,
+): ChildRowsApi & InternalChildRowsApi => {
   const refused = refuses("childRows");
   const say = warnsMissing(ctx, "childRows");
   return {

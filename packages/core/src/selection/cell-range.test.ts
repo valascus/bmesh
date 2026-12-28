@@ -10,6 +10,7 @@ import { createRowStateChannel } from "../store/row-state";
 import { viewState } from "../view-state/view-state-controller";
 import type { CellRangesChangeEvent } from "../grid/events";
 import { createRangeCorners } from "./range-corners";
+import { internalOf } from "../grid/internal-grid-api";
 
 const range = (from: string, to: string) => [
   { anchor: { rowId: from, columnId: "n" }, focus: { rowId: to, columnId: "v" } },
@@ -32,7 +33,7 @@ const byId = (all: readonly Item[]) => new Map(all.map((r) => [r.id, r]));
 const channelOf = ({ grid }: Pick<Awaited<ReturnType<typeof open>>, "grid">) =>
   createRowStateChannel(
     () => grid.getSnapshot(),
-    () => ({ rowIndexOf: (rowId) => grid._displayRows().indexOf(rowId) }),
+    () => ({ rowIndexOf: (rowId) => internalOf(grid)._displayRows().indexOf(rowId) }),
   );
 
 describe("a cell range and the query", () => {
@@ -351,10 +352,10 @@ describe.each(EVERYWHERE)("T-EX-30 a cell range, %s, %s", (mode, list) => {
   it("a drag goes on, and what comes after it is judged by where the corners were then", async () => {
     if (mode === "deferred") return; // nothing moves before the apply
     const g = await changing(mode, list === "grouped");
-    g.grid._dragRange!(true);
+    internalOf(g.grid)._dragRange!(true);
     await g.change(moved("r12", "r30"));
     expect(g.left()).toEqual(range("r4", "r12"));
-    g.grid._dragRange!(false);
+    internalOf(g.grid)._dragRange!(false);
     await g.change((rows) => without(rows, "r20"));
     expect(g.left()).toEqual(range("r4", "r12"));
     await g.change(moved("r12", "r0"));

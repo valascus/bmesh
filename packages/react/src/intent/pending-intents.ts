@@ -1,9 +1,13 @@
 import { useEffect } from "react";
-import type { GridApi } from "@bmesh/core";
+import type {} from "@bmesh/core";
+import type { InternalGridApi } from "@bmesh/core/internal";
 import { useSnapshotSelector as useGridSelector } from "../hooks/use-grid-selector";
 import type { RowElementMap } from "./row-element-map";
 
-export const usePendingIntents = <TRow>(api: GridApi<TRow>, rowMap: RowElementMap): void => {
+export const usePendingIntents = <TRow>(
+  api: InternalGridApi<TRow>,
+  rowMap: RowElementMap,
+): void => {
   // Own subscription: GridView no longer re-renders on every snapshot. While a scroll request is
   // pending, the projected window (`rowIdByIndex`) re-runs the scroll effect after an
   // off-projection scroll mounts the target row so it can be DOM-refined.

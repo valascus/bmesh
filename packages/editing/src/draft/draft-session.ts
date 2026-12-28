@@ -53,6 +53,7 @@ import {
   type FieldErrors,
   type TypedText,
 } from "./draft-desk";
+import { internalOf } from "../internal-api";
 
 export interface CreateRequest<TRow> {
   /** The drafts to create, in the order of the band. */
@@ -293,6 +294,7 @@ export const createDraftSession = <TRow>(
   options: CreateDraftSessionOptions<TRow>,
 ): DraftSession<TRow> => {
   const { api, source } = options;
+  const inner = internalOf(api);
   const desk = deskOf(source);
   adapterOf(api);
   const listeners = new Set<() => void>();
@@ -562,14 +564,14 @@ export const createDraftSession = <TRow>(
     const count = source.getRowIds().length;
     const { drafts } = api.getSnapshot();
     if (count === 0) {
-      if (drafts !== undefined) api._setDrafts(undefined);
+      if (drafts !== undefined) inner._setDrafts(undefined);
       return;
     }
     const ids = requiredIds();
     const forced = drafts?.forcedVisibleColumns ?? [];
     const isSame = ids.length === forced.length && ids.every((id, i) => id === forced[i]);
     if (isSame && drafts?.count === count) return;
-    api._setDrafts({ count, forcedVisibleColumns: isSame ? forced : ids });
+    inner._setDrafts({ count, forcedVisibleColumns: isSame ? forced : ids });
   };
   let shownIds: readonly string[] = source.getRowIds();
   const sourceChanged = (): void => {
@@ -864,7 +866,7 @@ export const createDraftSession = <TRow>(
     }
 
     const rows = new Map(ids.map((id) => [id, source.getRow(id)] as const));
-    const stopWaiting = api._awaitRows?.() ?? (() => {});
+    const stopWaiting = inner._awaitRows?.() ?? (() => {});
     const waiting = setTimeout(() => {
       flight.isOld = true;
       stopWaiting();
@@ -961,7 +963,7 @@ export const createDraftSession = <TRow>(
       api.highlight(ids, CREATED_CLASS);
       if (api.getSnapshot().viewport.scrollTop > 0) api.setViewport({ scrollTop: 0 });
     } else refresh();
-    if (!isOwn || !api._countHidden) return undefined;
+    if (!isOwn || !inner._countHidden) return undefined;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tooLong = new Promise<undefined>((done) => {
@@ -971,7 +973,7 @@ export const createDraftSession = <TRow>(
       }, HIDDEN_TIMEOUT);
     });
     try {
-      return await Promise.race([api._countHidden(ids, controller.signal), tooLong]);
+      return await Promise.race([inner._countHidden(ids, controller.signal), tooLong]);
     } catch {
       return undefined;
     } finally {
@@ -1015,7 +1017,7 @@ export const createDraftSession = <TRow>(
         desk.hosts.delete(host);
         for (const stop of stops) stop();
         if (api.status !== "destroyed" && api.getSnapshot().drafts !== undefined) {
-          api._setDrafts(undefined);
+          inner._setDrafts(undefined);
         }
       };
       detach = off;

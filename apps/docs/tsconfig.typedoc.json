@@ -5,6 +5,7 @@
     "noEmit": true,
     "types": ["node"],
     "paths": {
+      "@bmesh/core/internal": ["../../packages/core/src/internal/index.ts"],
       "@bmesh/core": ["../../packages/core/src/index.ts"],
       "@bmesh/react": ["../../packages/react/src/index.ts"],
       "@bmesh/react/styles.css": ["../../packages/react/src/styles.css"]

@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { createTestServer, goTo, makeRows, mountServer } from "./fetch-server.harness";
+import { internalOf } from "../grid/internal-grid-api";
 
 const ROWS = 230;
 /** Goes to the last row that was read, again and again; returns the rows that the list has then. */
@@ -16,8 +17,8 @@ const toTheEnd = async (prefetchRows?: number): Promise<number> => {
     maxRowsPerRequest: 100,
     ...(prefetchRows === undefined ? {} : { prefetchRows }),
   });
-  for (let i = 0; i < 6; i += 1) await goTo(h, h.grid._displayRows().size() - 20);
-  const size = h.grid._displayRows().size();
+  for (let i = 0; i < 6; i += 1) await goTo(h, internalOf(h.grid)._displayRows().size() - 20);
+  const size = internalOf(h.grid)._displayRows().size();
   h.destroy();
   return size;
 };

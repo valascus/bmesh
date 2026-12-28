@@ -3,7 +3,6 @@ import {
   createGrid,
   InMemoryAdapter,
   Sel,
-  shellMessages,
   type Adapter,
   type AdapterCapabilities,
   type BulkAction,
@@ -11,6 +10,7 @@ import {
   type GridApi,
   type RowAction,
 } from "@bmesh/core";
+import { shellMessages } from "@bmesh/core/internal";
 import {
   BMesh,
   BMeshToolbar,
@@ -24,6 +24,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubViewportSize, type ViewportStub } from "../../react/src/hooks/test-viewport";
 import { DataGrid, type DataGridProps } from "./data-grid";
+import { internalOf } from "./internal-api";
 
 interface Row {
   id: string;
@@ -459,7 +460,7 @@ describe("review: words and closed groups", () => {
     });
     const toggle = vi.spyOn(api, "toggleGroup");
     await act(async () => {
-      api._notifyContextMenu({
+      internalOf(api)._notifyContextMenu({
         target: "group",
         rowId: group.rowId,
         anchor: { x: 1, y: 1, width: 1, height: 1 },

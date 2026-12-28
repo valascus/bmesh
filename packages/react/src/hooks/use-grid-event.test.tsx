@@ -9,6 +9,7 @@ import { makeCountingAdapter, settleReal, testGetRowId, type TestRow } from "./t
 import { stubViewportSize, type ViewportStub } from "./test-viewport";
 import { useGridApi } from "./use-grid-api";
 import { useGridEvent } from "./use-grid-event";
+import { internalOf } from "../internal-api";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -25,7 +26,9 @@ afterEach(() => {
 
 const settle = () => act(async () => settleReal());
 const click = (api: GridApi<TestRow>, rowId = "1"): void =>
-  act(() => api._notifyRowClick(rowId, { shift: false, ctrl: false, meta: false, alt: false }));
+  act(() =>
+    internalOf(api)._notifyRowClick(rowId, { shift: false, ctrl: false, meta: false, alt: false }),
+  );
 
 /** Counts the listeners on `events.rowClick`, so that what is left of them can be told. */
 const counted = (api: GridApi<TestRow>) => {

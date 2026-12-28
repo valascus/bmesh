@@ -1,11 +1,6 @@
-import { gridMessages, formatGridMessage } from "@bmesh/core";
-import type {
-  GridMessageKey,
-  BMeshMessages,
-  MessageParams,
-  RangeSelection,
-  SortClause,
-} from "@bmesh/core";
+import { gridMessages, formatGridMessage } from "@bmesh/core/internal";
+import type { BMeshMessages, MessageParams, RangeSelection, SortClause } from "@bmesh/core";
+import type { GridMessageKey } from "@bmesh/core/internal";
 
 // Sourced from the core catalog so the inline announcements cannot drift from the defaults.
 export const blockedCopyAnnouncement: string = gridMessages["grid.copyBlocked"];

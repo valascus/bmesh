@@ -1,4 +1,5 @@
-import { formatGridMessage, resolveRowActionState } from "@bmesh/core";
+import { resolveRowActionState } from "@bmesh/core";
+import { formatGridMessage } from "@bmesh/core/internal";
 import { useContext, useState, type ReactNode } from "react";
 import { gridOptionsOf } from "../hooks/grid-options";
 import { readMessage } from "../i18n/read-message";

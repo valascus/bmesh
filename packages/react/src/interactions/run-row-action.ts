@@ -2,6 +2,7 @@ import { resolveRowActionState, type GridApi, type RowAction } from "@bmesh/core
 import { formatApiMessage } from "../i18n/format-api-message";
 import type { ActionRunner } from "./action-runner";
 import { ROW_MENU } from "./focus-controller";
+import { internalOf } from "../internal-api";
 
 /** Tone presented to a confirm dialog; mirrors `ActionBase.tone` but as a closed union. */
 export type ConfirmTone = "danger" | "success" | "warning" | "info" | "neutral";
@@ -70,7 +71,7 @@ const rowToActOn = <TRow>(
     if (visible && (!disabled || action[REFUSES_ITSELF]?.(row, api))) return { row };
     reason = "not-allowed";
   }
-  api._emitWarning?.({
+  internalOf(api)._emitWarning?.({
     kind: "action-confirm-dismissed",
     actionId,
     reason,

@@ -5,6 +5,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   resolve: {
     alias: {
+      "@bmesh/core/internal": resolve("packages/core/src/internal/index.ts"),
       "@bmesh/core/testing": resolve("packages/core/src/testing/index.ts"),
       "@bmesh/core": resolve("packages/core/src/index.ts"),
     },
