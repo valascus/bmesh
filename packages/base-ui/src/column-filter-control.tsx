@@ -1,9 +1,11 @@
+import { DirectionProvider } from "@base-ui/react/direction-provider";
 import { Popover } from "@base-ui/react/popover";
 import type { ColumnFilterModel, ColumnFilterValue, ScalarColumnFilterOperator } from "@bmesh/core";
 import type { ColumnFilterSlotContext } from "@bmesh/react";
 import { useEffect, useId, useRef, useState, type RefObject, type SyntheticEvent } from "react";
 import { catalogText } from "./catalog-text";
 import { LateTrigger } from "./late-trigger";
+import { useHeaderMenu } from "./use-header-menu";
 
 export interface BMeshColumnFilterControlProps<TRow> {
   context: ColumnFilterSlotContext<TRow>;
@@ -162,6 +164,7 @@ export const BMeshColumnFilterControl = <TRow,>({
   defaultOpen,
 }: BMeshColumnFilterControlProps<TRow>) => {
   const operators = defaultControlOperators(context);
+  const { triggerRef, direction, onOpenChange } = useHeaderMenu();
   const operatorsKey = operators.join("\0");
   const initialOp =
     context.model && operators.includes(context.model.op)
@@ -386,57 +389,65 @@ export const BMeshColumnFilterControl = <TRow,>({
 
   return (
     <LateTrigger
+      ref={triggerRef}
       popup="dialog"
       isOpen={defaultOpen ?? false}
       aria-label={catalogText(context.messages, "filter.trigger", { label: context.label })}
       root={(trigger) => (
-        <Popover.Root defaultOpen={defaultOpen ?? false} modal={false}>
-          <Popover.Trigger {...trigger} />
-          <Popover.Portal>
-            <Popover.Positioner side="bottom" align="start">
-              <Popover.Popup
-                data-bmesh-column-filter-popover=""
-                role="region"
-                aria-label={catalogText(context.messages, "filter.trigger", {
-                  label: context.label,
-                })}
-                initialFocus
-                finalFocus
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") event.stopPropagation();
-                }}
-              >
-                <div>
-                  <span>{context.label}</span>
-                  <select
-                    aria-label={catalogText(context.messages, "filter.operator")}
-                    value={op}
-                    onChange={(event) =>
-                      handleOperatorChange(event.currentTarget.value as ColumnFilterModel["op"])
-                    }
-                  >
-                    {operators.map((operator) => (
-                      <option key={operator} value={operator}>
-                        {catalogText(context.messages, `filter.op.${operator}`)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                {renderValueControl()}
-                <button
-                  type="button"
-                  onClick={() => {
-                    show("", "");
-                    setRefusal(undefined);
-                    commitModel(null);
+        <DirectionProvider direction={direction}>
+          <Popover.Root
+            defaultOpen={defaultOpen ?? false}
+            modal={false}
+            onOpenChange={onOpenChange}
+          >
+            <Popover.Trigger {...trigger} />
+            <Popover.Portal>
+              <Popover.Positioner side="bottom" align="start">
+                <Popover.Popup
+                  data-bmesh-column-filter-popover=""
+                  dir={direction}
+                  role="region"
+                  aria-label={catalogText(context.messages, "filter.trigger", {
+                    label: context.label,
+                  })}
+                  initialFocus
+                  finalFocus
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") event.stopPropagation();
                   }}
                 >
-                  {catalogText(context.messages, "filter.clearAll")}
-                </button>
-              </Popover.Popup>
-            </Popover.Positioner>
-          </Popover.Portal>
-        </Popover.Root>
+                  <div>
+                    <span>{context.label}</span>
+                    <select
+                      aria-label={catalogText(context.messages, "filter.operator")}
+                      value={op}
+                      onChange={(event) =>
+                        handleOperatorChange(event.currentTarget.value as ColumnFilterModel["op"])
+                      }
+                    >
+                      {operators.map((operator) => (
+                        <option key={operator} value={operator}>
+                          {catalogText(context.messages, `filter.op.${operator}`)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {renderValueControl()}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      show("", "");
+                      setRefusal(undefined);
+                      commitModel(null);
+                    }}
+                  >
+                    {catalogText(context.messages, "filter.clearAll")}
+                  </button>
+                </Popover.Popup>
+              </Popover.Positioner>
+            </Popover.Portal>
+          </Popover.Root>
+        </DirectionProvider>
       )}
     >
       {catalogText(context.messages, "filter.triggerText")}

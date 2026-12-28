@@ -1,6 +1,8 @@
+import { DirectionProvider } from "@base-ui/react/direction-provider";
 import { Menu } from "@base-ui/react/menu";
 import {
   formatShellMessage,
+  geometryOf,
   resolveRowActionState,
   type ShellMessageKey,
   type GridApi,
@@ -14,6 +16,7 @@ import {
   type RequestConfirm,
 } from "@bmesh/react";
 import { useMemo, useRef } from "react";
+import { directionOf } from "./use-header-menu";
 
 export interface BMeshContextMenuProps<TRow> {
   api: GridApi<TRow>;
@@ -61,67 +64,75 @@ export const BMeshContextMenu = <TRow,>({
     );
   };
 
+  // The menu stands elsewhere in the page: it reads the direction where its row is.
+  const direction = directionOf(geometryOf<TRow, HTMLElement>(api).getRowElement(rowId));
+  // Right to left it opens to the left of the pointer: the anchor must end there, not a cell further.
+  const width = direction === "rtl" ? 0 : menu.anchor.width;
+
   return (
-    <Menu.Root open onOpenChange={(next) => !next && close()} modal={false}>
-      <Menu.Portal container={portalContainer}>
-        <Menu.Positioner
-          side="bottom"
-          align="start"
-          anchor={{
-            getBoundingClientRect: () =>
-              ({
-                x: menu.anchor.x,
-                y: menu.anchor.y,
-                width: menu.anchor.width,
-                height: menu.anchor.height,
-                top: menu.anchor.y,
-                left: menu.anchor.x,
-                right: menu.anchor.x + menu.anchor.width,
-                bottom: menu.anchor.y + menu.anchor.height,
-                toJSON: () => ({}),
-              }) as DOMRect,
-          }}
-        >
-          <Menu.Popup data-bmesh-context-menu="">
-            {group?.kind === "group" ? (
-              <Menu.Item
-                data-bmesh-action-id="toggle-group"
-                onClick={() => {
-                  api.toggleGroup(rowId);
-                  close();
-                }}
-              >
-                {text(
-                  group.expanded ? "bmesh.group.collapse" : "bmesh.group.expand",
-                  String(group.group.key ?? text("bmesh.group.empty")),
-                )}
-              </Menu.Item>
-            ) : null}
-            {actions.map(({ action, disabled }) => (
-              <Menu.Item
-                key={action.id}
-                disabled={disabled}
-                // The tooltip, and what a screen reader says after the name.
-                title={disabled ? action.disabledReason?.(row as TRow, ctx) : undefined}
-                data-bmesh-action-id={action.id}
-                onClick={() => {
-                  runRowActionWithConfirm({
-                    runner,
-                    action,
-                    row: row as TRow,
-                    rowId,
-                    closeMenu: close,
-                    requestConfirm,
-                    confirming: confirmingRef.current,
-                  });
-                }}
-              >
-                {action.label}
-              </Menu.Item>
-            ))}
-          </Menu.Popup>
-        </Menu.Positioner>
-      </Menu.Portal>
-    </Menu.Root>
+    <DirectionProvider direction={direction}>
+      <Menu.Root open onOpenChange={(next) => !next && close()} modal={false}>
+        <Menu.Portal container={portalContainer}>
+          <Menu.Positioner
+            side="bottom"
+            align="start"
+            dir={direction}
+            anchor={{
+              getBoundingClientRect: () =>
+                ({
+                  x: menu.anchor.x,
+                  y: menu.anchor.y,
+                  width,
+                  height: menu.anchor.height,
+                  top: menu.anchor.y,
+                  left: menu.anchor.x,
+                  right: menu.anchor.x + width,
+                  bottom: menu.anchor.y + menu.anchor.height,
+                  toJSON: () => ({}),
+                }) as DOMRect,
+            }}
+          >
+            <Menu.Popup data-bmesh-context-menu="" dir={direction}>
+              {group?.kind === "group" ? (
+                <Menu.Item
+                  data-bmesh-action-id="toggle-group"
+                  onClick={() => {
+                    api.toggleGroup(rowId);
+                    close();
+                  }}
+                >
+                  {text(
+                    group.expanded ? "bmesh.group.collapse" : "bmesh.group.expand",
+                    String(group.group.key ?? text("bmesh.group.empty")),
+                  )}
+                </Menu.Item>
+              ) : null}
+              {actions.map(({ action, disabled }) => (
+                <Menu.Item
+                  key={action.id}
+                  disabled={disabled}
+                  // The tooltip, and what a screen reader says after the name.
+                  title={disabled ? action.disabledReason?.(row as TRow, ctx) : undefined}
+                  data-bmesh-action-id={action.id}
+                  onClick={() => {
+                    runRowActionWithConfirm({
+                      runner,
+                      action,
+                      row: row as TRow,
+                      rowId,
+                      closeMenu: close,
+                      requestConfirm,
+                      confirming: confirmingRef.current,
+                    });
+                  }}
+                >
+                  {action.label}
+                </Menu.Item>
+              ))}
+            </Menu.Popup>
+          </Menu.Positioner>
+        </Menu.Portal>
+      </Menu.Root>
+    </DirectionProvider>
   );
 };
