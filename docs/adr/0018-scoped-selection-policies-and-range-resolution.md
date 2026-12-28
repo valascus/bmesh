@@ -77,3 +77,5 @@ A range is fixed **when the gesture is made**: the rows on display between its e
 The reserved capability `selectionSearchAndParams` is removed: nothing read it. It can come back with the code that sends a search or params.
 
 A ticked group is refused when no filter finds exactly its rows (ADR-0017). A saved selection with such a group keeps only its ticked ids: without the one group, a select-all would stand for more rows than the user chose.
+
+A `cell-update` can give another id to a ticked row that is not loaded. Nobody has the row, so the new value is put into any row that the grid has seen: when the id changes with it, the field is part of the id. The tick is dropped then, as for a row that is loaded, and `events.selectionNarrowed` says it with `reason: "new-id"`: a lost tick that is said is better than one that goes to the next row with the old id. To move the tick to the new id was rejected: an id can be made of more fields than the one that came.

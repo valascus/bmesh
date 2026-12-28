@@ -86,6 +86,8 @@ An apply in place is complete at once. The pages around the changed rows are the
 
 The mark is right in both cases: nobody has confirmed the rows on screen.
 
+A place on screen that has no row after such a refusal is a gap, and the list is read again as a newer one, once. Since 2026-12-28 that holds for the last places of a list too, where nothing is drawn: without a count, nothing else said that they were missing.
+
 ## What it costs in requests
 
 - A page asks for each of its rows that waits to move, and is not loaded, at the place where it went: one row per request, at most 5 per page. More of them make the list stale instead.
