@@ -21,6 +21,9 @@ export interface RestResponseEnvelope<TRow> {
   groupCount?: number;
   nextCursor?: string;
   prevCursor?: string;
+  /** Rows that stay above and below the list, with `capabilities.pinnedRows`. */
+  pinnedTop?: readonly TRow[];
+  pinnedBottom?: readonly TRow[];
   /** The `aggregations` of the query over all rows that match, by their `as` names. */
   aggregates?: Readonly<Record<string, AggregateValue>>;
 }
@@ -49,6 +52,10 @@ export const defaultMapResponse = <TRow>(
   if (typeof raw.groupCount === "number") envelope.groupCount = raw.groupCount;
   if (typeof raw.nextCursor === "string") envelope.nextCursor = raw.nextCursor;
   if (typeof raw.prevCursor === "string") envelope.prevCursor = raw.prevCursor;
+  if (Array.isArray(raw.pinnedTop)) envelope.pinnedTop = raw.pinnedTop as readonly TRow[];
+  if (Array.isArray(raw.pinnedBottom)) {
+    envelope.pinnedBottom = raw.pinnedBottom as readonly TRow[];
+  }
   if (isRecord(raw.aggregates)) {
     envelope.aggregates = raw.aggregates as Record<string, AggregateValue>;
   }

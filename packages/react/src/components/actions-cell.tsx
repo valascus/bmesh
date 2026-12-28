@@ -89,6 +89,8 @@ export const RowActions = <TRow,>({
       closeMenu,
       requestConfirm,
       confirming: confirmingRef.current,
+      // A row that is not of the grid, as `ActionsCell` may show one, is not looked up.
+      ...(api.getRow?.(rowId) === undefined ? {} : { api }),
     });
   };
 

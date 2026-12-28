@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import {
   Sel,
   InMemoryAdapter,
@@ -131,6 +132,22 @@ export const bulkActions: BulkAction<Row>[] = [
         console.info(`Writing off ${selection.include.size} rows`);
       }
       ctx.refresh();
+    },
+  },
+];
+
+/** The bulk actions of the batteries demo: one of them asks before it runs. */
+export const batteryBulkActions: BulkAction<Row>[] = [
+  ...bulkActions,
+  {
+    id: "archive",
+    label: "Archive",
+    scope: "bulk",
+    tone: "danger",
+    requiresConfirm: true,
+    onClick: (selection) => {
+      // eslint-disable-next-line no-console
+      console.info(`Archiving ${selection.include.size} rows`);
     },
   },
 ];
@@ -361,4 +378,13 @@ export const installDevGlobals = (
     delete window.patchRow;
     delete window.interactionHost;
   };
+};
+
+/** Test scaffolding: the DEV globals of `installDevGlobals`, for a page that owns its grid. */
+export const useDevGlobals = (api: GridApi<Row>, adapter: InMemoryAdapter<Row>): void => {
+  const rowsRef = useRef<readonly Row[]>(sampleRows);
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    return installDevGlobals(api, adapter, rowsRef);
+  }, [api, adapter]);
 };

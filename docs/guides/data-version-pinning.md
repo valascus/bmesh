@@ -33,7 +33,7 @@ const { stale, version, reload } = useVersionPinning(api, pinned);
 Semantics (each has a test in `version-pinning.test.ts` / `use-version-pinning.test.tsx`):
 
 1. **Pin.** The first request after the pin is cleared reads the current version (`version:
-undefined`); its response's version becomes the pin. Requests issued while that first request is in
+   undefined`); its response's version becomes the pin. Requests issued while that first request is in
    flight wait for it, so they can't read a different "current" version.
 2. **Every later request** (scroll blocks, group children, refetch of a block) is sent with the pinned
    version.
@@ -49,6 +49,8 @@ undefined`); its response's version becomes the pin. Requests issued while that 
    version.
 6. `exportRows` and `subscribe` pass through unchanged (an export is a new read of current data; live
    patches are the server's own deltas).
+7. While stale, `getRowIds`, `countSelection`, `summariseSelection`, `matches` and `getChildren` are
+   refused with the stale error: their answers would not fit the rows on screen.
 
 ## Why not in core
 

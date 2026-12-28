@@ -126,6 +126,11 @@ describe("Selection soak", () => {
     const out = await soak(configs["deferred: flat, replace-layer, small pages"]!, 7162, 40);
     expect(out.failure).toBeUndefined();
   });
+  // The model gave a row a value at random, and the next real one was lower: the grid was right to show it.
+  it("an apply that brings a newer value is not taken for an older one: seed 920315", async () => {
+    const out = await soak(configs["deferred: flat, narrow"]!, 920315, 40);
+    expect(out.failure).toBeUndefined();
+  });
   // A soak that never reads a gap says nothing about how gaps are read.
   it("reads rows for at least a third of its Shift-ranges, and some of them are selected", () => {
     console.log(`ranges ${JSON.stringify(total)}`);

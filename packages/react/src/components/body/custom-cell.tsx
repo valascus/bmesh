@@ -1,18 +1,16 @@
 import { memo, useCallback, useReducer, useSyncExternalStore } from "react";
 import type { PointerEvent, ReactNode } from "react";
 import type {
-  ActionsColumnDef,
   BMeshMessages,
   CellFormatConfig,
   CellRef,
   CustomColumnDef,
   GridApi,
   NormalizedColumn,
-  RowAction,
   TreeInfo,
 } from "@bmesh/core";
 import { formatGridMessage } from "@bmesh/core";
-import { columnTypeOf } from "../../columns/column-facts";
+import { actionsOf, columnTypeOf } from "../../columns/column-facts";
 import { gridOptionsOf } from "../../hooks/grid-options";
 import { readMessage } from "../../i18n/read-message";
 import { handleCellContextMenu } from "../../interactions/context-menu-events";
@@ -30,17 +28,6 @@ import { renderChevron } from "./child-rows";
 export { FLASH_DURATION_MS } from "../../rendering/use-cell-format-composer";
 
 const DEFAULT_ACTIONS_DISPLAY_MAX = 2;
-
-export const actionsOf = <TRow,>(
-  column: NormalizedColumn<TRow>,
-): readonly RowAction<TRow>[] | undefined => {
-  if (column.kind !== "schema") return column.overlay.actions;
-  const { overlay, column: own } = column;
-  // Of the page first: they may read what a component has now, and an adapter keeps those it was made with.
-  return own.type === "actions" && overlay?.actions?.length
-    ? overlay.actions
-    : (own as Partial<ActionsColumnDef<TRow>>).actions;
-};
 
 const subtypeOf = <TRow,>(column: NormalizedColumn<TRow>): string | undefined => {
   if (column.kind === "schema" && column.column.type === "custom") {

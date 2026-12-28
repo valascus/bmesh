@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { ok } from "../adapter/errors";
 import { getChildRowId } from "../grid/render-row";
+import { open } from "../fetch/soak.harness";
 import { childRows } from "../rows/child-rows";
 import { materialiseSelection } from "./materialise";
 import { byCcy, eq, groupId, ids, makeRows, setup, type Row } from "./selection-server.harness";
@@ -143,6 +144,41 @@ describe("rows that come and go", () => {
       expect(t.grid.getSelectionCount().precision).toBe("approximate");
       await t.drain();
       expect(t.grid.getSelectionCount()).toEqual({ value: 39, precision: "exact" });
+    },
+  );
+});
+
+describe("a row that was unticked under a select-all", () => {
+  // Selection seed 910159: it was taken off the count once more, and that was said to be exact.
+  it.each([true, false])(
+    "T-SL-77 leaves the filter, and the list is read again, the server counts: %s",
+    async (counts) => {
+      const t = await open(
+        Array.from({ length: 30 }, () => ({})),
+        { pagination: "cursor", select: {}, counts },
+        { selection: scopedSelection() },
+      );
+      const count = () => t.grid.getSelectionCount();
+      t.grid.setFilter({ kind: "predicate", predicate: { field: "n", op: "gte", value: 10 } });
+      await t.clock.run(1000);
+      t.grid.selectAllMatching();
+      t.grid.deselectRows(["r15", "r16"]);
+      expect(count()).toEqual({ value: 18, precision: "exact" });
+      const [gone, row] = ["r20", "r15"].map((id) => t.server.rows.find((r) => r.id === id)!);
+      t.server.rows = t.server.rows.map((r) => (r === row ? { ...row, n: 1 } : r));
+      t.server.emit([
+        { kind: "cell-update", rowId: "r15", field: "n", value: 1, previousValue: 15 },
+      ]);
+      t.grid.deselectRows(["r17"]); // while nobody knows whether it is still in the list
+      expect(count().precision).toBe("approximate");
+      // A cursor list is read again for this one.
+      t.server.rows = t.server.rows.filter((r) => r !== gone);
+      t.server.emit([{ kind: "row-delete", rowId: "r20", row: gone!, index: 10 }]);
+      await t.clock.run(2000);
+      const { value, precision } = count();
+      // r10 to r29 without the three and the deleted one.
+      expect(counts || precision === "exact" ? value : 16).toBe(16);
+      if (counts) expect(precision).toBe("exact");
     },
   );
 });

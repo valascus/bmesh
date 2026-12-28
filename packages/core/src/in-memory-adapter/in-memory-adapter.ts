@@ -202,7 +202,10 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       return err(gridError("aborted", "The query was aborted."));
     }
 
-    const rangeValidation = this.#validateRange(query);
+    // What the grid reads next to its view, such as ticked rows by id, does not change the view that
+    // live changes are about. A range of the selection is such a read, by offset also with cursor pages.
+    const isView = ctx.reason?.kind !== "aux";
+    const rangeValidation = this.#validateRange(query, isView);
     if (!rangeValidation.ok) {
       return rangeValidation;
     }
@@ -212,9 +215,6 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       return materialized;
     }
 
-    // What the grid reads next to its view, such as ticked rows by id, does not change the view that
-    // live changes are about.
-    const isView = ctx.reason?.kind !== "aux";
     if (isView) {
       this.#lastQuery = query;
       const key = this.#materializeKey(query) ?? "";
@@ -782,8 +782,8 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     return ok(undefined);
   }
 
-  #validateRange(query: Query<TRow>): AdapterResult<void> {
-    if (query.range.kind !== this.capabilities.pagination) {
+  #validateRange(query: Query<TRow>, isView = true): AdapterResult<void> {
+    if (isView && query.range.kind !== this.capabilities.pagination) {
       return invalid(`Adapter uses ${this.capabilities.pagination} pagination.`);
     }
 

@@ -17,6 +17,7 @@ const PAGES = [
   `${DOCS}/columns.md`,
   `${DOCS}/composition.md`,
   `${DOCS}/conditional-formatting.md`,
+  `${DOCS}/data-grid.md`,
   `${DOCS}/export-print.md`,
   `${DOCS}/finance.md`,
   `${DOCS}/i18n.md`,
@@ -81,6 +82,38 @@ declare function fetchPage(
     version: string;
   }>
 >;
+declare function fetchOrders(
+  query: import("@bmesh/core").Query<Row>,
+  signal: AbortSignal,
+): Promise<{ rows: Row[]; total: number }>;
+/** The part of TanStack Query that its recipe uses, so that the docs need no dependency on it. */
+declare module "@tanstack/react-query" {
+  export interface QueryClient {
+    fetchQuery<T>(options: {
+      queryKey: readonly unknown[];
+      queryFn: (context: { signal: AbortSignal }) => Promise<T>;
+      staleTime?: number;
+      retry?: boolean;
+      networkMode?: "always";
+    }): Promise<T>;
+    cancelQueries(filters: { queryKey: readonly unknown[]; exact?: boolean }): Promise<void>;
+    setQueryDefaults(
+      queryKey: readonly unknown[],
+      options: { gcTime?: number; queryFn?: () => unknown },
+    ): void;
+    setQueryData(queryKey: readonly unknown[], data: unknown): unknown;
+    getQueryCache(): {
+      subscribe(
+        listener: (
+          event: { query: { queryKey: readonly unknown[] } } & (
+            | { type: "added" | "removed" }
+            | { type: "updated"; action: { type: string } }
+          ),
+        ) => void,
+      ): () => void;
+    };
+  }
+}
 declare function fetchPage(
   range: unknown,
   sort: unknown,

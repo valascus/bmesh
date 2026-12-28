@@ -123,3 +123,26 @@ describe("useSelectionBanner", () => {
     api.destroy();
   });
 });
+
+describe("useSelectionBanner renders", () => {
+  it("does not render for a change that it does not show", async () => {
+    const api = makeGrid(makeAdapter());
+    let renders = 0;
+    const { result } = renderHook(() => {
+      renders += 1;
+      return useSelectionBanner(api);
+    });
+    await act(async () => api.start());
+    await settle();
+    act(() => void api.setSelection(Sel.fromIds(["r0"])));
+    expect(result.current.visible).toBe(true);
+    const before = renders;
+    act(() => void api.setColumnWidth("ccy", 200));
+    act(() => void api.setColumnWidth("id", 220));
+    await settle();
+    expect(renders).toBe(before);
+    act(() => void api.setSelection(Sel.fromIds(["r0", "r2"])));
+    expect(result.current.selectedCount).toBe(2);
+    api.destroy();
+  });
+});

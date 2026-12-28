@@ -1,4 +1,5 @@
 import { canSelectAllMatching, type GridApi, type GridSnapshot } from "@bmesh/core";
+import { useCallback } from "react";
 import { readMessage } from "../i18n/read-message";
 import { isWholeMatch, shownCount } from "./shown-count";
 import { shallowEqual, useSnapshotSelector } from "../hooks/use-grid-selector";
@@ -29,8 +30,8 @@ export interface SelectionBannerContext extends SelectionBannerCopy {
 const interpolate = (template: string, count: number): string =>
   template.replace(/\{count\}/g, String(count));
 
-/** What the banner says of a publication: plain values, so that an equal one renders nothing. */
-const bannerOf = <TRow>(api: GridApi<TRow>, snapshot: GridSnapshot<TRow>) => {
+/** What the banner shows, as plain values: the hook renders when one of them changes. */
+const selectBanner = <TRow>(api: GridApi<TRow>, snapshot: GridSnapshot<TRow>) => {
   const capabilities = api.getCapabilities();
   const precision = capabilities.totalCount; // TotalCountPrecision: "exact" | "approximate" | "none"
   const messages = snapshot.messages;
@@ -48,17 +49,15 @@ const bannerOf = <TRow>(api: GridApi<TRow>, snapshot: GridSnapshot<TRow>) => {
           )
         : readMessage(messages, "grid.selectAllMatching", "Select all matching rows");
 
-  const isAllMatching = isWholeMatch(snapshot.selection);
   const offered = canSelectAllMatching(api);
   const selectableLoaded = snapshot.rowIdByIndex.length;
   const hasMoreThanLoaded = total === undefined ? precision === "none" : total > selectableLoaded;
-  const visible =
-    capabilities.selectAllAcrossPages &&
-    (base === "all" || (rules.size + include.size > 0 && hasMoreThanLoaded));
 
   return {
-    visible,
-    isAllMatching,
+    visible:
+      capabilities.selectAllAcrossPages &&
+      (base === "all" || (rules.size + include.size > 0 && hasMoreThanLoaded)),
+    isAllMatching: isWholeMatch(snapshot.selection),
     canSelectAll: offered.ok,
     cannotSelectAllReason: offered.ok ? undefined : offered.error.message,
     selectAllLabel,
@@ -67,15 +66,16 @@ const bannerOf = <TRow>(api: GridApi<TRow>, snapshot: GridSnapshot<TRow>) => {
   };
 };
 
-export const useSelectionBanner = <TRow>(api: GridApi<TRow>): SelectionBannerContext => ({
-  ...useSnapshotSelector(
-    api,
-    (snapshot: GridSnapshot<TRow>) => bannerOf(api, snapshot),
-    shallowEqual,
-  ),
-  api: api as GridApi<unknown>,
-  selectAll: () => {
-    api.selectAllMatching();
-  },
-  clear: () => api.clearSelection(),
-});
+export const useSelectionBanner = <TRow>(api: GridApi<TRow>): SelectionBannerContext => {
+  // A slice, never the whole snapshot: scroll, focus and column widths do not render the banner.
+  const select = useCallback((snapshot: GridSnapshot<TRow>) => selectBanner(api, snapshot), [api]);
+  const shown = useSnapshotSelector(api, select, shallowEqual);
+  return {
+    api: api as GridApi<unknown>,
+    ...shown,
+    selectAll: () => {
+      api.selectAllMatching();
+    },
+    clear: () => api.clearSelection(),
+  };
+};

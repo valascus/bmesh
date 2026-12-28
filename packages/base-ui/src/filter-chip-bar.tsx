@@ -1,6 +1,7 @@
 import type { GridToolbarContext } from "@bmesh/react";
 import { formatChipLabel } from "@bmesh/react";
 import { defaultFilterMessages } from "./filter-messages";
+import { useFocusToGrid } from "./focus-grid";
 
 export interface DefaultFilterChipBarProps<TRow> {
   context: GridToolbarContext<TRow>;
@@ -14,6 +15,8 @@ const allColumns = <TRow,>(context: GridToolbarContext<TRow>) => [
 ];
 
 export const DefaultFilterChipBar = <TRow,>({ context }: DefaultFilterChipBarProps<TRow>) => {
+  // A chip, and the bar with the last one, go away with the focus in them: the grid gets it.
+  const ref = useFocusToGrid(context.api);
   const filters = context.columnFilters ?? {};
   const columns = new Map(allColumns(context).map((column) => [column.id, column] as const));
   const entries = Object.entries(filters);
@@ -21,12 +24,12 @@ export const DefaultFilterChipBar = <TRow,>({ context }: DefaultFilterChipBarPro
   const { formatContext } = context;
 
   return (
-    <div className="bmesh-filter-chip-bar">
+    <div ref={ref} className="bmesh-filter-chip-bar">
       {entries.map(([columnId, model]) => {
         const column = columns.get(columnId);
         if (!column) return null;
         return (
-          <span className="bmesh-filter-chip" key={columnId}>
+          <span ref={ref} className="bmesh-filter-chip" key={columnId}>
             <span>
               {formatChipLabel({
                 column,

@@ -802,8 +802,10 @@ export const soak = async (
   const pick = <T>(list: readonly T[]): T => list[int(list.length)]!;
   const clock = new Clock();
   let server = new Server(rand, config.lines);
+  const verbose = (globalThis as { SOAK_DEBUG?: string[] }).SOAK_DEBUG;
   const shifts: Shift[] = [];
   const noteShift = (patches: readonly LivePatch<Item>[]): void => {
+    verbose?.push(`${clock.t} heard ${JSON.stringify(patches)}`);
     const kinds = patches.map(({ kind }) => kind);
     const counts = kinds.includes("row-insert") || kinds.includes("row-delete");
     if (counts || kinds.includes("row-move")) shifts.push({ at: clock.t, counts });
@@ -864,7 +866,6 @@ export const soak = async (
     scrollOnQueryChange: config.top ? "top" : "keep",
   });
   const oracle = new SelectionOracle({ ...Sel.policies.library, ...config.select });
-  const verbose = (globalThis as { SOAK_DEBUG?: string[] }).SOAK_DEBUG;
   if (verbose) {
     grid.diagnostics.subscribe((e) => {
       verbose.push(`${clock.t} ${JSON.stringify(e)}`);
@@ -1158,7 +1159,7 @@ export const soak = async (
   const reads = new Set<NonNullable<typeof ranging>>();
   /** A new value that moves nothing, for a row that has just been told of. */
   const valueOf = (row: Item): LivePatch<Item> => {
-    const next = { ...row, v: int(1000) };
+    const next = { ...row, v: nextValue() };
     server.rows[server.rows.indexOf(row)] = next;
     return { kind: "cell-update", rowId: row.id, field: "v", value: next.v, previousValue: row.v };
   };
@@ -1802,9 +1803,16 @@ export const soak = async (
       actions.made += 1;
       for (let i = int(4); i > 0 && result === undefined; i -= 1) {
         await clock.run(int(120), always);
-        await ops[
-          pick(["pushDelete", "pushInsert", "deleteTicked", "drop", "overBoundary", "overBoundary"])
-        ]!();
+        const name = pick([
+          "pushDelete",
+          "pushInsert",
+          "deleteTicked",
+          "drop",
+          "overBoundary",
+          "overBoundary",
+        ]);
+        await ops[name]!();
+        trace.push(`  ${clock.t} meanwhile ${name}${silent ? ", unheard" : ""}`);
         moments.push(chosen());
       }
       for (let i = 0; i < 200 && result === undefined; i += 1) await clock.run(100, always);
@@ -1867,6 +1875,8 @@ export const soak = async (
       const row = pick(server.rows);
       server.rows = server.rows.filter((r) => r !== row);
       silent = true;
+      // In a group out of view, that `invalidate` reads only when the user gets there (E-25).
+      loose = true;
     },
     lines() {
       const parents = grid.getSnapshot().rows.filter((row) => row.kind === "data" && row.tree);
@@ -2100,7 +2110,10 @@ export const soak = async (
         was.news === news
       )
         fail(`anchor ${was.from} called stale`);
-      oracle.row(rowId, was.on, pathThen(rowId));
+      // On the anchor itself it says the same as a range that is known: this row, and no more of the last one.
+      if (rowId === was.from && oracle.policy.rangeMode === "replace-layer")
+        oracle.range(rowId, [[rowId, pathThen(rowId)]], was.on);
+      else oracle.row(rowId, was.on, pathThen(rowId));
       oracle.layer = undefined;
       anchored = { id: rowId, query: queryText() };
       return;

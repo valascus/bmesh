@@ -39,7 +39,7 @@ export type GetRowsResult<TRow> = AdapterResult<GetRowsResponse<TRow>>;
 
 /**
  * One page of a group's children (master plan §7.2, R-SRV-17). `TRange` is the range of the pagination that
- * the adapter declares: one with cursor pages takes a `GroupChildrenRequest<Row, CursorRange>`.
+ * the adapter declares: one with cursor pages types its method with `GroupChildrenRequest<Row, Range>`.
  */
 export interface GroupChildrenRequest<TRow, TRange extends Range = OffsetRange> {
   /** The grid's full query (every `groupBy` level); its `range` equals `range`. */
