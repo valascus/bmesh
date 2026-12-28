@@ -10,16 +10,18 @@ import type {
   GridSnapshot,
   GroupPath,
   PathKey,
+  RowClickEvent,
   GroupTreeNodeStatus,
   FormatContext,
   LastChange,
   LiveState,
   NormalizedColumn,
   Selection,
+  SelectionChangeEvent,
   SortClause,
   TotalCountPrecision,
 } from "@bmesh/core";
-import type { ReactElement, ReactNode } from "react";
+import type { CSSProperties, ReactElement, ReactNode } from "react";
 import type { CustomRendererRegistry } from "./react-column-overlay";
 import type { UseGridApiOptions } from "../hooks/use-grid-api";
 import type { RequestConfirm } from "../interactions/run-row-action";
@@ -253,6 +255,13 @@ export interface BMeshChromeProps<TRow> extends BMeshSlots<TRow> {
   footer?: BMeshFooterMode | ReactElement | ((context: FooterRenderContext<TRow>) => ReactNode);
   /** Rendered in a `<BMesh.Overlay>` inside Root. */
   overlay?: ReactNode;
+  /** On the outer element of the grid, `.bmesh-root`, beside its own class. */
+  className?: string | undefined;
+  style?: CSSProperties | undefined;
+  /** As `useGridEvent(api, "rowClick", ...)`. */
+  onRowClick?: (event: RowClickEvent) => void;
+  /** As `useGridEvent(api, "selectionChange", ...)`. */
+  onSelectionChange?: (event: SelectionChangeEvent<TRow>) => void;
 }
 
 interface BMeshControlledProps<TRow> extends BMeshChromeProps<TRow> {
@@ -273,5 +282,6 @@ export type BMeshProps<TRow> = BMeshControlledProps<TRow> | BMeshInlineProps<TRo
 export type {
   CellRendererProps,
   CustomRendererRegistry,
+  HeaderLabelProps,
   ReactColumnOverlay,
 } from "./react-column-overlay";

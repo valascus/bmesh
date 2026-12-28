@@ -60,9 +60,13 @@ export const computeColumns = <TRow>(
     try {
       return evaluate(request, row);
     } catch (error) {
-      if (!reported && typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-        reported = true;
-        console.warn(`[bmesh] computeColumns: "${request.id}" failed for a row.`, error);
+      try {
+        if (process.env.NODE_ENV !== "production" && !reported) {
+          reported = true;
+          console.warn(`[bmesh] computeColumns: "${request.id}" failed for a row.`, error);
+        }
+      } catch {
+        // Neither a bundler nor Node: nothing to say.
       }
       return null;
     }

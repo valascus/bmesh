@@ -127,6 +127,13 @@ const createDevWarnings = () => {
       missing.add(warning.option);
       console.warn(`[bmesh] ${warning.message}`);
     }
+    if (warning.kind === "adapter-churn" && !missing.has(warning.kind)) {
+      // Once per grid: each swap reads again and drops the selection.
+      missing.add(warning.kind);
+      console.warn(
+        "[bmesh] adapter-churn: the grid got several adapters within a second. Each one is read again. Make the adapter once, outside of the component or with useState, not during render.",
+      );
+    }
     for (const listener of listeners) listener(warning);
   };
   return {
@@ -150,11 +157,15 @@ let gridSeq = 0;
 export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsController => {
   const gridId = opts.gridId ?? `grid-${++gridSeq}`;
   const listeners = new Set<DiagnosticListener>();
-  // Undefined in production, and a bundler knows it: what is written as `if (dev)` goes too.
-  const dev =
-    typeof process !== "undefined" && process.env.NODE_ENV !== "production"
-      ? createDevWarnings()
-      : undefined;
+  // Undefined in production, and a bundler knows it: what is written as `if (dev)` goes too. A dev
+  // server may put the value of `process.env.NODE_ENV` in place and define no `process`, so `process` is
+  // not asked for first; without either, reading it throws.
+  let dev: ReturnType<typeof createDevWarnings> | undefined;
+  try {
+    if (process.env.NODE_ENV !== "production") dev = createDevWarnings();
+  } catch {
+    // Neither a bundler nor Node: no warnings.
+  }
   const byReason = zeroByReason();
   let rowAndGroupRequests = 0;
   let auxRequests = 0;

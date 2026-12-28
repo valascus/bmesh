@@ -74,14 +74,21 @@ export const createGridEditing = <TRow, TOptions>(
       const to = [next, ...shown].find((each) => each?.source === from.source);
       if (to !== undefined) from.session._inside!.moveTo(to.session, to !== next);
       else if (next !== undefined) continue; // another new one may come with the same commit
-      else if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-        const count = from.session
-          .getEditing()
-          .filter(({ phase }) => phase === "draft" || phase === "error").length;
-        if (count > 0) {
-          console.warn(
-            `[bmesh] ${count} edited cells were not saved and are gone with their grid: the one that is shown now has another source. Ask the user before you change to other data, see editing.isDirty and editing.getEditing.`,
-          );
+      else {
+        // A dev server puts the value in place and defines no `process`: so not asked for first.
+        try {
+          if (process.env.NODE_ENV !== "production") {
+            const count = from.session
+              .getEditing()
+              .filter(({ phase }) => phase === "draft" || phase === "error").length;
+            if (count > 0) {
+              console.warn(
+                `[bmesh] ${count} edited cells were not saved and are gone with their grid: the one that is shown now has another source. Ask the user before you change to other data, see editing.isDirty and editing.getEditing.`,
+              );
+            }
+          }
+        } catch {
+          // Neither a bundler nor Node: no warnings.
         }
       }
       gone.delete(from);
@@ -153,13 +160,15 @@ export const createGridEditing = <TRow, TOptions>(
       const { session } = own;
       own.kept = undefined;
       shown.add(own);
-      if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-        if (shown.size > 1 && !isSaid) {
+      try {
+        if (process.env.NODE_ENV !== "production" && shown.size > 1 && !isSaid) {
           isSaid = true;
           console.error(
             "[bmesh] Two grids have the same `editing`. Each edits its own cells, but until one of them goes the methods of `editing` do nothing. Call useCellEditing once for each grid.",
           );
         }
+      } catch {
+        // As above.
       }
       if (!gone.delete(own)) passOn(own);
       const offs = [session.subscribe(views.tell), session.onEvent(events.tell)];

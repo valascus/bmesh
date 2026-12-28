@@ -24,3 +24,10 @@ adapters are built on the kit.
 
 The shell implements the WAI-ARIA Data Grid pattern and is verified with `@axe-core/playwright`
 in CI on every example fixture.
+
+## Does it work with React Server Components?
+
+The entries of `@bmesh/react`, `@bmesh/base-ui`, `@bmesh/editing/react` and `@bmesh/finance` start with
+`"use client"`, so a server component can render their components. What they are given has to cross to the
+client: an `adapter`, a `getRowId` or any other function cannot, so make the grid in a client component of your
+own. `@bmesh/core` has no such line and runs on the server too.

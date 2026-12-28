@@ -117,6 +117,8 @@ export interface LegacyProjection<TRow>
   serverRange(range: VisibleRange): VisibleRange;
   pinnedTop(): readonly TRow[];
   pinnedBottom(): readonly TRow[];
+  /** The app's pinned rows, around those of the adapter. */
+  setAppPinned(top: readonly TRow[] | undefined, bottom: readonly TRow[] | undefined): void;
   hasRow(rowId: string): boolean;
   expandedDetail(): readonly string[];
   /** Silent replace (applyState emits); drops measured heights of collapsed details. */
@@ -191,8 +193,9 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
   const { ctx, cache, query, fetch, heights, detailRowsEnabled, children } = deps;
 
   // ─── pinned bands ────────────────────────────────────────────────────────────
-  const staticPinnedTop = [...(deps.pinnedTop ?? [])];
-  const staticPinnedBottom = [...(deps.pinnedBottom ?? [])];
+  // The app's own, around those of the adapter. Replaced, never mutated.
+  let staticPinnedTop = [...(deps.pinnedTop ?? [])];
+  let staticPinnedBottom = [...(deps.pinnedBottom ?? [])];
   let adapterPinnedTop: readonly TRow[] = [];
   let adapterPinnedBottom: readonly TRow[] = [];
   const joinTop = createBandJoin<TRow>();
@@ -694,6 +697,10 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     serverRange: (range) => children?.serverRange(range, walkBlocks) ?? range,
     pinnedTop: mergedPinnedTop,
     pinnedBottom: mergedPinnedBottom,
+    setAppPinned(top, bottom) {
+      staticPinnedTop = [...(top ?? [])];
+      staticPinnedBottom = [...(bottom ?? [])];
+    },
     hasRow: (rowId) => rowOf(rowId) !== undefined,
     expandedDetail: () => expandedDetail,
     assignExpandedDetail(ids) {

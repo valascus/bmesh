@@ -23,3 +23,7 @@ The catalog is the single source of truth shared by `@bmesh/core`, `@bmesh/react
 - The `@bmesh/i18n-i18next` bridge (Phase 20) becomes ~thin: it maps a configured i18next instance to `setMessages`/`setLocale` and may pre-resolve full ICU/plural forms to flat strings, while non-i18next shops still get CLDR plurals from core.
 - A live language switch works without recreating `GridApi` (the Phase 20 exit criterion).
 - The cross-package fallback refactor (react + base-ui importing from the catalog) is a one-time cost that prevents key drift across Phases 11–15.
+
+## Note, 2026-12-28: the options follow their props
+
+`useGridApi` hands a new `locale` or `messages` to the setters, when the prop says something else than it did: by content, so that an object written inline is no new one. The setter keeps its quiet repaint of the cells; one publication follows, so that the header, the toolbar and the footer say the new words too. A value that the app set with `setLocale` or `setMessages` stays until the prop changes.

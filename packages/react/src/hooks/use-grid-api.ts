@@ -7,7 +7,7 @@ import {
   type GridApi,
 } from "@bmesh/core";
 import { attachDensityLook } from "../rendering/look";
-import { shallowEqual } from "../store/shallow-equal";
+import { sameContent, shallowEqual } from "../store/shallow-equal";
 import type { GridEditing } from "../types/grid-editing";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
 import {
@@ -26,13 +26,18 @@ import {
  * Options of {@link useGridApi} (master plan §7.6). Option classes:
  *
  * - **Lifecycle key**: `gridKey`. The only option whose change destroys and recreates the grid.
- * - **Read once per `gridKey`**: `initialState` and the construction scalars (`rowHeight`,
- *   `detailRows`, `prefetchRows`, ...), and `editing`. A later change is ignored with a dev warning.
+ * - **Read once per `gridKey`**: `initialState`, the construction scalars (`rowHeight`,
+ *   `detailRows`, `prefetchRows`, ...) and the parts that a grid is made with (`selection`,
+ *   `childRows`, `editing`, ...). A later change is ignored with a dev warning. A new option gets its class in
+ *   `option-classes.test.tsx`.
  * - **Latest-ref**: `columns` (applied in place through `setColumnOverlays`; identity never
  *   rebuilds or fetches; with a new `adapter` in the same render they are one step) and `getRowId`
  *   (a changed function after start is ignored with a dev warning).
  * - **Controlled by value**: `adapter` (by identity: a change is an in-place `setAdapter`, one
  *   fetch) and `enabled` (maps to `start()`/`stop()`).
+ * - **Followed, without a read**: `locale`, `messages`, `pinnedTop`, `pinnedBottom` and the row formats,
+ *   compared by content with what the prop said last. `api.setLocale` and `api.setMessages` keep
+ *   their say until the prop changes.
  *
  * The §7.6 additions live in the internal options channel (`grid-options.ts`) until core grows
  * the matching setters:
@@ -68,15 +73,41 @@ interface GridSource<TRow> {
   readonly columns: readonly ReactColumnOverlay<TRow>[] | undefined;
 }
 
-/** Construction scalars that are read once per gridKey (compared by value for the dev warning). */
-const READ_ONCE_SCALARS = [
+/** The words, pinned rows and row formats: what follows its prop without a read. */
+const SHOWN_OPTIONS = [
+  "locale",
+  "messages",
+  "pinnedTop",
+  "pinnedBottom",
+  "rowClassName",
+  "rowClassRules",
+  "rowStyle",
+] as const;
+
+/**
+ * Options that are read once per gridKey and compared by content for the warning in development: a
+ * model made inline is a new object on each render, and only its being there can be told.
+ */
+const READ_ONCE_BY_CONTENT = [
   "rowHeight",
   "detailRows",
   "detailRowEstimatedHeight",
   "prefetchRows",
+  "overscanRows",
   "maxRowsPerRequest",
   "maxLoadedRows",
   "filterDebounceMs",
+  "scrollOnQueryChange",
+  "initialRange",
+  "initialViewport",
+  "patchQueue",
+  "selection",
+  "childRows",
+  "keepOnTop",
+  "querySurface",
+  "openRow",
+  "exporter",
+  "copier",
 ] as const satisfies readonly (keyof UseGridApiOptions<unknown>)[];
 
 /**
@@ -90,6 +121,8 @@ interface GridHolder<TRow> {
   readonly getRowId: UseGridApiOptions<TRow>["getRowId"];
   /** The adapter and the overlays handed to the grid at construction. */
   readonly initial: GridSource<TRow>;
+  /** The options at construction. */
+  readonly first: UseGridApiOptions<TRow>;
   /** What the read-once options were at construction. Development only: for the warnings. */
   readonly readOnce: ReadonlyMap<string, unknown> | undefined;
 }
@@ -100,6 +133,12 @@ interface Bookkeeping {
   source: GridSource<never>;
   /** It did refuse them: it has other ones, or none. */
   isRefused: boolean;
+  /** The options whose words, pinned rows and row formats the grid last took over. */
+  props: UseGridApiOptions<never>;
+  /** How often columns with nothing but new functions were taken over, in this task. */
+  told?: number;
+  /** The same over tasks, and when it was last; in development only. */
+  churn?: { count: number; at: number };
   /** Bumped by every effect mount and cleanup; a deferred destroy runs only if unchanged. */
   epoch: number;
   /** The `selectionPolicy` option was applied: taking it away restores the default. */
@@ -120,6 +159,7 @@ const bookkeepingOf = <TRow>(holder: GridHolder<TRow>): Bookkeeping => {
     entry = {
       source: holder.initial as unknown as GridSource<never>,
       isRefused: false,
+      props: holder.first as unknown as UseGridApiOptions<never>,
       epoch: 0,
       hasPolicy: false,
       warned: new Set(),
@@ -130,11 +170,12 @@ const bookkeepingOf = <TRow>(holder: GridHolder<TRow>): Bookkeeping => {
 };
 
 // The development checks below are written out in place: bundlers drop the code of a production build
-// only when they can fold the condition itself, not a call.
+// only when they can fold the condition itself, not a call. Those of the options ask for
+// `process.env.NODE_ENV` inside `try` and not for `process` first: a dev server puts the value in place
+// and defines no `process`. Only they call this.
 const warnOnce = <TRow>(holder: GridHolder<TRow>, code: string, message: string): void => {
   const { warned } = bookkeepingOf(holder);
-  if (typeof process === "undefined" || process.env.NODE_ENV === "production" || warned.has(code))
-    return;
+  if (warned.has(code)) return;
   warned.add(code);
   // NOT routed through api.diagnostics: `DiagnosticsApi` only exposes `subscribeWarnings` (listen);
   // emitting a warning is `DiagnosticsController.warn`, which stays internal to the grid.
@@ -188,16 +229,20 @@ const createHolder = <TRow>(options: UseGridApiOptions<TRow>): GridHolder<TRow> 
   const api = editing ? editing.connectGrid(adapter, make) : make(adapter);
   initGridOptions(api, channel);
   attachDensityLook(api); // controlled density/look -> core's density host (P2 stream d)
+  let readOnce: GridHolder<TRow>["readOnce"];
+  try {
+    if (process.env.NODE_ENV !== "production") readOnce = readOnceValues(options);
+  } catch {
+    // Neither a bundler nor Node: no warnings.
+  }
   return {
     gridKey: options.gridKey,
     api,
     editing,
     getRowId: options.getRowId,
     initial: { adapter, columns: options.columns },
-    readOnce:
-      typeof process !== "undefined" && process.env.NODE_ENV !== "production"
-        ? readOnceValues(options)
-        : undefined,
+    first: options,
+    readOnce,
   };
 };
 
@@ -226,9 +271,68 @@ const readOnceValues = <TRow>(options: UseGridApiOptions<TRow>): ReadonlyMap<str
     // By content: an inline `viewState({ initial })` is new on each render.
     ["viewState", viewStateKey(options)],
     ["editing", options.editing],
-    ...READ_ONCE_SCALARS.map((name) => [name, options[name]] as const),
+    // Of these two, what can change later is left out: the mode, and what is summed.
+    ["live", structuralKey(options.live && { ...options.live, mode: undefined })],
+    ["totals", !!options.totals],
+    ...READ_ONCE_BY_CONTENT.map((name) => [name, structuralKey(options[name])] as const),
     ...READ_ONCE_OPTIONS.map((name) => [name, readOnceKey(options[name])] as const),
   ]);
+
+/**
+ * Takes over the words, pinned rows and row formats of a new render where the props say something
+ * else than they did. Nothing is read, and an equal value changes and publishes nothing.
+ *
+ * What differs in functions or instances only is replaced without a publication. A page that renders
+ * with each publication makes its inline functions again: with a publication for those, it would go round
+ * for ever.
+ */
+const syncShown = <TRow>(holder: GridHolder<TRow>, options: UseGridApiOptions<TRow>): void => {
+  const { api } = holder;
+  const entry = bookkeepingOf(holder);
+  const last = entry.props as unknown as UseGridApiOptions<TRow>;
+  const isSame = (name: (typeof SHOWN_OPTIONS)[number], isLoose?: boolean): boolean =>
+    sameContent(last[name], options[name], 3, isLoose);
+  if (SHOWN_OPTIONS.every((name) => isSame(name))) return;
+  entry.props = options as unknown as UseGridApiOptions<never>;
+  if (!isSame("locale")) api.setLocale(options.locale ?? "en-US");
+  if (!isSame("messages")) api.setMessages(options.messages ?? {});
+  api._setShown(
+    options,
+    SHOWN_OPTIONS.every((name) => isSame(name, true)),
+  );
+};
+
+/**
+ * Columns are read by the parts from the published layout, so new functions of theirs need a publication.
+ * A page that renders with each one and writes them inline would go round: in one task they are taken over
+ * a few times, then they wait for the next render. A page that hears of the grid later starts a task of
+ * its own each time, and nothing tells it from one that renders for a reason of its own: development names it.
+ */
+const isCircle = <TRow>(holder: GridHolder<TRow>): boolean => {
+  const entry = bookkeepingOf(holder);
+  if (!entry.told) queueMicrotask(() => (entry.told = 0));
+  entry.told = (entry.told ?? 0) + 1;
+  if (entry.told > 3) return true;
+  try {
+    if (process.env.NODE_ENV !== "production") noteNewColumns(holder, entry);
+  } catch {
+    // Neither a bundler nor Node: nothing to say.
+  }
+  return false;
+};
+
+/** Says once that the columns are new again and again: 30 times, with less than half a second between. */
+const noteNewColumns = <TRow>(holder: GridHolder<TRow>, entry: Bookkeeping): void => {
+  const at = Date.now();
+  const count = entry.churn && at - entry.churn.at < 500 ? entry.churn.count + 1 : 1;
+  entry.churn = { count, at };
+  if (count < 30) return;
+  warnOnce(
+    holder,
+    "columns-churn",
+    "columns are new on each render, and the page renders again for each: a circle, if it renders with the grid. Keep the columns outside of the component or in useState.",
+  );
+};
 
 /**
  * Applies the controlled §7.6 options and stores the latest-ref ones. An equal value changes and
@@ -255,8 +359,12 @@ const syncChannelOptions = <TRow>(
   if (options.live) api.setLiveMode(options.live.mode, true);
   if (options.totals) {
     const result = api.setTotals(options.totals.spec, true);
-    if (!result.ok && typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-      warnOnce(holder, "totals", result.error.message);
+    try {
+      if (process.env.NODE_ENV !== "production" && !result.ok) {
+        warnOnce(holder, "totals", result.error.message);
+      }
+    } catch {
+      // Neither a bundler nor Node: nothing to say.
     }
   }
 };
@@ -274,6 +382,7 @@ const syncSource = <TRow>(holder: GridHolder<TRow>, source: GridSource<TRow>): v
   const isOther = !overlaysEqual(last.columns, columns);
   const isSwap = adapter !== last.adapter;
   if (!isSwap && !isOther) return;
+  if (!isSwap && sameContent(last.columns, columns, 8, true) && isCircle(holder)) return;
   // Equal columns stay as they are: the app may have set its own since.
   const next = isOther || entry.isRefused ? (columns ?? []) : undefined;
   const result = isSwap ? api.setAdapter(adapter, next) : api.setColumnOverlays(next!);
@@ -288,12 +397,16 @@ const syncSource = <TRow>(holder: GridHolder<TRow>, source: GridSource<TRow>): v
       ));
   entry.source = source as unknown as GridSource<never>;
   entry.isRefused = !result.ok;
-  if (!result.ok && typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-    console.error(
-      isIn
-        ? `[bmesh] The columns do not fit the new adapter and were left out: ${result.error.message}`
-        : `[bmesh] ${isSwap ? "setAdapter" : "setColumnOverlays"} refused, the grid stays as it was: ${result.error.message}`,
-    );
+  try {
+    if (process.env.NODE_ENV !== "production" && !result.ok) {
+      console.error(
+        isIn
+          ? `[bmesh] The columns do not fit the new adapter and were left out: ${result.error.message}`
+          : `[bmesh] ${isSwap ? "setAdapter" : "setColumnOverlays"} refused, the grid stays as it was: ${result.error.message}`,
+      );
+    }
+  } catch {
+    // Neither a bundler nor Node: nothing to say.
   }
 };
 
@@ -350,6 +463,7 @@ const mountLifecycle = <TRow>(holder: GridHolder<TRow>, enabled: boolean): (() =
   };
 };
 
+/** By the own members of each overlay, also of one that is an instance of a class: hence the spread. */
 const overlaysEqual = <TRow>(
   a: readonly ReactColumnOverlay<TRow>[] | undefined,
   b: readonly ReactColumnOverlay<TRow>[] | undefined,
@@ -358,7 +472,47 @@ const overlaysEqual = <TRow>(
   (!!a &&
     !!b &&
     a.length === b.length &&
-    a.every((overlay, index) => shallowEqual(overlay, b[index]!)));
+    a.every((overlay, index) => shallowEqual({ ...overlay }, { ...b[index]! })));
+
+/** In development: what a change of an option that is read once, or of `getRowId`, gets to hear. */
+const warnOfIgnored = <TRow>(holder: GridHolder<TRow>, options: UseGridApiOptions<TRow>): void => {
+  try {
+    if (process.env.NODE_ENV !== "production") {
+      const { api } = holder;
+      if (options.getRowId !== holder.getRowId && api.status !== "created") {
+        warnOnce(
+          holder,
+          "getRowId-changed",
+          "getRowId changed after start and is ignored. Pass a stable (module-level or memoised) function.",
+        );
+      }
+      const book = bookkeepingOf(holder);
+      if (book.container === null && options.portalContainer) {
+        warnOnce(
+          holder,
+          "portal-container-late",
+          "portalContainer was null at first, so the page renders twice before its first rows. Make the element before the first render: const [container] = useState(() => document.createElement('div')).",
+        );
+      }
+      book.container = options.portalContainer;
+      for (const [name, value] of readOnceValues(options)) {
+        if (!Object.is(value, holder.readOnce?.get(name))) {
+          warnOnce(
+            holder,
+            `option-ignored:${name}`,
+            `${name} is read once per gridKey; the change is ignored. ${
+              name === "viewState"
+                ? "Apply a view that loads later with applyViewState."
+                : "Change gridKey to rebuild."
+            }`,
+          );
+        }
+      }
+    }
+  } catch {
+    // Neither a bundler nor Node: no warnings.
+  }
+};
 
 /**
  * Owns one `GridApi` per `gridKey` (master plan §7.6, INV-2):
@@ -396,6 +550,8 @@ export const useGridApi = <TRow>(options: UseGridApiOptions<TRow>): GridApi<TRow
   useLayoutEffect(() => {
     if (api.status === "destroyed") return;
     syncChannelOptions(holder, options);
+    syncShown(holder, options);
+    warnOfIgnored(holder, options);
   });
 
   // Lifecycle: enabled → start/stop. Destroy is deferred so a StrictMode (or enabled-toggle)
@@ -412,41 +568,6 @@ export const useGridApi = <TRow>(options: UseGridApiOptions<TRow>): GridApi<TRow
     return mountLifecycle(holder, enabled);
     // `options` is read only to rebuild a destroyed api; it must not re-run the lifecycle.
   }, [api, holder, enabled]);
-
-  // Read-once and latest-ref options: dev warnings only, never a rebuild.
-  useLayoutEffect(() => {
-    if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-      if (options.getRowId !== holder.getRowId && api.status !== "created") {
-        warnOnce(
-          holder,
-          "getRowId-changed",
-          "getRowId changed after start and is ignored. Pass a stable (module-level or memoised) function.",
-        );
-      }
-      const book = bookkeepingOf(holder);
-      if (book.container === null && options.portalContainer) {
-        warnOnce(
-          holder,
-          "portal-container-late",
-          "portalContainer was null at first, so the page renders twice before its first rows. Make the element before the first render: const [container] = useState(() => document.createElement('div')).",
-        );
-      }
-      book.container = options.portalContainer;
-      for (const [name, value] of readOnceValues(options)) {
-        if (!Object.is(value, holder.readOnce?.get(name))) {
-          warnOnce(
-            holder,
-            `option-ignored:${name}`,
-            `${name} is read once per gridKey; the change is ignored. ${
-              name === "viewState"
-                ? "Apply a view that loads later with applyViewState."
-                : "Change gridKey to rebuild."
-            }`,
-          );
-        }
-      }
-    }
-  });
 
   return api;
 };

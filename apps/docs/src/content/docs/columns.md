@@ -103,6 +103,39 @@ For `usesClock` the grid looks at the date each quarter of an hour, while such a
 nothing and does not render: it repaints the rows on screen, and draws what a `renderCell` of the column returned
 anew. A row that sorts by today stays where it is until the next refresh.
 
+## Your own header label
+
+`renderHeaderLabel` of a column shows something else than the `header` text: an icon, a unit, a help button. It
+gets `HeaderLabelProps` (`api`, `column`, `label`). Sorting, resizing, moving, the column menu, the accessible
+name (the `header` text) and `aria-sort` stay as they are, and so do the chips, the chooser and the exports,
+which say the `header` text. Put a control of your own in an element with `data-bmesh-header-control`, so that a
+click on it neither sorts the column nor drags it.
+
+```tsx
+import { defineColumns } from "@bmesh/react";
+
+const columns = defineColumns<{ amount: number }>([
+  {
+    field: "amount",
+    type: "number",
+    header: "Amount",
+    renderHeaderLabel: ({ label }) => <span title="Net of tax">{label} (net)</span>,
+  },
+]);
+```
+
+`false` and `null` leave the `header` text. With more than one sort, the name says the place of the column
+among them. The header is drawn again with the columns: a label that reads state of your component needs a new
+`renderHeaderLabel`, which an inline one is.
+
+## Columns written inline
+
+Columns that are made during render are taken over again at each render, so that a `renderCell` that reads state
+of your component is up to date. A component that also renders with each change of the grid then renders for
+what it just caused. The grid stops that within one task, after the columns were taken over three times. A
+component that hears of the grid later, from a timer or a throttle, goes on: development says once that the
+columns are new on each render. Keep such columns outside of the component or in `useState` or `useMemo`.
+
 ## Column types
 
 A column definition of the adapter has an `id` and a `type`. `ColumnDef` is one of these:
@@ -218,7 +251,9 @@ normalizeColumnFilterModel({ op: "contains", value: "" }); // null: no filter
 For a filter control of your own, the slot `renderColumnFilterControl` gets a `ColumnFilterSlotContext`:
 `column`, `label`, `model`, `operators` (those the adapter and the column allow) and `setModel(model)`, which
 waits a moment before it asks, as is right for typing. `useColumnFilter(api, column)` gives the same outside of
-a slot. `column` is a `NormalizedColumn` of `api.getSnapshot().columnLayout`.
+a slot. `column` is a `NormalizedColumn` of `api.getSnapshot().columnLayout`. The hook renders when the model,
+the operators or the words change; a component that reads `snapshot` of the result renders with each change of
+the grid.
 
 A control that does not use these can ask for the same list:
 `getColumnFilterOperators({ column, capabilities })` of `@bmesh/core` (`GetColumnFilterOperatorsInput`). The

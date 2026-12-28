@@ -57,9 +57,12 @@ export const Payments = ({
   });
   const api = useGridApi({ adapter, getRowId, columns, editing });
   return (
-    <div style={{ height: 400 }}>
-      <BMesh api={api} aria-label="Payments" overlay={<CellEditing session={editing} />} />
-    </div>
+    <BMesh
+      api={api}
+      aria-label="Payments"
+      style={{ height: 400 }}
+      overlay={<CellEditing session={editing} />}
+    />
   );
 };
 ```

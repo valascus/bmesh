@@ -54,6 +54,36 @@ class LocalRows<TRow> extends InMemoryAdapter<TRow> {
 }
 
 /**
+ * In development, once: the columns are now of another schema than the ones that were read. No hook:
+ * the React Compiler takes no `try` in one.
+ */
+const warnOfOtherSchema = <TRow>(
+  first: { readonly columns: UseLocalRowsOptions<TRow>["columns"] },
+  columns: UseLocalRowsOptions<TRow>["columns"],
+  hasSaid: { current: boolean },
+): void => {
+  try {
+    if (process.env.NODE_ENV !== "production") {
+      if (hasSaid.current || columns === first.columns) return;
+      const old = new Map(first.columns.map((column) => [column.id, column]));
+      const other = columns.flatMap((column) => {
+        const own = old.get(column.id);
+        // Both ways: a fact may be new, or gone.
+        const facts = own && [...differingFacts(column, own), ...differingFacts(own, column)];
+        return (facts ?? ["id"]).map((fact) => `"${fact}" of column "${column.id}"`);
+      })[0];
+      if (!other && columns.length === first.columns.length) return;
+      hasSaid.current = true;
+      console.error(
+        `[bmesh] useLocalRows reads its columns once, and now they are of another schema (${other ?? "a column is gone"}). Give the component a new \`key\` with them.`,
+      );
+    }
+  } catch {
+    // Neither a bundler nor Node: nothing to say.
+  }
+};
+
+/**
  * Rows that the component holds, as an adapter: one for each mount. A new `rows` array is compared with the
  * one before, and the grid shows what changed; it is never a new source, so the selection, the open groups
  * and the scroll stay. Rows without an id of their own are refused: the grid shows the error and keeps the
@@ -74,23 +104,7 @@ export const useLocalRows = <TRow>(options: UseLocalRowsOptions<TRow>): Adapter<
     adapter.show(rows);
   }, [adapter, rows]);
 
-  useLayoutEffect(() => {
-    if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-      if (hasSaid.current || columns === first.columns) return;
-      const old = new Map(first.columns.map((column) => [column.id, column]));
-      const other = columns.flatMap((column) => {
-        const own = old.get(column.id);
-        // Both ways: a fact may be new, or gone.
-        const facts = own && [...differingFacts(column, own), ...differingFacts(own, column)];
-        return (facts ?? ["id"]).map((fact) => `"${fact}" of column "${column.id}"`);
-      })[0];
-      if (!other && columns.length === first.columns.length) return;
-      hasSaid.current = true;
-      console.error(
-        `[bmesh] useLocalRows reads its columns once, and now they are of another schema (${other ?? "a column is gone"}). Give the component a new \`key\` with them.`,
-      );
-    }
-  }, [first, columns]);
+  useLayoutEffect(() => warnOfOtherSchema(first, columns, hasSaid), [first, columns]);
 
   return adapter;
 };

@@ -19,6 +19,8 @@ const api = useGridApi({
 });
 ```
 
+The values are of the types `Density` and `LookOptions` of `@bmesh/react`.
+
 `density` and `look` are controlled options (see [Composition](../composition/)): the prop is the
 only writer. Change the value and the grid applies it in place, with the same api and 0 requests;
 an equal object recreated on every render does nothing. Leave the option `undefined` to drive it

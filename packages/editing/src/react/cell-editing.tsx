@@ -165,13 +165,16 @@ const warned = /* @__PURE__ */ new WeakSet<object>();
 export const CellEditing = <TRow,>({ session }: CellEditingProps<TRow>): ReactElement | null => {
   const api = useGridApiContext<TRow>();
   const own = "_on" in session ? (session as GridCellEditing<TRow>)._on(api)?.session : session;
-  if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-    if (own === undefined && !warned.has(api)) {
+  // A dev server puts the value in place and defines no `process`: so not asked for first.
+  try {
+    if (process.env.NODE_ENV !== "production" && own === undefined && !warned.has(api)) {
       warned.add(api);
       console.error(
         "[bmesh] <CellEditing> is in a grid that was made without its `editing`, so no cell can be edited. Give it to the grid: useGridApi({ editing }).",
       );
     }
+  } catch {
+    // Neither a bundler nor Node: no warnings.
   }
   return own ? <SessionEditing<TRow> session={own} /> : null;
 };

@@ -21,6 +21,8 @@ export interface HeaderCellProps<TRow> {
   column: NormalizedColumn<TRow>;
   ariaColIndex: number;
   label: ReactNode;
+  /** Shown in place of the label, which then names the cell. */
+  content?: ReactNode | undefined;
   sortDirection?: SortClause<TRow>["direction"] | undefined;
   sortIndex?: number | undefined;
   width: number;
@@ -71,6 +73,7 @@ export const HeaderCell = <TRow,>({
   column,
   ariaColIndex,
   label,
+  content,
   sortDirection,
   sortIndex,
   width,
@@ -159,6 +162,13 @@ export const HeaderCell = <TRow,>({
     event.stopPropagation();
   };
 
+  // `false` and `null` leave the label as it is.
+  const isOwn = content != null && typeof content !== "boolean";
+  const priority =
+    sortIndex === undefined
+      ? undefined
+      : format("bmesh.header.sortPriority", { position: sortIndex + 1 });
+
   const className = `bmesh-header-cell${
     dropIndicator === undefined ? "" : ` bmesh-header-cell-drop-${dropIndicator}`
   }`;
@@ -170,6 +180,8 @@ export const HeaderCell = <TRow,>({
       aria-sort={onSortCycle || sortDirection ? computeAriaSort(sortDirection) : undefined}
       ref={rootRef}
       className={className}
+      // What the app draws is not the name: the column's is, with its place among the sorts.
+      aria-label={isOwn ? `${label as string}${priority ? `, ${priority}` : ""}` : undefined}
       data-bmesh-column-id={column.id}
       data-bmesh-column-type={columnTypeOf(column)}
       data-bmesh-sort-direction={sortDirection}
@@ -179,12 +191,9 @@ export const HeaderCell = <TRow,>({
       onClick={handleClick}
       onContextMenu={onContextMenu}
     >
-      <span className="bmesh-header-cell-label">{label}</span>
+      <span className="bmesh-header-cell-label">{isOwn ? content : label}</span>
       {sortIndex !== undefined ? (
-        <span
-          className="bmesh-header-sort-index"
-          aria-label={format("bmesh.header.sortPriority", { position: sortIndex + 1 })}
-        >
+        <span className="bmesh-header-sort-index" aria-label={priority}>
           {sortIndex + 1}
         </span>
       ) : null}

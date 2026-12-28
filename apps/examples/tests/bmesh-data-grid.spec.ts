@@ -65,6 +65,8 @@ test("Escape closes the dialog as a no, and the focus goes back", async ({ page 
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   await expect(dialog(page)).toBeVisible();
+  // The dialog takes the focus a moment after it shows; a key before that is one for the grid.
+  await expect(dialog(page).getByRole("button", { name: "Cancel" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog(page)).toHaveCount(0);
   await expect(rowButton(page, "1", "escalate")).toBeFocused();

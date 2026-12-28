@@ -102,6 +102,8 @@ test("T-VZ-12 right to left, scrolled sideways: only the height changes", async 
 });
 
 test("T-VZ-12 a list that is too long for the browser", async ({ page }) => {
+  // 60 inserts into 400,000 rows take 20 to 27 s in Firefox: near the limit of 30 s, which is for a page that hangs.
+  test.slow();
   await open(page, "?rows=400000");
   await scrollTo(page, 6_000_000);
   const id = await page.evaluate(() => {

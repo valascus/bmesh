@@ -17,13 +17,15 @@ export {
   type FormatGridMessage,
 } from "./i18n/use-grid-messages";
 export { useGridSelector } from "./hooks/use-grid-selector";
+export { useGridEvent } from "./hooks/use-grid-event";
+export type { GridEventName, GridEventOf } from "./hooks/use-grid-event";
 export { useColumnLayout } from "./hooks/use-column-layout";
 export { useGridLayout } from "./hooks/use-grid-layout";
 export { usePortalContainer, useTestId } from "./hooks/use-grid-options";
 export { rowCheckboxPart } from "./hooks/grid-options";
 export type { UseGridApiOptions } from "./hooks/use-grid-api";
 export type { GridEditing } from "./types/grid-editing";
-export type { GridPart } from "./types/shell-contracts";
+export type { Density, GridPart, LookOptions } from "./types/shell-contracts";
 export { BMeshToolbar } from "./components/grid-toolbar";
 export {
   clearAllSorts,
@@ -164,5 +166,6 @@ export type { EditorRenderContext, RenderEditor } from "./types/editor";
 export type {
   CellRendererProps,
   CustomRendererRegistry,
+  HeaderLabelProps,
   ReactColumnOverlay,
 } from "./types/react-column-overlay";

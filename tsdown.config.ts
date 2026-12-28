@@ -29,6 +29,17 @@ const entriesFor = (name: string): string[] => {
   return entries;
 };
 
+/**
+ * The built entry of each package that has client components: it starts with "use client", so that a
+ * server component can import it. Core has none.
+ */
+const CLIENT_ENTRIES: Readonly<Record<string, string>> = {
+  "base-ui": "index.js",
+  editing: "react/index.js",
+  finance: "index.js",
+  react: "index.js",
+};
+
 const compileReactDist = async (outDir: string): Promise<void> => {
   const files = (await readdir(outDir)).filter((file) => file.endsWith(".js"));
   if (files.length === 0) throw new Error(`React Compiler: no JS files found in ${outDir}.`);
@@ -113,6 +124,10 @@ export default defineConfig(
     },
     clean: true,
     sourcemap: true,
+    outputOptions: {
+      banner: ({ fileName }: { fileName: string }) =>
+        fileName === CLIENT_ENTRIES[name] ? '"use client";' : "",
+    },
     onSuccess: afterBuild(name),
   })),
 );
