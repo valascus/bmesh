@@ -211,7 +211,7 @@ const ColumnMenuItems = <TRow,>({
       <Menu.SubmenuRoot>
         <Menu.SubmenuTrigger>{text("bmesh.columns.insert", { label })}</Menu.SubmenuTrigger>
         <Menu.Portal container={context.portalContainer} {...theme}>
-          <Menu.Positioner>
+          <Menu.Positioner dir={direction}>
             <Menu.Popup data-bmesh-column-menu="" dir={direction} finalFocus={false}>
               <HiddenColumnItems context={context} leave={leave} />
             </Menu.Popup>

@@ -36,7 +36,7 @@ export const HeaderMenu = <TRow,>({
           <Menu.Root defaultOpen={isOpen} modal={false} onOpenChange={onOpenChange}>
             <Menu.Trigger {...trigger} />
             <Menu.Portal container={context.portalContainer} {...theme}>
-              <Menu.Positioner side="bottom" align={align}>
+              <Menu.Positioner side="bottom" align={align} dir={direction}>
                 <Menu.Popup data-bmesh-column-menu="" dir={direction} finalFocus={finalFocus}>
                   {items(leave, direction, theme)}
                 </Menu.Popup>

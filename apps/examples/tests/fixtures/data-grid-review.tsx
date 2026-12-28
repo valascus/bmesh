@@ -10,7 +10,7 @@ import {
   type GridApi,
   type RowAction,
 } from "@bmesh/core";
-import { DataGrid } from "@bmesh/base-ui";
+import { BMeshColumnChooser, BMeshColumnHeaderControls, DataGrid } from "@bmesh/base-ui";
 import { selectionColumn, useGridApi } from "@bmesh/react";
 import "../../src/examples/styles";
 
@@ -30,6 +30,9 @@ const page = ((window as unknown as { review: Partial<ReviewPage> }).review = {
 }) as unknown as ReviewPage;
 const getRowId = (row: Row): string => row.id;
 const make = (id: string, childCount = 0): Row => ({ id, name: `Name ${id}`, childCount });
+
+/** `?parts`: a toolbar with a popover, and the "+" at the edge of a header. */
+const parts = new URLSearchParams(location.search).has("parts");
 
 const Grid = ({ name }: { name: "outer" | "inner" }) => {
   const [adapter] = useState(() => {
@@ -86,6 +89,12 @@ const Grid = ({ name }: { name: "outer" | "inner" }) => {
         api={api as never}
         aria-label={name}
         bulkActions={bulkActions}
+        {...(parts
+          ? {
+              toolbar: () => <BMeshColumnChooser api={api as never} />,
+              headerMenu: (context) => <BMeshColumnHeaderControls context={context} insert />,
+            }
+          : {})}
         {...(name === "outer"
           ? {
               detailRowMaxHeight: 400,

@@ -49,7 +49,7 @@ export const BMeshToolbarPopover = <TRow,>({
         >
           <Popover.Trigger {...trigger} />
           <Popover.Portal container={portalContainer} {...theme}>
-            <Popover.Positioner side="bottom" align="start" sideOffset={4}>
+            <Popover.Positioner side="bottom" align="start" sideOffset={4} dir={direction}>
               <Popover.Popup ref={keepFocus} data-bmesh-toolbar-popover="" dir={direction}>
                 <header>
                   <Popover.Title>{title}</Popover.Title>
