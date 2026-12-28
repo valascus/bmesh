@@ -229,6 +229,7 @@
 /* Their buttons, with the tones and lines of the row actions. The height follows the rows, 24px at least. */
 :where(
   [data-bmesh-theme] :is(.bmesh-bulk-toolbar, .bmesh-filter-chip-bar) button,
+  [data-bmesh-theme] .bmesh-empty-state > .bmesh-state-action,
   [data-bmesh-theme] :is([data-bmesh-export-menu-trigger], [data-bmesh-column-filter-trigger])
 ) {
   box-sizing: border-box;
@@ -246,6 +247,7 @@
   [data-bmesh-theme]
     :is(.bmesh-bulk-toolbar, .bmesh-filter-chip-bar)
     button:not([class*="bmesh-cell-tone-"]),
+  [data-bmesh-theme] .bmesh-empty-state > .bmesh-state-action,
   [data-bmesh-theme] :is([data-bmesh-export-menu-trigger], [data-bmesh-column-filter-trigger])
 ) {
   background: var(--bmesh-color-surface);
@@ -282,6 +284,10 @@
   border-color: var(--bmesh-tone-neutral-border);
 }
 
+:where([data-bmesh-theme] .bmesh-empty-state > .bmesh-state-action) {
+  margin-inline-start: 8px;
+}
+
 /* No wider and no higher than the button of the browser: the title of the column needs the room. */
 :where([data-bmesh-theme] [data-bmesh-column-filter-trigger]) {
   min-block-size: 21px;
@@ -302,6 +308,7 @@
   [data-bmesh-theme]
     :is(.bmesh-bulk-toolbar, .bmesh-filter-chip-bar)
     button:hover:not(:disabled, [aria-disabled="true"]),
+  [data-bmesh-theme] .bmesh-empty-state > .bmesh-state-action:hover,
   [data-bmesh-theme]
     :is([data-bmesh-export-menu-trigger], [data-bmesh-column-filter-trigger]):is(
       :hover,
@@ -315,6 +322,7 @@
   [data-bmesh-theme]
     :is(.bmesh-bulk-toolbar, .bmesh-select-all-banner, .bmesh-filter-chip-bar)
     button:focus-visible,
+  [data-bmesh-theme] .bmesh-empty-state > .bmesh-state-action:focus-visible,
   [data-bmesh-theme]
     :is([data-bmesh-export-menu-trigger], [data-bmesh-column-filter-trigger]):focus-visible
 ) {

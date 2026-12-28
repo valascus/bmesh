@@ -19,7 +19,7 @@ import "@bmesh/themes/density-compact.css";
 ```
 
 Then name the theme (and the density) on an element above the grid; without `data-bmesh-theme` a theme paints
-nothing. On `<html>` it also reaches menus and dialogs, which are drawn in `<body>`:
+nothing. The menus and dialogs of `@bmesh/base-ui`, which are drawn in `<body>`, take it over from there:
 
 ```html
 <html data-bmesh-theme="light" data-bmesh-density="compact">

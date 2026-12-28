@@ -500,8 +500,8 @@
   border-radius: 4px;
 }
 
-/* The confirm dialog and the filter popover open in `<body>`, outside of the element with
-   `data-bmesh-theme`, as the menus above do: so they stand here, and take the tokens of where they are. */
+/* The confirm dialog and the filter popover open in `<body>`, as the menus above do. Base-ui gives their portal
+   the theme of the grid; without one they have the system colours, so these rules ask for none. */
 :where([data-bmesh-confirm-backdrop]) {
   background: var(--bmesh-dialog-backdrop);
 }
