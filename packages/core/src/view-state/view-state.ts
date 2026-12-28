@@ -190,7 +190,9 @@ const FACET_VALUES: Readonly<Record<ViewFacet, (s: ViewState) => unknown>> = {
   pinned: (s) => s.columns.pinned,
   labels: (s) => s.columns.labels ?? {},
   computedColumns: (s) =>
-    byText((s.computedColumns ?? []).map((c) => [c.id, c.expression, c.dataType, c.header])),
+    byText(
+      (s.computedColumns ?? []).map((c) => [c.id, c.expression, c.dataType, c.header, c.timeZone]),
+    ),
   sort: (s) => s.sort,
   groupBy: (s) => s.groupBy.map((g) => ({ columnId: g.columnId, direction: g.direction ?? "asc" })),
   expansionDefaults: (s) => shortestDefaults(s.expansionDefaults),
@@ -408,11 +410,17 @@ const decode = (raw: unknown, isSlot: (expr: unknown) => boolean): DecodedView =
     },
     ...(computedColumns !== undefined && {
       computedColumns: listAt(computedColumns, "computedColumns").map((column) => {
-        const { id, expression, dataType, header } = isRecord(column) ? column : {};
-        if (![id, expression, dataType, header ?? ""].every(isText)) {
+        const { id, expression, dataType, header, timeZone } = isRecord(column) ? column : {};
+        if (![id, expression, dataType, header ?? "", timeZone ?? ""].every(isText)) {
           refuse("computedColumns");
         }
-        return definedProps({ id, expression, dataType, header }) as unknown as ComputedColumnDef;
+        return definedProps({
+          id,
+          expression,
+          dataType,
+          header,
+          timeZone,
+        }) as unknown as ComputedColumnDef;
       }),
     }),
     sort: clauses(sort, "sort", false),

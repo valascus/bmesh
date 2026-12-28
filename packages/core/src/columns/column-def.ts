@@ -87,6 +87,12 @@ export interface StringColumnDef<TRow> extends FieldColumnBase<TRow> {
 
 export interface DateColumnDef<TRow> extends FieldColumnBase<TRow> {
   type: "date";
+  /**
+   * The IANA time zone of its moments, "Europe/Lisbon": a `Date`, a time in ms and text with a zone are the
+   * day and the hour there, in the cell, in a filter and in a file. Default: the zone of the system. Text
+   * without a zone, such as "2026-03-05", is that day everywhere.
+   */
+  timeZone?: string;
 }
 
 export interface CurrencyColumnDef<TRow> extends FieldColumnBase<TRow> {

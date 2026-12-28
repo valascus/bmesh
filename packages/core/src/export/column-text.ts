@@ -1,4 +1,5 @@
 import { cellText, type OutputType } from "./cell-text";
+import { dayTextOf, valueReader } from "../values/read-value";
 import type { OutputColumn } from "./output-columns";
 
 const TIME_PARTS = ["timeStyle", "hour", "minute", "second", "fractionalSecondDigits"] as const;
@@ -12,9 +13,16 @@ export const outputTypeOf = <TRow>({
     ? "datetime"
     : type;
 
+/** The time zone that a date column shows; undefined for that of the system. */
+export const zoneOfColumn = <TRow>({
+  column,
+  of: { overlay },
+}: Pick<OutputColumn<TRow>, "column" | "of">): string | undefined =>
+  column.type === "date" ? (overlay?.dateFormat?.timeZone ?? column.timeZone) : undefined;
+
 /**
  * The value of a column as a file has it. In a `date` column that is a `Date` at the start of the day that the
- * grid shows, on the user's clock: a day of another time zone (`dateFormat.timeZone`) is the same day here.
+ * grid shows, on the user's clock: a day of another time zone (`timeZone`) is the same day here.
  */
 export const outputValue = <TRow>(
   column: Pick<OutputColumn<TRow>, "column" | "of" | "value">,
@@ -22,23 +30,15 @@ export const outputValue = <TRow>(
   const { value } = column;
   if (column.column.type !== "date") return value;
   const isDay = outputTypeOf(column) === "date";
-  const timeZone = column.of.overlay?.dateFormat?.timeZone;
-  const day =
-    isDay && timeZone !== undefined
-      ? new Intl.DateTimeFormat("en-US", {
-          timeZone,
-          year: "numeric",
-          month: "numeric",
-          day: "numeric",
-        })
-      : undefined;
+  const timeZone = zoneOfColumn(column);
+  const read = valueReader({ type: "date", timeZone });
   return (row) => {
     const own = value(row);
     const date = typeof own === "number" ? new Date(own) : own;
-    if (!(date instanceof Date) || Number.isNaN(+date) || !day) return date;
-    const [month = 1, dayOfMonth, year = 0] = day.format(date).split("/").map(Number);
-    const here = new Date(2000, month - 1, dayOfMonth);
-    here.setFullYear(year, month - 1, dayOfMonth);
+    if (!(date instanceof Date) || Number.isNaN(+date) || !isDay || !timeZone) return date;
+    const day = new Date(dayTextOf(read(date)));
+    const here = new Date(2000, 0);
+    here.setFullYear(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate());
     return here;
   };
 };

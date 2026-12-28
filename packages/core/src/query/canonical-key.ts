@@ -100,7 +100,10 @@ const encodeSearch = (search: SearchSpec): string => {
 
 const encodeComputedColumns = (columns: readonly ComputedColumnRequest[]): string =>
   columns
-    .map((c) => `${JSON.stringify(c.id)}:${c.dataType}:${JSON.stringify(c.expression)}`)
+    .map(
+      (c) =>
+        `${JSON.stringify(c.id)}:${c.dataType}:${JSON.stringify(c.expression)}${c.timeZone ? `:${c.timeZone}` : ""}`,
+    )
     .sort(compare)
     .join(",");
 
@@ -155,7 +158,7 @@ export const queryKeyOf = <TRow>(
  * - `search`: text is trimmed and empty text means no search; fields are sorted and unique.
  * - `params`: keys sorted, values canonicalised recursively. Non-serialisable values give an
  *   `"validation"` error.
- * - `computedColumns`: sorted, including expression and data type.
+ * - `computedColumns`: sorted, including expression, data type and time zone.
  *
  * Returns a `"validation"` error for an invalid filter (for example an `and` without children).
  */

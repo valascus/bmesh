@@ -23,7 +23,7 @@ import type { ViewQuery } from "../grid/internal/seams";
 import { canonicalRepr, validateSerializableValue } from "../grid/query-key";
 import { resolveColumnValues } from "../values/column-values-model";
 import { canonicalFilterKey, rowBlockKey } from "./canonical-key";
-import { computedColumnDef } from "./computed-column-def";
+import { computedColumnDef, zoneOf } from "./computed-column-def";
 import { DEFAULT_FILTER_DEBOUNCE_MS } from "./query-controller";
 import type {
   ComputedColumnDef,
@@ -122,17 +122,22 @@ const typedFilter = <TRow>(
   }
 };
 
-const definitionOf = <TRow>({ id, type, header, source }: ColumnDef<TRow>): readonly unknown[] => [
-  id,
-  type,
-  header ?? null,
-  source?.expression ?? null,
-];
+const definitionOf = <TRow>(column: ColumnDef<TRow>): readonly unknown[] => {
+  const { id, type, header, source } = column;
+  return [id, type, zoneOf(column).timeZone ?? null, header ?? null, source?.expression ?? null];
+};
 
-const partsOf = ({ id, expression, dataType, header }: ComputedColumnDef): readonly unknown[] => [
+const partsOf = ({
   id,
   expression,
   dataType,
+  header,
+  timeZone,
+}: ComputedColumnDef): readonly unknown[] => [
+  id,
+  expression,
+  dataType,
+  timeZone ?? null,
   header ?? null,
 ];
 
@@ -250,8 +255,10 @@ const createQuerySurface = <TRow>(
           namesOf(column).some((name) => used.has(name) || (keep && before.has(name))),
       );
       const computedColumns = wanted
-        .flatMap(({ id, column: { source, type } }) =>
-          computes && source ? [{ id, expression: source.expression, dataType: type }] : [],
+        .flatMap(({ id, column, column: { source, type } }) =>
+          computes && source
+            ? [{ id, expression: source.expression, dataType: type, ...zoneOf(column) }]
+            : [],
         )
         .sort((a, b) => (a.id < b.id ? -1 : 1));
 

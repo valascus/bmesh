@@ -37,6 +37,10 @@ An amount that cannot be read makes the total of its dimension `unknown`: no num
 - On a busy feed with deferred changes, a change can arrive between the rows and their totals. The footer then shows the count until the user applies.
 - An adapter that answers `getRows` with rows and totals from two calls makes both for a totals request. It can look at the reason and skip the rows.
 
+## Amendment 2026-12-28: a clause names a field
+
+`AggregationClause.field` is a field of the rows. The aggregates looked for a column with that id first, so with a column `amount` on the field `price` next to one on the field `amount`, a total showed the sum of the other. A column without a field still goes by its id. `by` may also use the id of a column, but only where no column has a field of that name.
+
 ## Note, 2026-12-28
 
 The capability `totalsDelivery` is removed: nothing read it.

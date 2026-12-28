@@ -63,14 +63,14 @@ Columns may declare `sortValue`, `filterValue`, `searchText`, `exportValue`, `co
 defaults filled in; `createColumnValuesModel(columns)` resolves a column set once and looks columns
 up by id or field (`ColumnValuesModel`).
 
-| Role   | Declared      | Default                                                                                         |
-| ------ | ------------- | ----------------------------------------------------------------------------------------------- |
-| sort   | `sortValue`   | field value; money columns sort as exact decimals; a derived column without one is not sortable |
-| filter | `filterValue` | field value; a derived column without one is not filterable                                     |
-| search | `searchText`  | display string; `false` = not searchable                                                        |
-| export | `exportValue` | raw value                                                                                       |
-| copy   | `copyValue`   | export value                                                                                    |
-| server | `serverKey`   | field, or the id of a computed column                                                           |
+| Role   | Declared      | Default                                                                                                        |
+| ------ | ------------- | -------------------------------------------------------------------------------------------------------------- |
+| sort   | `sortValue`   | field value; amounts sort as exact decimals, dates by the moment; a derived column without one is not sortable |
+| filter | `filterValue` | field value; a derived column without one is not filterable                                                    |
+| search | `searchText`  | display string; `false` = not searchable                                                                       |
+| export | `exportValue` | raw value                                                                                                      |
+| copy   | `copyValue`   | export value                                                                                                   |
+| server | `serverKey`   | field, or the id of a computed column                                                                          |
 
 `valueGetter` stays display-only: it never drives sort or filter.
 
@@ -106,11 +106,38 @@ searchableColumnIds(columns); // text, custom and progress columns plus declared
 - `remoteColumnCapability(column)` (`RemoteColumnCapability`) is the capability check for remote
   adapters: a derived column without `serverKey` gets no sort or filter affordance (INV-23).
 - `normalizeSortKey(value)` maps null, undefined, `""` and NaN to `null` and a `Date` to epoch ms
-  (`SortKey`). `compareSortKeys(a, b, direction, nulls?)` puts nulls last in both directions unless
+  (`SortKey`); with `{ decimal: true }` decimal text becomes a number, or an object when a number cannot hold it.
+  Compare keys with `compareSortKeys` only. `compareSortKeys(a, b, direction, nulls?)` puts nulls last in both directions unless
   `nulls: "first"` (D-23).
 - `sortRowsByKeys(rows, clauses, getRowId)` precomputes each `ResolvedSortClause` key once per row
   (RK-16) and breaks ties by row id. `resolveSortClauses(model, sort)` binds query clauses to a model.
 - `createSearchPredicate(text, fields)` is the case-insensitive substring match after trim.
+
+## Dates
+
+A `date` column takes a `Date`, a time in ms or ISO text. A cell, a filter, a sort and a file read it alike:
+
+- Text without a time zone, `"2026-03-05"` or `"2026-03-05T09:30:00"`, is that day and hour everywhere.
+- Text with one, a `Date` and a time in ms are moments. Their day is the one in the `timeZone` of the column
+  definition, or of the system when it has none.
+- A filter with a day, `"2026-03-05"`, is about the day that the cell shows: `eq` finds every time of that day, `lte`
+  includes it and `gt` starts with the next one. So is one with an hour and no zone, `"2026-03-05T09:30:00"`, about the clock of the
+  cell. A filter with a zone, or a `Date`, is about the moment.
+- Moments sort by the moment, also when the clock changes, to the microsecond. A day without a zone stands at the
+  start of that day.
+- Other text is no date: it is shown as it is, equals only itself and is in no range of dates.
+
+```ts
+const columns: ColumnDef<Row>[] = [
+  { id: "settled", field: "settledAt", type: "date", timeZone: "Europe/Lisbon" },
+];
+```
+
+The zone is in the definition because the adapter has to know it. A `dateFormat.timeZone` of an overlay may show
+another one, in the cells and files of that grid: one adapter in two zones, or a zone that the user switches with
+`setColumnOverlays`, which reads nothing. A day filter keeps the zone of the definition then, so near midnight it finds
+other rows than the cells say, and development warns of it. To filter by the zone on screen, give the grid an adapter
+whose definition has that zone. A server that filters by day needs the same zone on its side.
 
 ## Dimensioned aggregates
 
@@ -118,6 +145,9 @@ searchableColumnIds(columns); // text, custom and progress columns plus declared
 `aggregateByDimension(rows, clause, columns)` evaluates one such clause. Money (decimal strings)
 aggregates exactly, and numbers by their shortest text. A value that cannot be read makes that dimension
 `unknown`, with `value: null`; without `unknown`, `null` means that there was no value.
+
+`field` is the field of the rows, never the id of a column that has another field. A column without a field goes by
+its id. `by` names a field too; the id of a column works where no column has a field of that name.
 
 ## In-memory adapter behaviour
 
@@ -129,10 +159,10 @@ aggregates exactly, and numbers by their shortest text. A value that cannot be r
   in which case the adapter declares `"db-default"`.
 - **Value model.** Sort, filter, search and CSV export use the resolved roles. A derived column is
   sortable or filterable by its id when it declares `sortValue` or `filterValue`.
-- **Dates with a time.** A `date` column compares its values as they are. That is right for days (`"2026-03-05"`). For
-  text with a time, a filter on a day misses the rows of that day, and texts with different time zones sort as text.
-  Say the values on the column: `filterValue: (row) => row.on.slice(0, 10)` and
-  `sortValue: (row) => Date.parse(row.on)`.
+- **Amounts.** In a `number` or `currency` column a value is an amount, as a number or as decimal text: `"10"`, `10`
+  and `"10.00"` are the same. Filters, sorts, `min` and `max` compare every digit. A `min` or `max` over an
+  amount that cannot be read is `unknown`, as a sum is.
+- **Dates.** One reading for filter and sort, the one of the cell; see [Dates](#dates).
 - **Search.** `Query.search` (and `ExportRequest.search`) is a case-insensitive substring after
   trim over the query's `fields`. The adapter has no notion of visibility, so the grid's field list
   decides. It declares `capabilities.search: { fields: "any" }`.

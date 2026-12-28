@@ -41,7 +41,7 @@ import { EMPTY, quoteField } from "./build-csv";
 import { cellText } from "./cell-text";
 import { addExporter } from "./export-formats";
 import { sanitizeFormula } from "./sanitize-formula";
-import { columnWriter, outputTypeOf, outputValue } from "./column-text";
+import { columnWriter, outputTypeOf, outputValue, zoneOfColumn } from "./column-text";
 import { inGroupOrder, mergeSorted } from "./order-rows";
 import { missingColumn, outputColumns } from "./output-columns";
 import { settleRows } from "./settle-rows";
@@ -301,7 +301,7 @@ const exportBlocks = async <TRow>(
     content = await buildContent({
       columns: defs,
       columnTypes: types,
-      timeZones: columns.map(({ of }) => of.overlay?.dateFormat?.timeZone),
+      timeZones: columns.map(zoneOfColumn),
       header,
       rows,
       rawValues,

@@ -29,7 +29,7 @@ const search: SearchSpec = { text: "acme", fields: ["name", "ref"], mode: "conta
 
 `ColumnSource` marks a computed column (`{ kind: "computed", expression }`); the server evaluates
 the expression, which core treats as opaque. A query lists such columns as a
-`ComputedColumnRequest` (`id`, `expression`, `dataType`). `ColumnValueModel` holds the per-role
+`ComputedColumnRequest` (`id`, `expression`, `dataType`, and `timeZone` of a date). `ColumnValueModel` holds the per-role
 value accessors: `sortValue`, `filterValue`, `searchText`, `exportValue`, `copyValue`, `serverKey`
 and flags such as `filterUnit`, `groupable` and `truncate`.
 
@@ -101,7 +101,7 @@ normalisation per facet:
   row blocks.
 - `search`: text is trimmed, empty text means no search, fields are sorted and unique.
 - `params`: keys sorted, values canonicalised recursively.
-- `computedColumns`: sorted by id, including expression and data type.
+- `computedColumns`: sorted by id, including expression, data type and time zone.
 
 `rowBlockKey(query, isGrouped)` picks the `"groups"` key when the grid is grouped and the
 `"rows"` key otherwise.
