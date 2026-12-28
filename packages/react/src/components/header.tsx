@@ -37,6 +37,7 @@ import type {
 } from "../types/bmesh-props";
 import { HeaderCell, isHeaderControl, type HeaderReorderEvent } from "./header-cell";
 import {
+  onHeaderScroll,
   useHorizontalColumnWindow,
   useScrollXController,
   useScrollXPane,
@@ -318,7 +319,7 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
           renderCell(column, index + 1, "visibleStart"),
         )}
       </PinnedColumnPane>
-      <div className="bmesh-header-main">
+      <div className="bmesh-header-main" onScroll={onHeaderScroll}>
         <div
           ref={scrollXPane}
           className="bmesh-header-inner"

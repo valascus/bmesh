@@ -51,7 +51,7 @@ const measure = (page: Page) =>
           pane: box(pane),
         };
       }),
-      columns: all(".bmesh-header-row [role='columnheader']").map((cell) => ({
+      columns: all(".bmesh-header [role='columnheader'][data-bmesh-column-id]").map((cell) => ({
         id: cell.dataset.bmeshColumnId!,
         index: Number(cell.getAttribute("aria-colindex")),
         ...box(cell),
@@ -82,7 +82,7 @@ const expectAligned = async (page: Page): Promise<void> => {
       if (index === over.from)
         expect(Math.abs(over.left - left) < 1 || Math.abs(over.right - right) < 1).toBe(true);
     }
-    expect(checked).toBeGreaterThan(4);
+    if (groups.length > 0) expect(checked).toBeGreaterThan(4);
   }).toPass({ timeout: 5_000 });
 };
 /** What the header row of the groups says, for the first ones. */
@@ -312,36 +312,46 @@ test("the keyboard goes between the two rows, with one tab stop (INV-12)", async
   await press("ArrowDown", "ref");
 });
 
-test("the rows stay over each other when a browser scrolls a focused header in", async ({
-  page,
-}) => {
-  await open(page);
-  await column(page, "date").focus();
-  for (let i = 0; i < 14; i += 1) await page.keyboard.press("ArrowRight");
-  await expect.poll(async () => (await active(page)).inView).toBe(true);
-  await expectAligned(page);
-  await page.keyboard.press("ArrowUp");
-  await expect.poll(async () => (await active(page)).id).toMatch(/^2025-Q4:0$/);
-});
-
-for (const dir of ["ltr", "rtl"] as const) {
-  test(`${dir}: a key that scrolls the list before the browser tells of its own scroll`, async ({
+for (const [name, query] of [
+  ["with groups", ""],
+  ["without groups", "&groups=off"],
+] as const) {
+  test(`${name}: arrows along the column headers scroll the list, and the header with it`, async ({
     page,
   }) => {
-    await open(page, "", dir);
-    await expect(column(page, "2025-10")).toHaveCount(1);
-    // In one task: the browser scrolls the clipped row to the header, and the grid the list to it.
-    await column(page, "2025-10").evaluate(
-      (header, sign) => {
-        header.focus();
-        const place = Number.parseFloat(header.style.insetInlineStart);
-        document.querySelector(".bmesh-viewport")!.scrollLeft = place * sign;
-      },
-      dir === "rtl" ? -1 : 1,
-    );
+    await open(page, query);
+    await column(page, "date").focus();
+    for (let i = 0; i < 14; i += 1) await page.keyboard.press("ArrowRight");
+    await expect.poll(() => active(page)).toMatchObject({ id: "2025-10", inView: true, stops: 1 });
+    await expectAligned(page);
+    // Down is the cell under it.
+    await page.keyboard.press("ArrowDown");
     await expect.poll(() => active(page)).toMatchObject({ id: "2025-10", inView: true });
+    await page.keyboard.press("ArrowUp");
+    for (let i = 0; i < 12; i += 1) await page.keyboard.press("ArrowLeft");
+    await expect.poll(() => active(page)).toMatchObject({ id: "amount", inView: true });
     await expectAligned(page);
   });
+
+  for (const dir of ["ltr", "rtl"] as const) {
+    test(`${name}, ${dir}: a key that scrolls the list before the browser tells of its own scroll`, async ({
+      page,
+    }) => {
+      await open(page, query, dir);
+      await expect(column(page, "2025-10")).toHaveCount(1);
+      // In one task: the browser scrolls the clipped row to the header, and the grid the list to it.
+      await column(page, "2025-10").evaluate(
+        (header, sign) => {
+          header.focus();
+          const place = Number.parseFloat(header.style.insetInlineStart);
+          document.querySelector(".bmesh-viewport")!.scrollLeft = place * sign;
+        },
+        dir === "rtl" ? -1 : 1,
+      );
+      await expect.poll(() => active(page)).toMatchObject({ id: "2025-10", inView: true });
+      await expectAligned(page);
+    });
+  }
 }
 
 test("a click on a group sorts nothing and opens no menu", async ({ page }) => {

@@ -12,7 +12,6 @@ import {
   type CSSProperties,
   type ReactElement,
   type ReactNode,
-  type UIEvent,
 } from "react";
 import type {
   ColumnGroup,
@@ -24,7 +23,7 @@ import type {
 import { headerRowsOf } from "@bmesh/core/internal";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { shallowEqual, useSnapshotSelector } from "../hooks/use-grid-selector";
-import { mainPrefixOf, useScrollXPane } from "../components/horizontal-window";
+import { onHeaderScroll, mainPrefixOf, useScrollXPane } from "../components/horizontal-window";
 import { PinnedColumnPane } from "../components/pinned-column-pane";
 import type { ShellColumnGroups } from "../types/column-groups";
 import { columnTypeOf } from "./column-facts";
@@ -204,7 +203,7 @@ const GroupRowImpl = (): ReactElement | null => {
   return (
     <div role="row" aria-rowindex={1} className="bmesh-header-groups">
       {pinned("start", "visibleStart")}
-      <div className="bmesh-header-main">
+      <div className="bmesh-header-main" onScroll={onHeaderScroll}>
         <div ref={scrollXPane} className="bmesh-header-inner" style={{ width: totalWidth }}>
           {runs
             .filter(({ zone }) => zone === "visibleMain")
@@ -218,44 +217,12 @@ const GroupRowImpl = (): ReactElement | null => {
 /** On its own: a sideways scroll renders the column headers, and nothing of this. */
 const GroupRow = /* @__PURE__ */ memo(GroupRowImpl);
 
-/** Scrolls the list so that this stretch of the main columns shows: all of it where there is room, else its start. */
-const showStretch = (
-  scroller: HTMLElement,
-  start: number,
-  end: number,
-  room: number,
-  isRtl: boolean,
-): void => {
-  const from = Math.abs(scroller.scrollLeft);
-  const left =
-    start < from ? start : end > from + room ? Math.max(from, Math.min(start, end - room)) : from;
-  if (left !== from) scroller.scrollLeft = isRtl ? -left : left;
-};
-
-/**
- * A browser that brings a focused header into view scrolls the box that clips its row. Then the two rows would
- * stand over different columns: the list scrolls in its place, before the frame paints, and both go along. By
- * the place of the header and not by how far the box went: the next key may have scrolled the list meanwhile.
- */
-const handOnScroll = ({ target, currentTarget }: UIEvent<HTMLElement>): void => {
-  const clip = target as HTMLElement;
-  const scroller = currentTarget.parentElement?.querySelector<HTMLElement>(".bmesh-viewport");
-  if (clip.scrollLeft === 0 || !scroller || !clip.matches(".bmesh-header-main")) return;
-  clip.scrollLeft = 0;
-  const cell = clip.ownerDocument.activeElement?.closest<HTMLElement>("[role='columnheader']");
-  if (!cell || !clip.contains(cell)) return;
-  const start = Number.parseFloat(cell.style.insetInlineStart);
-  const isRtl = getComputedStyle(clip).direction === "rtl";
-  showStretch(scroller, start, start + cell.offsetWidth, clip.clientWidth, isRtl);
-};
-
 const withGroups: ShellColumnGroups["withGroups"] = (header, snapshot) => (
   <div
     role="rowgroup"
     className="bmesh-header"
     data-bmesh-column-groups=""
     data-bmesh-settling={header.props["data-bmesh-settling"]}
-    onScrollCapture={handOnScroll}
   >
     <GroupRow />
     {cloneElement(header, {
@@ -279,7 +246,7 @@ const seenOf = <TRow,>(
   const pinned = [...layout.visibleStart, ...layout.visibleEnd];
   const room =
     viewport.containerWidth - pinned.reduce((sum, { id }) => sum + (layout.widths[id] ?? 0), 0);
-  return { scroller, from, to: from + Math.max(0, room) };
+  return { from, to: from + Math.max(0, room) };
 };
 
 const keyOf: ShellColumnGroups["onKey"] = (api, target, event, isRtl, focus, goTo) => {
@@ -289,8 +256,9 @@ const keyOf: ShellColumnGroups["onKey"] = (api, target, event, isRtl, focus, goT
   const isPlain = !(event.shiftKey || event.ctrlKey || event.metaKey || event.altKey);
   const layout = effectiveLayout(api, snapshot);
   const runs = runsOf(snapshot.columnGroups!, layout);
-  const enter = (run: Run | undefined): boolean =>
-    run !== undefined && focus.moveTo({ kind: "header", columnId: run.key }, { scroll: false });
+  /** From a column of it something of the group is in view already: then nothing scrolls. */
+  const enter = (run: Run | undefined, scroll = false): boolean =>
+    run !== undefined && focus.moveTo({ kind: "header", columnId: run.key }, { scroll });
 
   if (target.kind !== "header") return false;
   const at = runs.findIndex((run) => run.key === target.columnId);
@@ -327,16 +295,7 @@ const keyOf: ShellColumnGroups["onKey"] = (api, target, event, isRtl, focus, goT
           ? Math.min(last, Math.max(0, at + step))
           : undefined;
   if (next === undefined) return isArrow || key === "PageUp" || key === "Enter";
-  const to = runs[next]!;
-  if (to.zone === "visibleMain") {
-    const { offsets } = mainPrefixOf(layout);
-    const start = offsets[to.columnIds[0]!]!;
-    const lastId = to.columnIds.at(-1)!;
-    const end = offsets[lastId]! + (layout.widths[lastId] ?? 0);
-    const { scroller, from, to: until } = seenOf(focus.grid(), snapshot, layout);
-    if (scroller) showStretch(scroller, start, end, until - from, isRtl);
-  }
-  enter(to);
+  enter(runs[next], true);
   return true;
 };
 

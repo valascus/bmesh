@@ -421,12 +421,24 @@ describe("keys (INV-12)", () => {
   it("a group out of view is scrolled in, all of it where there is room", async () => {
     await start("date");
     const scroller = document.querySelector<HTMLElement>(".bmesh-viewport")!;
-    act(() => void api.setViewport({ containerWidth: 250 }));
+    // happy-dom lays nothing out: the room of the main columns is 250, and each header as wide as it says.
+    const own = (name: "clientWidth" | "offsetWidth", read: (element: HTMLElement) => number) =>
+      vi.spyOn(HTMLElement.prototype, name, "get").mockImplementation(function (this: HTMLElement) {
+        return read(this);
+      });
+    own("clientWidth", ({ className }) => (className === "bmesh-header-main" ? 250 : 0));
+    own("offsetWidth", ({ style }) => Number.parseFloat(style.width) || 0);
     press("ArrowUp");
     press("ArrowRight");
     expect(scroller.scrollLeft).toBe(350); // its end, at 600
     press("ArrowLeft");
     expect(scroller.scrollLeft).toBe(100); // wider than the view: its start
+    // The headers of the columns go by the same rule, with groups and without.
+    press("ArrowDown");
+    for (const id of ["ref", "amount", "account"]) expect(press("ArrowRight")).toBe(id);
+    expect(scroller.scrollLeft).toBe(250);
+    for (const id of ["amount", "ref", "date", "item"]) expect(press("ArrowLeft")).toBe(id);
+    expect(scroller.scrollLeft).toBe(0);
   });
 
   it("Enter and a click do nothing, and modifiers no move between groups", async () => {
