@@ -121,6 +121,22 @@ for (const dir of ["ltr", "rtl"] as const) {
   });
 }
 
+test("`dir=auto` goes by the text, and by its nearest element", async ({ page }) => {
+  await open(page);
+  const auto = (text: string) =>
+    page.locator(".examples-shell").evaluate((shell, first) => {
+      document.documentElement.dir = "rtl";
+      shell.setAttribute("dir", "auto");
+      shell.querySelector("h1")!.textContent = first;
+    }, text);
+  await auto("\u05e2\u05de\u05d5\u05d3\u05d5\u05ea");
+  await scrollBy(page, -300);
+  await expectAligned(page);
+  await auto("Columns");
+  await scrollBy(page, 300);
+  await expectAligned(page);
+});
+
 test("a long name ends with an ellipsis inside of its group", async ({ page }) => {
   await open(page);
   const [cell] = await group(page, "2025-Q1").evaluateAll((all) =>

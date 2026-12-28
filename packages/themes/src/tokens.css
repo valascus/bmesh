@@ -204,10 +204,7 @@
     --bmesh-column-divider-color: var(--bmesh-color-border);
   }
   & .bmesh-pane-end {
-    box-shadow: -1px 0 0 0 var(--bmesh-color-border);
-  }
-  & .bmesh-pane-end:dir(rtl) {
-    box-shadow: 1px 0 0 0 var(--bmesh-color-border);
+    box-shadow: calc(var(--bmesh-dir, 1) * -1px) 0 0 0 var(--bmesh-color-border);
   }
 }
 

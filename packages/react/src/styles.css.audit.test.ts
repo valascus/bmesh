@@ -1,6 +1,6 @@
 /// <reference types="node" />
 
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import postcss, { type Declaration } from "postcss";
 import { describe, expect, it } from "vitest";
@@ -140,6 +140,23 @@ describe("structural styles.css audit", () => {
     for (const property of paddingProperties) {
       expect(allowlistDoc).toContain(`\`${property}\``);
     }
+  });
+});
+
+describe("the direction of the text", () => {
+  // A minifier writes a list of languages in place of `:dir(rtl)` for Chrome before 120, the default target of
+  // Vite, and nothing on a dev server shows it (`bmesh-dist-build.spec.ts` does).
+  it("no style of a package asks `:dir()`, but for `dir=auto`, which nothing else can tell", () => {
+    const found: string[] = [];
+    for (const name of readdirSync(resolve(process.cwd(), "packages"))) {
+      const dir = resolve(process.cwd(), "packages", name, "src");
+      for (const file of readdirSync(dir).filter((each) => each.endsWith(".css"))) {
+        postcss.parse(readFileSync(resolve(dir, file), "utf8")).walkRules(({ selector }) => {
+          if (selector.includes(":dir(")) found.push(`${name}: ${selector}`);
+        });
+      }
+    }
+    expect(found).toEqual(['react: [dir="auto"]:dir(rtl)']);
   });
 });
 

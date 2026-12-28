@@ -4,6 +4,36 @@
  * cascade); sections touch disjoint properties of shared elements, so their order is free.
  */
 
+/* The direction of the text, as values that the rules below read: the nearest `dir` above counts, also one that
+   changes later or stands outside of a shadow root. Not `:dir(rtl)` in those rules: a build for a browser that
+   does not know it (Chrome before 120) writes a list of languages in its place, and `<div dir="rtl">` says
+   nothing of a language. Without a `dir` each reader has its value for left to right. */
+[dir="ltr"],
+[dir="auto"] {
+  --bmesh-dir: initial;
+  --bmesh-mirror: initial;
+  --bmesh-text-direction: initial;
+  --bmesh-menu-left: initial;
+  --bmesh-menu-right: initial;
+}
+
+[dir="rtl"] {
+  --bmesh-dir: -1;
+  --bmesh-mirror: scaleX(-1);
+  --bmesh-text-direction: rtl;
+  --bmesh-menu-left: auto;
+  --bmesh-menu-right: anchor(right);
+}
+
+/* Only the browser knows what `auto` comes to, so this one does need `:dir()`. */
+[dir="auto"]:dir(rtl) {
+  --bmesh-dir: -1;
+  --bmesh-mirror: scaleX(-1);
+  --bmesh-text-direction: rtl;
+  --bmesh-menu-left: auto;
+  --bmesh-menu-right: anchor(right);
+}
+
 /* ==== BEGIN section (a): data path, rows, cells — owner: P2 stream (a) ==== */
 .bmesh-header-main,
 .bmesh-row-main {
@@ -270,11 +300,6 @@
     animation-range: 0px 1000000px !important;
   }
 
-  .bmesh-header-inner[data-bmesh-scrolled]:dir(rtl),
-  [data-bmesh-scrolled] .bmesh-row-strip:dir(rtl) {
-    animation-name: bmesh-scroll-x-rtl !important;
-  }
-
   /* From where its group starts to leave the view, up to its end (section b). */
   .bmesh-header-inner[data-bmesh-scrolled] .bmesh-header-group-label {
     animation: bmesh-group-label linear both !important;
@@ -282,33 +307,17 @@
     animation-range: var(--bmesh-group-start)
       calc(var(--bmesh-group-start) + var(--bmesh-group-width)) !important;
   }
-
-  .bmesh-header-inner[data-bmesh-scrolled] .bmesh-header-group-label:dir(rtl) {
-    animation-name: bmesh-group-label-rtl !important;
-  }
 }
 
 @keyframes bmesh-group-label {
   to {
-    transform: translateX(var(--bmesh-group-width));
-  }
-}
-
-@keyframes bmesh-group-label-rtl {
-  to {
-    transform: translateX(calc(-1 * var(--bmesh-group-width)));
+    transform: translateX(calc(var(--bmesh-dir, 1) * var(--bmesh-group-width)));
   }
 }
 
 @keyframes bmesh-scroll-x {
   to {
-    transform: translateX(-1000000px);
-  }
-}
-
-@keyframes bmesh-scroll-x-rtl {
-  to {
-    transform: translateX(1000000px);
+    transform: translateX(calc(var(--bmesh-dir, 1) * -1000000px));
   }
 }
 
@@ -624,21 +633,11 @@
 
 .bmesh-header-inner .bmesh-header-group-label {
   transform: translateX(
-    clamp(
-      0px,
-      calc(-1 * var(--bmesh-scroll-x, 0px) - var(--bmesh-group-start)),
-      var(--bmesh-group-width)
-    )
-  );
-}
-
-.bmesh-header-inner .bmesh-header-group-label:dir(rtl) {
-  transform: translateX(
     calc(
-      -1 *
+      var(--bmesh-dir, 1) *
         clamp(
           0px,
-          calc(var(--bmesh-scroll-x, 0px) - var(--bmesh-group-start)),
+          calc(var(--bmesh-dir, 1) * -1 * var(--bmesh-scroll-x, 0px) - var(--bmesh-group-start)),
           var(--bmesh-group-width)
         )
     )
@@ -902,7 +901,9 @@
   .bmesh-actions-kebab-menu:popover-open {
     inset: auto;
     top: anchor(bottom);
-    left: anchor(left);
+    left: var(--bmesh-menu-left, anchor(left));
+    right: var(--bmesh-menu-right, auto);
+    direction: ltr;
     margin: 0;
     position-anchor: --bmesh-row-menu;
     /* Chromium tries five at most. */
@@ -914,14 +915,8 @@
       --bmesh-row-menu-room flip-block;
   }
 
-  .bmesh-actions-kebab-menu:popover-open:dir(rtl) {
-    left: auto;
-    right: anchor(right);
-    direction: ltr;
-  }
-
-  .bmesh-actions-kebab-menu:popover-open:dir(rtl) > button {
-    direction: rtl;
+  .bmesh-actions-kebab-menu:popover-open > button {
+    direction: var(--bmesh-text-direction, ltr);
   }
 }
 
@@ -1019,9 +1014,9 @@
 /* ==== END section (d) ==== */
 
 /* The glyph of a closed chevron points to where the row opens. */
-:is(.bmesh-group-toggle, .bmesh-tree-toggle)[aria-expanded="false"]:dir(rtl) > [aria-hidden] {
+:is(.bmesh-group-toggle, .bmesh-tree-toggle)[aria-expanded="false"] > [aria-hidden] {
   display: inline-block;
-  transform: scaleX(-1);
+  transform: var(--bmesh-mirror, none);
 }
 
 /* Child (tree) rows: the chevron cell, the indent of the lines and the status row. */

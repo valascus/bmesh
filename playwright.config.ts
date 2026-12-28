@@ -7,7 +7,7 @@ const url = `http://127.0.0.1:${port}`;
 export default defineConfig({
   testDir: "apps/examples/tests",
   globalSetup: "./apps/examples/tests/warm-up.ts",
-  testIgnore: /bmesh-dist\.spec\.ts/,
+  testIgnore: /bmesh-dist.*\.spec\.ts/,
   fullyParallel: true,
   reporter: "list",
   use: {

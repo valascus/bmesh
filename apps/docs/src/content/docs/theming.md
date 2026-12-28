@@ -272,16 +272,21 @@ of bmesh reads them.
 
 The grid sets these itself. Read them if you need them; do not set them.
 
-| Token                         | What it says                                             |
-| ----------------------------- | -------------------------------------------------------- |
-| `--bmesh-group-row-height`    | Height of group rows, once a density is set              |
-| `--bmesh-reserve-top`         | Room that an overlay takes at the top of the grid        |
-| `--bmesh-reserve-bottom`      | The same at the bottom                                   |
-| `--bmesh-scroll-x`            | Horizontal scroll, in a browser without scroll timelines |
-| `--bmesh-group-start`         | Where a group of columns starts, for its label           |
-| `--bmesh-group-width`         | How wide it is                                           |
-| `--bmesh-resize-x`            | Where the line of a column resize stands                 |
-| `--bmesh-draft-gutter`        | Room for the scrollbar beside new items                  |
-| `--bmesh-confidence-value`    | The value of a confidence bar                            |
-| `--bmesh-cell-focused`        | Marks the focused cell                                   |
-| `--bmesh-cell-range-selected` | Marks a cell of the selected range                       |
+| Token                         | What it says                                                |
+| ----------------------------- | ----------------------------------------------------------- |
+| `--bmesh-group-row-height`    | Height of group rows, once a density is set                 |
+| `--bmesh-reserve-top`         | Room that an overlay takes at the top of the grid           |
+| `--bmesh-reserve-bottom`      | The same at the bottom                                      |
+| `--bmesh-scroll-x`            | Horizontal scroll, in a browser without scroll timelines    |
+| `--bmesh-dir`                 | `-1` from right to left, by the nearest `dir`; else not set |
+| `--bmesh-mirror`              | The same for an arrow that points along the text            |
+| `--bmesh-text-direction`      | The same as a word, for a menu item                         |
+| `--bmesh-menu-left`           | The same for the left edge of a row menu                    |
+| `--bmesh-menu-right`          | The same for its right edge                                 |
+| `--bmesh-group-start`         | Where a group of columns starts, for its label              |
+| `--bmesh-group-width`         | How wide it is                                              |
+| `--bmesh-resize-x`            | Where the line of a column resize stands                    |
+| `--bmesh-draft-gutter`        | Room for the scrollbar beside new items                     |
+| `--bmesh-confidence-value`    | The value of a confidence bar                               |
+| `--bmesh-cell-focused`        | Marks the focused cell                                      |
+| `--bmesh-cell-range-selected` | Marks a cell of the selected range                          |
