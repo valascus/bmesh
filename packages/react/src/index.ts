@@ -24,6 +24,7 @@ export { useGridLayout } from "./hooks/use-grid-layout";
 export { usePortalContainer, useTestId } from "./hooks/use-grid-options";
 export { rowCheckboxPart } from "./hooks/grid-options";
 export type { UseGridApiOptions } from "./hooks/use-grid-api";
+export type { GridEditing } from "./types/grid-editing";
 export type { Density, GridPart, LookOptions } from "./types/shell-contracts";
 export { BMeshToolbar } from "./components/grid-toolbar";
 export {

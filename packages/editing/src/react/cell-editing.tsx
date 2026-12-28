@@ -16,8 +16,10 @@ import type { CellEditView, EditSession, OpenCellEditor } from "../cell/cell-ses
 import { PickedOption, sameValue } from "../cell/cell-values";
 import { cellMessage } from "../messages";
 import { createCellSurface, EDITOR_ATTR, type CellSurface } from "./cell-surface";
+import type { GridCellEditing } from "./grid-editing";
 
 export interface CellEditingProps<TRow> {
+  /** What `useCellEditing` returned, or a session of `createEditSession`. */
   readonly session: EditSession<TRow>;
 }
 
@@ -152,12 +154,32 @@ const EditNotice = <TRow,>({
   );
 };
 
+/** Development only. */
+const warned = /* @__PURE__ */ new WeakSet<object>();
+
 /**
  * Draws the open editor and the pending and failed cells of an edit session. Put it inside
  * `<BMesh.Root>`, or in the `overlay` of the one-piece `<BMesh>`; it attaches the session to the
  * grid while it is mounted.
  */
-export const CellEditing = <TRow,>({ session }: CellEditingProps<TRow>): ReactElement => {
+export const CellEditing = <TRow,>({ session }: CellEditingProps<TRow>): ReactElement | null => {
+  const api = useGridApiContext<TRow>();
+  const own = "_on" in session ? (session as GridCellEditing<TRow>)._on(api)?.session : session;
+  // A dev server puts the value in place and defines no `process`: so not asked for first.
+  try {
+    if (process.env.NODE_ENV !== "production" && own === undefined && !warned.has(api)) {
+      warned.add(api);
+      console.error(
+        "[bmesh] <CellEditing> is in a grid that was made without its `editing`, so no cell can be edited. Give it to the grid: useGridApi({ editing }).",
+      );
+    }
+  } catch {
+    // Neither a bundler nor Node: no warnings.
+  }
+  return own ? <SessionEditing<TRow> session={own} /> : null;
+};
+
+const SessionEditing = <TRow,>({ session }: CellEditingProps<TRow>): ReactElement => {
   const api = useGridApiContext<TRow>();
   const anchor = useRef<HTMLDivElement>(null);
   const status = useRef<HTMLDivElement>(null);

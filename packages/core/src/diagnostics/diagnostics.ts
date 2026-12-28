@@ -67,7 +67,7 @@ export interface DiagnosticsController {
   /** Dev only; a no-op in production. */
   warn(warning: DevWarning): void;
   /** Adapter swap hook for the lifecycle layer: emits `adapter-swapped` and the churn warning. */
-  noteAdapterSwap(now?: number): void;
+  noteAdapterSwap(now?: number, from?: string, to?: string): void;
   /** A resident block left the cache (LRU/window eviction): a later re-fetch is not a duplicate. */
   noteEvicted(dedupeKey: string): void;
   /** A live value for which a grouped view reads nothing. */
@@ -281,8 +281,8 @@ export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsCo
     warn(warning) {
       if (dev) dev.warn(warning);
     },
-    noteAdapterSwap(at = now()) {
-      if (listeners.size > 0) emit({ kind: "adapter-swapped", gridId });
+    noteAdapterSwap(at = now(), from, to) {
+      if (listeners.size > 0) emit({ kind: "adapter-swapped", gridId, from, to });
       if (dev) dev.adapterSwap(at);
     },
   };

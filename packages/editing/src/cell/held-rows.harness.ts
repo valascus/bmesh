@@ -20,8 +20,9 @@ import {
   type Query,
 } from "@bmesh/core";
 import { createManualScheduler } from "@bmesh/core/testing";
-import { createEditSession, type CreateEditSessionOptions } from "./cell-session";
-import { createEditChannel } from "./edit-channel";
+import type { CreateEditSessionOptions, EditSession } from "./cell-session";
+import type { EditChannel } from "./edit-channel";
+import { openEntry } from "./entry.harness";
 
 export interface Row {
   readonly id: string;
@@ -217,8 +218,8 @@ export type Server = ReturnType<typeof createServer>;
 export interface Mounted {
   readonly api: GridApi<Row>;
   readonly server: Server;
-  readonly session: ReturnType<typeof createEditSession<Row>>;
-  readonly channel: ReturnType<typeof createEditChannel<Row>>;
+  readonly session: EditSession<Row>;
+  readonly channel: EditChannel<Row>;
   /** Saves on their way, by row. */
   readonly saves: Map<string, { ok(): void; fail(error?: unknown): void }>;
   /** Rows saved since they were last let go: they may be elsewhere. */
@@ -249,32 +250,31 @@ export const mountHeld = async (
   const shown = options.shown ?? 5;
   const server = createServer(options);
   const scheduler = createManualScheduler();
-  const channel = createEditChannel<Row>();
-  const api = createGrid<Row>({
-    adapter: channel.connect(server.adapter),
-    getRowId: ({ id }) => id,
-    scheduler,
-    locale: "en-GB",
-    overscanRows: 0,
-    prefetchRows: 0,
-    maxRowsPerRequest: 2 * (options.block ?? 10),
-    initialViewport: { containerHeight: shown * HEIGHT, rowHeight: HEIGHT },
-    blockCache: {
-      blockSize: options.block ?? 10,
-      overscanRows: 1,
-      prefetchBlocks: options.prefetch ?? 0,
-      flingVelocity: 1e9,
-      ...(options.maxBlocks ? { maxBlocks: options.maxBlocks } : {}),
-    },
-    ...options.grid,
-  });
+  const { api, channel, ...entry } = openEntry<Row>(server.adapter, (adapter, enabled) =>
+    createGrid<Row>({
+      adapter,
+      enabled,
+      getRowId: ({ id }) => id,
+      scheduler,
+      locale: "en-GB",
+      overscanRows: 0,
+      prefetchRows: 0,
+      maxRowsPerRequest: 2 * (options.block ?? 10),
+      initialViewport: { containerHeight: shown * HEIGHT, rowHeight: HEIGHT },
+      blockCache: {
+        blockSize: options.block ?? 10,
+        overscanRows: 1,
+        prefetchBlocks: options.prefetch ?? 0,
+        flingVelocity: 1e9,
+        ...(options.maxBlocks ? { maxBlocks: options.maxBlocks } : {}),
+      },
+      ...options.grid,
+    }),
+  );
   const saves: Mounted["saves"] = new Map();
   const events: string[] = [];
-  const session = createEditSession<Row>({
+  const session = entry.session({
     ...options.session,
-    api,
-    channel,
-    mode: "cell",
     onCellEdit: ({ rowId, columnId, value }) =>
       new Promise((resolve, reject) => {
         saves.set(rowId, {

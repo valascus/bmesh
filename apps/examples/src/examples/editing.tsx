@@ -7,7 +7,7 @@ import {
   type Adapter,
   type ColumnDef,
 } from "@bmesh/core";
-import { createEditChannel, type CellCommitRequest } from "@bmesh/editing";
+import type { CellCommitRequest } from "@bmesh/editing";
 import { CellEditing, useCellEditing, type EditorRenderContext } from "@bmesh/editing/react";
 import { BMesh, useGridApi, type ReactColumnOverlay } from "@bmesh/react";
 import "@bmesh/editing/styles.css";
@@ -182,23 +182,12 @@ const createServer = () => {
 
 export const EditingExample = () => {
   const [server] = useState(createServer);
-  const [channel] = useState(() => createEditChannel<Payment>());
-  const adapter = useMemo(() => channel.connect(server.adapter), [channel, server]);
   const interaction = useMemo(
     () => ({ isRowLocked: ({ locked }: Payment) => locked, rowName: ({ id }: Payment) => id }),
     [],
   );
-  const api = useGridApi<Payment>({
-    adapter,
-    getRowId: ({ id }) => id,
-    columns: overlays,
-    locale: "en-GB",
-    interaction,
-  });
   const [afterEdit, setAfterEdit] = useState<"hold" | "move">("hold");
-  const session = useCellEditing<Payment>({
-    api,
-    channel,
+  const editing = useCellEditing<Payment>({
     afterEdit,
     onCellEdit: server.save,
     rowName: interaction.rowName,
@@ -207,6 +196,14 @@ export const EditingExample = () => {
       due: { kind: "date" },
     },
     editTriggers: ["type", "delete"],
+  });
+  const api = useGridApi<Payment>({
+    adapter: server.adapter,
+    getRowId: ({ id }) => id,
+    columns: overlays,
+    locale: "en-GB",
+    interaction,
+    editing,
   });
 
   useEffect(() => {
@@ -263,7 +260,7 @@ export const EditingExample = () => {
         <BMesh
           api={api}
           aria-label="Payments"
-          overlay={<CellEditing<Payment> session={session} />}
+          overlay={<CellEditing<Payment> session={editing} />}
         />
       </GridFrame>
     </ExampleShell>

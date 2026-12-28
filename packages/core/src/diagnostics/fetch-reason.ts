@@ -93,7 +93,13 @@ export type FetchOutcome = NonNullable<FetchDiagnostic["outcome"]>;
 export type LifecycleDiagnostic =
   | { readonly kind: "created"; readonly gridId: string; readonly gridKey: string }
   | { readonly kind: "started" | "stopped" | "destroyed"; readonly gridId: string }
-  | { readonly kind: "adapter-swapped"; readonly gridId: string };
+  | {
+      readonly kind: "adapter-swapped";
+      readonly gridId: string;
+      /** The `sourceId` of the adapter that goes and of the one that comes, when they have one. */
+      readonly from?: string | undefined;
+      readonly to?: string | undefined;
+    };
 
 export type DevWarning =
   /** A request for (queryKey, scope, block) while that block is in flight at the same epoch, or is

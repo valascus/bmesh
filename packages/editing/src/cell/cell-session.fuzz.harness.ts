@@ -26,6 +26,7 @@ import {
   type LivePatch,
   type Query,
 } from "@bmesh/core";
+import { isEditingEntry } from "./entry.harness";
 import {
   itemColumns,
   mountCells,
@@ -138,6 +139,10 @@ export const STATES = [
   "groups compared at rest",
   "rows compared at rest",
 ] as const;
+/** Grids that took the place of another one: over the same source, and over another one. */
+export const renewed = { same: 0, other: 0 };
+/** Adapters with another `sourceId`, on the same grid. */
+export const swapped = { other: 0 };
 /** `deferred`: live changes wait until the user applies them. */
 type Mode = "polled" | "live" | "deferred";
 export const reached = new Map<string, number>();
@@ -169,11 +174,15 @@ export const run = async (seed: number, mode: Mode, fails = false): Promise<stri
   const frozen = next(8) === 0;
   if (frozen) reach("a frozen adapter");
   const afterEdit = next(2) === 0 ? "hold" : "move";
+  const isNamed = seed % 2 === 1;
+  /** Of numbers of its own: the seeds that were found stay what they were. */
+  const toOther = random(seed + 0x51ed270);
   const h: CellHarness = await mountCells({
     rows: ROWS,
     live,
     frozen,
     deferred: isDeferred,
+    isNamed,
     columns,
     sources: { payable: "amount", alias: "name" },
     editors: { alias: { kind: "text" } },
@@ -221,6 +230,13 @@ export const run = async (seed: number, mode: Mode, fails = false): Promise<stri
   const orphanSaves = new Set<PendingSave>();
   /** Every save of an adapter that was replaced. */
   const oldSaves = new Set<PendingSave>();
+  /** Grids that went for one with another source: what they still send is as if someone else did. */
+  const leftGrids = new Set<number>();
+  /** What such a grid had not sent yet, and may send. */
+  const leftValues = new Set<string>();
+  /** On their way when the same grid got the adapter of another source. */
+  const leftSaves = new Set<PendingSave>();
+  const isLeft = (save: PendingSave): boolean => leftGrids.has(save.grid) || leftSaves.has(save);
   /** Saves that were given up, and what they were for. */
   const lateSaves = new Map<PendingSave, Entered["sent"]>();
   /** What the screen has: `@bmesh/react` writes a row when it changes; not while it is not loaded. */
@@ -230,7 +246,10 @@ export const run = async (seed: number, mode: Mode, fails = false): Promise<stri
     if (row !== undefined)
       for (const column of COLUMNS) painted.set(`${rowId}.${column}`, row[SOURCE[column]]);
   };
-  for (let i = 0; i < ROWS; i += 1) h.api.subscribeRow(`r${i}`, () => paint(`r${i}`));
+  const paintAll = (): void => {
+    for (let i = 0; i < ROWS; i += 1) h.api.subscribeRow(`r${i}`, () => paint(`r${i}`));
+  };
+  paintAll();
   /** Saves that were lost before the server had them. */
   const stray: PendingSave[] = [];
   /** What the server changed besides the value of a save: told with its answer. */
@@ -299,11 +318,22 @@ export const run = async (seed: number, mode: Mode, fails = false): Promise<stri
     const row = h.api.getRow(rowId);
     return row === undefined ? (painted.get(key) ?? null) : row[SOURCE[column]];
   };
+  /** What `getEditing` says of cells; it ends with what is listed from before a change of the adapter. */
+  const editing = (): ReturnType<CellHarness["session"]["getEditing"]> => {
+    const all = h.session.getEditing();
+    const lost = h.session.getView().hidden.filter(({ id }) => id.startsWith("lost:"));
+    const listed = all.slice(all.length - lost.length);
+    if (lost.some(({ rowId, phase }, i) => listed[i]?.rowId !== rowId || listed[i].phase !== phase))
+      problems.push("what is listed as not saved is not in getEditing");
+    if (lost.some(({ rowId }) => !h.session.isDirty(rowId))) problems.push("listed, and not dirty");
+    return all.slice(0, all.length - lost.length);
+  };
   const phaseOn = (key: string): string | undefined =>
-    h.session.getEditing().find((c) => keyOf(c.rowId, c.columnId) === key)?.phase;
+    editing().find((c) => keyOf(c.rowId, c.columnId) === key)?.phase;
   const flightOn = (key: string): PendingSave | undefined =>
     h.saves.find((s) => !isGivenUp(s) && keyOf(s.request.rowId, s.request.columnId) === key);
-  const isGivenUp = (save: PendingSave): boolean => orphanSaves.has(save) || lateSaves.has(save);
+  const isGivenUp = (save: PendingSave): boolean =>
+    isLeft(save) || orphanSaves.has(save) || lateSaves.has(save);
   const isVisible = (rowId: string): boolean =>
     h.api.getSnapshot().rowIdByIndex.includes(rowId) ||
     h.api._displayRows().indexOf(rowId) !== undefined;
@@ -582,11 +612,12 @@ export const run = async (seed: number, mode: Mode, fails = false): Promise<stri
     handled.set(save, row);
     handledAt.set(save, history.get(key)!.at(-1)!.at);
     // Own writes are always told: the user knows that they saved. But not of one that was given up.
-    if (!lateSaves.has(save)) own.set(key, history.get(key)!.at(-1)!.at);
-    if (!h.server.stream || h.api.status !== "running") isBehind = true;
+    if (!lateSaves.has(save) && !isLeft(save)) own.set(key, history.get(key)!.at(-1)!.at);
+    if (!h.server.stream || h.api.status !== "running" || isLeft(save)) isBehind = true;
     log.push(`handle ${key}=${String(save.request.value)}`);
   };
   const conclude = (save: PendingSave, isStored: boolean): void => {
+    if (isLeft(save)) return;
     const key = keyOf(save.request.rowId, save.request.columnId);
     if (lateSaves.has(save)) {
       reach("the late answer of such a save");
@@ -621,7 +652,7 @@ export const run = async (seed: number, mode: Mode, fails = false): Promise<stri
     if (row !== undefined && kind > 0) {
       const isBare = next(4) === 0;
       log.push(`answer ${key}${isBare ? " without a row" : ""}`);
-      if (!orphanSaves.has(save)) answered.set(key, handledAt.get(save)!);
+      if (!orphanSaves.has(save) && !isLeft(save)) answered.set(key, handledAt.get(save)!);
       const side = besides.get(save);
       if (!orphanSaves.has(save) && !oldSaves.has(save) && h.api.status === "running") {
         // Without a row nobody knows which field a column without one has changed.
@@ -835,7 +866,7 @@ export const run = async (seed: number, mode: Mode, fails = false): Promise<stri
       !h.holdReads &&
       h.delayed === null &&
       h.saves.length + h.reads.length + verdicts.length === 0 &&
-      h.session.getEditing().length === 0;
+      editing().length === 0;
     const id = `r${next(ROWS)}`;
     if (!isCalm || h.api.getRow(id) === undefined) return;
     reach("a colleague's changes of two fields in turn");
@@ -853,7 +884,7 @@ export const run = async (seed: number, mode: Mode, fails = false): Promise<stri
       deliver(row, field);
       const reads = ownReads();
       h.emit(patchesOf(before, row));
-      const isMarked = h.session.getEditing().length > 0;
+      const isMarked = editing().length > 0;
       await tick(true);
       if (i >= 2 && (isMarked || ownReads() > reads)) {
         problems.push(`change ${i} of ${id}.${field} costs a mark or a read`);
@@ -883,6 +914,21 @@ export const run = async (seed: number, mode: Mode, fails = false): Promise<stri
   // ── The app ──
 
   const swapAdapter = (): void => {
+    const kind = isEditingEntry() ? pick(["swap", "same", "other"] as const) : "swap";
+    const isOtherSource = kind === "swap" && isNamed && !FOUND.includes(seed) && toOther(2) === 0;
+    if (isOtherSource) for (const save of h.saves) leftSaves.add(save);
+    if (kind === "other") {
+      leftGrids.add(h.grid);
+      for (const [key, { checking, sent }] of entered) {
+        leftValues.add(`${key}=${checking}`).add(`${key}=${sent?.value}`);
+      }
+    }
+    if (kind === "other" || isOtherSource) {
+      // Nothing goes along, so nothing has to be anywhere.
+      entered.clear();
+      orphans.length = 0;
+      typed = undefined;
+    }
     for (const [key, entry] of entered) {
       const flight = flightOn(key);
       const isWaiting = entry.sent?.waits === true;
@@ -913,9 +959,23 @@ export const run = async (seed: number, mode: Mode, fails = false): Promise<stri
     late.length = 0;
     if (h.delayed !== null) h.delayed = [];
     for (const read of h.reads) abandoned.add(read);
-    log.push("setAdapter");
-    const swapped = h.api.setAdapter(h.nextAdapter());
-    if (!swapped.ok) problems.push(`setAdapter: ${swapped.error.message}`);
+    if (kind === "swap") {
+      log.push(isOtherSource ? "setAdapter, another source" : "setAdapter");
+      const result = h.api.setAdapter(h.nextAdapter(isOtherSource));
+      if (!result.ok) problems.push(`setAdapter: ${result.error.message}`);
+      if (isOtherSource) {
+        swapped.other += 1;
+        if (h.session.getEditing().length > 0) problems.push("edits went over to other data");
+      }
+      return;
+    }
+    log.push(`a new grid, ${kind} source`);
+    renewed[kind] += 1;
+    h.renew(kind === "same");
+    // It begins as any grid does.
+    isGerman = grouped = isInvalidated = false;
+    for (const each of [locales, savedOver, painted, churned, gone]) each.clear();
+    paintAll();
   };
 
   const steps: (() => void | Promise<void>)[] = [
@@ -974,12 +1034,10 @@ export const run = async (seed: number, mode: Mode, fails = false): Promise<stri
       h.session.attach();
     },
     () => {
-      const failed = h.session
-        .getEditing()
-        .filter(
-          ({ rowId, columnId, phase }) =>
-            /^(error|draft)$/.test(phase) || of(keyOf(rowId, columnId)).sent?.waits,
-        );
+      const failed = editing().filter(
+        ({ rowId, columnId, phase }) =>
+          /^(error|draft)$/.test(phase) || of(keyOf(rowId, columnId)).sent?.waits,
+      );
       if (failed.length === 0) return;
       const { rowId, columnId } = pick(failed);
       if (openKey() === keyOf(rowId, columnId)) return; // under an editor there is no way to do it
@@ -1037,7 +1095,7 @@ export const run = async (seed: number, mode: Mode, fails = false): Promise<stri
     },
     () => {
       // Escape on a cell that is being checked: with a request that timed out the user stops waiting.
-      const found = h.session.getEditing().filter(({ phase }) => phase === "unknown");
+      const found = editing().filter(({ phase }) => phase === "unknown");
       if (found.length === 0) return;
       const { rowId, columnId } = pick(found);
       log.push(`give up ${keyOf(rowId, columnId)}`);
@@ -1060,7 +1118,7 @@ export const run = async (seed: number, mode: Mode, fails = false): Promise<stri
     () => {
       h.failReads = next(3) === 0;
       if (h.failReads && grouped) reach("a failed read of the groups");
-      if (h.failReads && h.session.getEditing().length > 0) {
+      if (h.failReads && editing().length > 0) {
         reach("a failed refresh with something unsaved");
       }
       log.push(h.failReads ? "requests fail" : "requests work");
@@ -1241,7 +1299,7 @@ export const run = async (seed: number, mode: Mode, fails = false): Promise<stri
       !h.failReads &&
       !isBroken &&
       h.saves.length + h.reads.length + (h.delayed?.length ?? 0) === 0 &&
-      h.session.getEditing().every(({ phase }) => phase === "editing" || phase === "draft");
+      editing().every(({ phase }) => phase === "editing" || phase === "draft");
     if (!isQuiet) return;
     if (grouped) {
       // The last read of the groups for live changes comes up to a second after them (ADR-0003).
@@ -1284,7 +1342,14 @@ export const run = async (seed: number, mode: Mode, fails = false): Promise<stri
       seenSaves.add(save);
       const { rowId, columnId, value } = save.request;
       const sent = `${keyOf(rowId, columnId)}=${String(value)}`;
-      if (!committed.has(sent)) problems.push(`sent without a commit: ${sent}`);
+      if (!committed.has(sent) && !(isLeft(save) && leftValues.has(sent)))
+        problems.push(`sent without a commit: ${sent}`);
+      if (isLeft(save)) {
+        oldSaves.add(save);
+        others.add(sent);
+        continue;
+      }
+      if (save.grid !== h.grid) problems.push(`sent by a grid that handed it over: ${sent}`);
       const key = keyOf(rowId, columnId);
       const flights = h.saves.filter(
         (s) => !isGivenUp(s) && keyOf(s.request.rowId, s.request.columnId) === key,
@@ -1296,9 +1361,9 @@ export const run = async (seed: number, mode: Mode, fails = false): Promise<stri
     }
     for (const [id, heard] of leaving) {
       const { kind } = h.api.getSnapshot().queryState;
-      const isHeard = h.session
-        .getEditing()
-        .some(({ rowId, error }) => rowId === id && error === "This item was removed");
+      const isHeard = editing().some(
+        ({ rowId, error }) => rowId === id && error === "This item was removed",
+      );
       if (!isHeard && (isVisible(id) || !/^(success|error)$/.test(kind))) continue;
       leaving.delete(id);
       heard();
@@ -1495,12 +1560,12 @@ export const run = async (seed: number, mode: Mode, fails = false): Promise<stri
   await h.settle();
   heardWords = h.said.length;
   check();
-  const phases = h.session.getEditing().filter(({ rowId, phase }) => {
+  const phases = editing().filter(({ rowId, phase }) => {
     const exists = h.server.rows.some(({ id }) => id === rowId);
     return exists && (phase === "saving" || phase === "unknown");
   });
   if (phases.length > 0) problems.push(`still open: ${JSON.stringify(phases)}`);
-  const marked = new Set(h.session.getEditing().map((c) => keyOf(c.rowId, c.columnId)));
+  const marked = new Set(editing().map((c) => keyOf(c.rowId, c.columnId)));
   for (const row of h.server.rows) {
     for (const column of COLUMNS) {
       const key = keyOf(row.id, column);
