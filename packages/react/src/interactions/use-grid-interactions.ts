@@ -165,8 +165,6 @@ const landingOf = (model: BodyModel, index: number, from: number): number => {
   return at;
 };
 
-type DetailInteractionApi<TRow> = GridApi<TRow> & { toggleDetail?: (rowId: string) => unknown };
-
 const isDetailExpanded = <TRow>(api: GridApi<TRow>, rowId: string): boolean =>
   api.getSnapshot().rows.some((row) => row.kind === "detail" && row.parentRowId === rowId) ||
   api.getState().expandedDetail.includes(rowId);
@@ -183,7 +181,10 @@ const asElement = (target: EventTarget | null): Element | null =>
   target !== null && typeof (target as Element).closest === "function" ? (target as Element) : null;
 
 /** Where a menu opens: at the pointer, with the size of the element under it. */
-const pointerAnchor = (event: { clientX: number; clientY: number }, element: Element | null) => {
+export const pointerAnchor = (
+  event: { clientX: number; clientY: number },
+  element: Element | null,
+) => {
   const { width = 0, height = 0 } = element?.getBoundingClientRect() ?? {};
   return { x: event.clientX, y: event.clientY, width, height };
 };
@@ -559,7 +560,7 @@ export const createGridInteractions = <TRow>(
         api.toggleChildren(rowId);
         return;
       case "toggle-detail":
-        (api as DetailInteractionApi<TRow>).toggleDetail?.(rowId);
+        api.toggleDetail(rowId);
         return;
       case "edit":
         attachedEditSeamsOf(api)?.activate(rowId, columnId, command.trigger);
@@ -593,9 +594,7 @@ export const createGridInteractions = <TRow>(
         const trigger =
           element?.querySelector<HTMLElement>("[data-bmesh-header-control] [aria-haspopup]") ??
           element?.querySelector<HTMLElement>("[data-bmesh-header-control] button");
-        if (trigger) {
-          trigger.click();
-        }
+        trigger?.click();
         return;
       }
       case "context-menu": {

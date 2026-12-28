@@ -1,12 +1,7 @@
 import type { GridApi } from "@bmesh/core";
 import type { MouseEvent } from "react";
-import { selectForMenu } from "./use-grid-interactions";
+import { pointerAnchor, selectForMenu } from "./use-grid-interactions";
 import { internalOf } from "../internal-api";
-
-const anchorOf = (event: MouseEvent<HTMLElement>, element: Element = event.currentTarget) => {
-  const rect = element.getBoundingClientRect();
-  return { x: event.clientX, y: event.clientY, width: rect.width, height: rect.height };
-};
 
 export const handleRowContextMenu = <TRow>(
   api: GridApi<TRow>,
@@ -17,7 +12,7 @@ export const handleRowContextMenu = <TRow>(
   const handled = internalOf(api)._notifyContextMenu({
     target: "row",
     rowId,
-    anchor: anchorOf(event),
+    anchor: pointerAnchor(event, event.currentTarget),
   });
   if (handled) event.preventDefault();
 };
@@ -29,14 +24,14 @@ export const handleCellContextMenu = <TRow>(
   event: MouseEvent<HTMLElement>,
   /** The cell box the menu anchors to; defaults to `event.currentTarget` (a delegated row
    *  handler passes the resolved cell element). */
-  cellElement?: Element,
+  cellElement: Element = event.currentTarget,
 ): void => {
   selectForMenu(api, rowId);
   const handled = internalOf(api)._notifyContextMenu({
     target: "cell",
     rowId,
     columnId,
-    anchor: anchorOf(event, cellElement),
+    anchor: pointerAnchor(event, cellElement),
   });
   if (handled) event.preventDefault();
   // Stop the event from bubbling to the row handler so a cell target only emits a cell event.
@@ -51,7 +46,7 @@ export const handleHeaderContextMenu = <TRow>(
   const handled = internalOf(api)._notifyContextMenu({
     target: "header",
     columnId,
-    anchor: anchorOf(event),
+    anchor: pointerAnchor(event, event.currentTarget),
   });
   if (handled) event.preventDefault();
 };

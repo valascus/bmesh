@@ -48,11 +48,11 @@ export const attachTruncationTooltip = <TRow>(
   let tooltipHovered = false;
 
   const clearRest = (): void => {
-    if (restTimer !== undefined) clearTimeout(restTimer);
+    clearTimeout(restTimer);
     restTimer = undefined;
   };
   const clearGrace = (): void => {
-    if (graceTimer !== undefined) clearTimeout(graceTimer);
+    clearTimeout(graceTimer);
     graceTimer = undefined;
   };
   const close = (): void => {

@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject, UIEvent } from "react";
+import type { RefObject, UIEvent } from "react";
 import {
   useCallback,
   useEffect,
@@ -13,9 +13,8 @@ import { effectiveLayout } from "../columns/money-floor";
 import { markViewportHost } from "../hooks/grid-options";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { useSnapshotSelector } from "../hooks/use-grid-selector";
-import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import { gridSourceOf } from "../store/grid-source";
-import type { BMeshSlots, DetailRendererContext } from "../types/bmesh-props";
+import type { BodyRowsProps } from "./body/body-rows";
 import { BodyRows } from "./body/body-rows";
 import { useScrollXController } from "./horizontal-window";
 
@@ -56,35 +55,13 @@ const warnOfNoSize = (
   return undefined;
 };
 
-export interface ViewportProps<TRow = unknown> {
-  interactions: GridInteractionHandlers;
-  prefetchColumns?: number | undefined;
-  renderDetail?: ((context: DetailRendererContext<TRow>) => ReactNode) | undefined;
-  detailRowMinHeight?: number | undefined;
-  detailRowMaxHeight?: number | undefined;
-  actionsDisplayMax?: number | undefined;
-  requestConfirm?: BMeshSlots<TRow>["requestConfirm"] | undefined;
-  renderGroupRow?: BMeshSlots<TRow>["renderGroupRow"] | undefined;
-  renderChildRowsStatus?: BMeshSlots<TRow>["renderChildRowsStatus"] | undefined;
-}
-
 /**
  * The Body viewport. Scroll goes DOM → `api.setViewport` → core (rAF) → structure; React commits
  * only when the row-id window changes (D-5). Programmatic scrolls (core moved `scrollTop`) reach
  * the element through the scroll channel, compared with the last offset this element reported —
  * never with a layout read.
  */
-export const Viewport = <TRow,>({
-  interactions,
-  prefetchColumns = 3,
-  renderDetail,
-  detailRowMinHeight,
-  detailRowMaxHeight,
-  actionsDisplayMax,
-  requestConfirm,
-  renderGroupRow,
-  renderChildRowsStatus,
-}: ViewportProps<TRow>) => {
+export const Viewport = <TRow,>(props: BodyRowsProps<TRow>) => {
   const api = useGridApiContext<TRow>();
   const source = gridSourceOf(api);
   // Sizes only: no scroll offset is ever part of a React slice (D-5, PF-COMMITS).
@@ -205,17 +182,7 @@ export const Viewport = <TRow,>({
         data-bmesh-tree={hasChevron ? "" : undefined}
         style={{ height: innerHeight, width: innerWidth }}
       >
-        <BodyRows<TRow>
-          interactions={interactions}
-          prefetchColumns={prefetchColumns}
-          renderDetail={renderDetail}
-          detailRowMinHeight={detailRowMinHeight}
-          detailRowMaxHeight={detailRowMaxHeight}
-          actionsDisplayMax={actionsDisplayMax}
-          requestConfirm={requestConfirm}
-          renderGroupRow={renderGroupRow}
-          renderChildRowsStatus={renderChildRowsStatus}
-        />
+        <BodyRows<TRow> {...props} />
       </div>
     </div>
   );

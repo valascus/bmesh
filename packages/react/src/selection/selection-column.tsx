@@ -28,6 +28,7 @@ import { listen } from "../interactions/listen";
 import { formatLiveAnnouncement } from "../interactions/live-announcements";
 import { extendRowSelection, toggleRowSelection } from "../interactions/selection-reducer";
 import { interactionPolicyOf, mayTick } from "../interactions/use-grid-interactions";
+import { setAttr } from "../rendering/row-composer";
 import { gridSourceOf } from "../store/grid-source";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
 import { selectLoadedOnly, shownCount, takesLoadedOnly } from "./shown-count";
@@ -59,10 +60,6 @@ const idOf = (place: Element): string => place.closest(`[${ROW_ID}]`)!.getAttrib
 const show = (box: HTMLInputElement, state: State): void => {
   box.checked = state === "all";
   box.indeterminate = state === "partial";
-};
-const setAttr = (element: Element, name: string, value: string | undefined): void => {
-  if (value === undefined) element.removeAttribute(name);
-  else if (element.getAttribute(name) !== value) element.setAttribute(name, value);
 };
 
 /** Puts the checkboxes into the grid around `host` and keeps them right. Returns the detach. */
