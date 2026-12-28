@@ -24,16 +24,20 @@ import "@bmesh/themes/dark.css";
 </div>;
 ```
 
-| File                      | What it holds                                                                                  |
-| ------------------------- | ---------------------------------------------------------------------------------------------- |
-| `tokens.css`              | A default for every token (system colours), and the styles that need no theme: menus, popovers |
-| `rules.css`               | The painting of grid, header, rows, cells and states. It turns on with `data-bmesh-theme`      |
-| `light.css`, `dark.css`   | Values only. Each imports `rules.css`                                                          |
-| `density-compact.css`     | Smaller rows, padding and text, for `data-bmesh-density="compact"`                             |
-| `density-comfortable.css` | Larger ones, for `data-bmesh-density="comfortable"`                                            |
-| `conditional.css`         | The five [tone classes](../conditional-formatting/)                                            |
-| `finance.css`             | The badges and bars of [`@bmesh/finance`](../finance/)                                         |
-| `print.css`               | Print                                                                                          |
+Menus, the filter popover and the confirm dialog open in `<body>`. Put `data-bmesh-theme` on `<html>` and they take
+the colours of the theme; with the attribute further down they have the system colours. Or give the grid a
+`portalContainer` inside of the themed element, which all of them but the export menu use.
+
+| File                      | What it holds                                                                                                                           |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `tokens.css`              | A default for every token (system colours), and the styles that need no theme: menus, popovers, the confirm dialog                      |
+| `rules.css`               | The painting of grid, header, rows, cells and states, and of the bulk bar, banner and filter chips. It turns on with `data-bmesh-theme` |
+| `light.css`, `dark.css`   | Values only. Each imports `rules.css`                                                                                                   |
+| `density-compact.css`     | Smaller rows, padding and text, for `data-bmesh-density="compact"`                                                                      |
+| `density-comfortable.css` | Larger ones, for `data-bmesh-density="comfortable"`                                                                                     |
+| `conditional.css`         | The five [tone classes](../conditional-formatting/)                                                                                     |
+| `finance.css`             | The badges and bars of [`@bmesh/finance`](../finance/)                                                                                  |
+| `print.css`               | Print                                                                                                                                   |
 
 ## A theme of your own
 
@@ -139,14 +143,17 @@ element that has `data-bmesh-theme`, or below it.
 
 ### Colours
 
-| Token                          | Used for                                   |
-| ------------------------------ | ------------------------------------------ |
-| `--bmesh-color-surface`        | Background of the grid, rows and menus     |
-| `--bmesh-color-surface-raised` | Tooltips, the row menu and notices         |
-| `--bmesh-color-border`         | Borders                                    |
-| `--bmesh-color-text`           | Text                                       |
-| `--bmesh-color-muted`          | Secondary text                             |
-| `--bmesh-color-accent`         | Selection tints, links, marks and outlines |
+| Token                          | Used for                                                                      |
+| ------------------------------ | ----------------------------------------------------------------------------- |
+| `--bmesh-color-surface`        | Background of the grid, rows and menus                                        |
+| `--bmesh-color-surface-raised` | Tooltips, the row menu and notices                                            |
+| `--bmesh-color-border`         | Borders                                                                       |
+| `--bmesh-color-text`           | Text                                                                          |
+| `--bmesh-color-muted`          | Secondary text                                                                |
+| `--bmesh-color-accent`         | Selection tints, links, marks and outlines                                    |
+| `--bmesh-color-scheme`         | `light` or `dark`: what the browser draws in the fields of the filter popover |
+| `--bmesh-dialog-backdrop`      | What lies over the page behind the confirm dialog                             |
+| `--bmesh-dialog-shadow`        | The shadow of the confirm dialog                                              |
 
 ### Header
 
@@ -188,7 +195,7 @@ tokens again.
 | `--bmesh-cell-range-selected-on-row-tint` | The same in a selected row, on top of its tint                             |
 | `--bmesh-cell-flash-duration`             | How long a changed cell flashes                                            |
 | `--bmesh-loading-skeleton-tint`           | Share of the muted colour in a loading row                                 |
-| `--bmesh-select-all-banner-tint`          | Share of the accent in the select-all banner                               |
+| `--bmesh-select-all-banner-tint`          | Share of the accent in the bulk bar and the select-all banner              |
 | `--bmesh-stale-color`                     | Text of rows and totals of the previous query, else between muted and text |
 
 The two tints of a range add up: with `s` for `--bmesh-row-selected-tint` and `r` for the range tint, set the

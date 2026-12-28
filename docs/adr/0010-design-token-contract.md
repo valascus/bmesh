@@ -72,3 +72,14 @@ Tone token names are specifically reserved for downstream packages such as `@bme
   longer the list above. `packages/themes/src/theme-tokens.test.ts` compares it with what the styles declare
   and read. The names stay stable and change only additively, among them three that no rule of bmesh reads:
   `--bmesh-draft-band-bg`, `--bmesh-editing-error-color` and `--bmesh-editing-pending-color`.
+
+## Amendment (2026-12-28): the parts of `@bmesh/base-ui`
+
+- The parts around the grid (bulk bar, select-all banner, filter chips, the buttons of the export menu and of a
+  column filter) are painted in `rules.css`, under `[data-bmesh-theme]`.
+- What opens in `<body>` stands outside of that element. The confirm dialog, the filter popover and the export
+  menu are therefore painted in `tokens.css` without `[data-bmesh-theme]`, as the other menus were: from the
+  theme on `<html>` or in the `portalContainer`, else from the system colours.
+- All of these rules have no specificity, so a class of an app wins.
+- Three new tokens: `--bmesh-dialog-backdrop`, `--bmesh-dialog-shadow` and `--bmesh-color-scheme` (`normal`,
+  `light` or `dark`, for what the browser draws in the fields of the filter popover).
