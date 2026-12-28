@@ -119,7 +119,7 @@ export type {
   StringColumnDef,
   ValueGetter,
 } from "./columns/column-def";
-export { getColumnValue, isFieldBackedColumn } from "./columns/column-def";
+export { getColumnValue, isFieldBackedColumn, isGroupable } from "./columns/column-def";
 export { resolveBulkActionState, resolveRowActionState } from "./columns/action-resolution";
 export type { ResolvedActionState } from "./columns/action-resolution";
 export type {

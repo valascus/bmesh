@@ -56,9 +56,10 @@ const setup = (multi = false, initial: Partial<GridState<Row>> = {}) => {
 };
 const lost = {
   kind: "column-filter-dropped",
+  facet: "sort",
   columnId: "amount",
   reason: "single-sort",
-  message: 'The sort by "amount" was dropped.',
+  message: 'The adapter does not declare "capabilities.sorting.multi".',
 };
 
 describe("INV-5 a state with two sorts where the adapter takes one", () => {

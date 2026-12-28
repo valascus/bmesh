@@ -273,10 +273,10 @@ export interface FilterChangeOptions {
 export interface ApplyStateOptions {
   partial?: boolean;
   /**
-   * How to treat column/field references the schema does not recognize.
-   * `'error'` (default): hard-reject the whole apply. `'drop'`: drop unknown
-   * `sort`/`groupBy`/`aggregations` refs individually, but still reject the
-   * whole apply on an unknown `filter`/`columnFilter` ref.
+   * What to do with a clause that this grid cannot have: of an unknown field, not declared by the
+   * adapter, or a group by a column that is not `groupable`. `'drop'` (default): the clause is left out,
+   * and `events.warning` names it (the console, while nobody listens); the filter of `setFilter` is one
+   * clause. `'error'`: a `validation` error, and the grid stays as it is.
    */
   onUnknownRef?: "error" | "drop";
   /** @internal The filter slots of a view, applied in the same step. */

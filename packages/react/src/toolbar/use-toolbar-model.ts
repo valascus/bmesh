@@ -6,6 +6,7 @@ import { useState, useSyncExternalStore } from "react";
 import {
   densityOf,
   exportFormatsOf,
+  isGroupable,
   type AdapterResult,
   type ExportDataOptions,
   type ExportDataResult,
@@ -23,8 +24,8 @@ import {
   setColumnSortDirection,
   ungroupColumn,
 } from "../column-ui/column-actions";
-import { isSystemColumn, refusal } from "../column-ui/column-model";
-import { columnHeaderOf, columnTypeOf, fieldOf, visibleColumnsOf } from "../columns/column-facts";
+import { refusal } from "../column-ui/column-model";
+import { columnHeaderOf, fieldOf, visibleColumnsOf } from "../columns/column-facts";
 import { formatChipLabel } from "../filtering/format-chip-label";
 import { shallowEqual, useGridSelector, useSnapshotSelector } from "../hooks/use-grid-selector";
 import { readMessage } from "../i18n/read-message";
@@ -101,6 +102,8 @@ export interface ToolbarModel<TRow> {
   readonly search: {
     /** What the user typed, as typed. */
     readonly text: string;
+    /** The adapter declares `search`, or a `contains` filter: without either `set` returns an error. */
+    readonly isAvailable: boolean;
     set(text: string): AdapterResult<void>;
     /** Searches now instead of after the debounce, e.g. on Enter. */
     commit(): AdapterResult<void>;
@@ -124,13 +127,6 @@ export interface ToolbarModel<TRow> {
     run(options: ExportDataOptions<TRow>): Promise<AdapterResult<ExportDataResult>>;
   };
 }
-
-/** Default of `groupable`: every column with a field that holds no amount and no custom content. */
-const canGroupBy = <TRow>(column: NormalizedColumn<TRow>): boolean =>
-  column.kind === "schema" &&
-  "field" in column.column &&
-  !isSystemColumn(column) &&
-  (column.column.groupable ?? !["currency", "custom"].includes(columnTypeOf(column)));
 
 /** The grids that write a file now: one at a time, whoever asks. */
 const exporting = new WeakSet<object>();
@@ -305,7 +301,9 @@ export const useToolbarModel = <TRow>(
         // Another column of a field that groups already would change nothing.
         .filter(
           (column) =>
-            canGroupBy(column) && !query.groupBy.some(({ field }) => field === fieldOf(column)),
+            column.kind === "schema" &&
+            isGroupable(column.column) &&
+            !query.groupBy.some(({ field }) => field === fieldOf(column)),
         )
         .map(named)
     : [];
@@ -329,6 +327,9 @@ export const useToolbarModel = <TRow>(
     grouping: { levels, available, add: acts.add, remove: acts.remove, clear: acts.clear },
     search: {
       text: draft?.searched === searched ? draft.text : searched,
+      isAvailable:
+        capabilities.search !== undefined ||
+        (capabilities.filtering.enabled && capabilities.filtering.operators.includes("contains")),
       set: acts.search,
       commit: acts.commit,
     },

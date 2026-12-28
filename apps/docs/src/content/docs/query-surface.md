@@ -76,7 +76,11 @@ keystroke passes `{ debounce: true }`. A filter the adapter cannot evaluate is r
 not saved in `getState()` or in a view yet.
 
 `setParams(params)` replaces the parameters that shape the query beside the filter (`QueryParams`, for
-example `{ viewMode: 2 }`) with a copy, and `getParams()` returns them. `InMemoryAdapter` ignores them.
+example `{ viewMode: 2 }`) with a copy, and `getParams()` returns them. An adapter that answers from the rows in memory,
+such as `InMemoryAdapter`, cannot use them: `setParams` returns a `validation` error, and so do `params` in the options.
+
+A slot, the search or the `params` that another adapter cannot have are left out when it is swapped in, and
+`events.warning` names them. A slot that says which rows a user may see belongs on the server as well.
 
 ## Computed columns
 

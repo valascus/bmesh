@@ -31,7 +31,8 @@ const search: SearchSpec = { text: "acme", fields: ["name", "ref"], mode: "conta
 the expression, which core treats as opaque. A query lists such columns as a
 `ComputedColumnRequest` (`id`, `expression`, `dataType`, and `timeZone` of a date). `ColumnValueModel` holds the per-role
 value accessors: `sortValue`, `filterValue`, `searchText`, `exportValue`, `copyValue`, `serverKey`
-and flags such as `filterUnit`, `groupable` and `truncate`.
+and flags such as `filterUnit`, `groupable` and `truncate`. `groupable` is true for a column with a `field` unless it is an
+amount or `custom`; `setGroupBy`, a state and the menus follow it.
 
 ```ts
 const column = {

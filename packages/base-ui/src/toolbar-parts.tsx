@@ -11,10 +11,10 @@ export interface BMeshToolbarPartProps<TRow> {
   model: ToolbarModel<TRow>;
 }
 
-/** The quick search. Enter searches at once. */
+/** The quick search. Enter searches at once. Not there where the adapter cannot search (INV-23). */
 export const BMeshToolbarSearch = <TRow,>({ api, model }: BMeshToolbarPartProps<TRow>) => {
   const format = useShellMessages(api);
-  return (
+  return model.search.isAvailable ? (
     <input
       type="search"
       data-bmesh-toolbar-search=""
@@ -26,7 +26,7 @@ export const BMeshToolbarSearch = <TRow,>({ api, model }: BMeshToolbarPartProps<
         if (event.key === "Enter" && !event.nativeEvent.isComposing) model.search.commit();
       }}
     />
-  );
+  ) : null;
 };
 
 /** Takes an item of a list away. */

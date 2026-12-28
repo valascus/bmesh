@@ -542,13 +542,11 @@ describe("useUrlState applyState failure recovery", () => {
   });
 
   it("drops the hash and emits exactly one 'apply' warning when applyState rejects", () => {
-    // Deserializes fine (valid version + structure) but references an unknown column in
-    // columnFilters, which applyState rejects wholesale even under onUnknownRef: "drop".
+    // Deserializes fine (valid version + structure) but hides every column, which applyState rejects.
     const serialized = encodeHashPayload({
       version: 3,
-      columns: { order: ["amount"], widths: {}, hidden: [], pinned: {} },
+      columns: { order: ["amount"], widths: {}, hidden: ["amount"], pinned: {} },
       sort: [],
-      columnFilters: { nonexistent: { op: "eq", value: 1 } },
     });
     window.location.hash = `#grid=${serialized}`;
     const warnings: { kind: string; reason?: string }[] = [];
@@ -564,6 +562,28 @@ describe("useUrlState applyState failure recovery", () => {
     expect(restoreWarns[0]?.reason).toBe("apply");
     // apply was rejected, so nothing from the patch was committed
     expect(result.current.getState().sort ?? []).toEqual([]);
+  });
+
+  it("INV-5 an entry with a filter of a column that is gone loses it by name, and keeps the rest", () => {
+    const serialized = encodeHashPayload({
+      version: 3,
+      columns: { order: ["amount"], widths: {}, hidden: [], pinned: {} },
+      sort: [{ field: "amount", direction: "desc" }],
+      columnFilters: { nonexistent: { op: "eq", value: 1 } },
+    });
+    window.location.hash = `#grid=${serialized}`;
+    const warnings: unknown[] = [];
+    const { result } = renderHook(() => {
+      const api = useGridApi<Row>({ adapter: makeAdapter(), getRowId });
+      api.events.warning.subscribe((event) => warnings.push(event));
+      useUrlState<Row>(api);
+      return api;
+    });
+    expect(warnings).toMatchObject([
+      { kind: "column-filter-dropped", facet: "columnFilters", columnId: "nonexistent" },
+    ]);
+    expect(result.current.getState().sort).toEqual([{ field: "amount", direction: "desc" }]);
+    expect(window.location.hash).toContain("grid=");
   });
 });
 
@@ -622,9 +642,8 @@ describe("useUrlState restore-failure reasons", () => {
   it("classifies a structurally-valid-but-rejected payload as 'apply'", () => {
     const serialized = encodeHashPayload({
       version: 3,
-      columns: { order: ["amount"], widths: {}, hidden: [], pinned: {} },
+      columns: { order: ["amount"], widths: {}, hidden: ["amount"], pinned: {} },
       sort: [],
-      columnFilters: { nonexistent: { op: "eq", value: 1 } },
     });
     const { warnings } = seedAndRender(serialized);
     expectSingleReason(warnings, "apply");

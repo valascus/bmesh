@@ -52,7 +52,7 @@ Aborts caused by query supersession are never surfaced as public state — the s
 
 ### Adapter swap
 
-*Superseded by ADR-0015 (in-place `setAdapter`).* Construction-only in the first design. Adapter identity is fixed for the lifetime of a `GridApi`; to swap adapters, destroy and recreate the grid. A future `setAdapter` may layer on top, but only after the teardown/rebuild dance (abort inflight, clear cache, unsubscribe live, revalidate state, refetch) has been formalised.
+_Superseded by ADR-0015 (in-place `setAdapter`)._ Construction-only in the first design. Adapter identity is fixed for the lifetime of a `GridApi`; to swap adapters, destroy and recreate the grid. A future `setAdapter` may layer on top, but only after the teardown/rebuild dance (abort inflight, clear cache, unsubscribe live, revalidate state, refetch) has been formalised.
 
 ### Lifecycle error kind
 
@@ -61,3 +61,5 @@ Aborts caused by query supersession are never surfaced as public state — the s
 ## Note, 2026-12-28
 
 `gridApi.refetch()` is removed: it was `refresh({ mode: "reset" })`. The capabilities `dottedPaths`, `liveUpdates`, `mutations` and `projection` are removed, and `Query.projection` with them: the grid read none of them.
+
+A query is checked against the capabilities, the fields and `groupable` in one place (`query/check-query.ts`), for every way in: a setter returns `validation` and names the capability to declare; a restored state and a swap lose the clause, by name. Nothing is inferred from what an adapter does. `groupable` holds in core with the default that the toolbar had: a column with a field, but no amount and not `custom`. `params` are refused for an adapter with `local`.

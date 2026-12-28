@@ -35,8 +35,11 @@ api.destroy(); // any -> destroyed, idempotent
 ```
 
 `setAdapter(adapter)` aborts in-flight requests, clears the cache and the selection, keeps column
-and view state and expansion, scrolls to the top and issues one fetch when running. An incompatible
-schema returns a `validation` error. Do not create the adapter during render: the `adapter-churn`
+and view state and expansion, scrolls to the top and issues one fetch when running. A sort, filter, group, sum,
+slot, search or `params` that the new adapter cannot have is left out of that one request, and `events.warning` names it;
+`sortChange`, `groupByChange` and `aggregationsChange` tell of what is gone, with the `source` `"state"`. Columns of the
+grid that do not fit the new schema, or computed columns that the adapter cannot have, return a `validation` error, and
+the grid stays as it was. Do not create the adapter during render: the `adapter-churn`
 dev warning (see [Diagnostics](/bmesh/diagnostics/)) fires on repeated swaps.
 
 ## Options of a grid
@@ -47,7 +50,7 @@ required. The ones that an app sets most:
 | Option                            | What it does                                                                         |
 | --------------------------------- | ------------------------------------------------------------------------------------ |
 | `columns`                         | Column overlays: how columns look and behave.                                        |
-| `initialState`                    | A saved state (`PersistedGridState`) to start with.                                  |
+| `initialState`                    | A saved state (`PersistedGridState`) to start with. What does not fit is left out.   |
 | `enabled`                         | `false`: nothing is fetched until `start()`. `createGrid` starts at once without it. |
 | `locale`, `messages`              | See [Internationalization](../i18n/).                                                |
 | `rowHeight`                       | The height of a row in px.                                                           |

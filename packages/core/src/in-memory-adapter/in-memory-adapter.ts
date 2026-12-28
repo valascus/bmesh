@@ -24,7 +24,7 @@ import type {
 } from "../adapter/query";
 import type { ColumnDef } from "../columns/column-def";
 import type { FetchReason } from "../diagnostics/fetch-reason";
-import { rowTest, validateFilter } from "../filtering/evaluate-filter";
+import { rowTest } from "../filtering/evaluate-filter";
 import type { SelectionFilter, SelectionSummary } from "../adapter/selection-filter";
 import { aggregateRows } from "../grouping/aggregate";
 import { aggregateByDimension } from "../grouping/aggregate-by-dimension";
@@ -34,7 +34,7 @@ import { decodeCursor, encodeCursor, type CursorPayload } from "./cursor";
 import { structuralSteps } from "../live/structural-steps";
 import { changedCells } from "./diff-rows";
 import { exportCsv } from "./export-csv";
-import { validateAggregations, validateGroupBy } from "../grid/group-validation";
+import { fitClauses, partMisfit, type QueryMisfit } from "../query/check-query";
 import { queryKeyOf } from "../query/canonical-key";
 import type { ColumnComputer, RowSource } from "./compute-columns";
 import {
@@ -672,30 +672,14 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   }
 
   #validateQuery(query: Query<TRow>, { columns, values }: RowSource<TRow>): AdapterResult<void> {
-    const filterValidation = validateFilter(query.filter, {
-      columns,
-      capabilities: this.capabilities,
-    });
-    if (!filterValidation.ok) {
-      return filterValidation;
-    }
-
-    if (query.sort?.length) {
-      if (!this.capabilities.sorting.enabled) {
-        return invalid("Sorting is not supported by this adapter.");
-      }
-      if (!this.capabilities.sorting.multi && query.sort.length > 1) {
-        return invalid("Multi-sort is not supported by this adapter.");
-      }
-      for (const clause of query.sort) {
-        if (!values.get(clause.field)?.sortValue) {
-          return invalid(`Unknown sort field "${clause.field}".`);
-        }
-        if (clause.nulls === "first" && this.capabilities.sorting.nulls === "db-default") {
-          return invalid("This adapter does not honour SortClause.nulls.");
-        }
-      }
-    }
+    // The rules of the grid (INV-5), for whoever asks the adapter itself.
+    const { capabilities, local } = this;
+    const target = { columns, capabilities, local, groupsByAny: true };
+    const misfits: QueryMisfit[] = [];
+    const { sort, groupBy, aggregations } = query;
+    fitClauses({ sort, groupBy, aggregations }, target, misfits);
+    const misfit = (query.filter && partMisfit(query.filter, target)) ?? misfits[0];
+    if (misfit) return invalid(misfit.message);
 
     const search = this.#activeSearch(query.search);
     if (search) {
@@ -712,28 +696,6 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
         }
         if (supported.fields !== "any" && !supported.fields.includes(field)) {
           return invalid(`Search on "${field}" is not supported.`);
-        }
-      }
-    }
-
-    const { capabilities } = this;
-    const groupValidation = validateGroupBy(query.groupBy, columns, capabilities.grouping);
-    if (!groupValidation.ok) return groupValidation;
-
-    if (query.aggregations?.length) {
-      for (const aggregation of query.aggregations) {
-        const valid = validateAggregations([aggregation], columns, capabilities.aggregations);
-        if (!valid.ok) return valid;
-        if (aggregation.by !== undefined) {
-          if (!this.capabilities.aggregations.byDimension) {
-            return invalid("Per-dimension aggregation is not supported by this adapter.");
-          }
-          const dimensions = typeof aggregation.by === "string" ? [aggregation.by] : aggregation.by;
-          for (const dimension of dimensions) {
-            if (!values.get(dimension)) {
-              return invalid(`Unknown aggregation dimension "${dimension}".`);
-            }
-          }
         }
       }
     }

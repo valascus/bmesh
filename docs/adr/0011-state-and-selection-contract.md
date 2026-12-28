@@ -2,7 +2,7 @@
 
 Status: "All-matching selection scope" and "Selection lifecycle" are superseded by [ADR-0018](0018-scoped-selection-policies-and-range-resolution.md) (2026-12-22). The partial-apply rules stand.
 
-`GridState` persistence, URL sync, and the selection model share three public contracts that must be settled once because they are breaking to change after the first published tag. (1) **Partial `applyState`** takes a derived `ClearableGridStatePatch<TRow>` — *not* the versioned `PersistedGridState` union — under a single key-presence clearing rule, with an `onUnknownRef` field-class split that never silently broadens a financial dataset. (2) The **all-matching selection** stores a filter-only `AllMatchingScope<TRow> = { filter? }` (never a range-bearing `Query`), and membership/count is computed by pure core helpers that are precision-aware and defined over data rows only. (3) The **selection lifecycle** prunes deleted ids, auto-clears stale all-matching scopes on a view-query change, validates all-matching filter equality at every ingress, and tags every `selectionChange` with its source.
+`GridState` persistence, URL sync, and the selection model share three public contracts that must be settled once because they are breaking to change after the first published tag. (1) **Partial `applyState`** takes a derived `ClearableGridStatePatch<TRow>` — _not_ the versioned `PersistedGridState` union — under a single key-presence clearing rule, with an `onUnknownRef` field-class split that never silently broadens a financial dataset. (2) The **all-matching selection** stores a filter-only `AllMatchingScope<TRow> = { filter? }` (never a range-bearing `Query`), and membership/count is computed by pure core helpers that are precision-aware and defined over data rows only. (3) The **selection lifecycle** prunes deleted ids, auto-clears stale all-matching scopes on a view-query change, validates all-matching filter equality at every ingress, and tags every `selectionChange` with its source.
 
 These are recorded together because they are one coherent state/selection surface that Phases 12 (select-all), 13 (live updates), and 14 (state/URL) all build on. The render-side concerns (the imperative class/style composer, highlight rendering) are deliberately **not** here — see ADR-0014.
 
@@ -42,3 +42,9 @@ These are recorded together because they are one coherent state/selection surfac
 ## Note, 2026-12-28
 
 Only version 3 of `GridState` is read. `GridStateV1`, `GridStateV2`, `migrateGridState` and the selection forms from before the scoped model (`kind: "explicit" | "all-matching"`) are removed; a state of another version is refused with a reason. A state without a version is read as version 3.
+
+## Note, 2026-12-28: a filter is dropped like any other clause
+
+This replaces the policy of `onUnknownRef` above. A state is checked against the fields, `groupable` and the capabilities before anything is sent. What does not fit is left out, a filter too, and each clause is named by `events.warning` (the console, while nobody listens): that is the default for `applyState`, and what `initialState` does. `onUnknownRef: "error"` returns `validation` for anything that does not fit and leaves the grid as it is.
+
+The old rule refused the whole state for one filter, because fewer predicates show more rows. The rows may still not grow in silence: the clause is named, and of a restored select-all only the ticked rows stay. The filter of `setFilter` is one clause, and so is each slot. No part of one is taken out, since the rest would say something that nobody asked for.

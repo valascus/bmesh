@@ -52,3 +52,7 @@ The first grid had one filter. A quick filter of the page, the filter of a colum
 - Text that its column cannot read equals only itself and is in no range.
 
 Rejected: `filterValue` and `sortValue` on each date column (every app had to know of the fault first); refusing an overlay with another zone (an app may show one adapter in two); sending the zone of the overlay with each day filter (379 B gzip on a typical grid, where 120 B was the limit); all amounts as BigInt (much slower for plain numbers).
+
+## Note, 2026-12-28
+
+Slots, a search and `params` that a new adapter cannot have are left out at the swap and named, where the swap was refused before. `setParams` is refused for an adapter that answers from memory. Slots and `params` in the options of the grid still throw when they do not fit: they are the app's own, and may say which rows a user sees.

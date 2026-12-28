@@ -201,7 +201,7 @@ describe("createGrid state mutators", () => {
     grid.destroy();
   });
 
-  it("applyState rejects state.sort referencing a view-only column", () => {
+  it("applyState drops a state.sort referencing a view-only column", () => {
     const grid = createGrid({
       adapter: makeAdapter(),
       getRowId: (r) => r.id,
@@ -209,6 +209,8 @@ describe("createGrid state mutators", () => {
       enabled: false,
       columns: [{ id: "row-actions", type: "actions", actions: [] }],
     });
+    const warnings: unknown[] = [];
+    grid.events.warning.subscribe((event) => warnings.push(event));
     const r = grid.applyState({
       version: 3,
       columns: { order: [], widths: {}, hidden: [], pinned: {} },
@@ -217,8 +219,9 @@ describe("createGrid state mutators", () => {
       expandedDetail: [],
       selection: EMPTY_SELECTION_STATE,
     });
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error.kind).toBe("validation");
+    expect(r.ok).toBe(true);
+    expect(grid.getState().sort).toEqual([]);
+    expect(warnings).toMatchObject([{ facet: "sort", columnId: "row-actions" }]);
     grid.destroy();
   });
 
@@ -336,6 +339,8 @@ describe("createGrid state mutators", () => {
       scheduler: createManualScheduler(),
       enabled: false,
     });
+    const warnings: unknown[] = [];
+    grid.events.warning.subscribe((event) => warnings.push(event));
     const r = grid.applyState({
       version: 3,
       columns: { order: [], widths: {}, hidden: [], pinned: {} },
@@ -345,8 +350,9 @@ describe("createGrid state mutators", () => {
       expandedDetail: [],
       selection: EMPTY_SELECTION_STATE,
     });
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error.kind).toBe("validation");
+    expect(r.ok).toBe(true);
+    expect(grid.getState().groupBy).toEqual([]);
+    expect(warnings).toMatchObject([{ facet: "groupBy", columnId: "amount" }]);
     grid.destroy();
   });
 
@@ -1191,11 +1197,11 @@ describe("createGrid applyState onUnknownRef", () => {
       enabled: false,
     });
 
-  it("'error' (default) rejects an unknown sort ref", () => {
+  it("'error' rejects an unknown sort ref", () => {
     const grid = setup();
     const result = grid.applyState(
       { sort: [{ field: "ghost" as never, direction: "asc" }] },
-      { partial: true },
+      { partial: true, onUnknownRef: "error" },
     );
     expect(result.ok).toBe(false);
     grid.destroy();
@@ -1246,8 +1252,10 @@ describe("createGrid applyState onUnknownRef", () => {
     grid.destroy();
   });
 
-  it("'drop' still rejects the whole apply on an unknown filter ref", () => {
+  it("'drop' (default) drops an unknown filter ref, and names it", () => {
     const grid = setup();
+    const warnings: unknown[] = [];
+    grid.events.warning.subscribe((event) => warnings.push(event));
     const result = grid.applyState(
       {
         filter: {
@@ -1255,34 +1263,37 @@ describe("createGrid applyState onUnknownRef", () => {
           predicate: { field: "ghost" as never, op: Operator.Eq, value: 1 },
         },
       },
-      { partial: true, onUnknownRef: "drop" },
-    );
-    expect(result.ok).toBe(false);
-    grid.destroy();
-  });
-
-  // ADR-0011 / design §T0.1: an unknown columnFilter ref rejects the WHOLE apply — no
-  // sub-predicate surgery — under BOTH 'error' and 'drop', because removing a predicate
-  // silently broadens a financial dataset.
-  it("'error' (default) rejects the whole apply on an unknown columnFilter ref", () => {
-    const grid = setup();
-    const result = grid.applyState(
-      { columnFilters: { ghost: { op: "eq", value: 1 } } },
       { partial: true },
     );
+    expect(result.ok).toBe(true);
+    expect(grid.getState().filter).toBeUndefined();
+    expect(warnings).toMatchObject([{ facet: "filter", columnId: "ghost" }]);
+    grid.destroy();
+  });
+
+  // ADR-0011, note of 2026-12-28: a filter goes like any other clause, and is named.
+  it("'error' rejects the whole apply on an unknown columnFilter ref", () => {
+    const grid = setup();
+    const result = grid.applyState(
+      { columnFilters: { ghost: { op: "eq", value: 1 } } },
+      { partial: true, onUnknownRef: "error" },
+    );
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.kind).toBe("validation");
     grid.destroy();
   });
 
-  it("'drop' still rejects the whole apply on an unknown columnFilter ref", () => {
+  it("'drop' drops an unknown columnFilter ref, and names it", () => {
     const grid = setup();
+    const warnings: unknown[] = [];
+    grid.events.warning.subscribe((event) => warnings.push(event));
     const result = grid.applyState(
       { columnFilters: { ghost: { op: "eq", value: 1 } } },
       { partial: true, onUnknownRef: "drop" },
     );
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.kind).toBe("validation");
+    expect(result.ok).toBe(true);
+    expect(grid.getState().columnFilters).toBeUndefined();
+    expect(warnings).toMatchObject([{ facet: "columnFilters", columnId: "ghost" }]);
     grid.destroy();
   });
 });
