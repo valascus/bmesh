@@ -3,7 +3,7 @@
 // `locale`, `messages`, the pinned rows and the row formats follow their props, without a read.
 import { InMemoryAdapter, type Adapter, type CreateGridOptions, type GridApi } from "@bmesh/core";
 import { act, cleanup, render } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BMesh } from "../components/bmesh";
 import { settleReal, testGetRowId } from "./test-adapters";
@@ -176,6 +176,13 @@ describe("pinned rows follow their props", () => {
     expect(grid.newReads()).toBe(0);
   });
 
+  it("a new date of the same moment is no change", async () => {
+    const options = () => ({ pinnedTop: [{ ...top, on: new Date(0) } as Row] });
+    const grid = await mount(options());
+    await grid.set(options());
+    expect(grid.publications()).toBe(0);
+  });
+
   it("a new array of equal rows publishes nothing", async () => {
     const grid = await mount({ pinnedTop: [{ ...top }], pinnedBottom: [bottom] });
     for (let i = 0; i < 3; i += 1)
@@ -214,5 +221,54 @@ describe("row formats follow their props", () => {
     const grid = await mount(options());
     for (let i = 0; i < 3; i += 1) await grid.set(options());
     expect(grid.publications()).toBe(0);
+  });
+});
+
+describe("an option written inline does not make a circle", () => {
+  /** A component that renders with each publication, and writes its options inline. */
+  const mountListener = async (options: () => Partial<UseGridApiOptions<Row>>) => {
+    const { adapter } = make();
+    let renders = 0;
+    const Probe = ({ word }: { word: string }): ReactNode => {
+      const api = useGridApi<Row>({ adapter, getRowId: testGetRowId, ...options() });
+      useSyncExternalStore(api.subscribe, api.getSnapshot);
+      renders += 1;
+      return <BMesh<Row> api={api} aria-label={word} />;
+    };
+    const view = render(<Probe word="a" />);
+    await settle();
+    return {
+      view,
+      again: async () => {
+        renders = 0;
+        view.rerender(<Probe word="b" />);
+        await settle();
+        return renders;
+      },
+    };
+  };
+
+  it("with a row rule, which still follows", async () => {
+    let name = "first";
+    const grid = await mountListener(() => {
+      const own = name;
+      return { rowClassName: () => own, pinnedTop: [{ id: "top", amount: 1 }] };
+    });
+    expect(await grid.again()).toBeLessThan(4);
+    name = "second";
+    await grid.again();
+    for (const row of ['[data-bmesh-row-id="1"]', '[data-bmesh-pinned-row-id="top"]']) {
+      expect(grid.view.container.querySelector(row)?.classList.contains("second")).toBe(true);
+    }
+  });
+
+  it("with pinned rows that hold a date and an instance of a class", async () => {
+    class Money {
+      constructor(readonly units: number) {}
+    }
+    const grid = await mountListener(() => ({
+      pinnedTop: [{ id: "top", amount: 1, on: new Date(0), price: new Money(1) } as Row],
+    }));
+    expect(await grid.again()).toBeLessThan(4);
   });
 });

@@ -125,6 +125,8 @@ interface Bookkeeping {
   isRefused: boolean;
   /** The options whose words, pinned rows and row formats the grid last took over. */
   props: UseGridApiOptions<never>;
+  /** A publication of taking them over is being rendered, in this task. */
+  isTelling?: boolean;
   /** Bumped by every effect mount and cleanup; a deferred destroy runs only if unchanged. */
   epoch: number;
   /** The `selectionPolicy` option was applied: taking it away restores the default. */
@@ -257,6 +259,9 @@ const readOnceValues = <TRow>(options: UseGridApiOptions<TRow>): ReadonlyMap<str
 /**
  * Takes over the words, pinned rows and row formats of a new render where the props say something
  * else than they did. Nothing is read, and an equal value changes and publishes nothing.
+ *
+ * A component that renders with each publication renders for this one too, and makes its inline
+ * functions again: what that render says is left for the next one, so that no circle starts.
  */
 const syncShown = <TRow>(holder: GridHolder<TRow>, options: UseGridApiOptions<TRow>): void => {
   const { api } = holder;
@@ -266,7 +271,9 @@ const syncShown = <TRow>(holder: GridHolder<TRow>, options: UseGridApiOptions<TR
     !sameContent(last[name], options[name]);
   const isNewLocale = isNew("locale");
   const isNewMessages = isNew("messages");
-  if (!isNewLocale && !isNewMessages && !SHOWN_OPTIONS.some(isNew)) return;
+  if (entry.isTelling || (!isNewLocale && !isNewMessages && !SHOWN_OPTIONS.some(isNew))) return;
+  entry.isTelling = true;
+  queueMicrotask(() => (entry.isTelling = false));
   entry.props = options as unknown as UseGridApiOptions<never>;
   if (isNewLocale) api.setLocale(options.locale ?? "en-US");
   if (isNewMessages) api.setMessages(options.messages ?? {});
