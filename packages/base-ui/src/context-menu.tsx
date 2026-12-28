@@ -16,7 +16,7 @@ import {
   type RequestConfirm,
 } from "@bmesh/react";
 import { useMemo, useRef } from "react";
-import { directionOf } from "./use-header-menu";
+import { directionOf, themeOfGrid } from "./use-header-menu";
 
 export interface BMeshContextMenuProps<TRow> {
   api: GridApi<TRow>;
@@ -72,7 +72,7 @@ export const BMeshContextMenu = <TRow,>({
   return (
     <DirectionProvider direction={direction}>
       <Menu.Root open onOpenChange={(next) => !next && close()} modal={false}>
-        <Menu.Portal container={portalContainer}>
+        <Menu.Portal container={portalContainer} {...themeOfGrid(api, portalContainer)}>
           <Menu.Positioner
             side="bottom"
             align="start"

@@ -9,6 +9,7 @@ filter popover and its button, and the export menu. The rules have no specificit
 Without `@bmesh/themes` nothing changes.
 
 - New tokens: `--bmesh-dialog-backdrop`, `--bmesh-dialog-shadow` and `--bmesh-color-scheme`.
-- The dialog, the popover and the menus open in `<body>`: put `data-bmesh-theme` on `<html>` for the colours of
-  the theme there. With `tokens.css` alone they have the system colours, as the column menu had.
+- With `tokens.css` alone the dialog, the filter popover and the export menu have the system colours, as the
+  column menu had.
 - The filter button of a column has the attribute `data-bmesh-column-filter-trigger`.
+- "Clear filters" of a grid without a match has the look of the other buttons.

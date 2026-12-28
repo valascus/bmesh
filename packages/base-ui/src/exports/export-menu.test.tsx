@@ -7,6 +7,7 @@ const downloadBlob = vi.fn((..._args: unknown[]) => {});
 const printGrid = vi.fn((..._args: unknown[]) => () => {});
 
 vi.mock("@bmesh/react", () => ({
+  usePortalContainer: () => undefined,
   downloadBlob: (...args: unknown[]) => downloadBlob(...args),
   printGrid: (...args: unknown[]) => printGrid(...args),
 }));

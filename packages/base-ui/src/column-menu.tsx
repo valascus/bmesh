@@ -19,7 +19,7 @@ import type { ReactNode } from "react";
 import { catalogText } from "./catalog-text";
 import { HiddenColumnItems } from "./column-insert";
 import { HeaderMenu } from "./header-menu";
-import type { Direction } from "./use-header-menu";
+import type { Direction, PopupTheme } from "./use-header-menu";
 
 export interface BMeshColumnMenuProps<TRow> {
   context: ColumnHeaderSlotContext<TRow>;
@@ -76,9 +76,11 @@ const ColumnMenuItems = <TRow,>({
   context,
   width: widthOptions,
   direction,
+  theme,
   leave,
 }: Pick<BMeshColumnMenuProps<TRow>, "context" | "width"> & {
   direction: Direction;
+  theme: PopupTheme;
   leave: () => Element | null;
 }) => {
   // Reads the api in render; the header renders this again with every change of the columns.
@@ -207,7 +209,7 @@ const ColumnMenuItems = <TRow,>({
       <Menu.Separator />
       <Menu.SubmenuRoot>
         <Menu.SubmenuTrigger>{text("bmesh.columns.insert", { label })}</Menu.SubmenuTrigger>
-        <Menu.Portal container={context.portalContainer}>
+        <Menu.Portal container={context.portalContainer} {...theme}>
           <Menu.Positioner>
             <Menu.Popup data-bmesh-column-menu="" dir={direction} finalFocus={false}>
               <HiddenColumnItems context={context} leave={leave} />
@@ -259,10 +261,11 @@ export const BMeshColumnMenu = <TRow,>({
       )}
       data-bmesh-column-menu-trigger=""
       data-bmesh-filtered={isFiltered ? "" : undefined}
-      items={(leave, direction) => (
+      items={(leave, direction, theme) => (
         <ColumnMenuItems
           context={context}
           direction={direction}
+          theme={theme}
           leave={leave}
           {...(width && { width })}
         />

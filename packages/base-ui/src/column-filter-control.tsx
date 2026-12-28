@@ -164,7 +164,11 @@ export const BMeshColumnFilterControl = <TRow,>({
   defaultOpen,
 }: BMeshColumnFilterControlProps<TRow>) => {
   const operators = defaultControlOperators(context);
-  const { triggerRef, direction, onOpenChange } = useHeaderMenu();
+  const { triggerRef, direction, theme, onOpenChange } = useHeaderMenu({
+    api: context.api,
+    container: context.portalContainer,
+    isOpen: defaultOpen ?? false,
+  });
   const operatorsKey = operators.join("\0");
   const initialOp =
     context.model && operators.includes(context.model.op)
@@ -402,7 +406,7 @@ export const BMeshColumnFilterControl = <TRow,>({
             onOpenChange={onOpenChange}
           >
             <Popover.Trigger {...trigger} />
-            <Popover.Portal container={context.portalContainer}>
+            <Popover.Portal container={context.portalContainer} {...theme}>
               <Popover.Positioner side="bottom" align="start">
                 <Popover.Popup
                   data-bmesh-column-filter-popover=""
