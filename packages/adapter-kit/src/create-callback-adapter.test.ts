@@ -1,6 +1,16 @@
-import { ok, type AdapterResult, type ColumnDef, type GetRowsResult } from "@bmesh/core";
-import { describe, expect, it, vi } from "vitest";
-import { createCallbackAdapter } from "./create-callback-adapter";
+import {
+  ok,
+  type Adapter,
+  type AdapterCapabilities,
+  type AdapterExportResult,
+  type AdapterResult,
+  type ColumnDef,
+  type GetRowsResult,
+  type GroupChildrenRequest,
+} from "@bmesh/core";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
+import type { CallbackCapabilitiesInput } from "./capabilities";
+import { createCallbackAdapter, type CallbackAdapterConfig } from "./create-callback-adapter";
 
 interface Row {
   id: string;
@@ -95,5 +105,117 @@ describe("createCallbackAdapter", () => {
     expect(aborted?.ok).toBe(false);
     if (aborted && !aborted.ok) expect(aborted.error.kind).toBe("aborted");
     expect(exportRows).toHaveBeenCalledTimes(1);
+  });
+});
+
+const empty = async (): Promise<GetRowsResult<Row>> => ok({ kind: "flat", rows: [] });
+const range = { kind: "offset", offset: 0, limit: 10 } as const;
+
+/** One of each optional member: a `Record`, so that a new member of `Adapter` is an error here. */
+const everyMember: Record<
+  Exclude<keyof Adapter<Row>, "capabilities" | "columns" | "getRows">,
+  unknown
+> = {
+  local: true,
+  sourceId: "orders",
+  getGroupChildren: empty,
+  normaliseGroupKey: (_field: string, value: unknown) => value,
+  getChildren: async () => ok([]),
+  childCount: () => 0,
+  subscribe: () => () => {},
+  over: () => ({}),
+  exportRows: async () => ok("csv"),
+  getRowIds: async () => ok([]),
+  countSelection: async () => ok(0),
+  summariseSelection: async () => ok({}),
+  matches: async () => ok(new Set()),
+};
+
+describe("createCallbackAdapter takes the whole contract", () => {
+  it("takes every optional method of Adapter, and every capability", () => {
+    expectTypeOf<keyof CallbackAdapterConfig<Row>>().toEqualTypeOf<keyof Adapter<Row>>();
+    expectTypeOf<keyof CallbackCapabilitiesInput>().toEqualTypeOf<keyof AdapterCapabilities>();
+  });
+
+  it("puts on the result what is given, and nothing else", () => {
+    const all = createCallbackAdapter<Row>({
+      columns,
+      getRows: empty,
+      ...(everyMember as Partial<CallbackAdapterConfig<Row>>),
+    });
+    for (const name of Object.keys(everyMember)) {
+      expect(all[name as keyof Adapter<Row>], name).toBeDefined();
+    }
+    const none = createCallbackAdapter<Row>({ columns, getRows: empty, sourceId: undefined });
+    expect(Object.keys(none).sort()).toEqual(["capabilities", "columns", "getRows"]);
+  });
+
+  it("calls a method of an object on that object", async () => {
+    class Source {
+      readonly columns = columns;
+      readonly ids = ["1", "2"];
+      getRows = empty;
+      async getRowIds() {
+        return ok(this.ids);
+      }
+    }
+    const adapter = createCallbackAdapter<Row>(new Source());
+    const signal = new AbortController().signal;
+    expect(await adapter.getRowIds!({ query: { range }, range, signal })).toEqual(ok(["1", "2"]));
+  });
+
+  it("passes the reason of a request", async () => {
+    const reasons: unknown[] = [];
+    const adapter = createCallbackAdapter<Row>({
+      columns,
+      getRows: async (_query, { reason }) => {
+        reasons.push(reason?.kind);
+        return empty();
+      },
+    });
+    await adapter.getRows({ range }, { reason: { kind: "initial" } });
+    expect(reasons).toEqual(["initial"]);
+  });
+
+  it("answers a job or a download of an export as it is", async () => {
+    const job: AdapterExportResult = { kind: "job", status: "queued", jobId: "7" };
+    const adapter = createCallbackAdapter<Row>({
+      columns,
+      getRows: empty,
+      exportRows: async () => ok(job),
+    });
+    expect(await adapter.exportRows!({ scope: "all-filtered", format: "xlsx" })).toEqual(ok(job));
+  });
+
+  it("reads the children of a group, and not after an abort", async () => {
+    const children = vi.fn(async (_req: GroupChildrenRequest<Row>) => empty());
+    const adapter = createCallbackAdapter<Row>({
+      columns,
+      getRows: empty,
+      getGroupChildren: children,
+    });
+    const controller = new AbortController();
+    controller.abort();
+    const result = await adapter.getGroupChildren!({
+      query: { range },
+      path: [],
+      range,
+      signal: controller.signal,
+    });
+    expect(!result.ok && result.error.kind).toBe("aborted");
+    expect(children).not.toHaveBeenCalled();
+  });
+
+  it("declares the page sizes and that an export honours a selection filter", () => {
+    const { capabilities } = createCallbackAdapter<Row>({
+      columns,
+      capabilities: { pageSize: 25, maxPageSize: 200, exportSelectionFilter: true },
+      getRows: empty,
+    });
+    expect(capabilities).toMatchObject({
+      pageSize: 25,
+      maxPageSize: 200,
+      exportSelectionFilter: true,
+    });
   });
 });

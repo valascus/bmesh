@@ -183,3 +183,57 @@ describe("createVersionPinnedAdapter", () => {
     grid.destroy();
   });
 });
+
+describe("createVersionPinnedAdapter takes the whole contract", () => {
+  const range = { kind: "offset", offset: 0, limit: 50 } as const;
+
+  it("reads the children of a group at the pinned version", async () => {
+    const { source, getRows } = makeSource();
+    const reasons: unknown[] = [];
+    const adapter = createVersionPinnedAdapter<Row, number>({
+      columns,
+      getRows: (query, ctx) => {
+        reasons.push(ctx.reason?.kind);
+        return getRows(query, ctx);
+      },
+      getGroupChildren: (request, ctx) => {
+        reasons.push(ctx.reason?.kind);
+        return getRows(request.query, ctx);
+      },
+    });
+    await adapter.getRows({ range }, { reason: { kind: "initial" } });
+    source.current = 2;
+    const children = await adapter.getGroupChildren!({
+      query: { range },
+      path: [],
+      range,
+      reason: { kind: "group-expand", pathKey: "" as never },
+    });
+    expect(source.asked).toEqual([undefined, 1]);
+    expect(reasons).toEqual(["initial", "group-expand"]);
+    expect(children.ok && children.value.kind).toBe("flat");
+
+    source.oldest = 2;
+    const refused = await adapter.getGroupChildren!({ query: { range }, path: [], range });
+    expect(!refused.ok && isStaleVersionError(refused.error)).toBe(true);
+    expect(adapter.getPinState().stale).toBe(true);
+  });
+
+  it("passes on the other members, and only those given", () => {
+    const { getRows } = makeSource();
+    const bare = createVersionPinnedAdapter({ columns, getRows });
+    expect(bare.capabilities.sorting.enabled).toBe(false);
+    expect(bare.getGroupChildren).toBeUndefined();
+    expect(bare.getRowIds).toBeUndefined();
+    const full = createVersionPinnedAdapter({
+      columns,
+      getRows,
+      sourceId: "orders",
+      getRowIds: async () => ok([]),
+      normaliseGroupKey: (_field, value) => value,
+    });
+    expect(full.sourceId).toBe("orders");
+    expect(full.getRowIds).toBeDefined();
+    expect(full.normaliseGroupKey).toBeDefined();
+  });
+});
