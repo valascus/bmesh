@@ -159,15 +159,19 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
    */
   const emptiesIn = (w: VisibleRange): readonly GroupTreeWindowBlock[] => {
     const tree = groups.tree();
-    return tree.emptyPlaces(w.firstIndex, w.lastIndex).filter(({ scope, state }) => {
+    return tree.emptyPlaces(w.firstIndex, w.lastIndex).filter(({ scope, state, rows }) => {
+      if (state === "loading" || looks >= MAX_LOOKS) return state === "loading";
       const pathKey = pathOf(scope);
-      if (state === "loading" || typeof groups.inlineChildren(pathKey) === "object") return true;
-      const isRoot = pathKey === ROOT_PATH_KEY;
-      const { end, found } = extents.get(ROOT_PATH_KEY) ?? {};
-      if (looks >= MAX_LOOKS || !(isRoot ? (end ?? found) : groups.isListed(pathKey))) return false;
-      const isCounted = !isRoot || ctx.capabilities().totalCount === "exact";
-      const count = isRoot ? total : tree.countsOf(pathKey)!.rowCount;
-      return !(isCounted && count! <= tree.rowsOf(pathKey));
+      let count: number | null | undefined;
+      if (scope !== "root") {
+        if (!groups.isListed(pathKey)) return false;
+        count = tree.countsOf(pathKey)!.rowCount;
+      } else {
+        const { end, found } = extents.get(pathKey)!;
+        if (!(end ?? found)) return false;
+        if (ctx.capabilities().totalCount === "exact") count = total;
+      }
+      return !((count ?? NaN) <= rows);
     });
   };
 
