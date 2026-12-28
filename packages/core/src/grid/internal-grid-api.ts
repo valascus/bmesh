@@ -61,13 +61,13 @@ export interface InternalGridApi<TRow>
   _parentGroupId(rowId: string): string | undefined;
   /** What `FormatContext.now()` returns. */ _now(): number;
   /**
-   * Takes over the pinned rows and the row formats of new options. No read. It publishes, and
+   * Takes over the pinned rows, the row formats and the column groups of new options. No read. It publishes, and
    * what `setLocale` and `setMessages` wrote is heard with it; with `isQuiet` only the rows hear of it.
    */
   _setShown(
     next: Pick<
       CreateGridOptions<TRow>,
-      "pinnedTop" | "pinnedBottom" | "rowClassName" | "rowClassRules" | "rowStyle"
+      "columnGroups" | "pinnedTop" | "pinnedBottom" | "rowClassName" | "rowClassRules" | "rowStyle"
     >,
     isQuiet: boolean,
   ): void;

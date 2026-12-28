@@ -4,6 +4,7 @@ import type { TotalsState } from "../totals/totals-model";
 import type { LiveState } from "../live/live-model";
 import type { BMeshMessages } from "../i18n/messages";
 import type { ColumnFiltersState } from "../filtering/column-filter-model";
+import type { ColumnGroupsModel } from "../columns/column-groups-model";
 import type { ColumnLayoutState } from "./column-layout";
 import type { RowFormatConfig } from "./conditional-format";
 import type { GridQueryState } from "./grid-state-machine";
@@ -52,6 +53,8 @@ export interface GridSnapshot<TRow> {
   totalCount?: number;
   viewport: ViewportState;
   columnLayout: ColumnLayoutState<TRow>;
+  /** The groups of columns that the shell draws a header for; present with the `columnGroups` option. */
+  columnGroups?: ColumnGroupsModel | undefined;
   /** Items that are being created above the rows (`@bmesh/editing`). */
   drafts?: DraftsState | undefined;
   highlights: ReadonlyMap<string, ReadonlySet<string>>;
