@@ -1159,7 +1159,7 @@ export const soak = async (
   const reads = new Set<NonNullable<typeof ranging>>();
   /** A new value that moves nothing, for a row that has just been told of. */
   const valueOf = (row: Item): LivePatch<Item> => {
-    const next = { ...row, v: int(1000) };
+    const next = { ...row, v: nextValue() };
     server.rows[server.rows.indexOf(row)] = next;
     return { kind: "cell-update", rowId: row.id, field: "v", value: next.v, previousValue: row.v };
   };
