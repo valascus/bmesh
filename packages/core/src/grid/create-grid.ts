@@ -77,11 +77,18 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   let capabilities: AdapterCapabilities = adapter.capabilities;
   const getRowId = options.getRowId;
   const enabled = options.enabled !== false;
-  const { rowClassName, rowClassRules, rowStyle } = options;
-  const rowFormat: RowFormatConfig<TRow> | undefined =
+  /** The row formats of the options, or nothing when there are none. */
+  const rowFormatOf = ({
+    rowClassName,
+    rowClassRules,
+    rowStyle,
+  }: Pick<CreateGridOptions<TRow>, "rowClassName" | "rowClassRules" | "rowStyle">):
+    | RowFormatConfig<TRow>
+    | undefined =>
     (rowClassName ?? rowClassRules ?? rowStyle)
       ? definedProps({ rowClassName, rowClassRules, rowStyle })
       : undefined;
+  const rowFormat = rowFormatOf(options);
   const rowHeight = options.rowHeight ?? 32;
   const prefetchRows = options.prefetchRows ?? 50;
   // Rows mounted above/below the visible rows (PF-OVERSCAN, D-7: 10). Fetching still reads
@@ -571,6 +578,11 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     copyCells: noCopyCells,
     ...noTotalsApi,
     _now: now,
+    _setShown(next) {
+      if (destroyed) return;
+      projection.setAppPinned(next.pinnedTop, next.pinnedBottom);
+      store.update((s) => ({ ...s, ...pinnedBands(), rowFormat: rowFormatOf(next) }));
+    },
     ...selection.api,
     get status() {
       return lifecycle.status;

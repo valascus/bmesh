@@ -7,7 +7,7 @@ import {
   type GridApi,
 } from "@bmesh/core";
 import { attachDensityLook } from "../rendering/look";
-import { shallowEqual } from "../store/shallow-equal";
+import { sameContent, shallowEqual } from "../store/shallow-equal";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
 import {
   CONTROLLED_OPTIONS,
@@ -32,6 +32,9 @@ import {
  *   (a changed function after start is ignored with a dev warning).
  * - **Controlled by value**: `adapter` (by identity: a change is an in-place `setAdapter`, one
  *   fetch) and `enabled` (maps to `start()`/`stop()`).
+ * - **Followed, without a read**: `locale`, `messages`, `pinnedTop`, `pinnedBottom` and the row formats,
+ *   compared by content with what the prop said last. `api.setLocale` and `api.setMessages` keep
+ *   their say until the prop changes.
  *
  * The §7.6 additions live in the internal options channel (`grid-options.ts`) until core grows
  * the matching setters:
@@ -61,6 +64,15 @@ interface GridSource<TRow> {
   readonly columns: readonly ReactColumnOverlay<TRow>[] | undefined;
 }
 
+/** Pinned rows and row formats: what `_setShown` takes over. */
+const SHOWN_OPTIONS = [
+  "pinnedTop",
+  "pinnedBottom",
+  "rowClassName",
+  "rowClassRules",
+  "rowStyle",
+] as const;
+
 /** Construction scalars that are read once per gridKey (compared by value for the dev warning). */
 const READ_ONCE_SCALARS = [
   "rowHeight",
@@ -82,6 +94,8 @@ interface GridHolder<TRow> {
   readonly getRowId: UseGridApiOptions<TRow>["getRowId"];
   /** The adapter and the overlays handed to the grid at construction. */
   readonly initial: GridSource<TRow>;
+  /** The options at construction. */
+  readonly first: UseGridApiOptions<TRow>;
   /** What the read-once options were at construction. Development only: for the warnings. */
   readonly readOnce: ReadonlyMap<string, unknown> | undefined;
 }
@@ -92,6 +106,8 @@ interface Bookkeeping {
   source: GridSource<never>;
   /** It did refuse them: it has other ones, or none. */
   isRefused: boolean;
+  /** The options whose words, pinned rows and row formats the grid last took over. */
+  props: UseGridApiOptions<never>;
   /** Bumped by every effect mount and cleanup; a deferred destroy runs only if unchanged. */
   epoch: number;
   /** The `selectionPolicy` option was applied: taking it away restores the default. */
@@ -112,6 +128,7 @@ const bookkeepingOf = <TRow>(holder: GridHolder<TRow>): Bookkeeping => {
     entry = {
       source: holder.initial as unknown as GridSource<never>,
       isRefused: false,
+      props: holder.first as unknown as UseGridApiOptions<never>,
       epoch: 0,
       hasPolicy: false,
       warned: new Set(),
@@ -181,6 +198,7 @@ const createHolder = <TRow>(options: UseGridApiOptions<TRow>): GridHolder<TRow> 
     api,
     getRowId: options.getRowId,
     initial: { adapter: options.adapter, columns: options.columns },
+    first: options,
     readOnce:
       typeof process !== "undefined" && process.env.NODE_ENV !== "production"
         ? readOnceValues(options)
@@ -215,6 +233,25 @@ const readOnceValues = <TRow>(options: UseGridApiOptions<TRow>): ReadonlyMap<str
     ...READ_ONCE_SCALARS.map((name) => [name, options[name]] as const),
     ...READ_ONCE_OPTIONS.map((name) => [name, readOnceKey(options[name])] as const),
   ]);
+
+/**
+ * Takes over the words, pinned rows and row formats of a new render where the props say something
+ * else than they did. Nothing is read, and an equal value changes and publishes nothing.
+ */
+const syncShown = <TRow>(holder: GridHolder<TRow>, options: UseGridApiOptions<TRow>): void => {
+  const { api } = holder;
+  const entry = bookkeepingOf(holder);
+  const last = entry.props as unknown as UseGridApiOptions<TRow>;
+  const isNew = (name: keyof UseGridApiOptions<TRow>): boolean =>
+    !sameContent(last[name], options[name]);
+  const isNewLocale = isNew("locale");
+  const isNewMessages = isNew("messages");
+  if (!isNewLocale && !isNewMessages && !SHOWN_OPTIONS.some(isNew)) return;
+  entry.props = options as unknown as UseGridApiOptions<never>;
+  if (isNewLocale) api.setLocale(options.locale ?? "en-US");
+  if (isNewMessages) api.setMessages(options.messages ?? {});
+  api._setShown(options);
+};
 
 /**
  * Applies the controlled §7.6 options and stores the latest-ref ones. An equal value changes and
@@ -380,6 +417,7 @@ export const useGridApi = <TRow>(options: UseGridApiOptions<TRow>): GridApi<TRow
   useLayoutEffect(() => {
     if (api.status === "destroyed") return;
     syncChannelOptions(holder, options);
+    syncShown(holder, options);
   });
 
   // Lifecycle: enabled → start/stop. Destroy is deferred so a StrictMode (or enabled-toggle)

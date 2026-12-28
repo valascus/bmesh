@@ -56,7 +56,7 @@ export interface GridSnapshot<TRow> {
   drafts?: DraftsState | undefined;
   highlights: ReadonlyMap<string, ReadonlySet<string>>;
   messages?: BMeshMessages;
-  rowFormat?: RowFormatConfig<TRow>;
+  rowFormat?: RowFormatConfig<TRow> | undefined;
   columnFilters?: ColumnFiltersState;
   pendingScrollRequest?: PendingScrollRequest;
   pendingFocusRequest?: PendingFocusRequest | undefined;

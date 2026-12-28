@@ -73,9 +73,10 @@ A cell or a row with rules asks them again when its row changes (a live patch, a
 locale or the messages change. Time alone does not ask them. A grid that shows a column with
 `usesClock: true` asks them again when the day changes, without a request.
 
-The cell rules of the `columns` option follow a new value of the option. The row options are read once, when
-the grid is made: a new function on a later render is ignored, without a warning. So let a row rule depend on
-the row and the context, not on state of your component.
+The cell rules of the `columns` option follow a new value of the option, and with `useGridApi` and `<BMesh>`
+so do `rowClassName`, `rowClassRules` and `rowStyle`, without a request. A plain object or array that says the
+same as before changes nothing. A function counts by its identity: one written inline writes the rows of the
+window again on each render of your component, so keep it outside of the component or memoise it.
 
 ## The five tones
 

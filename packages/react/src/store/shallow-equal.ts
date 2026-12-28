@@ -11,3 +11,20 @@ export const shallowEqual = <T>(a: T, b: T): boolean => {
     keys.every((key) => Object.hasOwn(b, key) && Object.is(a[key], b[key]))
   );
 };
+
+/**
+ * Whether two options say the same: plain objects and arrays by content, a few levels deep, everything else
+ * (functions, class instances, dates) by identity. An option written inline is then not a new one.
+ */
+export const sameContent = (a: unknown, b: unknown, depth = 3): boolean => {
+  if (Object.is(a, b)) return true;
+  if (depth === 0 || typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
+  const kind: unknown = Object.getPrototypeOf(a);
+  if (kind !== Object.getPrototypeOf(b) || (kind !== Object.prototype && !Array.isArray(a)))
+    return false;
+  const keys = Object.keys(a) as (keyof typeof a)[];
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => Object.hasOwn(b, key) && sameContent(a[key], b[key], depth - 1))
+  );
+};
