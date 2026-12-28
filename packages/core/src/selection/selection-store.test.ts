@@ -350,7 +350,7 @@ describe("SelectionStore", () => {
     expect(t.grid.applyState(state).ok).toBe(true);
     expect(t.grid.isRowSelected("r3")).toBe(false);
     expect(t.grid.isRowSelected("r2")).toBe(true);
-    t.grid.applyState({ ...state, selection: { kind: "explicit", rowIds: ["r7"] } });
+    t.grid.applyState({ ...state, selection: Sel.serialize(Sel.fromIds(["r7"])) });
     expect(t.selected()).toEqual(["r7"]);
   });
 

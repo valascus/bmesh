@@ -2,7 +2,6 @@ import type { Query } from "../adapter/query";
 import type { ColumnFiltersState } from "../filtering/column-filter-model";
 import type { ExpansionDefault } from "../group-tree/group-tree";
 import type { SerializedSelection } from "../selection/sel";
-import type { GridStateSelection } from "../selection/selection";
 
 /** A column width in px, or `"auto"`: measured once by the `viewState` option (master plan §7.13). */
 export type ColumnWidth = number | "auto";
@@ -27,19 +26,6 @@ interface GridStateBase<TRow> {
   selection: SerializedSelection;
 }
 
-/** A state as saved: its selection may still have the form used before the scoped model. */
-export type WithSavedSelection<TRow, TState> = Omit<TState, "selection"> & {
-  selection: GridStateSelection<TRow>;
-};
-
-export type GridStateV1<TRow> = Omit<GridStateV2<TRow>, "version" | "columnFilters"> & {
-  version: 1;
-};
-
-export type GridStateV2<TRow> = GridStateBase<TRow> & {
-  version: 2;
-};
-
 export type GridStateV3<TRow> = GridStateBase<TRow> & {
   version: 3;
   aggregations?: Query<TRow>["aggregations"];
@@ -53,19 +39,16 @@ export type GridStateV3<TRow> = GridStateBase<TRow> & {
 };
 
 export type GridState<TRow> = GridStateV3<TRow>;
-export type PersistedGridState<TRow> =
-  | WithSavedSelection<TRow, GridStateV1<TRow>>
-  | WithSavedSelection<TRow, GridStateV2<TRow>>
-  | WithSavedSelection<TRow, GridStateV3<TRow>>;
-/** The current version, with the selection still as saved (the grid restores it under its query). */
-export type SavedGridState<TRow> = WithSavedSelection<TRow, GridStateV3<TRow>>;
+/** A state as an app stored it. Only the current version is read, see {@link versionError}. */
+export type PersistedGridState<TRow> = GridStateV3<TRow>;
+export type SavedGridState<TRow> = GridStateV3<TRow>;
 
-export const migrateGridState = <TRow>(state: PersistedGridState<TRow>): SavedGridState<TRow> => {
-  if (state.version === 3) return state;
-  const { aggregations: _ignored, ...legacyState } = state as PersistedGridState<TRow> & {
-    aggregations?: unknown;
-  };
-  return { ...legacyState, version: 3 };
+/** Why a saved state cannot be read. One without a version is read as the current one. */
+export const versionError = (state: object): string | undefined => {
+  const { version = 3 } = state as { readonly version?: unknown };
+  return version === 3
+    ? undefined
+    : `A saved state of version ${String(version)} is not read: only version 3 is.`;
 };
 
 type ClearablePatch<T> = {

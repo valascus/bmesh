@@ -26,7 +26,7 @@ import { createTaskScope } from "./internal/task-scope";
 import type { GridContext, LiveController, ResetKind } from "./internal/seams";
 import type { CreateGridOptions, GridApi } from "./grid-api";
 import type { GridSnapshot } from "./grid-snapshot";
-import { migrateGridState } from "./grid-state";
+import { versionError } from "./grid-state";
 import { deepValueEquals } from "./state-codec";
 import { createGridExport } from "../export/grid-export";
 import { createFetchScheduler } from "../fetch/fetch-scheduler";
@@ -98,7 +98,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   );
   const scheduler = options.scheduler ?? createDefaultScheduler();
   const now = (): number => (options.clock ?? Date).now();
-  const initialState = options.initialState ? migrateGridState(options.initialState) : undefined;
+  const refusal = options.initialState && versionError(options.initialState);
+  if (refusal) console.warn(`[bmesh] initialState was ignored. ${refusal}`);
+  const initialState = refusal ? undefined : options.initialState;
 
   // ─── Lifecycle state (INV-2) ──────────────────────────────────────────────────
   // `destroyed`/`started` mirror the machine for the hot paths: `started` is true only while running.
@@ -256,7 +258,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     if ([openRow()?.getOpenRow(), ...cells.map((cell) => cell?.rowId)].includes(rowId)) return true;
     const edit = attachedEditSeamsOf(api);
     if (edit?.getRetainedRowIds().has(rowId)) return true;
-    if (edit?.getDraftSource()?.getRowIds().includes(rowId)) return true;
     if (childRows?.retains?.(rowId)) return true;
     return appRetained?.(rowId) === true;
   };
@@ -664,9 +665,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       fetch.refresh(mode);
       if (mode === "reset") viewport.toTop();
       return ok(undefined);
-    },
-    refetch() {
-      return api.refresh({ mode: "reset" });
     },
     retry() {
       const refused = guard("retry");

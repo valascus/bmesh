@@ -133,7 +133,6 @@ export const createServer = (options: ServerOptions = {}) => {
     capabilities: {
       ...defaultInMemoryCapabilities(pagination),
       totalCount: count,
-      liveUpdates: live,
       ...(options.computes ? { computedColumns: true } : {}),
       ...(options.maxPageSize ? { maxPageSize: options.maxPageSize } : {}),
     },

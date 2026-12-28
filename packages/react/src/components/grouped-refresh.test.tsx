@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** What a grouped view shows after a refresh moved or added rows. */
+import { Sel } from "@bmesh/core";
 import { act, cleanup, render } from "@testing-library/react";
 import { createGrid, InMemoryAdapter, type Adapter, type GridApi } from "@bmesh/core";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -55,7 +56,7 @@ const setup = async (rows: readonly Row[], detail = false, grouped = true) => {
       groupBy: grouped ? [{ field: "region" }] : [],
       expandedGroups: [],
       expandedDetail: [],
-      selection: { kind: "explicit", rowIds: [] },
+      selection: Sel.serialize(Sel.empty({}, [])),
     },
   });
   const view = render(
@@ -132,7 +133,7 @@ describe("grouped rows after a refresh", () => {
         { ...row("b", 1), name: "NEW b" },
       ]);
       await act(async () => {
-        if (how === "refetch") api.refetch();
+        if (how === "refetch") api.refresh({ mode: "reset" });
         else api.setSort([{ field: "name", direction: "asc" }]);
       });
       await settle();

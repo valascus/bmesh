@@ -1,3 +1,4 @@
+import { EMPTY_SELECTION_STATE } from "../selection/sel";
 import { describe, expect, it } from "vitest";
 import { defaultInMemoryCapabilities } from "../adapter/capabilities";
 import type { Query } from "../adapter/query";
@@ -172,13 +173,13 @@ describe("createGrid column filters", () => {
     grid.events.warning.subscribe((event) => warnings.push(event));
 
     const result = grid.applyState({
-      version: 2,
+      version: 3,
       columns: { order: ["amount", "account", "status"], widths: {}, hidden: [], pinned: {} },
       sort: undefined,
       columnFilters: { missing: { op: "eq", value: "x" } },
       expandedGroups: [],
       expandedDetail: [],
-      selection: { kind: "explicit", rowIds: [] },
+      selection: EMPTY_SELECTION_STATE,
     });
 
     expect(result.ok).toBe(false);
@@ -201,13 +202,13 @@ describe("createGrid column filters", () => {
         scheduler: createManualScheduler(),
         enabled: false,
         initialState: {
-          version: 2,
+          version: 3,
           columns: { order: ["amount", "account", "status"], widths: {}, hidden: [], pinned: {} },
           sort: undefined,
           columnFilters: { missing: { op: "eq", value: "x" } },
           expandedGroups: [],
           expandedDetail: [],
-          selection: { kind: "explicit", rowIds: [] },
+          selection: EMPTY_SELECTION_STATE,
         },
       }),
     ).toThrow('Saved state references unknown column "missing".');
@@ -272,7 +273,7 @@ describe("createGrid column filters", () => {
     });
 
     const result = grid.applyState({
-      version: 2,
+      version: 3,
       columns: {
         order: ["amount", "account", "status", "actions"],
         widths: {},
@@ -283,7 +284,7 @@ describe("createGrid column filters", () => {
       columnFilters: { actions: { op: "eq", value: "x" } },
       expandedGroups: [],
       expandedDetail: [],
-      selection: { kind: "explicit", rowIds: [] },
+      selection: EMPTY_SELECTION_STATE,
     });
 
     expect(result.ok).toBe(false);

@@ -6,8 +6,8 @@ import { DEFAULT_FINANCE_LOCALE, resolveFinanceMessage } from "./messages";
  * units, or a finite number. Nothing here does arithmetic, so no value passes through float math
  * (INV-10); `Intl.NumberFormat` formats the decimal string exactly.
  *
- * TODO(P7): replace this local formatting with the `@bmesh/core` money helpers
- * (`packages/core/src/values/money.ts`) once they exist, keeping the same output.
+ * The `formatMoney` of `@bmesh/core` does not replace this one: it writes the amount without the
+ * currency symbol, with U+2212 for a negative amount, and takes decimal text only.
  */
 export type MoneyAmount = string | number | bigint | null | undefined;
 

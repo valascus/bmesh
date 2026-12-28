@@ -1120,7 +1120,6 @@ describe("InMemoryAdapter", () => {
       expect(adapter.capabilities.sorting.nulls).toBe("last");
       expect(adapter.capabilities.search).toEqual({ fields: "any", ignoresCase: true });
       expect(adapter.capabilities.aggregations.byDimension).toBe(true);
-      expect(adapter.capabilities.aggregations.totalsDelivery).toBe("inline");
       // The legacy policy cannot keep the always-last promise, so it says so (INV-23).
       expect(itemAdapter({ nullSortPolicy: "nulls-last-asc" }).capabilities.sorting.nulls).toBe(
         "db-default",

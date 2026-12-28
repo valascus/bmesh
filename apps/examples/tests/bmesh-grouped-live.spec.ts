@@ -1,3 +1,4 @@
+import { Sel } from "@bmesh/core";
 import { expect, test } from "@playwright/test";
 
 /**
@@ -36,7 +37,7 @@ test("T-LV-123 the groups are read after the last change, in 30 grids of 30", as
           groupBy: [{ field: "region" }],
           expandedGroups: [],
           expandedDetail: [],
-          selection: { kind: "explicit", rowIds: [] },
+          selection: Sel.serialize(Sel.empty({}, [])),
         },
       });
       await wait(200 + n * 7);

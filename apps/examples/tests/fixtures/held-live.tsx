@@ -43,7 +43,6 @@ let rows: Row[] = Array.from({ length: 300 }, (_, i) => ({
 const memory = new InMemoryAdapter<Row>({ rows, columns, getRowId });
 let tell: ((patches: readonly LivePatch<Row>[]) => void) | undefined;
 const adapter = {
-  capabilities: { ...memory.capabilities, liveUpdates: true },
   columns: memory.columns,
   getRows: memory.getRows.bind(memory),
   subscribe(observer: { onPatches?: (patches: readonly LivePatch<Row>[]) => void }) {

@@ -54,7 +54,7 @@ const makeAdapter = () => {
   return createLatencyAdapter(
     createCallbackAdapter<Payment>({
       columns,
-      capabilities: { ...server.capabilities, exportFormats: [], liveUpdates: false },
+      capabilities: { ...server.capabilities, exportFormats: [] },
       getRows: (query, ctx) => server.getRows(query, ctx),
     }),
     { baseMs: 60, jitterMs: 20 },

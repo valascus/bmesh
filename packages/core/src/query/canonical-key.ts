@@ -25,11 +25,6 @@ export interface CanonicalQueryKeyOptions {
    * totals-spec change never refetches leaf blocks. `"groups"` and `"totals"` include them.
    */
   readonly for?: CanonicalKeyScope;
-  /**
-   * The adapter's `capabilities.projection`. Plain field ids enter the key only under `"visible"`
-   * (D-17); under `"all"` (or when omitted) `Query.projection` is ignored.
-   */
-  readonly projection?: "all" | "visible";
 }
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -109,11 +104,10 @@ const encodeComputedColumns = (columns: readonly ComputedColumnRequest[]): strin
     .sort(compare)
     .join(",");
 
-/** `canonicalQueryKey` for the grid, which sends no projection; `projection` is its encoded segment. */
+/** `canonicalQueryKey` for the grid. */
 export const queryKeyOf = <TRow>(
   q: Omit<Query<TRow>, "range">,
   scope: CanonicalKeyScope,
-  projection = "",
 ): AdapterResult<string> => {
   const filterKey = canonicalFilterKey(q.filter);
   if (!filterKey.ok) {
@@ -139,7 +133,6 @@ export const queryKeyOf = <TRow>(
     `g=${q.groupBy === undefined ? "" : encodeGroupBy(q.groupBy)}`,
     `p=${paramsRepr}`,
     `c=${q.computedColumns === undefined ? "" : encodeComputedColumns(q.computedColumns)}`,
-    `pr=${projection}`,
   ];
   if (scope !== "rows") {
     segments.push(`a=${q.aggregations === undefined ? "" : encodeAggregations(q.aggregations)}`);
@@ -163,21 +156,13 @@ export const queryKeyOf = <TRow>(
  * - `params`: keys sorted, values canonicalised recursively. Non-serialisable values give an
  *   `"validation"` error.
  * - `computedColumns`: sorted, including expression and data type.
- * - `projection`: only when `o.projection === "visible"`. The CALLER keeps the list "sticky":
- *   showing a column adds its id, hiding a column never removes it, so hide/show never changes
- *   the key and never fetches (D-17, INV-11).
  *
  * Returns a `"validation"` error for an invalid filter (for example an `and` without children).
  */
 export const canonicalQueryKey = <TRow>(
   q: Omit<Query<TRow>, "range">,
   o?: CanonicalQueryKeyOptions,
-): AdapterResult<string> =>
-  queryKeyOf(
-    q,
-    o?.for ?? "rows",
-    o?.projection === "visible" ? encodeFields(q.projection ?? []) : "",
-  );
+): AdapterResult<string> => queryKeyOf(q, o?.for ?? "rows");
 
 /**
  * The key of a row block: the `"groups"` key when the grid is grouped and the `"rows"` key
@@ -187,5 +172,4 @@ export const canonicalQueryKey = <TRow>(
 export const rowBlockKey = <TRow>(
   q: Omit<Query<TRow>, "range">,
   isGrouped: boolean,
-  o?: Pick<CanonicalQueryKeyOptions, "projection">,
-): AdapterResult<string> => canonicalQueryKey(q, { ...o, for: isGrouped ? "groups" : "rows" });
+): AdapterResult<string> => canonicalQueryKey(q, { for: isGrouped ? "groups" : "rows" });

@@ -1,3 +1,4 @@
+import { EMPTY_SELECTION_STATE } from "../selection/sel";
 import { describe, expect, it } from "vitest";
 import type { Adapter, GetRowsResult } from "../adapter/adapter";
 import type { DevWarning, FetchDiagnostic, LifecycleDiagnostic } from "../diagnostics/fetch-reason";
@@ -67,7 +68,7 @@ describe("P0 review fixes (lifecycle + diagnostics)", () => {
         groupBy: [{ field: "region" }],
         expandedGroups: [],
         expandedDetail: [],
-        selection: { kind: "explicit", rowIds: [] },
+        selection: EMPTY_SELECTION_STATE,
       },
     });
     await h.settle();
