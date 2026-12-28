@@ -1,11 +1,11 @@
 # bmesh: what is left to do
 
-State of 2026-12-24. This page replaces the earlier plans: it holds the open work, the rules, the limits, the gates and the test IDs that are still open. What is built is described by the code, `docs/adr`, the docs site and the changesets.
+State of 2026-12-28. This page replaces the earlier plans: it holds the open work, the rules, the limits, the gates and the test IDs that are still open. What is built is described by the code, `docs/adr`, the docs site and the changesets.
 
 ## 1. Where it stands
 
-**Since 2026-12-28 the work follows [`api-plan.md`](./api-plan.md)**: faults first, then an easier API. This page keeps the rules, the limits and
-the gates.
+**On 2026-12-28 all 15 items of [`api-plan.md`](./api-plan.md) were done**: faults first, then an easier API. After it came two-level column headers
+(ADR-0029) and the faults of 5.5 that a user can see.
 
 Nothing was published yet and nobody uses bmesh: what is built here is the first version.
 
@@ -25,13 +25,14 @@ Nothing was published yet and nobody uses bmesh: what is built here is the first
 | Editing (b): new items and paste                             | done                                           |
 | Editing: a saved row goes to its place later                 | done; what is open is in section 5.1           |
 | Editing (c): row mode for form tables                        | done (2026-12-24)                              |
+| Two-level column headers, opt-in                             | done (2026-12-28, ADR-0029)                    |
 | Release preparation                                          | packaging and CI done; the rest in section 5.4 |
 
 ## 2. How the work is done
 
 **The first rule of this grid:** it never refreshes, reads or moves anything without a reason that can be named. A design is judged by that first, then by speed.
 
-1. Commit on the work branch. Work branches may be pushed to the private repository as a backup. Pull requests, merging into main and publishing need the owner's yes.
+1. Commit on the work branch. The repository on GitHub is public, so a pushed branch is public too. Pull requests, merging into main and publishing need the owner's yes.
 2. Any single command that may run longer than 10 minutes needs the owner's yes first.
 3. When a finding would change a decision (section 8), stop and ask the owner.
 4. A deviation from this plan gets a number and a line in this file, with its reason. Never a silent one.
@@ -173,7 +174,7 @@ The council asked for it before row mode. Go through the sessions branch by bran
 
 **Done for the session of cells and the module of 5.1** (2026-12-23): 2,140 B minified and 377 B gzip less. The minified size is the one to go by: gzip swings by 100 B with the order of the names. No branch of a review went. What is left is one rule each; more has to come out of what the feature promises.
 
-**Done for `packages/core`** (2026-12-28), after the six fault fixes of that day: 7,743 B minified and 1,499 B gzip less in the typical grid (114,592 B now), 7,177 and 1,390 in core only (58,415), 7,891 and 1,355 in the product page (141,354). **It is not enough:** the build fails from 113,580, 57,842 and 140,288 B on. Core only is 3.3 KB minified smaller than before the fixes and still 0.9 KB gzip bigger: what the fixes brought is new logic, and what could go was mostly repeated. A text or a form that is there twice costs next to nothing in gzip; the same logic in two places does. A grid on a server, which no scenario showed, is `a-server`: 105,967 B before the fixes, 107,989 with them, 106,647 now.
+**Done for `packages/core`** (2026-12-28), after the six fault fixes of that day: 7,743 B minified and 1,499 B gzip less in the typical grid (114,592 B now), 7,177 and 1,390 in core only (58,415), 7,891 and 1,355 in the product page (141,354). The owner raised the limits of these three on the same day (section 4). Core only is 3.3 KB minified smaller than before the fixes and still 0.9 KB gzip bigger: what the fixes brought is new logic, and what could go was mostly repeated. A text or a form that is there twice costs next to nothing in gzip; the same logic in two places does. A grid on a server, which no scenario showed, is `a-server`: 105,967 B before the fixes, 107,989 with them, 106,647 now.
 
 The texts of errors that only a wrong set-up brings are about 450 B gzip. They cannot go behind the development check as it is: `typeof process !== "undefined"` is false in a browser that Vite serves, so a developer would lose them. The development warnings that are there have the same fault.
 
@@ -210,7 +211,7 @@ T-ED-28 (exact decimals to 10 places, dates without a time zone) exists for cell
 | #   | Item                                                                                                                                                                                                                                                                                   | Size | Needs the owner                  |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | -------------------------------- |
 | 1   | Packages are published with ranges that npm can follow, not `workspace:*`                                                                                                                                                                                                              | M    | done                             |
-| 2   | CI has not seen this state: run every workflow after the first push, and set the limits for its computer                                                                                                                                                                               | M    | the push                         |
+| 2   | CI has not seen this state: GitHub Actions is off for the repository, and no workflow has ever run. Switch it on, run every workflow, and set the limits for its computer                                                                                                              | M    | **yes**, Actions                 |
 | 3   | The whole browser suite runs in CI                                                                                                                                                                                                                                                     | M    | done                             |
 | 4   | The changeset step of CI has the history it needs                                                                                                                                                                                                                                      | S    | done                             |
 | 5   | Version number, npm scope and first publish: **waits**, the owner decides when the features work. All lists name all 12 packages now                                                                                                                                                   | S    | later                            |
@@ -251,10 +252,13 @@ The owner wants these fixed before the rest of 5.4 (2026-12-23).
 **Mended on 2026-12-28**, each with a small test of its own:
 
 - A place of the list that went on loading at rest (soak 730000030, 730000120 and 820000142, `left-loading.test.ts`). With child or detail rows: a large page landed above a window that was still blank, and the open rows in it pushed the window onto rows that nobody had asked for. A landing that changes how many rows stand under others is planned again. With groups and cursor pages, also without `deferredLive()`: a row that came above the read pages without a word was in the count of its group and on no page. Such a group ends where its last page ends now, as a flat list does. With `deferredLive()`: the first page of a query, cut short by the server, had a row in both parts. It is asked for again, as without that option.
-- Rows that stayed away after a refresh (soak 820000104, `emptied-group.test.ts`). When pushes had said of every loaded subgroup of an open group that it is empty, no row on display named their block any more, and a refresh did not read it. Such a block is looked at now when the list counts more rows than its groups on display have, also a whole block of groups between others. Limit: at most four looks between two causes. When a server keeps the entries of hundreds of empty groups and a far one has rows again, the count is right and that group shows only after more scrolls or refreshes that reach it.
+- Rows that stayed away after a refresh (soak 820000104, `emptied-group.test.ts`). When pushes had said of every loaded subgroup of an open group that it is empty, no row on display named their block any more, and a refresh did not read it. Such a block is looked at now when the list counts more rows than its groups on display have, also a whole block of groups between others. Limit: at most four looks between two causes. When a server keeps the entries of hundreds of empty groups and a far one has rows again, the count is right and that group shows only after more scrolls or refreshes that reach it. Deviation 1 from the counts of section 4 (at most 10 requests for a refresh with 30 open groups): when pushes emptied all 30 and each has a new subgroup, a refresh costs 33. Before, it cost 3 and the subgroups stayed away.
 - A `cell-update` with a new id for a ticked row that is not loaded (`new-row-id.test.ts`): the tick goes, and `events.selectionNarrowed` says so with `reason: "new-id"`. Which fields an id is made of is asked of a copy of any row that the grid has seen. Limit: a `getRowId` that reads a private field of a class cannot be asked, so the mark stays under the old id, as before.
 - A count that was "exact" and one off for a frame (soak 910081, `count-in-a-frame.test.ts`). An action in that frame got the right rows, one less than the count said.
 - "About 130 rows" with 131 loaded (soak 530054, `count-and-loaded.test.ts`).
+- What has the focus in a detail row keeps its keys, Tab reaches it, and Ctrl+C there copies no cells. A tap on a cell gives it the focus.
+- Right to left, the column menu, the filter popover and those of the toolbar stand at the right edge of their button; the confirm dialog has the direction of a grid without rows. Inside a shadow root the header goes with the cells.
+- A total of one currency has the symbol of its column.
 - One row less on screen than fits, in a deferred list without a count (soak 80000194, `deferred-live-answers.test.ts`).
 - `InMemoryAdapter` and `params`: the options, `setParams` and a swap of the adapter refuse them (item 5 of `api-plan.md`, `way-in.test.ts`). Only an app that calls `getRows` of the adapter by itself hears nothing.
 
@@ -265,7 +269,6 @@ Found on 2026-12-23, also open:
 - With more groups than one page holds, a new group above pushes the last group of a page to the next one. Until that page is read, its rows are not in the list, and the view goes by other rows. Nothing is lost.
 - A detail row that an app closes and opens again in one task (`setDetailExpansion([])` and then with its id) has the estimated height, and the next rows cover it: core drops the measured height when a detail closes, and the browser draws nothing in between that would be measured.
 - A composition (IME) in a cell can still break in one rare case: a live change sends its row, while it is out of sight, to the other side of the window, and the user then scrolls there step by step.
-- A plain element that has the focus in a detail row loses Enter, Space, Home and the arrows to the grid. `data-bmesh-interactive` on it avoids that. No test yet.
 
 Found while the docs were written, **fixed** on 2026-12-23, with what two reviews found in the fixes: a bulk action with `requiresConfirm` asks; a `date` column shows text; `useUrlState` says the whole of what it writes, for the page of the grid only; no adapter leaves out a part of a query, and errors, timeouts and timers are told apart and ended; the i18next bridge translates the finance texts and keeps those of the app; the context menu follows `contextMenuSelection`; a state opens its groups together with another grouping.
 
@@ -277,10 +280,6 @@ The same day: a flat list shifted by one row when a colleague inserted a row abo
 
 Found on 2026-12-28 while the plan of [`api-plan.md`](./api-plan.md) was built, open and small:
 
-- Right to left, the column menu, the filter popover and the popovers of the toolbar set no `dir` on what places them,
-  so they may stand at the other edge of their button. The export menu and the confirm dialog do it.
-- The confirm dialog does not get the direction of a grid that draws no row.
-- Totals leave out the currency symbol that the cells show, and an app's own `aggregations` on a totals column show the raw text.
 - Column groups: when two parts of a group join while the header of the second has the focus, the focus goes to the first cell of the body.
 - In a shadow root the arrow keys move the focus nowhere, with groups and without: `document.activeElement` is the host, so the grid takes itself for not focused. Behind it, `closest("[dir]")` of the keys does not see a `dir` outside of the root.
 
@@ -292,22 +291,18 @@ The tests that failed now and then on a busy computer wait for their result now;
 
 ## 6. Open test IDs
 
-| ID                          | State                                                    |
-| --------------------------- | -------------------------------------------------------- |
-| T-ED-20 to T-ED-27          | done, with the row case of T-ED-28                       |
-| T-ED-31, -33, -35, -36, -37 | on the branch of 5.1; -35 has the open seeds             |
-| T-SL-24, -25, -33           | the contract of a bulk action, 5.4 item 11               |
-| T-PF-01, -03, -04, -05      | only check that another file names the metric            |
-| T-CP-10                     | tests the long press; the double tap to edit has no test |
+| ID                          | State                                                                    |
+| --------------------------- | ------------------------------------------------------------------------ |
+| T-ED-20 to T-ED-27          | done, with the row case of T-ED-28                                       |
+| T-ED-31, -33, -35, -36, -37 | done; -35 has the open seeds of 5.1                                      |
+| T-SL-24, -25, -33           | the result of a bulk action: left out until an app needs it (section 11) |
+| T-PF-01, -03, -04, -05      | only check that another file names the metric                            |
 
 ## 7. Can wait
 
-- Select-all during a search that the server runs takes the loaded rows only. `search` and `params` of a selection scope are reserved, and refused with a reason.
-- The minus sign in the Close summary is a hyphen; core has `formatMoney` for it now. The progress cells of the finance package have a catalogue of their own (two TODOs in `progress/`).
-- The check of the churn warning (TODO in `fetch-determinism.test.tsx`).
-- The words of the filter button, and the line at columns pinned to the end, differ from the design.
-- 134 changesets make a poor changelog: write a summary at its top.
-- `Query.projection` is in the contract and never sent.
+- Select-all during a search that the server runs takes the loaded rows only, and says so. `search` and `params` of a selection scope are refused with a reason.
+- The line at columns pinned to the end differs from the design.
+- 266 changesets make a poor changelog: write a summary at its top.
 - Hidden grids of the Items page still cost 1 to 1.6 ms.
 
 ## 8. Decisions that hold
