@@ -288,7 +288,6 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     landing: Set<Flight>,
   ): void => {
     const tree = groups.tree();
-    const wantsRows = isLeafScope(scope);
     const range = rangeOf(scope, run);
     const direct = scope === ROOT_PATH_KEY || ctx.adapter().getGroupChildren !== undefined;
     const group = groups.group(scope);
@@ -310,19 +309,12 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
       reason,
       planReason,
       landing,
-      wants: wantsRows ? "flat" : "grouped",
       query: (flight) => ({ ...scoped.value, range: rangeOf(scope, flight) }),
       options: {
         groupPath: direct && scope !== ROOT_PATH_KEY ? group!.path : undefined,
         blockSize: tree.blockSize,
         expectedCount: fromParent(scope),
-      },
-      problem(answer) {
-        if (answer.kind !== "grouped") return undefined;
-        const field = tree.getGroupBy()[pathKeyDepth(scope)];
-        return answer.groups.some((group) => group.field !== field)
-          ? `Adapter returned other groups than of "${field}".`
-          : undefined;
+        fields: tree.getGroupBy().slice(pathKeyDepth(scope)),
       },
       apply,
       fail,

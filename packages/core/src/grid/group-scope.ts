@@ -1,7 +1,7 @@
 import { invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { FilterExpr, GroupClause, Query, Range } from "../adapter/query";
 import type { GroupRow, GroupScopePart } from "../grouping/group-rows";
-import { filterMisfit, partMisfit } from "../query/check-query";
+import { partMisfit } from "../query/check-query";
 import type { GridContext, QueryController } from "./internal/seams";
 
 type PathContext<TRow> = Pick<GridContext<TRow>, "adapter" | "capabilities" | "schema">;
@@ -18,14 +18,18 @@ export const pathMisfit = <TRow>(
   const { local } = ctx.adapter();
   const target = { columns: ctx.schema(), capabilities, ...(local && { local }) };
   for (const { field, key } of path as GroupRow<TRow>["path"]) {
-    const isObject = !!key && typeof key === "object" && !(key instanceof Date);
-    if (capabilities.grouping.pathIsFilter === false || isObject || typeof key === "symbol") {
+    if (
+      capabilities.grouping.pathIsFilter === false ||
+      (key && typeof key === "object" && !(key instanceof Date)) ||
+      typeof key === "symbol" ||
+      (key === undefined && !local)
+    ) {
       return `No filter finds the group of "${field}".`;
     }
-    // What an adapter in memory gets does not have to be written down.
-    const misfit = (local ? partMisfit : filterMisfit)(
+    const misfit = partMisfit(
       { kind: "predicate", predicate: { field, op: "eq", value: key } },
       target,
+      true, // also for a server: a column may say that it has no "eq"
     );
     if (misfit) return misfit.message;
   }

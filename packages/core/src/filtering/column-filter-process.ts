@@ -52,20 +52,12 @@ export const processColumnFilters = <TRow>({
 
   for (const [columnId, model] of Object.entries(columnFilters ?? {})) {
     const column = byId.get(columnId);
-    if (!column) {
+    // Also one that is no part of a query, such as a column of buttons.
+    if (column?.kind !== "schema" || !isFieldBackedColumn(column.column)) {
       drop(
         "missing-column",
         columnId,
         `Column filter for missing column "${columnId}" was dropped.`,
-      );
-      continue;
-    }
-
-    if (column.kind === "view-only" || !isFieldBackedColumn(column.column)) {
-      drop(
-        "unsupported",
-        columnId,
-        `Column filter for non-queryable column "${columnId}" was dropped.`,
       );
       continue;
     }

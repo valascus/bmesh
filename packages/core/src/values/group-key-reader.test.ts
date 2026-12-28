@@ -40,7 +40,10 @@ const valueOf = (pick: (below: number) => number, type: string): unknown => {
       new Date(at),
       at,
       "2026-02-31",
-    ][pick(9)];
+      new Date(8.64e15),
+      Date.UTC(12026, pick(3)),
+      new Date(-8.64e15),
+    ][pick(12)];
   }
   const whole = ["1", "10", "12345678901234567", "0", "-1", "900719925474099"][pick(6)]!;
   const text = `${whole}${["", ".0", ".00", ".5", ".50", ".05"][pick(6)]!}`;
@@ -65,15 +68,18 @@ describe("groupKeyReader", () => {
       const keyOf = groupKeyReader({ type, timeZone });
       const values = Array.from({ length: 14 }, () => valueOf(pick, type));
       const keys = values.map(keyOf);
+      // A year without four digits has a `Date` as its key.
+      const same = (a: unknown, b: unknown): boolean =>
+        a instanceof Date ? b instanceof Date && +a === +b : Object.is(a, b);
       for (const [i, key] of keys.entries()) {
         const say = `seed ${seed}, ${type} in ${timeZone}: ${String(values[i])} is ${String(key)}`;
-        expect(Object.is(keyOf(key), key), `${say}, and its key another one`).toBe(true);
+        expect(same(keyOf(key), key), `${say}, and its key another one`).toBe(true);
         const finds = rowTest<Row>(
           { kind: "predicate", predicate: { field: "v", op: "eq", value: key } },
           { columns },
         );
         for (const [j, value] of values.entries()) {
-          const isSame = Object.is(keys[j], key);
+          const isSame = same(keys[j], key);
           if (isSame && i !== j) equal += 1;
           expect(finds({ v: value }), `${say}; ${String(value)} is ${String(keys[j])}`).toBe(
             isSame,

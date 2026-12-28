@@ -25,6 +25,8 @@ import type { QueryMisfit } from "./check-query";
 export interface ComputedColumnDef extends ComputedColumnRequest {
   /** Default: the header of the adapter's column with this id, or else the id. */
   readonly header?: string;
+  /** Whether rows can be grouped by it. An amount and a `custom` column need `true`. */
+  readonly groupable?: boolean;
 }
 
 export type QueryParams = Readonly<Record<string, JsonValue>>;
@@ -139,7 +141,8 @@ export interface QuerySurface<TRow> {
   /**
    * Adds the slots, search, params and computed columns to a view query. `base` is the committed one:
    * what does not change it leaves its computed columns alone. What `target` cannot have is left out and
-   * goes to `misfits`; an error only for computed columns that it cannot have.
+   * goes to `misfits`; an error for what only the app may take away: params, a slot that is not the user's,
+   * computed columns.
    */
   resolve(
     query: ViewQuery<TRow>,
@@ -164,7 +167,7 @@ export interface QuerySurfaceHost<TRow> {
   readonly options: { readonly filterDebounceMs?: number };
   readonly query: Pick<
     QueryController<TRow>,
-    "change" | "committed" | "desired" | "flush" | "columnFilters"
+    "change" | "committed" | "desired" | "flush" | "programmaticFilter" | "columnFilters"
   > & {
     state(): {
       readonly surface: SurfaceState<TRow> | undefined;

@@ -219,7 +219,6 @@ describe("What a grouped view asks on its own", () => {
         scope: "root",
         run: { first: 5, count: 1, priority: "visible" },
         reason: { kind: "window", direction: "down" },
-        wants: "grouped",
         query: () => ({ range: { kind: "offset", offset: 50, limit: 10 } }),
         apply: () => {},
         landed: ask,

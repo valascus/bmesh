@@ -44,10 +44,10 @@ export type GroupRenderRow<TRow> = {
   group: GroupRow<TRow>;
   expanded: boolean;
   /**
-   * `false`: it stays closed, because nothing can bring its rows. The adapter has no children of its own for
-   * it, and no filter can say the group. `toggleGroup` returns an error that says why.
+   * Why it stays closed: nothing can bring its rows. The adapter has no children of its own for it, and no
+   * filter can say the group. `toggleGroup` returns this as an error.
    */
-  canExpand?: false;
+  whyClosed?: string;
   /** 1-based position among the sibling groups (treegrid `aria-posinset`). */
   posInSet?: number;
   /** Number of sibling groups, once the adapter reported it (treegrid `aria-setsize`). */

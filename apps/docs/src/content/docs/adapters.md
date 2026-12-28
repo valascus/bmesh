@@ -51,22 +51,28 @@ The grid checks its query before it sends anything: against the columns, against
 capabilities. Nothing is guessed from what your function does, so an adapter that sorts, filters, groups or sums has to
 say so.
 
-| What does not fit                                                                                                               | What happens                                                                                                                                                               |
-| ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A setter: `setSort`, `setFilter`, `setColumnFilter`, `setGroupBy`, `setAggregations`, `setFilterSlot`, `setSearch`, `setParams` | It returns a `validation` error whose message names the capability to declare, or the field. The grid stays as it is, and nothing is requested.                            |
-| A state: `initialState`, `applyState`, an entry of the URL                                                                      | Each clause that does not fit is left out, and `events.warning` names it; the rest is asked for. `applyState(state, { onUnknownRef: "error" })` refuses the state instead. |
-| A saved view                                                                                                                    | The same, in `dropped` of the result. See [View state](../view-state/).                                                                                                    |
-| The query of a grid that gets another adapter (`setAdapter`)                                                                    | As for a state. See [Lifecycle](../lifecycle/).                                                                                                                            |
+| What does not fit                                                                                                               | What happens                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A setter: `setSort`, `setFilter`, `setColumnFilter`, `setGroupBy`, `setAggregations`, `setFilterSlot`, `setSearch`, `setParams` | It returns a `validation` error whose message names the capability to declare, or the field. The grid stays as it is, and nothing is requested.                                                                |
+| A state: `initialState`, `applyState`, an entry of the URL                                                                      | Each clause that does not fit is left out, and `events.warning` names it; the rest is asked for. `applyState(state, { onUnknownRef: "error" })` refuses the state instead.                                     |
+| A saved view                                                                                                                    | The same, in `dropped` of the result. See [View state](../view-state/).                                                                                                                                        |
+| The query of a grid that gets another adapter (`setAdapter`)                                                                    | As for a state, but for what the app restricts: `params`, and every slot except `user` and `quick:*`. When one of those does not fit, the swap is refused and nothing changes. See [Lifecycle](../lifecycle/). |
 
-The filter of `setFilter` is one clause, and so is each slot: half a filter would say something else. While nobody
+The filter of `setFilter` is one clause, and so is each slot: half a filter would say something else. It is the filter of
+the user: a state or a swap may drop it. **What the app restricts, such as the rows of one tenant, belongs in the slot
+`scope`** ([Filter slots](../query-surface/#filter-slots)), which is never dropped, and on the server. While nobody
 listens to `events.warning`, a clause that is left out is said on the console. The menus and the toolbar offer the same:
 no sort, no operator, no group and no search box that the grid would refuse.
 
 - An adapter that sorts by one column declares `sorting: { enabled: true, multi: false }`. `setSort` refuses a second one;
   a state keeps its first.
+- A filter names a column: by its `field`, its `id` or its `serverKey`. To filter a server by a field that no column
+  shows, declare a column for it with `hidden: true`. `setFilter` may ask a server for every operator in
+  `filtering.operators`; a slot, a column filter and rows in memory also go by the type of the column and its
+  `filterOperators`.
 - `params` need an adapter that sends them. One that answers from the rows in memory (`InMemoryAdapter`) cannot use them.
 - Rows can be grouped by every column with a `field`, but for amounts (`currency`) and `custom` columns: those need
-  `groupable: true`. `isGroupable(column)` says what holds.
+  `groupable: true`, also in a `ComputedColumnDef`. `isGroupable(column)` says what holds.
 
 ## REST
 
@@ -229,6 +235,13 @@ import { err, gridError } from "@bmesh/core";
 const refused = err(gridError("forbidden", "You may not read these rows."));
 ```
 
+Each row needs an id of its own: a text that is not empty, and once in the list. For ids that are numbers, give the text:
+`getRowId: (row) => String(row.id)`. `setData(rows)` of `InMemoryAdapter`
+refuses other rows with a throw (an `Error` with the `kind` and `message` of a `GridError`) before anything changes, so
+the rows of before stay. An adapter that is made with such rows does not throw, because that often happens while a page
+renders: the grid shows the error until `setData` brings good rows. What the grid says about the answers of a server is in
+[Answers that are none](../refresh-and-errors/#answers-that-are-none).
+
 `InMemoryAdapter` takes `InMemoryAdapterOptions`: `rows`, `columns`, `getRowId`, and optionally
 `capabilities`, `pagination`, `nullSortPolicy`, `pinnedTop`, `pinnedBottom`, `groupChildren` and
 `computedColumns`.
@@ -284,7 +297,8 @@ ones. An adapter answers those requests in one of two ways.
   as `groupBy` (empty for the rows of a group). Every adapter that declares `eq` works this way.
 - **`getGroupChildren(req)`** (optional). It receives a `GroupChildrenRequest`: the grid's full
   `query`, the group's `path`, a `range` among its direct children, `signal` and `reason`. The range is of
-  the pagination that you declare: with cursor pages type it `GroupChildrenRequest<Row, CursorRange>`. Return a
+  the pagination that you declare: with cursor pages it is a cursor, and an implementation that reads `range.offset`
+  finds none. Type it `GroupChildrenRequest<Row, CursorRange>` then, or leave the method out. Return a
   `grouped` response with `groupCount` above the last level, and a `flat` one with `totalCount` for
   rows. `InMemoryAdapter` implements it; the REST and DevExtreme adapters do
   not. A wrapper that only forwards `getRows` still works, through the filter form.
@@ -311,13 +325,18 @@ they came. `GroupRow.key` is what the user sees, and may be another text.
 `1.00` of an amount as one group, and a date by the day and the hour that the cell shows. The label is the value of
 the first row in the group, and the groups stand in the order of their labels.
 
-Not every group can be said that way: the key is an object, `eq` is not an operator of the column or of the adapter
+An adapter that wraps another one forwards `normaliseGroupKey` too. Without it the grid cannot tell that a row with
+`1.00` is in the group with the key `1`: a row that was ticked before keeps its own tick when that group is ticked and
+unticked, and the count says "about" meanwhile. An adapter whose key reads more than the field of the group sends, when
+only such a field changed, a `cell-update` of the group's field as the last patch.
+
+Not every group can be said that way: the key is an object, a symbol or `undefined`, `eq` is not an operator of the column or of the adapter
 (`capabilities.filtering`), or you declare `grouping: { enabled: true, pathIsFilter: false }`. Then nothing is sent:
 
 - the group cannot be ticked. `toggleGroupSelection` and `setSelection` return an error, a saved selection of it is
   left out and `events.selectionNarrowed` says so, and `canSelectGroups(api, path)` tells before;
 - it opens only when you bring its rows yourself, inline or by `getGroupChildren`. Else `toggleGroup` returns an
-  error, and the row has `canExpand: false`.
+  error, and the row has the reason in `whyClosed`.
 
 `groupContract` of `@bmesh/core/testing` checks this with your own rows, in a test file:
 

@@ -10,7 +10,6 @@ import type { ColumnDef } from "../columns/column-def";
 import { blockExport } from "../export/block-export";
 import { createGrid } from "../grid/create-grid";
 import type { GridApi } from "../grid/grid-api";
-import { encodePathKey, pathKeyOf } from "../group-tree/path-key";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import type { PatchObserver } from "../live/patch";
 import { toggleGroupSelection } from "../selection/group-selection";
@@ -212,6 +211,12 @@ const cases: readonly Case[] = [
     groups: [[0, 1], [2, 3], [4]],
   },
   {
+    name: "years that a filter cannot write, up to the last date that there is",
+    column: { type: "date" },
+    values: [new Date(8.64e15), 8.64e15, Date.UTC(12026, 0, 1), new Date(-8.64e15), "2026-01-01"],
+    groups: [[0, 1], [2], [3], [4]],
+  },
+  {
     name: "text that is no date, null and nothing",
     column: { type: "date" },
     values: ["not a date", "2026-01-01", null, undefined, "not a date"],
@@ -402,6 +407,22 @@ describe("T-GK-03 a change of another field that the key reads", () => {
     });
   }
 
+  it("also when the field of the group changes together with it: a ticked row goes along", async () => {
+    const { grid, memory } = await mount(rows, columns, ["s"]);
+    grid.selectRows(["c"]);
+    await settle();
+    memory.setData(rows.map((row) => (row.id === "c" ? { ...row, s: "z", other: "x" } : row)));
+    await settle();
+    const x = groupsOf(grid).find(({ group }) => group.rowCount === 2)!;
+    expect(toggleGroupSelection(grid, x.rowId, "all").ok).toBe(true);
+    await settle();
+    expect(await selected(grid)).toEqual(only(["a", "c"]));
+    expect(toggleGroupSelection(grid, x.rowId, "none").ok).toBe(true);
+    await settle();
+    expect(grid.getSelectionCount().value).toBe(0);
+    grid.destroy();
+  });
+
   it("a field that no key reads asks for nothing", async () => {
     const { grid, memory, queries, native } = await mount(rows, columns, ["s"]);
     grid.expandAllGroups();
@@ -482,10 +503,11 @@ describe("T-GK-04 a group that equality cannot say", () => {
 
   it("the row says so", async () => {
     const { grid } = await mount(rows, contains, ["v"], { remote: true });
-    expect(groupsOf(grid).map((row) => row.canExpand)).toEqual([false, false]);
+    const why = 'Column "v" has no operator "eq".';
+    expect(groupsOf(grid).map((row) => row.whyClosed)).toEqual([why, why]);
     grid.destroy();
     const open = await mount(rows, contains, ["v"]);
-    expect(groupsOf(open.grid).map((row) => row.canExpand)).toEqual([undefined, undefined]);
+    expect(groupsOf(open.grid).map((row) => row.whyClosed)).toEqual([undefined, undefined]);
     open.grid.destroy();
   });
 
@@ -558,104 +580,33 @@ describe("T-GK-04 a group that equality cannot say", () => {
   });
 });
 
-describe("T-GK-05 what was saved before 2026-12-28", () => {
-  const columns = [
-    idColumn,
-    { id: "d", field: "d", type: "date", timeZone: "Europe/Lisbon" },
-    { id: "n", field: "n", type: "currency", groupable: true },
-    { id: "s", field: "s", type: "string", filterValue: (row: Row) => String(row.s).toLowerCase() },
-  ] as unknown as ColumnDef<Row>[];
-  const moment = "2026-03-05T10:00:00.000Z";
-  const rows: Row[] = [
-    { id: "a", d: "2026-03-05", n: "1.00", s: "A|b" },
-    { id: "b", d: at(moment), n: 1n, s: "a|B" },
-    { id: "c", d: "2026-03-06", n: "2.50", s: "C" },
-  ];
-  const ids: readonly [string, string, readonly string[]][] = [
-    ["d", 'group:d:string:"2026-03-05"', ["a"]],
-    ["d", `group:d:date:${moment}`, ["b"]],
-    ["n", 'group:n:string:"1.00"', ["a", "b"]],
-    ["n", "group:n:bigint:1", ["a", "b"]],
-    ["s", 'group:s:string:"a|B"', ["a", "b"]],
-  ];
-
-  for (const [field, id, want] of ids) {
-    it(`an open group ${id} is open, from the state, a call and a click`, async () => {
-      const groupBy = [{ field }] as never;
-      const first = await mount(rows, columns, [], {
-        grid: { initialState: { groupBy, expandedGroups: [id] } as never },
-      });
-      expect(shownIds(first.grid)).toEqual(want);
-      const now = groupsOf(first.grid).find(({ expanded }) => expanded)!.rowId;
-      expect(first.grid.getState().expandedGroups).toEqual([now]);
-      // The id of before closes it as well, and the one of now opens it.
-      expect(first.grid.toggleGroup(id).ok).toBe(true);
-      await settle();
-      expect(shownIds(first.grid)).toEqual([]);
-      expect(first.grid.getState().expandedGroups).toEqual([]);
-      first.grid.setGroupExpansion([id]);
-      await settle();
-      expect(shownIds(first.grid)).toEqual(want);
-      first.grid.destroy();
+describe("T-GK-05 a state that is saved now is restored exactly", () => {
+  for (const { name, column, values, more = [] } of cases) {
+    it(name, async () => {
+      const rows = values.map((v, i): Row => ({ id: `r${i}`, v, ...more[i] }));
+      const columns = [idColumn, { id: "v", field: "v", ...column } as unknown as ColumnDef<Row>];
+      const count = groupsOf((await mount(rows, columns, ["v"])).grid).length;
+      for (let i = 0; i < count; i += 1) {
+        const first = await mount(rows, columns, ["v"], { sourceId: "one" });
+        const { rowId } = groupsOf(first.grid)[i]!;
+        first.grid.toggleGroup(rowId);
+        expect(toggleGroupSelection(first.grid, rowId).ok).toBe(true);
+        await settle();
+        const before = await selected(first.grid);
+        const saved = JSON.parse(JSON.stringify(first.grid.getState())) as never;
+        const shown = shownIds(first.grid);
+        first.grid.destroy();
+        const next = await mount(rows, columns, [], {
+          sourceId: "one",
+          grid: { initialState: saved },
+        });
+        expect(shownIds(next.grid)).toEqual(shown);
+        expect(await selected(next.grid)).toEqual(before);
+        expect(before.acts).toEqual(shown);
+        next.grid.destroy();
+      }
     });
   }
-
-  it("an id waits for rows that come later, also below another group", async () => {
-    const id = 'group:s:string:"A|b"|n:string:"1.00"';
-    const { grid, memory } = await mount([], columns, [], {
-      grid: {
-        initialState: {
-          groupBy: [{ field: "s" }, { field: "n" }],
-          expandedGroups: ['group:s:string:"A|b"', id],
-        } as never,
-      },
-    });
-    memory.setData(rows);
-    await settle();
-    expect(shownIds(grid)).toEqual(["a", "b"]);
-    grid.destroy();
-  });
-
-  it("an id that is of no group in memory stays as it is", () => {
-    const memory = new InMemoryAdapter<Row>({ rows, columns, getRowId: (row) => row.id });
-    for (const id of [
-      "own-id",
-      "group:",
-      'group:gone:string:"x"',
-      "group:d:symbol:x#1",
-      "group:d:string:{",
-      'group:s:string:"nobody"',
-    ]) {
-      expect(memory.readGroupId(id)).toBe(id);
-    }
-  });
-
-  it("a ticked group is ticked, and acts on the rows that it counts", async () => {
-    for (const [field, value, want] of [
-      ["d", "2026-03-05", ["a"]],
-      ["d", at(moment), ["b"]],
-      ["n", "1.00", ["a", "b"]],
-      ["n", 1n, ["a", "b"]],
-    ] as const) {
-      const { grid } = await mount(rows, columns, [field], { sourceId: "one" });
-      const path = encodePathKey([{ field, value }]);
-      const rule = { path, mode: "all", count: want.length, dataVersion: 1 };
-      const selection = {
-        ...grid.getState().selection,
-        version: 1,
-        scope: {},
-        source: "one",
-        rules: [rule],
-      };
-      expect(grid.applyState({ selection } as never, { partial: true }).ok).toBe(true);
-      await settle();
-      expect(await selected(grid)).toEqual(only(want));
-      const { rules } = grid.getSelection();
-      const ticked = groupsOf(grid).filter(({ group }) => rules.has(pathKeyOf(group)));
-      expect(ticked.map(({ group }) => group.rowCount)).toEqual([want.length]);
-      grid.destroy();
-    }
-  });
 });
 
 describe("T-GK-06 the keys of a server", () => {

@@ -151,7 +151,7 @@ export interface CreateGroupTreeOptions<TRow> {
   /** Initial expansion; default `{ defaults: ["collapsed"], exceptions: ∅ }`. */
   readonly expansion?: ExpansionState;
   /** Groups that stay closed whatever the expansion says: nothing can bring their children. */
-  readonly locked?: ReadonlySet<PathKey>;
+  readonly locked?: Pick<ReadonlyMap<PathKey, string>, "has">;
 }
 
 /** The pure group tree (master plan §7.2). */

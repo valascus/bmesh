@@ -79,13 +79,11 @@ export interface Adapter<TRow> extends RowIdResolverCapability<TRow> {
   /**
    * The group key of a row, when it differs from the value of the field (master plan §8.4.4b, R-APP-30):
    * what the path of its group has. The grid finds the group of a selected row with it. `row` is the whole
-   * row, for a key that reads other fields too: the grid compares the keys before and after a live change
-   * of a row that it knows, and reads the groups again when they differ. For a row that it does not know
-   * the adapter sends a `row-update` with both versions, or `onInvalidate`. Without a row, `value` is a key.
+   * row, for a key that reads other fields too. When only such a field changes, send a `cell-update` of the
+   * group's own field as the last patch, also with the same value: the grid cannot know what a key reads.
+   * Without a row, `value` is a key. An adapter around another one forwards this too.
    */
   normaliseGroupKey?(field: string, value: unknown, row?: TRow): unknown;
-  /** @internal The id that the group of a saved id has now: `InMemoryAdapter` wrote other ones before. */
-  readGroupId?(id: string): string;
   /**
    * Names the data behind this adapter: the same after a reload, another for another dataset, tenant
    * or entity. A saved select-all (or whole groups) is restored only over the same source. Without it

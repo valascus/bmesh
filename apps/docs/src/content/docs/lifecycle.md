@@ -36,10 +36,11 @@ api.destroy(); // any -> destroyed, idempotent
 
 `setAdapter(adapter)` aborts in-flight requests, clears the cache and the selection, keeps column
 and view state and expansion, scrolls to the top and issues one fetch when running. A sort, filter, group, sum,
-slot, search or `params` that the new adapter cannot have is left out of that one request, and `events.warning` names it;
-`sortChange`, `groupByChange` and `aggregationsChange` tell of what is gone, with the `source` `"state"`. Columns of the
-grid that do not fit the new schema, or computed columns that the adapter cannot have, return a `validation` error, and
-the grid stays as it was. Do not create the adapter during render: the `adapter-churn`
+search, or slot of the user (`user`, `quick:*`) that the new adapter cannot have is left out of that one request, and
+`events.warning` names it; `sortChange`, `groupByChange` and `aggregationsChange` tell of what is gone, with the `source`
+`"state"`. `params` and the other slots, such as `scope`, are restrictions of the app: when the new adapter cannot have
+one, `setAdapter` returns a `validation` error and the grid stays as it was. So it does for columns that do not fit the new
+schema and for computed columns that the adapter cannot have. Do not create the adapter during render: the `adapter-churn`
 dev warning (see [Diagnostics](/bmesh/diagnostics/)) fires on repeated swaps.
 
 ## Options of a grid

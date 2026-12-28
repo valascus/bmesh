@@ -166,11 +166,7 @@ export const createApplyState = <TRow>(
         ? undefined
         : selection.read(effectiveState.selection);
     if (saved && !saved.ok) return saved;
-    const {
-      sort: previousSort,
-      groupBy: previousGroupBy,
-      aggregations: previousAggregations,
-    } = query.desired();
+    const before = query.desired();
     const previousExpandedDetail = projection.expandedDetail();
     const previousColumns = columns.columnsState();
     columns.setColumnsState(effectiveState.columns);
@@ -179,13 +175,12 @@ export const createApplyState = <TRow>(
     const previousExpansion = groupTree.assign({
       // Open groups of before belong to the levels of before.
       expandedGroups:
-        says("expandedGroups") || groupClausesEqual(previousGroupBy, query.committed().groupBy)
+        says("expandedGroups") || groupClausesEqual(before.groupBy, query.committed().groupBy)
           ? effectiveState.expandedGroups
           : [],
       ...expansionModeOf(effectiveState.expansionDefaults, effectiveState.collapsedGroups),
     });
     projection.assignExpandedDetail(effectiveState.expandedDetail);
-    query.clearInitialWarnings();
     const stateChangesViewQuery = commit.prevKey !== commit.nextKey;
     if (stateChangesViewQuery) {
       ctx.diagnostics.bumpEpoch();
@@ -208,9 +203,7 @@ export const createApplyState = <TRow>(
     query.sayDropped(dropped);
     if (stateChangesViewQuery) deps.fetch.demand();
     columns.emitChange(previousColumns, "api");
-    query.said.sort(previousSort, "state");
-    query.said.groupBy(previousGroupBy, "state");
-    query.said.aggregations(previousAggregations, "state");
+    query.said(before, "state");
     if (groupTree.emitIfChanged(previousExpansion, "state") && !stateChangesViewQuery) {
       groupTree.changed();
     }

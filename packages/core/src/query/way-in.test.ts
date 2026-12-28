@@ -212,7 +212,7 @@ const cases: readonly Case[] = [
     state: { groupBy: [{ field: "amount" }] },
     set: (grid) => grid.setGroupBy([{ field: "amount" }]),
     dropped: ["groupBy:amount"],
-    names: "groupable",
+    names: "groupable: true",
   },
   {
     what: "a sum that the adapter does not declare",
@@ -383,7 +383,7 @@ describe("INV-5 slots, search and params", () => {
     expect(next.queries.map(({ filter }) => filter)).toEqual([undefined]);
   });
 
-  it("params that nobody reads are refused, and lost by name at a swap", async () => {
+  it("params that nobody reads are refused, by the setter and at a swap", async () => {
     const memory = new InMemoryAdapter<Row>({ rows, columns, getRowId });
     const asked = vi.spyOn(memory, "getRows");
     const { grid } = await open(memory);
@@ -395,12 +395,50 @@ describe("INV-5 slots, search and params", () => {
     await settle();
     expect(asked).toHaveBeenCalledTimes(1);
 
+    // The app says with them which rows there are: a swap to where nobody reads them is refused.
     const other = await open(serverWith().adapter);
     expect(other.grid.setParams({ archived: true }).ok).toBe(true);
-    expect(other.grid.setAdapter(new InMemoryAdapter({ rows, columns, getRowId })).ok).toBe(true);
+    const swapped = other.grid.setAdapter(new InMemoryAdapter({ rows, columns, getRowId }));
+    expect(swapped).toMatchObject({ ok: false, error: { kind: "validation" } });
+    expect(swapped.ok ? "" : swapped.error.message).toContain("archived");
+    expect(other.said()).toEqual([]);
+    expect(other.grid.getParams()).toEqual({ archived: true });
+  });
+
+  it("a refused swap leaves alone what waits for a debounce", async () => {
+    const first = serverWith();
+    const { grid } = await open(first.adapter, { filterDebounceMs: 60 });
+    grid.setFilterSlot("scope", is("city", "Rome"));
     await settle();
-    expect(other.said()).toEqual(["params:archived"]);
-    expect(other.grid.getParams()).toBeUndefined();
+    const asked = first.queries.length;
+    grid.setColumnFilter("name", { op: "eq", value: "a" }, { debounce: true });
+    expect(grid.setAdapter(serverWith(noFilter).adapter).ok).toBe(false);
+    expect(first.queries).toHaveLength(asked);
+    await new Promise((resolve) => setTimeout(resolve, 90));
+    expect(first.queries).toHaveLength(asked + 1);
+  });
+
+  it("a slot of the user in the options is lost by name, one of the app throws", async () => {
+    const filterSlots = { "quick:mine": is("ghost", 1), "quick:city": is("city", "Rome") };
+    const { grid, said } = await open(serverWith().adapter, {
+      querySurface: querySurface({ filterSlots }),
+    });
+    expect(said()).toEqual(["filterSlots:quick:mine"]);
+    expect(Object.keys(grid.getFilterSlots())).toEqual(["quick:city"]);
+  });
+
+  it("a saved view keeps that a computed column is `groupable`", async () => {
+    const server = () => serverWith({ computedColumns: true }).adapter;
+    const band = { id: "band", expression: "b", dataType: "currency", groupable: true } as const;
+    const { grid } = await open(server());
+    expect(grid.setComputedColumns([{ ...band, groupable: false }]).ok).toBe(true);
+    expect(grid.setGroupBy([{ field: "band" as never }]).ok).toBe(false);
+    expect(grid.setComputedColumns([band]).ok).toBe(true);
+    expect(grid.setGroupBy([{ field: "band" as never }]).ok).toBe(true);
+    const saved: unknown = JSON.parse(JSON.stringify(grid.getViewState()));
+    const { grid: other } = await open(server());
+    expect(other.applyViewState(saved)).toMatchObject({ ok: true, value: { dropped: [] } });
+    expect(other.getState().groupBy).toEqual([{ field: "band" }]);
   });
 
   it("slots and params of the options are the app's own: they throw", () => {

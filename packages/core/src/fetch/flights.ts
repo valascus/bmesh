@@ -160,13 +160,10 @@ export interface FlightPlan<TRow> extends Pick<Flight, "cache" | "scope" | "land
   readonly planReason?: FetchReason;
   /** The requests of the same plan that replace rows on screen. */
   readonly landing?: Set<Flight> | undefined;
-  readonly wants: GetRowsResponse<TRow>["kind"];
   query(flight: Flight): Query<TRow>;
   /** What tells a request that is not made of blocks from others: its offset or its range key. */
   readonly at?: number | string;
   readonly options?: RequestOptions<TRow>;
-  /** What is wrong with an answer of the right kind; it fails like one of the wrong kind. */
-  problem?(response: GetRowsResponse<TRow>): string | undefined;
   apply(flight: Flight, response: GetRowsResponse<TRow>): void;
   fail(flight: Pick<Flight, "scope" | "first" | "count" | "epoch">, error: GridError): void;
 }
@@ -334,18 +331,13 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>, maxAsks = MAX_ASKS)
           if (live) unload(flight);
           return;
         }
-        const problem =
-          answer.ok &&
-          (answer.value.kind === plan.wants
-            ? plan.problem?.(answer.value)
-            : `Adapter returned a ${answer.value.kind} response for a ${plan.wants} query.`);
-        if (answer.ok && !problem) {
+        if (answer.ok) {
           flight.apply = () => plan.apply(flight, answer.value);
           land((flight.landing ??= new Set([flight])));
           return;
         }
         const group = remove(flight);
-        const error = answer.ok ? gridError("validation", problem as string) : answer.error;
+        const { error } = answer;
         // The pages of a refresh show one state of the server: all of them, or none. They fail together:
         // rows stay, and a blank place shows a retry.
         const rest = deps.ctx.deferred?.whole() ? [...(group ?? [])] : [];

@@ -23,8 +23,7 @@ export type QueryClauseFacet =
   | "groupBy"
   | "aggregations"
   | "filterSlots"
-  | "search"
-  | "params";
+  | "search";
 
 /** A clause that the grid cannot ask this adapter for. */
 export interface QueryMisfit {
@@ -56,7 +55,9 @@ const unknown = (what: string, field: string): Found => ({
   message: `Unknown ${what} field "${field}".`,
 });
 
-/** What a sort, a dimension or a count may name: a column by its field, its id or its server key. */
+const NO_FILTER: Found = { kind: "unsupported-operator", message: "This is no filter." };
+
+/** What a sort, a filter, a dimension or a count may name: a column by its field, its id or its server key. */
 const columnOf = <TRow>(
   { columns, local }: Target<TRow>,
   name: string,
@@ -69,22 +70,12 @@ export const sortFieldOf = <TRow>(
   column: ColumnDef<TRow>,
   { capabilities, local }: Pick<Target<TRow>, "capabilities" | "local">,
 ): Field<TRow> | undefined => {
-  const { id, field, sortValue, serverKey } = column as CustomColumnDef<TRow>;
+  const { id, field, sortValue, serverKey, source } = column as CustomColumnDef<TRow>;
   if (!capabilities.sorting.enabled) return undefined;
   // Values in memory are read by the callback, those of a server by the key that it knows.
-  return field ?? ((local ? sortValue && id : serverKey) as Field<TRow> | undefined);
-};
-
-/**
- * What a filter calls a column: its field, else its id when values in memory are read by `filterValue`,
- * else the key that only the server knows.
- */
-const filterNameOf = <TRow>(
-  column: ColumnDef<TRow>,
-  { local }: Pick<Target<TRow>, "local">,
-): string | undefined => {
-  const { id, field, filterValue, serverKey, source } = column as CustomColumnDef<TRow>;
-  return field ?? (filterValue ? id : local ? undefined : (serverKey ?? (source && id)));
+  return (field ?? (local ? sortValue && id : (serverKey ?? (source && id)))) as
+    | Field<TRow>
+    | undefined;
 };
 
 /** The parts of a filter that are no `and`, `or` or `not`. */
@@ -95,31 +86,37 @@ const leavesOf = <TRow>(filter: FilterExpr<TRow>): readonly FilterExpr<TRow>[] =
       ? leavesOf(filter.child)
       : [filter];
 
-/** The first part of a filter that these columns and this adapter cannot have. */
+/**
+ * The first part of a filter that these columns and this adapter cannot have. `isTyped`: the type of a
+ * column and its `filterOperators` decide too, as in memory; the `setFilter` of an app may ask a server for
+ * whatever that declares.
+ */
 export const partMisfit = <TRow>(
   filter: FilterExpr<TRow>,
   target: Target<TRow>,
+  isTyped = target.local,
 ): Omit<QueryMisfit, "facet"> | undefined => {
-  const { columns, capabilities } = target;
+  const { capabilities, local } = target;
   const { enabled, operators } = capabilities.filtering;
   for (const leaf of leavesOf(filter)) {
     if (leaf.kind === "false" || leaf.kind === "id-in") continue;
     // Of a saved state, or of a later version.
-    if (leaf.kind !== "predicate") {
-      return { kind: "unsupported-operator", columnId: "", message: "Unknown kind of filter." };
-    }
-    const { field: columnId, op } = leaf.predicate;
+    if (leaf.kind !== "predicate") return { columnId: "", ...NO_FILTER };
+    const { op } = leaf.predicate;
+    const columnId = String(leaf.predicate.field);
     if (!enabled) return { columnId, ...undeclared("filtering.enabled") };
-    // A field is found before the id or key of another column.
-    const named = columns.filter((column) => filterNameOf(column, target) === columnId);
-    const column = named.find(isFieldBackedColumn) ?? named[0];
-    if (!column) return { columnId, ...unknown("filter", columnId) };
+    const column = columnOf(target, columnId);
+    // Values in memory are read by the field, or by `filterValue` for a column without one.
+    const { field, filterValue } = (column ?? {}) as CustomColumnDef<TRow>;
+    if (!column || (local && (field ? field !== columnId : !filterValue))) {
+      return { columnId, ...unknown("filter", columnId) };
+    }
     const kind = "unsupported-operator";
     if (!operators.includes(op)) {
       return { columnId, ...undeclared("filtering.operators", op), kind };
     }
     const own = { kind: "schema", id: column.id, column, copyable: false } as const;
-    if (!getColumnFilterOperators({ column: own, capabilities }).includes(op)) {
+    if (isTyped && !getColumnFilterOperators({ column: own, capabilities }).includes(op)) {
       return { columnId, kind, message: `Column "${column.id}" has no operator "${op}".` };
     }
   }
@@ -133,14 +130,18 @@ export const partMisfit = <TRow>(
 export const filterMisfit = <TRow>(
   filter: FilterExpr<TRow>,
   target: Target<TRow>,
+  isTyped = target.local,
 ): Omit<QueryMisfit, "facet"> | undefined => {
-  const misfit = partMisfit(filter, target);
-  if (misfit) return misfit;
-  // A value that has no key cannot be asked for.
-  const key = canonicalFilterKey(filter);
-  return key.ok
-    ? undefined
-    : { kind: "unsupported-operator", columnId: "", message: key.error.message };
+  try {
+    // A value that has no key cannot be asked for.
+    const key = canonicalFilterKey(filter);
+    return key.ok
+      ? partMisfit(filter, target, isTyped)
+      : { columnId: "", ...NO_FILTER, message: key.error.message };
+  } catch {
+    // Of a URL or a storage: a part of it is missing. No state throws (INV-2).
+    return { columnId: "", ...NO_FILTER };
+  }
 };
 
 /** The clauses of a query that a grid without a query surface has. */
@@ -211,7 +212,7 @@ export const fitClauses = <TRow>(
       if (!target.groupsByAny && !named.some(isGroupable)) {
         return {
           kind: "not-groupable",
-          message: `The column of "${field}" is not "groupable".`,
+          message: `The column of "${field}" needs "groupable: true".`,
         };
       }
       return level < (grouping.maxDepth ?? Infinity)

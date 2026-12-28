@@ -222,11 +222,14 @@ const GroupRowImpl = <TRow,>({
   const label = env.labelOf(group);
   const name = `${header} ${label}`;
   const toggle = (): void => void api.toggleGroup(rowId);
-  const canExpand = row.canExpand !== false;
+  const canExpand = !row.whyClosed;
   // Not `disabled`: it says why. A click does nothing then: `toggleGroup` refuses it.
   const whyClosed = canExpand
     ? undefined
-    : ({ "aria-disabled": true, title: format("bmesh.group.locked") } as const);
+    : ({
+        "aria-disabled": true,
+        title: `${format("bmesh.group.locked")}. ${row.whyClosed}`,
+      } as const);
   const first = places[0];
   let cells: GroupCell[] = [];
   let content: ReactNode;

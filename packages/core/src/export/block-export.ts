@@ -18,7 +18,7 @@ import { attachedEditSeamsOf } from "../editing/edit-seams";
 import type { ApiExtension, ExportDataOptions, GridApi, TextAmounts } from "../grid/grid-api";
 import { encodePathKey } from "../group-tree/path-key";
 import { defaultFormatValue } from "../grid/default-format-value";
-import { groupKeyIn } from "../live/names-field";
+import { groupKeyIn } from "../selection/path-of-row";
 import { viewFacets } from "../query/view-facets";
 import { rowReader, type Described } from "../selection/row-reader";
 import { needsMaterialisation, toFilter } from "../selection/sel";

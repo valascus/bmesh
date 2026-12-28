@@ -87,12 +87,6 @@ export const groupColumnOf = <TRow>(
       isFieldBackedColumn(column) && column.field === field,
   );
 
-interface Level<TRow> {
-  readonly clause: GroupClause<TRow>;
-  readonly column: FieldBackedColumnDef<TRow>;
-  readonly readKey: (value: unknown) => unknown;
-}
-
 interface Bucket<TRow> {
   readonly key: unknown;
   /** The value of its first row: what the user sees. */
@@ -103,12 +97,13 @@ interface Bucket<TRow> {
 /** The rows of each key. Many rows have the same value: a key is made once for each value. */
 const bucketsOf = <TRow>(
   rows: readonly TRow[],
-  { column, readKey }: Level<TRow>,
+  column: FieldBackedColumnDef<TRow>,
   encodeGroupKey: GroupKeyEncoder,
 ): Bucket<TRow>[] => {
   const buckets: Bucket<TRow>[] = [];
   /** By key and by the values that have it. The key of a key is that key, so the two do not mix. */
   const byValue = new Map<unknown, Bucket<TRow>>();
+  const readKey = groupKeyReader(column);
   const { field, filterValue } = column;
   for (const row of rows) {
     const value = filterValue ? filterValue(row) : row[field];
@@ -132,7 +127,7 @@ const bucketsOf = <TRow>(
 
 const groupRowsLevel = <TRow>(
   rows: readonly TRow[],
-  levels: readonly Level<TRow>[],
+  groupBy: readonly GroupClause<TRow>[],
   aggregations: readonly AggregationClause<TRow>[],
   columns: readonly ColumnDef<TRow>[],
   level: number,
@@ -140,10 +135,12 @@ const groupRowsLevel = <TRow>(
   parentPath: readonly GroupScopePart<TRow>[],
   encodeGroupKey: GroupKeyEncoder,
 ): readonly GroupRow<TRow>[] => {
-  const own = levels[level];
-  if (!own) return [];
-  const { field, direction } = own.clause;
-  const buckets = bucketsOf(rows, own, encodeGroupKey).sort((a, b) =>
+  const clause = groupBy[level];
+  // Without its column a level has no groups, and neither has one below it.
+  const column = clause && groupColumnOf(columns, clause.field);
+  if (!column) return [];
+  const { field, direction } = clause;
+  const buckets = bucketsOf(rows, column, encodeGroupKey).sort((a, b) =>
     compareGroupKeys(a.label, b.label, direction),
   );
   return buckets.map(({ key, label, rows: inside }) => {
@@ -151,7 +148,7 @@ const groupRowsLevel = <TRow>(
     const path = [...parentPath, { field, key }];
     const nestedGroups = groupRowsLevel(
       inside,
-      levels,
+      groupBy,
       aggregations,
       columns,
       level + 1,
@@ -182,13 +179,5 @@ export const groupRows = <TRow>(
   groupBy: readonly GroupClause<TRow>[] = [],
   aggregations: readonly AggregationClause<TRow>[] = [],
   columns: readonly ColumnDef<TRow>[] = [],
-): readonly GroupRow<TRow>[] => {
-  const levels: Level<TRow>[] = [];
-  for (const clause of groupBy) {
-    const column = groupColumnOf(columns, clause.field);
-    // Without its column a level has no groups, and neither has one below it.
-    if (!column) break;
-    levels.push({ clause, column, readKey: groupKeyReader(column) });
-  }
-  return groupRowsLevel(rows, levels, aggregations, columns, 0, [], [], createGroupKeyEncoder());
-};
+): readonly GroupRow<TRow>[] =>
+  groupRowsLevel(rows, groupBy, aggregations, columns, 0, [], [], createGroupKeyEncoder());

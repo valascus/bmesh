@@ -34,8 +34,14 @@ import type {
   TaskScope,
 } from "../grid/internal/seams";
 import type { GroupTreeController } from "../group-tree/group-tree-controller";
-import { encodePathKey, ROOT_PATH_KEY, type GroupPath, type PathKey } from "../group-tree/path-key";
-import { pathOfRowIn } from "../live/names-field";
+import {
+  ancestorOrSelfKeys,
+  isAncestorKey,
+  ROOT_PATH_KEY,
+  type GroupPath,
+  type PathKey,
+} from "../group-tree/path-key";
+import { pathOfRowIn } from "./path-of-row";
 import type { LivePatch } from "../live/patch";
 import type { LegacyProjection } from "../projection/projection";
 import { programmaticFilterFieldIds } from "../query/state-refs";
@@ -448,6 +454,14 @@ const createSelectionStore = <TRow>(
     return run;
   };
   // ─── Count (INV-7) ───────────────────────────────────────────────────────────
+  /**
+   * Whether this path tells that its row is in no ticked group beside it. One that ends where the adapter
+   * sent no such group may be written in another way than its keys (`normaliseGroupKey` is missing).
+   */
+  const isPlaced = (path: PathKey | null): boolean => {
+    const at = ancestorOrSelfKeys(path ?? ROOT_PATH_KEY).find((k) => !k || groupTree.group(k))!;
+    return at === path || ![...get().rules.keys()].some((rule) => isAncestorKey(at, rule));
+  };
   const count = (): SelectionCount => {
     const selection = get();
     if (recount?.selection === selection) return { value: recount.value, precision: "exact" };
@@ -465,7 +479,8 @@ const createSelectionStore = <TRow>(
         (base === "none" || (sure && !fetch.isOutdated())) &&
         // The ids of an initial state are not known before the grid starts.
         known.size === selection.include.size + selection.exclude.size &&
-        [...known.values()].every(({ seenAt }) => seenAt >= staleAt));
+        [...known.values()].every(({ seenAt }) => seenAt >= staleAt) &&
+        [...selection.include.values(), ...selection.exclude.values()].every(isPlaced));
     // While a change waits an action may get other rows than the list on screen has.
     const holds = exact && !ctx.deferred?.doubtsCount(described ? undefined : selection.include);
     return holds || result.precision !== "exact" ? result : { ...result, precision: "approximate" };
@@ -683,47 +698,20 @@ const createSelectionStore = <TRow>(
     err(gridError("lifecycle", "Grid has been destroyed."));
 
   /** Why the filter of a selection cannot say one of its groups. */
-  const ruleMisfit = (rules: Selection<TRow>["rules"]): string | undefined => {
-    for (const { path } of rules.values()) {
-      const misfit = pathError(path);
-      if (misfit) return misfit;
-    }
-    return undefined;
-  };
+  const ruleMisfit = (rules: Selection<TRow>["rules"]): string | undefined =>
+    [...rules.values()].map(({ path }) => pathError(path)).find(Boolean);
   const pathError = (path: GroupPath): string | undefined =>
     pathMisfit(
       path.map(({ field, value }) => ({ field, key: value })),
       ctx,
     );
-  /** Groups of rows in memory by their one key: an app, or a state of before, may write it otherwise. */
-  const keyed = (rules: Selection<TRow>["rules"]): Selection<TRow>["rules"] => {
-    const adapter = ctx.adapter();
-    // Only `InMemoryAdapter` has it, also behind another one. The keys of a server stay as they are.
-    if (!adapter.readGroupId || rules.size === 0) return rules;
-    return new Map(
-      [...rules.values()].map((rule) => {
-        const path = rule.path.map(({ field, value }) => ({
-          field,
-          value: adapter.normaliseGroupKey!(field, value),
-        }));
-        return [encodePathKey(path), { ...rule, path }];
-      }),
-    );
-  };
-
   /** Under the committed scope, with the paths the grid knows, and without lines. */
   const rehome = (s: Selection<TRow>, all = regrouped(s)): Selection<TRow> => {
     const include = new Map([...s.include].filter(([id]) => isRow(id)));
     const paths = [...include, ...s.exclude].flatMap(([id, path]) =>
       path === null || all ? [[id, pathOf(id)] as const] : [],
     );
-    const here = {
-      ...s,
-      include,
-      rules: keyed(s.rules),
-      scope: scopeNow(),
-      groupBy: groupByNow(),
-    };
+    const here = { ...s, include, scope: scopeNow(), groupBy: groupByNow() };
     return repathIds(here, new Map(paths));
   };
 
@@ -917,9 +905,10 @@ const createSelectionStore = <TRow>(
         const own = known.get(rowId);
         if (own === undefined) return;
         own.rowAt = clock;
-        const before = own.row;
         const row =
-          kind !== "cell-update" ? patch.row : before && { ...before, [patch.field]: patch.value };
+          kind !== "cell-update"
+            ? patch.row
+            : own.row && { ...own.row, [patch.field]: patch.value };
         // A row with another id is another row: a mark that stayed would be on the next one with this id.
         if (row && ctx.getRowId(row) !== rowId) return self.pruneDeleted(rowId);
         own.row = row;
@@ -928,10 +917,7 @@ const createSelectionStore = <TRow>(
           place([[rowId, pathOfRow(patch.row)]]);
           return;
         }
-        // The key of a group may read more than its field.
-        const isMoved =
-          before && row && ctx.adapter().normaliseGroupKey && pathOfRow(before) !== pathOfRow(row);
-        if (!isMoved && !selection.groupBy.includes(patch.field)) return;
+        if (!selection.groupBy.includes(patch.field)) return;
         own.pathAt = clock;
         place([[rowId, own.row ? pathOfRow(own.row) : null]]);
         if (!own.row) placeAll();
@@ -1002,7 +988,7 @@ const createSelectionStore = <TRow>(
             return invalid("The selection must be described under the active filter and groupBy.");
           }
           const misfit = ruleMisfit(next.rules);
-          if (misfit) return invalid(`This group cannot be selected. ${misfit}`);
+          if (misfit) return invalid(misfit);
         }
         write(rehome(next), "api");
         placeAll();

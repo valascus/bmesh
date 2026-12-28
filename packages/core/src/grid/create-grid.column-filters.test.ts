@@ -238,7 +238,7 @@ describe("createGrid column filters", () => {
     if (!result.ok) {
       expect(result.error.kind).toBe("validation");
       expect(result.error.message).toBe(
-        'Column filter operator "contains" is not supported for column "account". The adapter does not declare "contains" in "capabilities.filtering.operators".',
+        'The adapter does not declare "contains" in "capabilities.filtering.operators".',
       );
     }
     expect(grid.getState().columnFilters).toBeUndefined();

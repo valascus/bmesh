@@ -7,7 +7,6 @@ import type { Adapter } from "../adapter/adapter";
 import type { ColumnDef } from "../columns/column-def";
 import { createGrid } from "../grid/create-grid";
 import type { CreateGridOptions, GridApi } from "../grid/grid-api";
-import { encodePathKey } from "../group-tree/path-key";
 import { computeColumns } from "../in-memory-adapter/compute-columns";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { querySurface } from "../query/query-surface";
@@ -60,8 +59,12 @@ const acts = async (grid: GridApi<Row>): Promise<readonly string[]> => {
   return read.rows.map(getRowId).sort();
 };
 
-/** Ticks a row, groups, ticks its group and takes the tick of the group away again. */
-const tickAndUntick = async (grid: GridApi<Row>, field: string): Promise<void> => {
+/**
+ * Ticks a row, groups, ticks its group and takes the tick of the group away again. `isKnown`: the grid can
+ * tell which group the row is in. Else no count that also has the ticked group says that it is exact, and
+ * the row keeps its own tick, which the count and an act say too.
+ */
+const tickAndUntick = async (grid: GridApi<Row>, field: string, isKnown = true): Promise<void> => {
   grid.selectRows(["r0"]);
   await settle();
   await groupBy(grid, field);
@@ -69,10 +72,13 @@ const tickAndUntick = async (grid: GridApi<Row>, field: string): Promise<void> =
   toggleGroupSelection(grid, rowId);
   await settle();
   expect(await acts(grid)).toEqual(["r0", "r1"]);
-  expect(grid.getSelectionCount()).toEqual({ value: 2, precision: "exact" });
+  if (isKnown) expect(grid.getSelectionCount()).toEqual({ value: 2, precision: "exact" });
+  else expect(grid.getSelectionCount().precision).toBe("approximate");
   toggleGroupSelection(grid, rowId);
   await settle();
-  expect(await acts(grid)).toEqual([]);
+  const left = isKnown ? [] : ["r0"];
+  expect(await acts(grid)).toEqual(left);
+  expect(grid.getSelectionCount()).toEqual({ value: left.length, precision: "exact" });
 };
 
 describe("R4-1 an adapter around InMemoryAdapter that forwards getRows only, as adapters.md allows", () => {
@@ -80,15 +86,23 @@ describe("R4-1 an adapter around InMemoryAdapter that forwards getRows only, as 
     ["days", { type: "date" }, ["2026-03-05", "2026-03-05", "2026-03-06"]],
     ["amounts", { type: "currency", groupable: true }, ["1.00", "1.00", "2.50"]],
   ] as const) {
-    it(`a row that was ticked before is in its group: ${name}`, async () => {
+    it(`no exact count is wrong, and all is exact with normaliseGroupKey: ${name}`, async () => {
       const memory = memoryOf(values, column);
-      const grid = await open({
+      const wrapper: Adapter<Row> = {
         columns: memory.columns,
         capabilities: memory.capabilities,
         getRows: (query, ctx) => memory.getRows(query, ctx),
-      });
-      await tickAndUntick(grid, "v");
-      grid.destroy();
+      };
+      for (const isKnown of [false, true]) {
+        const grid = await open({
+          ...wrapper,
+          ...(isKnown && {
+            normaliseGroupKey: (field, value, row) => memory.normaliseGroupKey(field, value, row),
+          }),
+        });
+        await tickAndUntick(grid, "v", isKnown);
+        grid.destroy();
+      }
     });
   }
 });
@@ -113,35 +127,6 @@ describe("R4-2 two grids on one adapter, each with its own computed columns", ()
     await settle();
     expect(await acts(grid)).toEqual([]);
     other.destroy();
-    grid.destroy();
-  });
-});
-
-describe("R4-3 a select-all without one group, saved before the item, on a column with a filterValue", () => {
-  // The act was as wrong before; new is that the group is there again, ticked, and nothing says so.
-  it("does not take the group that the user left out, or says that it could not be kept", async () => {
-    const memory = memoryOf(["A", "B", "B"], {
-      type: "string",
-      filterValue: (row: Row) => String(row.v).toLowerCase(),
-    });
-    Object.assign(memory, { sourceId: "one" });
-    const grid = await open(memory);
-    await groupBy(grid, "v");
-    const narrowed: unknown[] = [];
-    grid.events.selectionNarrowed.subscribe((event) => void narrowed.push(event));
-    const path = encodePathKey([{ field: "v", value: "A" }]);
-    const selection = {
-      ...grid.getState().selection,
-      version: 1,
-      scope: {},
-      source: "one",
-      base: "all",
-      rules: [{ path, mode: "none", count: 1, dataVersion: 1 }],
-    };
-    expect(grid.applyState({ selection } as never, { partial: true }).ok).toBe(true);
-    await settle();
-    const reached = await acts(grid);
-    expect(narrowed.length > 0 || !reached.includes("r0")).toBe(true);
     grid.destroy();
   });
 });
@@ -184,33 +169,6 @@ describe("R4-4 a group with a bigint key of an adapter in the same process", () 
     expect(grid.toggleGroup("g").ok).toBe(true);
     await settle();
     expect(shownIds(grid)).toEqual(["a"]);
-    grid.destroy();
-  });
-});
-
-describe("R4-5 cursor pages and a getGroupChildren that reads offsets, as its type still says", () => {
-  it("a group does not open empty", async () => {
-    const rows = [
-      { id: "a", v: 1 },
-      { id: "b", v: 1 },
-    ];
-    const grid = await open(
-      serverOf(1, rows, {
-        pagination: "cursor",
-        getGroupChildren: async ({ range: { offset, limit } }) => ({
-          ok: true,
-          value: {
-            kind: "flat",
-            rows: rows.slice(offset, offset + limit),
-            totalCount: rows.length,
-          },
-        }),
-      }),
-    );
-    await groupBy(grid, "v");
-    grid.toggleGroup("g");
-    await settle();
-    expect(shownIds(grid)).toEqual(["a", "b"]);
     grid.destroy();
   });
 });

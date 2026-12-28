@@ -148,7 +148,6 @@ export const createLatencyAdapter = <TRow>(
     ...(matches ? { matches } : {}),
     ...(inner.sourceId !== undefined ? { sourceId: inner.sourceId } : {}),
     ...(inner.normaliseGroupKey ? { normaliseGroupKey: inner.normaliseGroupKey.bind(inner) } : {}),
-    ...(inner.readGroupId ? { readGroupId: inner.readGroupId.bind(inner) } : {}),
     ...(inner.subscribe ? { subscribe: inner.subscribe.bind(inner) } : {}),
     ...(inner.exportRows
       ? {

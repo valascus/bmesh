@@ -86,8 +86,8 @@ export const BMeshContextMenu = <TRow,>({
             {group?.kind === "group" ? (
               <Menu.Item
                 data-bmesh-action-id="toggle-group"
-                disabled={group.canExpand === false}
-                title={group.canExpand === false ? text("bmesh.group.locked") : undefined}
+                disabled={!!group.whyClosed}
+                title={group.whyClosed && `${text("bmesh.group.locked")}. ${group.whyClosed}`}
                 onClick={() => {
                   api.toggleGroup(rowId);
                   close();

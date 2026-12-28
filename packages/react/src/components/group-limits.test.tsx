@@ -73,7 +73,9 @@ describe("T-GK-07 a group that no filter can say", () => {
   it("says why it cannot be opened or ticked, and a click changes nothing", async () => {
     const { api, toggle, box } = await mount(false);
     expect(toggle.getAttribute("aria-disabled")).toBe("true");
-    expect(toggle.title).toBe("The rows of this group cannot be shown on their own");
+    expect(toggle.title).toBe(
+      'The rows of this group cannot be shown on their own. Column "v" has no operator "eq".',
+    );
     expect(box.getAttribute("aria-disabled")).toBe("true");
     expect(box.title).toBe("This group cannot be selected as a whole");
     fireEvent.click(toggle);
@@ -104,6 +106,8 @@ describe("T-GK-07 a group that no filter can say", () => {
       return <button type="button" {...context.toggleProps} />;
     });
     expect(new Set(seen)).toEqual(new Set([false]));
-    expect(toggle.title).toBe("The rows of this group cannot be shown on their own");
+    expect(toggle.title).toBe(
+      'The rows of this group cannot be shown on their own. Column "v" has no operator "eq".',
+    );
   });
 });

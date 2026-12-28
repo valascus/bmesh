@@ -73,6 +73,7 @@ export const readDate = (value: unknown): DateReading | undefined => {
 const clockOf = (timeZone: string | undefined): ((at: number) => number) => {
   let clock: Intl.DateTimeFormat | undefined;
   const read = (at: number): number => {
+    if (Number.isNaN(+new Date(at))) return 0; // the day after the last one that there is
     // Swedish writes a time as ISO does.
     clock ??= new Intl.DateTimeFormat("sv", { timeZone, dateStyle: "short", timeStyle: "medium" });
     return Date.parse(`${clock.format(at).replace(" ", "T")}Z`) - Math.floor(at / 1000) * 1000 || 0;
@@ -174,6 +175,9 @@ export const valueReader = (
       ? dateReader(column.timeZone, byClock)
       : plainValue;
 
+/** Made once per column: a live change asks for each row. */
+const keyReaders = /* @__PURE__ */ new WeakMap<object, (value: unknown) => unknown>();
+
 /**
  * The key of the group that a value belongs to: the same one for all values that a filter `eq` with this
  * key finds, and for no other value. An amount is a number, or decimal text when a number cannot hold it; a
@@ -184,8 +188,10 @@ export const valueReader = (
 export const groupKeyReader = (
   column: Parameters<typeof valueReader>[0],
 ): ((value: unknown) => unknown) => {
+  let keyOf = keyReaders.get(column);
+  if (keyOf) return keyOf;
   const read = valueReader(column, true);
-  return (value) => {
+  keyOf = (value) => {
     if (typeof value === "symbol") return value;
     const all = read(value);
     // The filter compares `true` with an amount as 1.
@@ -195,7 +201,10 @@ export const groupKeyReader = (
       const day = dayOf(own);
       const ms = own - day * DAY_KEY;
       const rest = ms % 1; // what a `Date` has no room for
-      return new Date(day * DAY_MS + ms - rest).toISOString().slice(0, 23) + String(rest).slice(2);
+      const at = new Date(day * DAY_MS + ms - rest);
+      const text = at.toJSON();
+      // A year without four digits is no text that a filter reads: the moment itself is.
+      return /^\d/.test(text) ? text.slice(0, 23) + String(rest).slice(2) : at;
     }
     if (own && typeof own === "object") {
       const { minor, scale, near } = own as ExactAmount;
@@ -205,4 +214,6 @@ export const groupKeyReader = (
     }
     return typeof value === "object" && String(own).includes("[object ") ? value : own;
   };
+  keyReaders.set(column, keyOf);
+  return keyOf;
 };

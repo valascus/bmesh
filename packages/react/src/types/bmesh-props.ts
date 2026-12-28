@@ -166,7 +166,7 @@ export interface GroupRowRenderContext<TRow, TMeta = unknown> {
   /** Adapter metadata, e.g. `ServerGroupMeta`. */
   readonly meta: TMeta | undefined;
   readonly expanded: boolean;
-  /** `false`: nothing can bring its rows, and it stays closed (`GroupRenderRow.canExpand`). */
+  /** `false`: nothing can bring its rows, and it stays closed (`GroupRenderRow.whyClosed`). */
   readonly canExpand: boolean;
   /** Load state of the children: "unloaded" while collapsed. */
   readonly status: GroupTreeNodeStatus;
