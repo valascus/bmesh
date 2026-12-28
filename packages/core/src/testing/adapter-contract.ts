@@ -523,6 +523,10 @@ export function adapterContract<TRow>(
         source: "adapter",
       });
       if (!summary.ok) return;
+      // The rows of the suite itself are summed as numbers.
+      if (!isOwn) {
+        expect(summary.value.byDimension).toMatchObject([{ dimension: "break", value: 20 }]);
+      }
       const parts = new Map<string, string[]>();
       for (const id of selected) {
         const part = String(valueOf(rowOf(id), by));
