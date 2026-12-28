@@ -24,18 +24,22 @@ import { createDiagnostics } from "../diagnostics/diagnostics";
 import { createGridEventChannels, gridEventObservables } from "./internal/events";
 import { definedProps } from "./internal/defined-props";
 import { createTaskScope } from "./internal/task-scope";
-import type { GridContext, LiveController, ResetKind } from "./internal/seams";
+import type { GridContext, GridStore, LiveController, ResetKind } from "./internal/seams";
 import type { CreateGridOptions, GridApi } from "./grid-api";
 import type { GridSnapshot } from "./grid-snapshot";
 import { versionError } from "./grid-state";
 import { deepValueEquals } from "./state-codec";
 import { createGridExport } from "../export/grid-export";
-import { createFetchScheduler } from "../fetch/fetch-scheduler";
+import { createFetchScheduler, type GridFetchScheduler } from "../fetch/fetch-scheduler";
 import { mergeBlockCachePolicy } from "../fetch/block-cache";
 import { attachedInteractionOf } from "../interaction/open-row";
 import { attachedEditSeamsOf } from "../editing/edit-seams";
 import { createApplyState } from "../query/apply-state";
-import { createQueryController, DEFAULT_FILTER_DEBOUNCE_MS } from "../query/query-controller";
+import {
+  createQueryController,
+  DEFAULT_FILTER_DEBOUNCE_MS,
+  type GridQueryController,
+} from "../query/query-controller";
 import {
   noQuerySurfaceApi,
   type QuerySurface,
@@ -141,17 +145,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const selectionTasks = createTaskScope(scheduler);
 
   // ─── Modules ──────────────────────────────────────────────────────────────────
-  /** The store for the modules that are made before it. */
-  const lateStore = {
-    getSnapshot: () => store.getSnapshot(),
-    update: (updater: (prev: GridSnapshot<TRow>) => GridSnapshot<TRow>) => store.update(updater),
-    mutate: (mutator: (draft: GridSnapshot<TRow>) => void) => store.mutate(mutator),
-    subscribe: (listener: () => void) => store.subscribe(listener),
-    notifyAllCells: () => store.notifyAllCells(),
-    notifyAllRows: () => store.notifyAllRows(),
-    notifyViewport: () => store.notifyViewport(),
-    nextIntentId: () => store.nextIntentId(),
-  };
+  // Each is filled below, where what it needs is there: modules that are made before it get the object.
+  const store = {} as GridStore<TRow>;
+  const projection = {} as LegacyProjection<TRow>;
   const columns = valueOrThrow(
     createColumnValues<TRow>({
       ctx,
@@ -160,7 +156,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       locale: options.locale ?? "en-US",
       messages: options.messages ?? {},
       now,
-      store: lateStore,
+      store,
       projection: () => projection,
       isDestroyed,
     }),
@@ -175,17 +171,23 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     store.updateOwed(updater);
     queryTasks.frame(store.flushOwed); // does nothing when it was told meanwhile
   };
-  const query = createQueryController<TRow>({
+  const query: GridQueryController<TRow> = createQueryController<TRow>({
     ctx,
     columns,
     surface,
     tasks: queryTasks,
     initialState,
     filterDebounceMs: options.filterDebounceMs ?? DEFAULT_FILTER_DEBOUNCE_MS,
-    store: lateStore,
-    fetch: { noteReason: (r) => fetch.noteReason(r), demand: (r) => fetch.demand(r) },
-    selection: { onQueryCommitted: (c) => selection.onQueryCommitted(c) },
-    groupTree: { onGroupByChanged: () => groupTree.onGroupByChanged() },
+    store,
+    get fetch() {
+      return fetch;
+    },
+    get selection() {
+      return selection;
+    },
+    get groupTree() {
+      return groupTree;
+    },
     resetForQuery: (nextKey) => {
       resetData("query");
       const toLoading = (s: GridSnapshot<TRow>): GridSnapshot<TRow> => ({
@@ -213,7 +215,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const initialColumnLayout = columns.layout();
 
   const viewport: ViewportController<TRow> = createViewportController<TRow>({
-    store: lateStore,
+    store,
     updateOwed,
     events,
     tasks: viewportTasks,
@@ -269,7 +271,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     named: (patch) => ctx.named(patch),
     end: () => api.setCellRanges([]),
   });
-  const fetch = createFetchScheduler<TRow>({
+  const fetch: GridFetchScheduler<TRow> = createFetchScheduler<TRow>({
     ctx,
     query,
     tasks: fetchTasks,
@@ -278,13 +280,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       dispatch: (event) => store.queryState.dispatch(event),
     },
     viewport,
-    projection: {
-      scrollExtent: (snap, o) => projection.scrollExtent(snap, o),
-      setAdapterPinned: (response) => projection.setAdapterPinned(response),
-      settle: () => projection.settle(),
-      republish: () => projection.republish(),
-      row: (rowId) => projection.row(rowId),
-    },
+    projection,
     groups: () => groupTree,
     children: () => childRows,
     moveFocus: (rowId) =>
@@ -341,23 +337,26 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     isDestroyed,
   } satisfies ListRowsDeps<TRow>);
 
-  const projection: LegacyProjection<TRow> = createProjection<TRow>({
-    ctx,
-    cache: fetch.cache,
-    query,
-    fetch,
-    groups: groupTree,
-    children: childRows,
-    heights: viewport.heights,
-    viewport,
-    store: lateStore,
-    detailRowsEnabled: options.detailRows === true,
-    prefetchRows,
-    pinnedTop: options.pinnedTop,
-    pinnedBottom: options.pinnedBottom,
-    initialExpandedDetail: initialState.expandedDetail,
-    isDestroyed,
-  });
+  Object.assign(
+    projection,
+    createProjection<TRow>({
+      ctx,
+      cache: fetch.cache,
+      query,
+      fetch,
+      groups: groupTree,
+      children: childRows,
+      heights: viewport.heights,
+      viewport,
+      store,
+      detailRowsEnabled: options.detailRows === true,
+      prefetchRows,
+      pinnedTop: options.pinnedTop,
+      pinnedBottom: options.pinnedBottom,
+      initialExpandedDetail: initialState.expandedDetail,
+      isDestroyed,
+    }),
+  );
   const { republish } = projection;
   /** A range that changed rows end is gone before they show. In place: the held rows of an editor do the same. */
   projection.republish = () => {
@@ -392,7 +391,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     ...definedProps({ rowFormat }),
     selection: nothingSelected(),
   };
-  const store = createGridStore<TRow>({ initial: initialSnapshot });
+  Object.assign(store, createGridStore<TRow>({ initial: initialSnapshot }));
 
   const selection = (options.selection ?? noSelection).create<TRow>({
     ctx,
@@ -552,12 +551,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     ...storeApi.api,
     _dragRange: corners.drag,
     ...noLiveApi(ctx),
-    getCapabilities: () => ctx.capabilities(),
+    getCapabilities: ctx.capabilities,
     ...columns.api,
     exportData,
     ...projection.api,
-    getRowId: (row) => getRowId(row),
-    getLastChange: (rowId, columnId) => live.lastChange(rowId, columnId),
+    getRowId,
+    getLastChange: live.lastChange,
     diagnostics: diagnostics.api,
     events: gridEventObservables(events),
     ...query.api,
