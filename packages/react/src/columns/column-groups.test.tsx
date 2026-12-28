@@ -358,11 +358,11 @@ describe("ids that do not fit", () => {
 describe("keys (INV-12)", () => {
   const stops = (): Element[] =>
     [...document.querySelectorAll<HTMLElement>(".bmesh *")].filter((el) => el.tabIndex >= 0);
-  /** The focused header: the id of the column, or the run of the group. */
+  /** The focused header: the id of the column, or of the run of the group. */
   const at = (): string => {
-    const { bmeshColumnId, bmeshGroupRun = "" } = (document.activeElement as HTMLElement).dataset;
+    const { bmeshColumnId = "" } = (document.activeElement as HTMLElement).dataset;
     expect(stops()).toEqual([document.activeElement]);
-    return bmeshColumnId ?? bmeshGroupRun.replace("bmesh:group:", "");
+    return bmeshColumnId.replace("bmesh:group:", "");
   };
   const press = (key: string, more: KeyboardEventInit = {}): string => {
     act(() => void fireEvent.keyDown(document.activeElement!, { key, ...more }));

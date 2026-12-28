@@ -1,7 +1,7 @@
 /**
  * Groups of columns with a header of their own above the column headers (ADR-0029): what
  * `createGrid({ columnGroups })` receives. Presentation only (ADR-0008): no query, state, view or file knows
- * them. The shell that draws them brings the code, so core has the types and the one question below.
+ * them. The shell that draws them brings the code, so core has the types and one sum.
  */
 import type { GridSnapshot } from "../grid/grid-snapshot";
 
@@ -13,13 +13,15 @@ export interface ColumnGroup {
   readonly columns: readonly string[];
 }
 
-/** The value of the `columnGroups` option; made by `columnGroups()` of `@bmesh/react`. */
+/** The value of the `columnGroups` option; made by `columnGroups()` of `@bmesh/react`, which knows what is in it. */
 export interface ColumnGroupsModel {
-  readonly groups: readonly ColumnGroup[];
-  /** How many rows stand above the column headers now: none while no column of a group is visible. */
-  headerRows<TRow>(snapshot: GridSnapshot<TRow>): number;
+  /** The header rows now: that of the columns, and one above it unless no column of a group is visible. */
+  count<TRow>(snapshot: RowsAbove<TRow>): number;
 }
 
-/** The header rows of a grid: `aria-rowindex` of the column headers, which are the last of them. */
-export const headerRowsOf = <TRow>(snapshot: GridSnapshot<TRow>): number =>
-  1 + (snapshot.columnGroups?.headerRows(snapshot) ?? 0);
+/** What {@link rowsAboveOf} asks of a snapshot. */
+export type RowsAbove<TRow> = Pick<GridSnapshot<TRow>, "columnGroups" | "columnLayout" | "drafts">;
+
+/** The rows between the top of a grid and its first pinned or data row: headers, and items that are created. */
+export const rowsAboveOf = <TRow>(snapshot: RowsAbove<TRow>): number =>
+  (snapshot.columnGroups?.count(snapshot) ?? 1) + (snapshot.drafts?.count ?? 0);

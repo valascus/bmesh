@@ -484,7 +484,7 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
       "cell-copy": cellCopy,
       "open-row": 3_776,
       "keep-on-top": 3_916,
-      "column-groups": 5_323,
+      "column-groups": 4_760,
     });
   const editing = (over: Record<string, number> = {}) =>
     measured({

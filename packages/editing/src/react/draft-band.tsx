@@ -16,7 +16,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { isCopiedCells } from "@bmesh/core";
-import { headerRowsOf } from "@bmesh/core/internal";
+import { rowsAboveOf } from "@bmesh/core/internal";
 import type { DraftColumn, DraftSession } from "../draft/draft-session";
 import { draftMessage } from "../messages";
 import { isGridPaste } from "../paste";
@@ -220,7 +220,9 @@ const DraftRows = <TRow,>({
     api,
     (state) => (state.density as { readonly rowHeight?: number }).rowHeight ?? 32,
   );
-  const headerRows = useGridSelector(api, () => headerRowsOf(api.getSnapshot()));
+  const headerRows = useGridSelector(api, () =>
+    rowsAboveOf({ ...api.getSnapshot(), drafts: undefined }),
+  );
   const prefix = useId();
   const { locale = "en-US", messages } = api.getSnapshot();
   const words = useMemo<Words>(() => {

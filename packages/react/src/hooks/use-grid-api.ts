@@ -293,8 +293,7 @@ const syncShown = <TRow>(holder: GridHolder<TRow>, options: UseGridApiOptions<TR
   const entry = bookkeepingOf(holder);
   const last = entry.props as unknown as UseGridApiOptions<TRow>;
   const isSame = (name: (typeof SHOWN_OPTIONS)[number], isLoose?: boolean): boolean =>
-    // Column ids stand one level deeper: in a group, in the list, in the option.
-    sameContent(last[name], options[name], name === "columnGroups" ? 4 : 3, isLoose);
+    sameContent(last[name], options[name], 3, isLoose);
   if (SHOWN_OPTIONS.every((name) => isSame(name))) return;
   entry.props = options as unknown as UseGridApiOptions<never>;
   if (!isSame("locale")) api.setLocale(options.locale ?? "en-US");

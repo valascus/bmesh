@@ -28,6 +28,12 @@ An app names groups of columns, and a row above the column headers spans each gr
 
 ## Consequences
 
-- A grid without the option pays for the questions: is there a row above, and is the focus in it.
-- Any code that takes the header row for the first row of the grid must ask `headerRowsOf(snapshot)` of `@bmesh/core/internal`.
+- A grid without the option pays for four questions to the snapshot: which rows are above, does the header have a row
+  more, is this key one of its own, and which header is the first of a column. The value of the option answers them
+  itself, so the base holds no code for groups: 63 B gzip, as the mean over shifted blocks; one measurement moves by
+  more than that, because a minifier names its variables anew.
+- The header of a group has the id of its run (`bmesh:group:bank:0`) where a column has its own, in
+  `data-bmesh-column-id`. So the focus finds it as it finds any header. `bmesh:` ids are ours, as that of the
+  checkbox column. A rule or a test for the headers of columns alone goes by `.bmesh-header-cell`.
+- Any code that takes the header row for the first row of the grid must ask `rowsAboveOf(snapshot)` of `@bmesh/core/internal`.
 - `GridApi.getLayout().header` covers both rows.

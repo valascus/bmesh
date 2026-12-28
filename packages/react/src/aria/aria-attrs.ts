@@ -1,5 +1,5 @@
 import type { SortClause } from "@bmesh/core";
-import { headerRowsOf, type InternalGridApi } from "@bmesh/core/internal";
+import { rowsAboveOf, type InternalGridApi } from "@bmesh/core/internal";
 
 export type AriaSortValue = "ascending" | "descending" | "none";
 
@@ -84,7 +84,7 @@ export const ariaRowsOf =
   ) =>
   ({ groupBy }: { readonly groupBy: readonly unknown[] }): number => {
     const snapshot = api.getSnapshot();
-    const { totalCount = -1, pinnedTop, pinnedBottom, drafts } = snapshot;
+    const { totalCount = -1, pinnedTop, pinnedBottom } = snapshot;
     let size = api.getCapabilities().totalCount === "exact" ? totalCount : -1;
     if (groupBy.length > 0) size = api._groupedRowCount();
     else if (size >= 0) {
@@ -92,10 +92,7 @@ export const ariaRowsOf =
       // A row on top may stand in the count as well, at a place that was not read yet.
       size = lines < 0 || api._hasUnplacedRows?.() ? -1 : size + lines;
     }
-    if (size < 0) return -1;
-    return (
-      headerRowsOf(snapshot) + (drafts?.count ?? 0) + pinnedTop.length + size + pinnedBottom.length
-    );
+    return size < 0 ? -1 : rowsAboveOf(snapshot) + pinnedTop.length + size + pinnedBottom.length;
   };
 
 export const computeAriaSort = (

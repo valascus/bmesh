@@ -674,8 +674,18 @@ export const createGridInteractions = <TRow>(
       element !== cellElement &&
       cellElement.contains(element) &&
       element.closest(GROUP_TOGGLE) === null;
-    const groups = snapshot.columnGroups as ShellColumnGroups | undefined;
-    if (at < 0 && !widgetMode && groups?.onKey(api, target, event, isRtl(), focus, goTo)) return;
+    if (
+      !widgetMode &&
+      (snapshot.columnGroups as ShellColumnGroups | undefined)?.onKeyDown(
+        api,
+        target,
+        event,
+        focus,
+        goTo,
+      )
+    ) {
+      return;
+    }
     // A row menu that was opened with the pointer, so the focus is on the cell: the browser closes it.
     if (!widgetMode && event.key === "Escape" && focus.grid()?.querySelector(ROW_MENU)) return;
     // What only some keys ask for is read when they do: an arrow key asks for next to none of it.

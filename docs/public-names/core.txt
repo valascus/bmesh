@@ -530,7 +530,6 @@ formatShellMessage: value
 formatTotalIn: value
 gridMessages: value
 groupTreeAriaRowIndex: value
-headerRowsOf: value
 isExpandedIn: value
 keepAliveSet: value
 lifecycleError: value
@@ -542,6 +541,7 @@ resolveBlockCachePolicy: value
 resolveGridMessage: value
 resolveInteractionOptions: value
 resolverOf: value
+rowsAboveOf: value
 sameLayout: value
 shellMessages: value
 

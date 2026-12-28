@@ -51,7 +51,7 @@ const measure = (page: Page) =>
           pane: box(pane),
         };
       }),
-      columns: all(".bmesh-header [role='columnheader'][data-bmesh-column-id]").map((cell) => ({
+      columns: all(".bmesh-header .bmesh-header-cell").map((cell) => ({
         id: cell.dataset.bmeshColumnId!,
         index: Number(cell.getAttribute("aria-colindex")),
         ...box(cell),
@@ -268,8 +268,7 @@ const active = (page: Page) =>
     const pane = element.closest(".bmesh-pane, .bmesh-header-main, .bmesh-viewport");
     const box = pane?.getBoundingClientRect();
     return {
-      id:
-        element.dataset.bmeshGroupRun?.replace("bmesh:group:", "") ?? element.dataset.bmeshColumnId,
+      id: element.dataset.bmeshColumnId?.replace("bmesh:group:", ""),
       isInGrid: root.contains(element),
       inView: box !== undefined && left < box.right - 5 && right > box.left + 5,
       stops: [...root.querySelectorAll<HTMLElement>("*")].filter((e) => e.tabIndex >= 0).length,

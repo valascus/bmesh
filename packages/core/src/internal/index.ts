@@ -93,7 +93,7 @@ export {
 } from "../i18n/resolve-message";
 /** Helpers of the packages. */
 export { differingFacts } from "../columns/column-facts";
-export { headerRowsOf } from "../columns/column-groups-model";
+export { rowsAboveOf } from "../columns/column-groups-model";
 export { normalizeColumns } from "../grid/column-normalization";
 export { enumLabel } from "../grid/default-format-value";
 export { computeRenderRowMetrics } from "../grid/render-row";

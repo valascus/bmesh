@@ -56,13 +56,12 @@ export interface HeaderProps<TRow> {
 export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: HeaderProps<TRow>) => {
   const api = useInternalApi<TRow>();
   const portalContainer = usePortalContainer(api);
-  // Re-render on layout, filters, messages and query-key (sort/group) changes only — never on
-  // scroll offsets or selection (INV-9).
-  const { columnGroups } = useGridSelector(
+  // Re-render on filters, messages, column groups and query-key (sort/group) changes, and with the column
+  // window below on layout changes — never on scroll offsets or selection (INV-9).
+  useGridSelector(
     api,
     (current) => ({
-      columnGroups: current.columnGroups as ShellColumnGroups | undefined,
-      columnLayout: current.columnLayout,
+      columnGroups: current.columnGroups,
       columnFilters: current.columnFilters,
       messages: current.messages,
       viewQueryKey: (current.queryState as { viewQueryKey?: string }).viewQueryKey,
@@ -351,5 +350,6 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     </div>
   );
   // With groups the header is a box of two rows, and this is the second.
-  return columnGroups?.withGroups(row, snapshot) ?? row;
+  const groups = snapshot.columnGroups as ShellColumnGroups | undefined;
+  return groups?.header(row, snapshot) ?? row;
 };

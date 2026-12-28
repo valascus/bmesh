@@ -371,7 +371,11 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     corners.check();
     republish();
   };
+  /** The options that `_setShown` took over last. */
+  let shown: Pick<CreateGridOptions<TRow>, "columnGroups"> = options;
+  /** What stands around the rows: it changes by an option, and no query does it. */
   const pinnedBands = () => ({
+    columnGroups: shown.columnGroups,
     pinnedTop: projection.pinnedTop(),
     pinnedBottom: projection.pinnedBottom(),
   });
@@ -396,7 +400,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     columnLayout: initialColumnLayout,
     highlights: new Map(),
     messages: columns.messages(),
-    ...definedProps({ rowFormat, columnGroups: options.columnGroups }),
+    ...definedProps({ rowFormat }),
     selection: nothingSelected(),
   };
   Object.assign(store, createGridStore<TRow>({ initial: initialSnapshot }));
@@ -592,13 +596,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       if (isDestroyed()) return;
       projection.setAppPinned(next.pinnedTop, next.pinnedBottom);
       const rowFormat = rowFormatOf(next);
-      const { columnGroups } = next;
-      if (!isQuiet)
-        return store.update((s) => ({ ...s, ...pinnedBands(), rowFormat, columnGroups }));
+      shown = next;
+      if (!isQuiet) return store.update((s) => ({ ...s, ...pinnedBands(), rowFormat }));
       // As `setLocale`: written into the snapshot, and only the rows and cells hear of it. The rules go
       // into the object that the rows have: no render hands them another one.
       store.mutate((s) => {
-        Object.assign(s, pinnedBands(), { columnGroups });
+        Object.assign(s, pinnedBands());
         Object.assign(s.rowFormat ?? {}, rowFormat);
       });
       store.notifyAllRows();

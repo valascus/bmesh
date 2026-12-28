@@ -36,7 +36,7 @@ import {
   type GridQueryState,
   type GridSnapshot,
 } from "@bmesh/core";
-import { formatGridMessage, headerRowsOf, type InternalGridApi } from "@bmesh/core/internal";
+import { formatGridMessage, rowsAboveOf, type InternalGridApi } from "@bmesh/core/internal";
 import { ariaRowsOf, resolveGridRole } from "../aria/aria-attrs";
 import { bodyScrollerOf, createDomGeometryProvider } from "../geometry/dom-geometry";
 import { gridOptionsOf } from "../hooks/grid-options";
@@ -592,8 +592,7 @@ const selectPinnedView = <TRow,>(
   rowFormat: snapshot.rowFormat,
   totalCount: snapshot.totalCount,
   pinnedTop: snapshot.pinnedTop,
-  drafts: snapshot.drafts,
-  headerRows: headerRowsOf(snapshot),
+  firstAriaRow: 1 + rowsAboveOf(snapshot),
   pinnedBottom: snapshot.pinnedBottom,
 });
 

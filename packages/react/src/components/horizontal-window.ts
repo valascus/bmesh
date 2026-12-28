@@ -305,20 +305,19 @@ export const useScrollXPane = (): ((element: HTMLElement | null) => void) => {
  * clips the row, so that names stand over other columns, and to the left it cannot do even that.
  */
 export const showHeader = (element: Element | null): void => {
-  const clip = element?.closest<HTMLElement>(".bmesh-header-main");
   const cell = element?.closest<HTMLElement>('[role="columnheader"]');
+  const clip = cell?.closest<HTMLElement>(".bmesh-header-main");
   const scroller = clip?.closest(".bmesh")?.querySelector<HTMLElement>(".bmesh-viewport");
-  if (!clip || !cell || !scroller) return;
+  if (!cell || !clip || !scroller) return;
   clip.scrollLeft = 0;
   // By its place, and not by what is on screen: the list may have moved since the last frame.
   const start = Number.parseFloat(cell.style.insetInlineStart);
-  const from = Math.abs(scroller.scrollLeft);
-  const end = start + cell.offsetWidth - clip.clientWidth;
-  const left = Math.max(Math.min(from, start), Math.min(start, end));
+  const left = Math.max(
+    Math.min(Math.abs(scroller.scrollLeft), start),
+    Math.min(start, start + cell.offsetWidth - clip.clientWidth),
+  );
   // Right to left a scroll counts down from 0.
-  if (left !== from) {
-    scroller.scrollLeft = getComputedStyle(scroller).direction === "rtl" ? -left : left;
-  }
+  scroller.scrollLeft = getComputedStyle(scroller).direction === "rtl" ? -left : left;
 };
 
 /** `onScroll` of the box that clips a header row: a header got the focus by other means than a key of the grid. */
