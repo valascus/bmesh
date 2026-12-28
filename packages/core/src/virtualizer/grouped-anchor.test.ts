@@ -515,6 +515,17 @@ const run = async (seed: number, options: Options): Promise<string[]> => {
   return problems.length === 0 ? [] : [`seed ${seed}, ${shown} rows shown`, ...problems, ...log];
 };
 
+/** Each found a fault once. */
+const FIXED: readonly (readonly [seed: number, kind: string])[] = [
+  // Two neighbours changed places, one of them out of view: the view went by neither.
+  [2, "live"],
+  [910_083, "polled"],
+  [269, "polled, two levels"],
+  // A list that is too long for the browser, in several steps.
+  [910_112, "polled"],
+  [910_125, "polled, two levels"],
+];
+
 describe("T-VZ-18 what is on screen keeps its place in a grouped list, whatever happens to the list", () => {
   for (const [name, options] of [
     ["polled", { mode: "polled" }],
@@ -523,7 +534,12 @@ describe("T-VZ-18 what is on screen keeps its place in a grouped list, whatever 
     ["polled, two levels", { mode: "polled", isDeep: true }],
   ] as const) {
     it(`stays (${name})`, async () => {
-      const seeds = ONE ? [Number(ONE)] : Array.from({ length: RUNS }, (_, i) => FROM + i);
+      const seeds = ONE
+        ? [Number(ONE)]
+        : [
+            ...FIXED.flatMap(([seed, kind]) => (kind === name ? [seed] : [])),
+            ...Array.from({ length: RUNS }, (_, i) => FROM + i),
+          ];
       changed = judged = 0;
       // Side by side: each has a clock of its own, and mostly waits for promises.
       const all: string[][] = [];

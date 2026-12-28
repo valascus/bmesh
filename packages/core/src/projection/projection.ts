@@ -645,7 +645,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     geometry: (snap) => ({ count: scrollExtent(snap), overrides: heightOverrides() }),
     steadyRow(first, last) {
       if (shownKey !== query.rowKey()) return undefined;
-      const { rowIdByIndex, rowsStartIndex } = deps.store.getSnapshot();
+      const { rowIdByIndex, rowsStartIndex, rows: drawn } = deps.store.getSnapshot();
       const rows = rowIdByIndex
         .map((rowId, i) => [rowId, rowsStartIndex + i] as const)
         .filter(([, old]) => old >= first);
@@ -659,21 +659,20 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
           // A frame without a change ends here.
           if (index === old) return [old, index];
           // Or it went elsewhere by itself: then the first one on screen that did not.
-          const { rows: drawn } = deps.store.getSnapshot();
           const gone = goneElsewhere(drawn, nowOf, deps.groups.api._parentGroupId);
-          for (const [each, was] of rows) {
-            const row = drawn[was - rowsStartIndex]!;
-            const now = was > last || gone.has(ownerOf(row)) ? undefined : nowOf(each);
-            if (now !== undefined) return [was, now];
-          }
-          return [old, index];
+          const [id, was] = rows.find(
+            ([each, at]) =>
+              at <= last &&
+              !gone.has(ownerOf(drawn[at - rowsStartIndex]!)) &&
+              nowOf(each) !== undefined,
+          ) ?? [rowId, old];
+          return [was, nowOf(id)!];
         }
         return undefined;
       }
       // A row can go elsewhere by itself. The view follows only a shift that more than half of the rows that were
       // on screen have, those that are gone counted in, and those that are drawn and in no loaded block, as a held
       // row can be. A place that was still to load is no row.
-      const { rows: drawn } = deps.store.getSnapshot();
       const seen = rows.filter(
         ([, old]) => old <= last && drawn[old - rowsStartIndex]!.kind !== "placeholder",
       );
