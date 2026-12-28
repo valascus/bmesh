@@ -206,7 +206,7 @@ export const EditingExample = () => {
       payee: { maxLength: 40, multiline: true, required: true },
       due: { kind: "date" },
     },
-    editTriggers: ["type"],
+    editTriggers: ["type", "delete"],
   });
 
   useEffect(() => {

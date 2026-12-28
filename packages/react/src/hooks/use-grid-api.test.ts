@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { Sel } from "@bmesh/core";
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { InMemoryAdapter } from "@bmesh/core";
@@ -87,12 +88,12 @@ describe("useGridApi", () => {
     ];
     const makeState = () =>
       ({
-        version: 1,
+        version: 3,
         columns: { order: [], widths: {}, hidden: [], pinned: {} },
         sort: [],
         expandedGroups: [],
         expandedDetail: [],
-        selection: { kind: "explicit", rowIds: [] },
+        selection: Sel.serialize(Sel.empty({}, [])),
       }) as const;
     const { result, rerender } = renderHook(
       ({ columns, initialState }) => useGridApi<Row>({ adapter, getRowId, columns, initialState }),
@@ -134,7 +135,7 @@ describe("useGridApi", () => {
     await Promise.resolve();
 
     expect(api.status).toBe("destroyed");
-    const lifecycle = api.refetch();
+    const lifecycle = api.refresh({ mode: "reset" });
     expect(lifecycle.ok).toBe(false);
     if (!lifecycle.ok) expect(lifecycle.error.kind).toBe("lifecycle");
   });

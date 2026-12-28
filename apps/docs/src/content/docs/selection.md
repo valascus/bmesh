@@ -189,9 +189,8 @@ Give the adapter a `sourceId` that names its data (the dataset, tenant or entity
 a saved select-all, or whole groups, is restored only over the same source. Without it a saved select-all is not
 restored after a reload, and `events.selectionNarrowed` says so with `reason: "other-source"`. Ticked ids always come back.
 
-`getState().selection` is a `SerializedSelection`. `applyState` and `initialState` also accept a state
-saved before this model (`SavedGridState`, whose selection is a `LegacyGridStateSelection`:
-`{ kind: "explicit" | "all-matching", … }`; `WithSavedSelection` is the generic form). A saved
+`getState().selection` is a `SerializedSelection`, and `applyState` and `initialState` take that form
+alone: `Sel.serialize(Sel.fromIds(ids))` preselects rows by id. A saved
 select-all is dropped when the adapter cannot select across pages, and saved group rules when the
 grouping differs. Cell ranges and the anchor are not saved.
 
@@ -244,7 +243,7 @@ Sel.toFilter(s); // { kind: "expr", expr: … currency = GBP ∧ ¬ id-in [item-
 ## Group paths
 
 `encodePathKey(path)` turns a `GroupPath` (a list of `GroupKey` `{ field, value }`) into an
-injective `PathKey` string (`GroupPathKey` is a deprecated alias); `decodePathKey` reverses it. `null`, `""`, `"null"`, `NaN`, numbers
+injective `PathKey` string; `decodePathKey` reverses it. `null`, `""`, `"null"`, `NaN`, numbers
 and numeric strings, booleans, dates (ISO) and the empty Guid all stay distinct. A key is a string
 prefix of another exactly when it is an ancestor: `isAncestorKey`, `isSameOrAncestorKey`,
 `ancestorOrSelfKeys`, `parentPathKey` and `pathKeyDepth` work on the encoded key. `ROOT_PATH_KEY` is

@@ -85,7 +85,7 @@ describe("open row (§8.17)", () => {
     const host = interactionOf(grid);
     host.setOpenRow("a");
     grid.adapter.setData([{ id: "a", name: "Alpha 2", amount: 1 }, rows[1] as Row]);
-    grid.refetch();
+    grid.refresh({ mode: "reset" });
     for (let i = 0; i < 5; i += 1) {
       grid.scheduler.tick();
       grid.scheduler.advance(50);

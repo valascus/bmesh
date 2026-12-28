@@ -211,7 +211,7 @@ export interface FetchSchedulerDeps<TRow> {
   /** Changes that were heard, and wait for this frame: a request reads the rows with them. */
   applyHeard?(): void;
   isDestroyed(): boolean;
-  /** INV-8: focused, open, editing, draft and keep-on-top rows; never evicted with their block. */
+  /** INV-8: focused, open, editing and keep-on-top rows; never evicted with their block. */
   readonly retained?: ((rowId: string) => boolean) | undefined;
   readonly options: FetchSchedulerOptions;
 }

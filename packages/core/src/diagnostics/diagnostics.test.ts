@@ -90,7 +90,6 @@ describe("diagnostics", () => {
       scheduler,
       maxRowsPerRequest: 10,
       filterDebounceMs: 0,
-      sortDebounceMs: 0,
       initialViewport: { containerHeight: 5 * 32, rowHeight: 32 },
       enabled: false,
     });
@@ -119,7 +118,7 @@ describe("diagnostics", () => {
     expect(group).toBeDefined();
     expect(grid.toggleGroup(group!.rowId).ok).toBe(true);
     await drain(scheduler);
-    expect(grid.refetch().ok).toBe(true);
+    expect(grid.refresh({ mode: "reset" }).ok).toBe(true);
     await drain(scheduler);
     const exported = await grid.exportData({ format: "csv", scope: "all-filtered" });
     expect(exported.ok).toBe(true);
@@ -270,7 +269,7 @@ describe("diagnostics", () => {
       filterDebounceMs: 0,
     });
     await drain(scheduler);
-    grid.refetch();
+    grid.refresh({ mode: "reset" });
     await drain(scheduler);
     await grid.exportData({ format: "csv", scope: "all-filtered" });
     let c = grid.diagnostics.getCounters();
@@ -283,7 +282,7 @@ describe("diagnostics", () => {
     expect(c.refetchAfterEviction).toBe(1);
 
     // A query change while a request is in flight: the old request ends aborted.
-    grid.refetch();
+    grid.refresh({ mode: "reset" });
     scheduler.tick(); // issue the refresh request
     grid.setFilter({
       kind: "predicate",
@@ -296,7 +295,7 @@ describe("diagnostics", () => {
 
     // The counters object is a snapshot.
     const snapshot = grid.diagnostics.getCounters();
-    grid.refetch();
+    grid.refresh({ mode: "reset" });
     await drain(scheduler);
     expect(snapshot.byReason.refresh).toBe(2);
     expect(grid.diagnostics.getCounters().byReason.refresh).toBe(3);

@@ -46,36 +46,6 @@ export interface EditSeams<TRow> {
   startEdit(rowId: string, columnId: string): AdapterResult<void>;
   /** Rows with an OPEN editor only (cell mode ≤ 1; row mode = rows being edited). */
   getRetainedRowIds(): ReadonlySet<string>;
-  /** Draft band registration; draft rows are outside the Query (INV-18). */
-  attachDraftSource(source: DraftSource<TRow> | undefined): void;
-}
-
-/**
- * Host owns values and validation (react-hook-form, or createDraftStore). Declared here because
- * `EditSeams.attachDraftSource` needs it and core must not depend on the editing package
- * (§7.16 places it in `packages/editing/src/types.ts`, which re-exports this type).
- */
-export interface DraftSource<TRow> {
-  getRowIds(): readonly string[];
-  getRow(rowId: string): TRow;
-  setField(rowId: string, columnId: string, value: unknown): void;
-  /** Resolving false keeps the row editing. */
-  validateRow(rowId: string): Promise<boolean> | boolean;
-  validateAll?(): Promise<boolean> | boolean;
-  getErrors(rowId: string): Readonly<Record<string, string>>;
-  getRootError?(): string | undefined;
-  subscribe(listener: () => void): () => void;
-  /** Per-row subscription; createDraftStore implements it so PF-TYPE holds at 500 drafts. */
-  subscribeRow?(rowId: string, listener: () => void): () => void;
-  restoreRow(rowId: string, snapshot: TRow): void;
-  getBase?(rowId: string): TRow | undefined;
-  insert?(index: number, row: TRow): string;
-  duplicate?(rowId: string): string;
-  remove?(rowId: string): void;
-  isEmpty?(rowId: string): boolean;
-  batch?(run: () => void): void;
-  /** min/max rows (form tables). */
-  readonly limits?: { readonly min?: number; readonly max?: number };
 }
 
 // ─── Runtime ──────────────────────────────────────────────────────────────────
@@ -93,7 +63,6 @@ export interface EditSeamsRuntime<TRow> extends EditSeams<TRow> {
   hasController(): boolean;
   /** Runs it once no editor is open on the row: a mark, or a save that is running, holds nothing up. */
   whenClosed(rowId: string, run: () => void): void;
-  getDraftSource(): DraftSource<TRow> | undefined;
 }
 
 const cellKey = (rowId: string, columnId: string): string => `${rowId}\u0000${columnId}`;
@@ -105,7 +74,6 @@ export const createEditSeams = <TRow>(api: GridApi<TRow>): EditSeamsRuntime<TRow
   const retained = new Map<string, number>();
   let retainedView: ReadonlySet<string> = new Set();
   let controller: EditController<TRow> | undefined;
-  let draftSource: DraftSource<TRow> | undefined;
   let isRowLocked: ((row: TRow) => boolean) | undefined;
 
   const notifyCell = (key: string): void => {
@@ -243,16 +211,12 @@ export const createEditSeams = <TRow>(api: GridApi<TRow>): EditSeamsRuntime<TRow
       waiting.set(rowId, run);
       runClosed();
     },
-    attachDraftSource(source) {
-      draftSource = source;
-    },
     setRowLockedPredicate(predicate) {
       isRowLocked = predicate;
     },
     rejectReason,
     activate,
     hasController: () => controller !== undefined,
-    getDraftSource: () => draftSource,
   };
 };
 

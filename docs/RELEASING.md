@@ -52,4 +52,4 @@ A new scoped package cannot have package-level trust configured until the packag
 
 1. Land feature PRs, each carrying a Changeset (`bun run changeset`).
 2. Changesets opens/updates a "Version Packages" release PR. Merging it bumps all packages in lockstep and updates changelogs.
-3. The merge triggers `.github/workflows/release.yml`, which runs the release gate and then `bun run release:publish` over OIDC (no token, no `--provenance` flag — provenance auto-generates for eligible public packages).
+3. The merge triggers `.github/workflows/release.yml`. It first runs the whole of `ci.yml` for that commit; only when that is green does the release job run the release gate and then `bun run release:publish` over OIDC (no token, no `--provenance` flag — provenance auto-generates for eligible public packages).

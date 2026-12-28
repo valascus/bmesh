@@ -34,6 +34,7 @@ const mount = async (
     messages?: BMeshMessages;
     requestConfirm?: BMeshToolbarProps<Row>["requestConfirm"];
     disabled?: BulkAction<Row>["disabled"];
+    noConfirm?: boolean;
   } = {},
 ) => {
   const onClick = vi.fn();
@@ -67,7 +68,9 @@ const mount = async (
           api={api}
           bulkActions={[action]}
           onAnnounce={onAnnounce}
-          requestConfirm={options.requestConfirm ?? confirm.request}
+          {...(options.noConfirm
+            ? {}
+            : { requestConfirm: options.requestConfirm ?? confirm.request })}
           renderStart={(context) => <BMeshBulkToolbar context={context} />}
         />
         <BMeshConfirmDialog state={confirm} />
@@ -111,6 +114,33 @@ describe("a bulk action with requiresConfirm", () => {
     expect(onAnnounce).not.toHaveBeenCalled();
     await press("Delete");
     expect(dialog()?.textContent).toContain("1 row selected");
+  });
+
+  it("does not run without requestConfirm, and names the prop", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { api, onClick, onAnnounce, press } = await mount({ noConfirm: true });
+    act(() => void api.setSelection(Sel.fromIds(["r1"])));
+    await press("Delete");
+    expect(onClick).not.toHaveBeenCalled();
+    expect(onAnnounce).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("<BMeshToolbar>"));
+    error.mockRestore();
+  });
+
+  it("takes a dialog that throws for a no, and can be asked again", async () => {
+    let fails = true;
+    const { api, onClick, press } = await mount({
+      requestConfirm: () => {
+        if (fails) throw new Error("no dialog");
+        return Promise.resolve(true);
+      },
+    });
+    act(() => void api.setSelection(Sel.fromIds(["r1"])));
+    await press("Delete");
+    expect(onClick).not.toHaveBeenCalled();
+    fails = false;
+    await press("Delete");
+    expect(onClick).toHaveBeenCalledTimes(1);
   });
 
   it("INV-7 says a number only as certain as it is", async () => {

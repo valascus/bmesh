@@ -51,7 +51,11 @@ export const createActionRunner = <TRow>(
     pending.add(action.id);
     onPendingChange(action.id, true);
     try {
-      await action.onClick(target, { gridApi: api, refresh: () => api.refetch(), closeMenu });
+      await action.onClick(target, {
+        gridApi: api,
+        refresh: () => api.refresh({ mode: "reset" }),
+        closeMenu,
+      });
       return true;
     } catch {
       (api as unknown as WarningEmitter)._emitWarning?.({

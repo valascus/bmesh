@@ -9,6 +9,7 @@ import {
   makeAdapter,
   sampleRows,
   type Row,
+  confirmInPage,
 } from "./fixtures";
 import { ExampleShell, GridFrame } from "./example-shell";
 
@@ -30,7 +31,7 @@ export const DetailExample = () => {
   return (
     <ExampleShell title="bmesh — detail rows">
       <GridFrame>
-        <BMesh {...detailSlots} api={api} />
+        <BMesh requestConfirm={confirmInPage} {...detailSlots} api={api} />
       </GridFrame>
     </ExampleShell>
   );

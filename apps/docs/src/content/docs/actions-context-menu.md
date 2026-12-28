@@ -82,8 +82,9 @@ const Items = () => {
 - While the promise of `onClick` runs, its button is busy and does not run it again. A rejected promise gives the
   warning `action-failed`.
 - **Confirm.** An action with `requiresConfirm` waits for `requestConfirm`. Pass it to `BMesh` and
-  `BMeshContextMenu` for the row actions, and to `BMeshToolbar` for the bulk actions: **without it the action runs
-  at once**. `useConfirmDialogState(api)` gives the request, and drops it with the warning
+  `BMeshContextMenu` for the row actions (and to `ActionsCell` or `runRowActionWithConfirm` when you use them),
+  and to `BMeshToolbar` for the bulk actions: **without it the action does not run**, and the console names the
+  missing prop. `useConfirmDialogState(api)` gives the request, and drops it with the warning
   `action-confirm-dismissed` when its row is removed meanwhile, or when nothing is selected any more.
 - **Context menu.** A right-click, the ContextMenu key and Shift+F10 emit `cellContextMenu`, `rowContextMenu`,
   `groupContextMenu` or `headerContextMenu` of `api.events`, with the place (`anchor`). `useContextMenuState`
@@ -231,11 +232,11 @@ typed, on its way or refused is not in them.
 says for a screen reader that an action ran; a failed one gives `action-failed` instead.
 
 A bulk action with `requiresConfirm` asks through the `requestConfirm` of `BMeshToolbar`, also when a bar of your own
-calls `runBulkAction`. `BMeshConfirmDialog` says how many rows it is about: "12 rows selected", "About 12 rows
+calls `runBulkAction`. Without it the action does not run. `BMeshConfirmDialog` says how many rows it is about: "12 rows selected", "About 12 rows
 selected" when the number is not certain, or no number when it is not known. The number follows the selection while the
 dialog is open. A dialog of your own gets `selection()` in the request, which gives `count`, `precision` and
 `isAllMatching`; when the selection changed after it was last called, the action does not run and you are asked again. After the yes, `visible` and `disabled` are asked once more. A dialog
-that rejects is a no.
+that throws or rejects is a no.
 
 A control outside the toolbar uses `runBulkActionWithConfirm({ api, runner, action, requestConfirm })`, with
 `runner` from `createActionRunner`. `runner.runBulk` and `runner.runRow` never ask. The types are

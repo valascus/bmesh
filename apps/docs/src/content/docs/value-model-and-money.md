@@ -164,4 +164,4 @@ its id. `by` names a field too; the id of a column works where no column has a f
   decides. It declares `capabilities.search: { fields: "any" }`.
 - **Aggregates.** With `Query.aggregations`, the response carries top-level `aggregates` over the
   full match, and group rows carry subtotals; clauses with `by` return per-dimension lists. It
-  declares `aggregations.byDimension: true` and `totalsDelivery: "inline"`.
+  declares `aggregations.byDimension: true`.

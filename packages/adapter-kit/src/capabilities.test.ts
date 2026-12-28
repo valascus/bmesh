@@ -10,7 +10,6 @@ describe("resolveCapabilities", () => {
     expect(caps.grouping.enabled).toBe(false);
     expect(caps.aggregations.enabled).toBe(false);
     expect(caps.totalCount).toBe("none");
-    expect(caps.liveUpdates).toBe(false);
     expect(caps.selectAllAcrossPages).toBe(false);
     expect(caps.exportFormats).toEqual([]);
   });

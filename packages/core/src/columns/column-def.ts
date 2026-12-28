@@ -122,6 +122,7 @@ export interface ActionBase {
   label: string;
   icon?: string;
   tone?: "danger" | "success" | "warning" | "info" | "neutral";
+  /** Runs only after a yes of `requestConfirm`; without that prop the action does not run. */
   requiresConfirm?: boolean;
 }
 

@@ -1,3 +1,4 @@
+import { EMPTY_SELECTION_STATE } from "../selection/sel";
 import { describe, expect, it, vi } from "vitest";
 import type { Adapter, GetRowsResult } from "../adapter/adapter";
 import type { FilterExpr } from "../adapter/query";
@@ -76,7 +77,7 @@ describe("fetch determinism harness (P1.0 smoke)", () => {
     const h = createFetchHarness({ adapter: adapter(), getRowId: (r) => r.id });
     await h.settle();
     h.adapter.resetCalls();
-    h.grid.refetch();
+    h.grid.refresh({ mode: "reset" });
     await h.settle();
     expectRequests(h.adapter, { rows: 1, reasons: ["refresh:reset"] });
     h.grid.invalidate("test");
@@ -96,7 +97,7 @@ describe("fetch determinism harness (P1.0 smoke)", () => {
         groupBy: [{ field: "region" }],
         expandedGroups: [],
         expandedDetail: [],
-        selection: { kind: "explicit", rowIds: [] },
+        selection: EMPTY_SELECTION_STATE,
       },
     });
     await h.settle();

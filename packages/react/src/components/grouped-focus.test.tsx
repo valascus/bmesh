@@ -4,6 +4,7 @@
  * and focused while it is outside the window, wherever its index goes, and the arrow keys walk
  * absolute display indices.
  */
+import { Sel } from "@bmesh/core";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { createGrid, InMemoryAdapter, type Adapter, type GridApi } from "@bmesh/core";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -67,7 +68,7 @@ const setup = async (rows: readonly Row[], detail = false, grouped = true) => {
       groupBy: grouped ? [{ field: "region" }] : [],
       expandedGroups: [],
       expandedDetail: [],
-      selection: { kind: "explicit", rowIds: [] },
+      selection: Sel.serialize(Sel.empty({}, [])),
     },
   });
   const view = render(
@@ -216,7 +217,7 @@ describe("focus in a grouped view", () => {
     await settle();
     act(() => cell("b").focus());
     delay[1] = 80;
-    act(() => void api.refetch());
+    act(() => void api.refresh({ mode: "reset" }));
     await settle(300);
     expect(focusedRow()).toBe("b");
   });

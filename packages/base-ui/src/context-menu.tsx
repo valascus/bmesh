@@ -22,7 +22,7 @@ export interface BMeshContextMenuProps<TRow> {
   /** Resolve the row actions to show for the menu target (typically the actions column's actions). */
   resolveRowActions: (rowId: string) => readonly RowAction<TRow>[];
   /**
-   * When supplied, a `requiresConfirm` action triggered from the menu awaits this before running
+   * A `requiresConfirm` action triggered from the menu awaits this, and does not run without it
    * (ADR-0007). Typically wired to `useConfirmDialogState().request`.
    */
   requestConfirm?: RequestConfirm<TRow>;

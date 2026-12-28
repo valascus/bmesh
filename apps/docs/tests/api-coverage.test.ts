@@ -151,3 +151,21 @@ describe("T-DOC-01 docs coverage", () => {
     }
   });
 });
+
+describe("removed API", () => {
+  /** The code form of each name: the words stay good English. */
+  const removed =
+    /\b(sortDebounceMs|gapPolicy|maxCachedRanges|GroupPathKey|GridStateV[12]|migrateGridState|LegacyGridStateSelection|GridStateSelection|WithSavedSelection|dottedPaths|liveUpdates|MutationCapabilities|totalsDelivery|selectionSearchAndParams|attachDraftSource)\b|refetch\(|`refetch`|`mutations`|`projection`|projection:|Query\.projection/;
+
+  it("is named on no docs page", () => {
+    const pages: string[] = [];
+    collectDocs(docsSrc, pages);
+    const named = pages.flatMap((page) =>
+      readFileSync(page, "utf8")
+        .split("\n")
+        .filter((line) => removed.test(line))
+        .map((line) => `${page}: ${line}`),
+    );
+    expect(named).toEqual([]);
+  });
+});

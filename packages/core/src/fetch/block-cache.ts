@@ -256,7 +256,7 @@ export interface CreateBlockCacheOptions<TRow> {
   /** Only `maxBlocks` is read here, at each eviction; the rest drives the fetch policy. */
   readonly policy: Pick<BlockCachePolicy, "maxBlocks">;
   /**
-   * INV-8: true for the focused row, the open row, editing rows, draft rows and keep-on-top rows.
+   * INV-8: true for the focused row, the open row, editing rows and keep-on-top rows.
    * A block holding such a row is never evicted.
    */
   readonly retained: (rowId: string) => boolean;

@@ -9,7 +9,7 @@ import type {
   GridError,
   GridSnapshot,
   GroupPath,
-  GroupPathKey,
+  PathKey,
   GroupTreeNodeStatus,
   FormatContext,
   LastChange,
@@ -151,7 +151,7 @@ export interface GridBannerRenderContext {
  */
 export interface GroupRowRenderContext<TRow, TMeta = unknown> {
   readonly path: GroupPath;
-  readonly pathKey: GroupPathKey;
+  readonly pathKey: PathKey;
   /** 0 = top level. */
   readonly level: number;
   /** The grouping column. */
@@ -228,7 +228,7 @@ export interface BMeshSlots<_TRow> {
   detailRowMaxHeight?: number;
   actionsDisplayMax?: number;
   /**
-   * When supplied, a row action declaring `requiresConfirm` awaits this before running (ADR-0007).
+   * A row action declaring `requiresConfirm` awaits this, and does not run without it (ADR-0007).
    * Resolves `true` to proceed, `false` to cancel. Typically wired to `useConfirmDialogState().request`.
    */
   requestConfirm?: RequestConfirm<_TRow>;

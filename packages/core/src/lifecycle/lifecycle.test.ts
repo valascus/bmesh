@@ -103,7 +103,7 @@ describe("grid lifecycle (INV-2, INV-13)", () => {
     expect(grid.setSort([{ field: "amount", direction: "desc" }]).ok).toBe(true);
     expect(grid.setColumnWidth("amount", 200).ok).toBe(true);
     expect(grid.setSelection(Sel.fromIds(["1"])).ok).toBe(true);
-    expectLifecycleError(grid.refetch());
+    expectLifecycleError(grid.refresh({ mode: "reset" }));
     expectLifecycleError(grid.invalidate());
     expectLifecycleError(await grid.exportData({ format: "csv" }));
     scheduler.tick();
@@ -125,7 +125,7 @@ describe("grid lifecycle (INV-2, INV-13)", () => {
     const rowsBefore = grid.getSnapshot().rows.length;
     expect(rowsBefore).toBeGreaterThan(0);
     expect(grid.setColumnWidth("amount", 150).ok).toBe(true);
-    expectLifecycleError(grid.refetch());
+    expectLifecycleError(grid.refresh({ mode: "reset" }));
     scheduler.tick();
     await flush();
     expect(stats.requests).toBe(1);
@@ -219,7 +219,7 @@ describe("grid lifecycle (INV-2, INV-13)", () => {
       grid.start(),
       grid.stop(),
       grid.setAdapter(other),
-      grid.refetch(),
+      grid.refresh({ mode: "reset" }),
       grid.invalidate(),
       grid.setFilter(undefined),
       grid.setColumnFilter("amount", null),

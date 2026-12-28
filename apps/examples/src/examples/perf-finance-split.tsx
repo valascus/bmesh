@@ -469,7 +469,7 @@ const SplitGrid = ({
             groupBy: GROUPED_BY,
             expandedGroups: [],
             expandedDetail: [],
-            selection: { kind: "explicit" as const, rowIds: [] },
+            selection: Sel.serialize(Sel.empty({}, [])),
           },
         }
       : {}),

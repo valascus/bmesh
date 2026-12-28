@@ -138,7 +138,7 @@ describe("createGrid column mutators", () => {
         scheduler: createManualScheduler(),
         enabled: false,
         initialState: {
-          version: 1,
+          version: 3,
           columns: {
             order: ["amount", "name"],
             widths: {},
@@ -148,7 +148,7 @@ describe("createGrid column mutators", () => {
           sort: undefined,
           expandedGroups: [],
           expandedDetail: [],
-          selection: { kind: "explicit", rowIds: [] },
+          selection: EMPTY_SELECTION_STATE,
         },
       }),
     ).toThrow(GridConfigError);
@@ -183,7 +183,7 @@ describe("createGrid state mutators", () => {
     });
     await drain(scheduler);
     const r = grid.applyState({
-      version: 1,
+      version: 3,
       columns: {
         order: ["name", "amount"],
         widths: { amount: 150 },
@@ -193,7 +193,7 @@ describe("createGrid state mutators", () => {
       sort: [{ field: "amount", direction: "desc" }],
       expandedGroups: [],
       expandedDetail: [],
-      selection: { kind: "explicit", rowIds: [] },
+      selection: EMPTY_SELECTION_STATE,
     });
     expect(r.ok).toBe(true);
     await drain(scheduler);
@@ -210,12 +210,12 @@ describe("createGrid state mutators", () => {
       columns: [{ id: "row-actions", type: "actions", actions: [] }],
     });
     const r = grid.applyState({
-      version: 1,
+      version: 3,
       columns: { order: [], widths: {}, hidden: [], pinned: {} },
       sort: [{ field: "row-actions" as never, direction: "asc" }],
       expandedGroups: [],
       expandedDetail: [],
-      selection: { kind: "explicit", rowIds: [] },
+      selection: EMPTY_SELECTION_STATE,
     });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error.kind).toBe("validation");
@@ -314,13 +314,13 @@ describe("createGrid state mutators", () => {
       enabled: false,
     });
     const r = grid.applyState({
-      version: 1,
+      version: 3,
       columns: { order: [], widths: {}, hidden: [], pinned: {} },
       sort: undefined,
       groupBy: [{ field: "amount" }],
       expandedGroups: [],
       expandedDetail: [],
-      selection: { kind: "explicit", rowIds: [] },
+      selection: EMPTY_SELECTION_STATE,
     });
     expect(r.ok).toBe(true);
     expect(grid.getState().groupBy).toEqual([{ field: "amount" }]);
@@ -337,13 +337,13 @@ describe("createGrid state mutators", () => {
       enabled: false,
     });
     const r = grid.applyState({
-      version: 1,
+      version: 3,
       columns: { order: [], widths: {}, hidden: [], pinned: {} },
       sort: undefined,
       groupBy: [{ field: "amount" }],
       expandedGroups: [],
       expandedDetail: [],
-      selection: { kind: "explicit", rowIds: [] },
+      selection: EMPTY_SELECTION_STATE,
     });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error.kind).toBe("validation");
@@ -382,7 +382,7 @@ describe("createGrid state mutators", () => {
         sort: undefined,
         expandedGroups: [],
         expandedDetail: [],
-        selection: { kind: "explicit", rowIds: [] },
+        selection: EMPTY_SELECTION_STATE,
         aggregations,
       },
     });
@@ -555,7 +555,7 @@ describe("createGrid state mutators", () => {
       sort: undefined,
       expandedGroups: [],
       expandedDetail: ["4", "3", "4"],
-      selection: { kind: "explicit", rowIds: [] },
+      selection: EMPTY_SELECTION_STATE,
     });
 
     expect(result.ok).toBe(true);
@@ -731,16 +731,12 @@ describe("createGrid state mutators", () => {
     });
 
     const r = grid.applyState({
-      version: 1,
+      version: 3,
       columns: { order: ["amount", "name"], widths: {}, hidden: [], pinned: {} },
       sort: undefined,
       expandedGroups: [],
       expandedDetail: [],
-      selection: {
-        kind: "all-matching",
-        scope: {},
-        excludedRowIds: [],
-      },
+      selection: Sel.serialize(Sel.selectAll(Sel.empty({}, []))),
     });
 
     expect(r.ok).toBe(true);
@@ -757,12 +753,12 @@ describe("createGrid state mutators", () => {
     });
 
     const r = grid.applyState({
-      version: 1,
+      version: 3,
       columns: { order: ["amount", "name"], widths: {}, hidden: ["amount", "name"], pinned: {} },
       sort: undefined,
       expandedGroups: [],
       expandedDetail: [],
-      selection: { kind: "explicit", rowIds: [] },
+      selection: EMPTY_SELECTION_STATE,
     });
 
     expect(r.ok).toBe(false);
@@ -960,7 +956,7 @@ describe("createGrid refetch + invalidate", () => {
     const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
     await drain(scheduler);
     const before = fetchCount;
-    const r = grid.refetch();
+    const r = grid.refresh({ mode: "reset" });
     expect(r.ok).toBe(true);
     await drain(scheduler);
     expect(fetchCount).toBeGreaterThan(before);
@@ -1024,7 +1020,6 @@ describe("createGrid filter/sort debounce", () => {
       adapter,
       getRowId: (r) => r.id,
       scheduler,
-      sortDebounceMs: 0,
     });
     await drain(scheduler);
     const before = fetchCount;
@@ -1347,7 +1342,7 @@ describe("createGrid all-matching ingress filter equality (T0.3)", () => {
       sort: undefined,
       expandedGroups: [],
       expandedDetail: [],
-      selection: { kind: "all-matching", scope: { filter: filterA }, excludedRowIds: [] },
+      selection: Sel.serialize(Sel.selectAll(Sel.empty({ filter: filterA }, []))),
     });
     expect(result.ok).toBe(true);
     expect(grid.getSnapshot().selection.base).toBe("none");

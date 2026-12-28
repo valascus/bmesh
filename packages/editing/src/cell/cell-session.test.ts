@@ -77,10 +77,21 @@ describe("starting and ending an edit", () => {
     const seams = editSeamsOf(h.api);
     expect(seams.activate("r0", "name", "type", "x")).toBe(true);
     expect(h.session.getView().editor?.seed).toBe("x");
-    h.session.cancel();
+  });
+
+  it("T-ED-04 Delete opens the editor empty: Escape keeps the value, Enter saves the empty one", async () => {
+    const h = await mountCells({ editTriggers: ["delete"] });
+    const seams = editSeamsOf(h.api);
     expect(seams.activate("r0", "amount", "delete")).toBe(true);
-    expect(h.session.getView().editor).toBeUndefined();
-    expect(h.saves[0]?.request.value).toBeNull();
+    expect(h.session.getView().editor?.seed).toBe("");
+    expect(h.saves).toHaveLength(0);
+    h.session.cancel();
+    await h.settle();
+    expect(h.saves).toHaveLength(0);
+    expect(amountOf(h)).toBe("1.00");
+    expect(seams.activate("r0", "amount", "delete")).toBe(true);
+    void h.session.commit();
+    expect(h.saves.map(({ request }) => request.value)).toEqual([null]);
   });
 
   it("T-ED-04 starting another edit commits the first", async () => {

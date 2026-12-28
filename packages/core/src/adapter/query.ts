@@ -110,6 +110,4 @@ export interface Query<TRow> {
   params?: Readonly<Record<string, JsonValue>>;
   /** Visible plus referenced computed columns, sorted by id (master plan §7.11, D-17). */
   computedColumns?: readonly ComputedColumnRequest[];
-  /** Requested field ids; only when `capabilities.projection === "visible"` (master plan §7.11, D-17). */
-  projection?: readonly string[];
 }

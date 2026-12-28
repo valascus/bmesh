@@ -6,8 +6,7 @@ order: 32
 ---
 
 > The grid sends `search`, `params`, `computedColumns` and the filter slots with the `querySurface`
-> option: see [Search, filter slots and computed columns](/bmesh/query-surface/). It does not send
-> `projection` yet.
+> option: see [Search, filter slots and computed columns](/bmesh/query-surface/).
 
 ## Filters and search
 
@@ -87,7 +86,7 @@ const result: AdapterExportResult = { kind: "job", status: "queued", jobId: "exp
 
 ## Canonical query key
 
-`canonicalQueryKey(query, { for, projection })` (options type `CanonicalQueryKeyOptions`;
+`canonicalQueryKey(query, { for })` (options type `CanonicalQueryKeyOptions`;
 `for` is a `CanonicalKeyScope`: `"rows"`, `"groups"` or `"totals"`) returns an `AdapterResult<string>`: a pure,
 structural key of a `Query` without `range`. Two queries that differ only in an order-free part
 give the same key, so a filter set to a canonically equal expression is a no-op (E-9). The
@@ -103,8 +102,6 @@ normalisation per facet:
 - `search`: text is trimmed, empty text means no search, fields are sorted and unique.
 - `params`: keys sorted, values canonicalised recursively.
 - `computedColumns`: sorted by id, including expression, data type and time zone.
-- `projection`: only with `projection: "visible"`. Keep the list sticky: showing a column adds its
-  id and hiding a column never removes it, so hide/show never changes the key and never fetches.
 
 `rowBlockKey(query, isGrouped)` picks the `"groups"` key when the grid is grouped and the
 `"rows"` key otherwise.
