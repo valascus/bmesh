@@ -394,3 +394,41 @@ test("T-ED-10 Ctrl+C held on a failed cell while the page is busy: the grid keep
   await expect(page.locator(".bmesh-edit-mark")).toHaveCount(0);
   await expect(target).toHaveText(before);
 });
+
+test("T-ED-04 Delete opens the editor empty and sends nothing: Escape keeps, Enter saves", async ({
+  page,
+}) => {
+  await answerAfter(page, "0 s");
+  const target = cell(page, 2, "amount");
+  await target.click();
+  await page.keyboard.press("Delete");
+  await expect(editor(page)).toBeFocused();
+  await expect(editor(page)).toHaveValue("");
+  await expect(cell(page, 2, "version")).toHaveText("1");
+  await page.keyboard.press("Escape");
+  await expect(editor(page)).toHaveCount(0);
+  await expect(target).toHaveText("£137.31");
+  await expect(cell(page, 2, "version")).toHaveText("1");
+
+  await page.keyboard.press("Delete");
+  await page.keyboard.press("Enter");
+  await expect(cell(page, 2, "version")).toHaveText("2");
+  await expect(target).not.toHaveText("£137.31");
+  await expect(target).toBeFocused();
+});
+
+test("T-ED-04 Delete on a cell with a list opens it with nothing picked and sends nothing", async ({
+  page,
+}) => {
+  await answerAfter(page, "0 s");
+  const target = cell(page, 2, "status");
+  const before = await target.textContent();
+  await target.click();
+  await page.keyboard.press("Delete");
+  await expect(page.locator(".bmesh-edit-host")).toBeVisible();
+  await expect(cell(page, 2, "version")).toHaveText("1");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".bmesh-edit-host")).toHaveCount(0);
+  await expect(target).toHaveText(before!);
+  await expect(cell(page, 2, "version")).toHaveText("1");
+});
