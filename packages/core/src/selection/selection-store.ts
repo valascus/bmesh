@@ -221,6 +221,8 @@ const createSelectionStore = <TRow>(
   let clock = 0;
   /** What is known of the include and exclude ids. */
   const known = new Map<string, Known<TRow>>();
+  /** Any row that landed: it tells which fields the id of a row is made of. */
+  let sample: TRow | undefined;
   /** Since then the rows may have changed without a word: older copies are not certain. */
   let silentAt = 0;
   /** Since then the rows may be elsewhere: ids that the view did not show again are not certain. */
@@ -316,6 +318,25 @@ const createSelectionStore = <TRow>(
     (query.isGrouped() ? groupTree.tree().cache : fetch.cache)
       .locate(id)
       .some(({ block }) => block.state === "ready" && block.key.queryKey === query.rowKey());
+  /**
+   * This value gives its row, which nobody has seen, another id: in a row that was seen the id changes with
+   * the field, and it is not the id that the row has.
+   */
+  const isNewId = ({
+    rowId,
+    field,
+    value,
+    previousValue,
+  }: Extract<LivePatch<TRow>, { kind: "cell-update" }>): boolean => {
+    const [id, before] = [value, previousValue].map((own) => {
+      try {
+        return ctx.getRowId({ ...sample, [field]: own } as TRow);
+      } catch {
+        return undefined; // no id is made of this value
+      }
+    });
+    return id !== rowId && id !== before;
+  };
   /** A patch may have taken it out of the query, or the server says so. */
   const isDoubted = (id: string): boolean => told.has(id) && !told.get(id);
   /** It is known to match the query of a select-all. */
@@ -870,6 +891,7 @@ const createSelectionStore = <TRow>(
     },
     noteRows(landed, scope) {
       landedAt = clock += 1;
+      sample ??= landed[0];
       const found: (readonly [string, PathKey])[] = [];
       for (const row of landed) {
         const id = ctx.getRowId(row);
@@ -928,7 +950,18 @@ const createSelectionStore = <TRow>(
             ? patch.row
             : own.row && { ...own.row, [patch.field]: patch.value };
         // A row with another id is another row: a mark that stayed would be on the next one with this id.
-        if (row && ctx.getRowId(row) !== rowId) return self.pruneDeleted(rowId);
+        if (row ? ctx.getRowId(row) !== rowId : kind === "cell-update" && isNewId(patch)) {
+          const isUnseen = selection.include.has(rowId) && slotOf(rowId) === undefined;
+          self.pruneDeleted(rowId);
+          // No row on screen shows that the tick is gone.
+          if (isUnseen)
+            events.selectionNarrowed.emit({
+              dropped: ["ids"],
+              ids: [rowId],
+              reason: "new-id",
+            });
+          return;
+        }
         own.row = row;
         if (kind !== "cell-update") {
           Object.assign(own, { wholeAt: clock, pathAt: clock });

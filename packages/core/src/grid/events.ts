@@ -81,9 +81,10 @@ export interface SelectionNarrowedEvent {
   /**
    * `other-source`: a saved select-all, or whole groups, of other data, or of data that cannot be told
    * (`Adapter.sourceId`). `search-or-params`: a select-all or whole groups under a search of the
-   * adapter's own or under params, which would stand for rows that are not on screen.
+   * adapter's own or under params, which would stand for rows that are not on screen. `new-id`: a live
+   * change gave another id to these ticked rows (`ids`), which are not loaded.
    */
-  readonly reason?: "other-source" | "search-or-params";
+  readonly reason?: "other-source" | "search-or-params" | "new-id";
 }
 
 /** Selected ids that `materialiseSelection` did not find any more (E-57). */

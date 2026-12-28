@@ -600,21 +600,57 @@ describe("a new id, and what is on its way", () => {
     g.grid.destroy();
   });
 
-  // Open (section 5.5 of the plan): nobody has seen the row, so nothing tells that the cell is its id.
-  it.fails("a row that is not loaded and ticked, and a cell patch with its new id: the next row with the old one has no tick (INV-6)", async () => {
-    const g = await start({}, 10);
-    expect(g.grid.getRow("r50")).toBeUndefined();
-    g.grid.selectRows(["r50"]); // as from a saved view
-    await g.clock.run(1_000);
-    change(g, "r50", { id: "real" });
-    const cell = { field: "id", value: "real", previousValue: "r50" } as const;
-    g.server.emit([{ kind: "cell-update", rowId: "r50", ...cell }]);
-    await g.clock.run(1_000);
-    g.server.emit([change(g, "r3", { id: "r50" })]);
-    await g.clock.run(3_000);
-    expect(g.shown()[3]).toBe("r50");
-    expect(g.grid.isRowSelected("r50")).toBe(false);
-    g.grid.destroy();
+  // Nobody has seen the row: what the id is made of is asked of another one.
+  for (const deferred of [false, true]) {
+    const how = deferred ? ", deferred" : "";
+    it(`a row that is not loaded and ticked, and a cell patch with its new id${how}: the next row with the old one has no tick, and the app hears of it (INV-6)`, async () => {
+      const g = await start(deferred ? { live: deferredLive() } : {}, 10);
+      const said: unknown[] = [];
+      g.grid.events.selectionNarrowed.subscribe((event) => said.push(event));
+      expect(g.grid.getRow("r50")).toBeUndefined();
+      g.grid.selectRows(["r50", "r51"]); // as from a saved view
+      await g.clock.run(1_000);
+      const sent = g.log.length;
+      change(g, "r50", { id: "real" });
+      const cell = { field: "id", value: "real", previousValue: "r50" } as const;
+      g.server.emit([{ kind: "cell-update", rowId: "r50", ...cell }]);
+      await g.clock.run(1_000);
+      if (deferred) await apply(g);
+      else expect(g.log.length).toBe(sent);
+      expect(said).toEqual([{ dropped: ["ids"], ids: ["r50"], reason: "new-id" }]);
+      g.server.emit([change(g, "r3", { id: "r50" })]);
+      await g.clock.run(3_000);
+      if (deferred) await apply(g);
+      expect(g.shown()[3]).toBe("r50");
+      expect(g.grid.isRowSelected("r50")).toBe(false);
+      expect([...g.grid.getSelection().include.keys()]).toEqual(["r51"]);
+      g.grid.destroy();
+    });
+  }
+
+  it("a row that is not loaded and ticked keeps its tick with every other value, whatever its id is made of", async () => {
+    const ids: Record<string, (row: Item) => string> = {
+      plain: (row) => row.id,
+      "with a part that rows without it have not": (row) => `${row.region.toLowerCase()}:${row.id}`,
+      "in another form": (row) => row.id.toUpperCase(),
+    };
+    for (const [how, getRowId] of Object.entries(ids)) {
+      const g = await start({ getRowId }, 10);
+      const id = getRowId(g.server.rows[50]!);
+      g.grid.selectRows([id]);
+      await g.clock.run(1_000);
+      const tell = (field: keyof Item, value: unknown, previousValue: unknown): void =>
+        g.server.emit([{ kind: "cell-update", rowId: id, field, value, previousValue } as never]);
+      tell("v", 9, 0);
+      tell("account", "A1", "A0");
+      tell("id", "r50", "r50"); // the same id again
+      await g.clock.run(1_000);
+      expect(g.grid.isRowSelected(id), how).toBe(true);
+      tell("id", "real", "r50");
+      await g.clock.run(1_000);
+      expect(g.grid.isRowSelected(id), how).toBe(false);
+      g.grid.destroy();
+    }
   });
 
   it("a row that is ticked while its new id waits for its editor leaves no tick behind (INV-7)", async () => {
