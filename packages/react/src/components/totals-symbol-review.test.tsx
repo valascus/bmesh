@@ -47,11 +47,14 @@ interface Setup {
   spec?: TotalsSpec;
   overlays?: UseGridApiOptions<Item>["columns"];
   footer?: TotalsFooterProps;
+  /** Instead of those of `rows`. */
+  amounts?: readonly string[];
   /** The server sends its keys as they are in its JSON. */
   numericKeys?: boolean;
 }
-const open = async ({ spec, overlays, footer, numericKeys }: Setup) => {
-  const inner = new InMemoryAdapter<Item>({ rows, columns, getRowId: (row) => row.id });
+const open = async ({ spec, overlays, footer, numericKeys, amounts }: Setup) => {
+  const data = amounts ? rows.map((row, i) => ({ ...row, amount: amounts[i]! })) : rows;
+  const inner = new InMemoryAdapter<Item>({ rows: data, columns, getRowId: (row) => row.id });
   const adapter: Adapter<Item> = {
     capabilities: inner.capabilities,
     columns,
@@ -106,5 +109,10 @@ describe("a total of a currency column", () => {
       maximumFractionDigits: 2,
     } as Intl.NumberFormatOptions;
     expect(await open({ overlays: [{ id: "amount", numberFormat }] })).toMatch(/1,269\.91$/);
+  });
+
+  it("keeps its minus where the cells show none (`signDisplay`)", async () => {
+    const overlays = [{ id: "amount", numberFormat: { signDisplay: "never" as const } }];
+    expect(await open({ overlays, amounts: ["-1234.50", "-35.41"] })).toBe("\u2212£1,269.91");
   });
 });

@@ -119,7 +119,6 @@ const TotalsRow = <TRow,>({ renderTotal }: TotalsFooterProps): ReactElement | nu
     const { id } = column;
     if (!isSummed(column)) return null;
     const value = values[id]!;
-    const lines = formatTotalIn(messages, value, locale, false, column);
     return (
       <div
         key={id}
@@ -130,8 +129,10 @@ const TotalsRow = <TRow,>({ renderTotal }: TotalsFooterProps): ReactElement | nu
         data-bmesh-column-type={columnTypeOf(column)}
         style={{ marginInlineStart, inlineSize: layout.widths[id] }}
       >
-        {renderTotal?.({ columnId: id, value, lines }) ??
-          lines.map((line) => <div key={line}>{line}</div>)}
+        {renderTotal?.({ columnId: id, value, lines: formatTotalIn(messages, value, locale) }) ??
+          formatTotalIn(messages, value, locale, false, column).map((line) => (
+            <div key={line}>{line}</div>
+          ))}
         {Array.isArray(value) && value.some(({ unknown }) => unknown) ? (
           <span className="bmesh-status">
             {formatTotalsMessage(messages, "totals.unknownWhy", locale)}
