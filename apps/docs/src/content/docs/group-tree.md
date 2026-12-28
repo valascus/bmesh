@@ -27,6 +27,9 @@ window load. A group the user closes afterwards stays closed through refreshes a
 grouping changes with it. A patch that changes `groupBy` and names no `expandedGroups` closes them: they belong to the
 levels of before.
 
+A group whose rows nothing can bring stays closed, also under `expandAllGroups` and a saved state, and its arrow
+says why ([when that is](../adapters/#a-group-means-its-rows)). `toggleGroup` returns an error then.
+
 ## Child rows
 
 Child (tree) rows are the lines under a data row, for example those of a split item. They are off by
@@ -85,7 +88,7 @@ Moving up or down through a group row keeps the column you came from. Enter togg
 expands it, Left collapses it and then goes to the parent group.
 
 `renderGroupRow` on `<BMesh>` or `<BMesh.Body>` replaces the content of the label cell. Its
-`GroupRowRenderContext` has the `path`, `label`, `rowCount`, `aggregates`, `meta`, `expanded` and
+`GroupRowRenderContext` has the `path`, `label`, `rowCount`, `aggregates`, `meta`, `expanded`, `canExpand` and
 `status` (a `GroupTreeNodeStatus`) of the group, `toggleProps` for a custom toggle, `checkboxProps` for the place of its checkbox,
 and `columnCells` for subtotals:
 

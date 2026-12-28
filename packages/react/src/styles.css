@@ -360,6 +360,9 @@
   gap: 0.5rem;
   min-inline-size: 0;
 }
+.bmesh-group-toggle[aria-disabled="true"] > [aria-hidden] {
+  opacity: 0.4;
+}
 
 /* Several currencies may not fit: one line and an ellipsis, never an amount that is cut in half. The
    tooltip has them all. */

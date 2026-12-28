@@ -13,7 +13,7 @@ import { inlineItems } from "../adapter/check-answer";
 import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { GroupClause } from "../adapter/query";
 import type { BlockSettleOutcome } from "../fetch/block-cache";
-import { buildGroupScopeFilter } from "../grid/group-scope";
+import { pathMisfit } from "../grid/group-scope";
 import { sameItems, uniqueStrings } from "../grid/internal/equality";
 import type {
   GridContext,
@@ -46,6 +46,7 @@ import {
 import {
   ROOT_PATH_KEY,
   encodePathKey,
+  ownKeyOf,
   parentPathKey,
   pathKeyDepth,
   type PathKey,
@@ -54,7 +55,7 @@ import {
 export interface GroupTreeControllerDeps<TRow> {
   readonly ctx: Pick<
     GridContext<TRow>,
-    "adapter" | "events" | "diagnostics" | "getRowId" | "deferred"
+    "adapter" | "capabilities" | "schema" | "events" | "diagnostics" | "getRowId" | "deferred"
   >;
   readonly query: Pick<QueryController<TRow>, "rowKey" | "committed" | "isGrouped">;
   /** Block geometry of the current adapter. */
@@ -95,9 +96,10 @@ export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<
   sweep(): void;
   /**
    * Children the adapter delivered inline with the group; they need no request. `outdated` once a
-   * refresh asked for the group again: its new answer brings the new children.
+   * refresh asked for the group again: its new answer brings the new children. `listed`: outdated, and
+   * nothing but the list of the group can bring them again.
    */
-  inlineChildren(pathKey: PathKey): GroupChildren<TRow> | "outdated" | undefined;
+  inlineChildren(pathKey: PathKey): GroupChildren<TRow> | "outdated" | "listed" | undefined;
   /** What came inline until now is out of date: a refresh, or a live value that it may not have. */
   outdateInline(): void;
   /** The group row at a path key (`undefined` for the root or an unknown group). */
@@ -171,6 +173,10 @@ export const createGroupTreeController = <TRow>(
   const childReported = new Map<PathKey, { readonly count: number; readonly epoch: number }>();
   /** Groups whose inline children are as new as the last refresh. */
   const freshInline = new Set<PathKey>();
+  /** Why the adapter cannot be asked for the children of these groups (`GroupRenderRow.whyClosed`). */
+  const locked = new Map<PathKey, string>();
+  const misfitOf = (group: GroupRow<TRow>): string | undefined =>
+    ctx.adapter().getGroupChildren ? undefined : pathMisfit(group.path, ctx);
   /** Ids (expanded or collapsed) whose group has not been loaded yet, with their level. */
   const waiting = new Map<string, number>();
   /** An id is opaque: its text tells the level only while its group was never loaded. */
@@ -190,6 +196,7 @@ export const createGroupTreeController = <TRow>(
       maxBlocks: deps.maxBlocks,
       retained: deps.retained,
       queryKey: query.rowKey(),
+      locked,
       ...(state !== undefined ? { expansion: state } : {}),
     });
   let tree = createTree();
@@ -259,6 +266,7 @@ export const createGroupTreeController = <TRow>(
   // ─── Query binding ───────────────────────────────────────────────────────────
   const forgetData = (): void => {
     groups.clear();
+    locked.clear();
     pathById.clear();
     childReported.clear();
     freshInline.clear();
@@ -306,11 +314,10 @@ export const createGroupTreeController = <TRow>(
       group = rest;
     }
     if (group.level === level && group.path.length === level + 1) return group;
-    const path: GroupScopePart<TRow>[] = [
-      ...(parent?.path ?? []),
-      { field: group.field as GroupScopePart<TRow>["field"], key: group.key },
-    ];
-    const part = `${String(group.field)}:${groupKeyId(group.key)}`;
+    const field = group.field as GroupScopePart<TRow>["field"];
+    const key = ownKeyOf(group);
+    const path: GroupScopePart<TRow>[] = [...(parent?.path ?? []), { field, key }];
+    const part = `${String(field)}:${groupKeyId(key)}`;
     return {
       ...group,
       level,
@@ -337,12 +344,17 @@ export const createGroupTreeController = <TRow>(
     const adopted = items.map((item) => adopt(parent, item));
     const keys = adopted.map(pathKeyOf);
     if (waiting.size > 0) adopted.forEach((group, i) => settleWaiting(group.id, keys[i]!));
+    adopted.forEach((group, i) => {
+      const why = group.children ? undefined : misfitOf(group);
+      if (why) locked.set(keys[i]!, why);
+      else locked.delete(keys[i]!);
+    });
     const outcome = tree.resolveGroups(
       scope,
       blockIndex,
       epoch,
       adopted.map((group) => ({
-        key: { field: String(group.field), value: group.key },
+        key: { field: String(group.field), value: group.path.at(-1)!.key },
         rowCount: (group.rowCount as number | null | undefined) ?? null,
         meta: (group as { readonly meta?: unknown }).meta, // adapters may add it (INV-16)
         ...(group.children?.kind === "groups"
@@ -449,11 +461,13 @@ export const createGroupTreeController = <TRow>(
     ) {
       return cached;
     }
+    const whyClosed = locked.get(pathKey);
     const row: GroupRenderRow<TRow> = {
       kind: "group",
       rowId: group.id,
       group,
       expanded,
+      ...(whyClosed && { whyClosed }),
       posInSet,
       ...(setSize !== undefined ? { setSize } : {}),
     };
@@ -579,8 +593,9 @@ export const createGroupTreeController = <TRow>(
     tree: () => tree,
     syncChildren: (rowId) => tree.setRowChildren(rowId, extraRows(rowId)),
     inlineChildren(pathKey) {
-      const inline = groups.get(pathKey)?.children;
-      return inline && (freshInline.has(pathKey) ? inline : "outdated");
+      const group = groups.get(pathKey);
+      if (!group?.children || freshInline.has(pathKey)) return group?.children;
+      return misfitOf(group) ? "listed" : "outdated";
     },
     outdateInline: () => freshInline.clear(),
     group: (pathKey) => groups.get(pathKey),
@@ -593,7 +608,8 @@ export const createGroupTreeController = <TRow>(
           defaultAt(group.level, then) === "expanded"
             ? !collapsedGroups?.includes(group.id)
             : expandedGroups.includes(group.id);
-        return { group, pathKey: pathKeyOf(group), open };
+        const canOpen = group.children || !misfitOf(group);
+        return { group, pathKey: pathKeyOf(group), open: open && !!canOpen };
       };
     },
     isListed: (pathKey) => tree.listOf(pathKey)?.state === "ready",
@@ -642,7 +658,7 @@ export const createGroupTreeController = <TRow>(
           if (kept.some((ids) => ids?.includes(id))) waiting.set(id, pathKeyDepth(pathKey) - 1);
           pathById.delete(id);
         }
-        for (const of of [groups, groupRows, childReported]) of.delete(pathKey);
+        for (const of of [groups, groupRows, childReported, locked]) of.delete(pathKey);
         freshInline.delete(pathKey);
       }
     },
@@ -736,10 +752,8 @@ export const createGroupTreeController = <TRow>(
           return invalid(`toggleGroup: group "${groupId}" is not in the loaded window.`);
         }
         const expand = !tree.isExpanded(pathKey);
-        if (expand && !group.children && ctx.adapter().getGroupChildren === undefined) {
-          const scoped = buildGroupScopeFilter(query.committed().filter, group.path);
-          if (!scoped.ok) return scoped;
-        }
+        const why = locked.get(pathKey);
+        if (why) return invalid(why);
         const previous = expansion;
         tree.toggle(pathKey, expand);
         const byDefault = defaultAt(group.level) === "expanded";

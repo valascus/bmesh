@@ -42,7 +42,11 @@ describe("T-BC-52 review: local rows grouped by a value that is an object", () =
     await wait();
     const { queryState, rows } = grid.getSnapshot();
     expect(queryState).toMatchObject({ kind: "success" });
-    expect(rows.map(({ rowId }) => rowId)).toContain("group:day:date:2026-01-05T00:00:00.000Z");
+    // The id is made of the day and the hour that the cell shows, in the time zone of this computer.
+    expect(rows.map((row) => row.kind === "group" && [row.group.key, row.group.rowCount])).toEqual([
+      [new Date("2026-01-05T00:00:00Z"), 2],
+      [null, 2],
+    ]);
     grid.destroy();
   });
 

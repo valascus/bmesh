@@ -264,7 +264,12 @@ describe("T-BC-52 a bad answer is an error, once", () => {
     gate.bad = (good) =>
       withGroups(
         good,
-        groupsOf(good).map((group) => ({ ...group, key: new Date(0) })),
+        // Its path says which group it is.
+        groupsOf(good).map((group) => ({
+          ...group,
+          key: new Date(0),
+          path: [{ field: group.field, key: new Date(0) }],
+        })),
       );
     const h = await mount(adapter, { network: {} });
     expect(errorOf(h)!.message).toContain("twice");

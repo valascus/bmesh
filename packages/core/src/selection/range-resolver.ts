@@ -284,7 +284,8 @@ const readGaps = async <TRow>(
             const { group } = gap;
             if (idsOnly) return adapter.getRowIds!({ query: query.toQuery(range), range, signal });
             const native = group && adapter.getGroupChildren;
-            const child = group && !native ? scopedGroupQuery(query, group, range) : undefined;
+            const child =
+              group && !native ? scopedGroupQuery(query, group, range, host.ctx) : undefined;
             if (child && !child.ok) return child;
             const rowQuery = child?.value ?? query.toQuery(range);
             const got = await (native

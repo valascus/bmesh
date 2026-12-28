@@ -26,9 +26,12 @@ const pathKey = (key: string) => encodePathKey([{ field: "region", value: key }]
 const setup = () => {
   let key = "q1";
   const committed: ViewQuery<Row> = { groupBy: [{ field: "region" }] };
+  const adapter = new InMemoryAdapter<Row>({ rows: [], columns: [], getRowId: (r) => r.id });
   const controller = createGroupTreeController<Row>({
     ctx: {
-      adapter: () => new InMemoryAdapter<Row>({ rows: [], columns: [], getRowId: (r) => r.id }),
+      adapter: () => adapter,
+      capabilities: () => adapter.capabilities,
+      schema: () => adapter.columns,
       events: createGridEventChannels<Row>(),
       diagnostics: createDiagnostics(),
       getRowId: (r) => r.id,
