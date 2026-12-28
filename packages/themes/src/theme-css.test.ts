@@ -169,7 +169,7 @@ describe("@bmesh/themes baseline CSS", () => {
       postcss.parse(readThemeCss(file)).walkRules((rule) => {
         if (!parts.test(rule.selector)) return;
         found += 1;
-        // Nothing of the selector is left beside `:where(…)` and pseudo-elements, which a `:where` cannot hold.
+        // Nothing but combinators is left beside `:where(…)` and pseudo-elements, which a `:where` cannot hold.
         let rest = rule.selector;
         for (let last = ""; last !== rest;) {
           last = rest;
@@ -177,7 +177,7 @@ describe("@bmesh/themes baseline CSS", () => {
             name === ":where" ? "" : all.replace(/[()]/g, "").replace(/::/g, "PSEUDO"),
           );
         }
-        expect(rest.replace(/::[a-z-]+/g, "").replace(/[\s,]/g, ""), rule.selector).toBe("");
+        expect(rest.replace(/::[a-z-]+/g, "").replace(/[\s,>+~]/g, ""), rule.selector).toBe("");
         expect(rest, rule.selector).not.toContain("PSEUDO");
       });
     }
