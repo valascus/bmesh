@@ -57,3 +57,7 @@ Aborts caused by query supersession are never surfaced as public state — the s
 ### Lifecycle error kind
 
 `GridErrorKind` adds a `"lifecycle"` member for post-destroy API calls. `"aborted"` stays tied to `AbortSignal` cancellation and is not overloaded for grid teardown.
+
+## Note, 2026-12-28
+
+`gridApi.refetch()` is removed: it was `refresh({ mode: "reset" })`. The capabilities `dottedPaths`, `liveUpdates`, `mutations` and `projection` are removed, and `Query.projection` with them: the grid read none of them.

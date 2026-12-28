@@ -36,7 +36,15 @@ test("T-LV-123 the groups are read after the last change, in 30 grids of 30", as
           groupBy: [{ field: "region" }],
           expandedGroups: [],
           expandedDetail: [],
-          selection: { kind: "explicit", rowIds: [] },
+          selection: {
+            version: 1,
+            base: "none",
+            scope: {},
+            groupBy: [],
+            rules: [],
+            include: [],
+            exclude: [],
+          },
         },
       });
       await wait(200 + n * 7);

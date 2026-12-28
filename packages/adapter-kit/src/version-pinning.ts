@@ -18,7 +18,7 @@ import {
  * Data-version pinning (design note: docs/guides/data-version-pinning.md). Every request of one
  * read is sent at the version of the read's first response, so rows read while scrolling or
  * expanding groups all come from one version of the data; a refused version puts the adapter in
- * `stale` until `reset()` (+ the grid's refetch) starts a fresh read.
+ * `stale` until `reset()` (+ the grid's refresh) starts a fresh read.
  */
 
 export type VersionedGetRows<TRow, TVersion> = (

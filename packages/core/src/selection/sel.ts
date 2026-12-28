@@ -824,8 +824,7 @@ export const sameScope = <TRow>(a: QueryScope<TRow>, b: QueryScope<TRow>): boole
 };
 
 /**
- * Reads a saved selection, of this form or of the one before the scoped model, under the scope it was
- * saved with. A saved state may come from anywhere: what is not understood is a `validation` error,
+ * Reads a saved selection under the scope it was saved with. A saved state may come from anywhere: what is not understood is a `validation` error,
  * never a guess that could select more.
  */
 export const parse = <TRow>(raw: unknown): AdapterResult<Selection<TRow>> => {
@@ -845,12 +844,6 @@ export const parse = <TRow>(raw: unknown): AdapterResult<Selection<TRow>> => {
     return must(scope, canonicalFilterKey(scope.filter).ok);
   };
   const read = (saved: Record<string, unknown>): Selection<TRow> => {
-    if (saved.kind !== undefined) {
-      if (saved.kind === "explicit") return fromIds(list(saved.rowIds, text));
-      must(saved.kind, saved.kind === "all-matching");
-      const { include: exclude } = fromIds(list(saved.excludedRowIds, text));
-      return { ...selectAll(empty(scopeOf(saved.scope), [])), exclude };
-    }
     must(saved.version, saved.version === 1);
     const groupBy = list(saved.groupBy, text);
     const rules = new Map<PathKey, GroupRule>();

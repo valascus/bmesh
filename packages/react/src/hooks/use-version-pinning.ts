@@ -37,7 +37,7 @@ export const useVersionPinning = <TRow, TVersion>(
   const state = useSyncExternalStore(source.subscribePin, source.getPinState, source.getPinState);
   const reload = useCallback(() => {
     source.reset();
-    api.refetch();
+    api.refresh({ mode: "reset" });
   }, [api, source]);
   return { version: state.version, stale: state.stale, reload };
 };

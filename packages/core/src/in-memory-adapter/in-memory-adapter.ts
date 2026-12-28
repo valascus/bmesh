@@ -112,7 +112,6 @@ const mergeCapabilities = (
   search: override?.search ?? defaults.search!,
   grouping: { ...defaults.grouping, ...override?.grouping },
   aggregations: { ...defaults.aggregations, ...override?.aggregations },
-  mutations: { ...defaults.mutations, ...override?.mutations },
   exportFormats: (override?.exportFormats ?? defaults.exportFormats).filter((f) => f === "csv"),
 });
 
@@ -160,7 +159,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
           ...defaults.sorting,
           nulls: this.#nullSortPolicy === "nulls-last-asc" ? "db-default" : "last",
         },
-        aggregations: { ...defaults.aggregations, byDimension: true, totalsDelivery: "inline" },
+        aggregations: { ...defaults.aggregations, byDimension: true },
         search: { fields: "any", ignoresCase: true },
         ...(options.computedColumns ? { computedColumns: true } : {}),
       },

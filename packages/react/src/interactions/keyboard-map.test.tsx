@@ -571,7 +571,7 @@ describe("T-KB-12 focus is restored by row id (INV-12)", () => {
     await focusCell("r5", "name");
     await act(async () => {
       adapter.setData([...itemRows(25)].reverse());
-      await api.refetch();
+      await api.refresh({ mode: "reset" });
       await settleReal(60);
     });
     expect(activeCell()).toEqual({ rowId: "r5", columnId: "name" });
@@ -585,7 +585,7 @@ describe("T-KB-14 focus after delete or refresh (INV-12, E-132)", () => {
     await focusCell("r7", "amount");
     await act(async () => {
       adapter.setData(itemRows(40).filter((row) => row.id !== "r2")); // a row above is removed
-      await api.refetch();
+      await api.refresh({ mode: "reset" });
       await settleReal(60);
     });
     expect(activeCell()).toEqual({ rowId: "r7", columnId: "amount" });
@@ -596,7 +596,7 @@ describe("T-KB-14 focus after delete or refresh (INV-12, E-132)", () => {
     await focusCell("r7", "amount");
     await act(async () => {
       adapter.setData(itemRows(40).filter((row) => row.id !== "r7"));
-      await api.refetch();
+      await api.refresh({ mode: "reset" });
       await settleReal(60);
     });
     // Index 7 now holds the old r8.
@@ -606,7 +606,7 @@ describe("T-KB-14 focus after delete or refresh (INV-12, E-132)", () => {
     // Delete everything from the focused row to the end: focus clamps to the new last row.
     await act(async () => {
       adapter.setData(itemRows(5));
-      await api.refetch();
+      await api.refresh({ mode: "reset" });
       await settleReal(60);
     });
     expect(activeCell()).toEqual({ rowId: "r4", columnId: "amount" });
@@ -659,7 +659,7 @@ describe("T-KB-14 focus after delete or refresh (INV-12, E-132)", () => {
     await focusCell("r3", "name");
     await act(async () => {
       adapter.setData([]);
-      await api.refetch();
+      await api.refresh({ mode: "reset" });
       await settleReal(60);
     });
     expect(document.activeElement).not.toBe(document.body);

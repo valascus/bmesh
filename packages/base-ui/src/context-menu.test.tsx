@@ -9,7 +9,7 @@ interface Row {
   id: string;
 }
 
-const api = { refetch: vi.fn(), getRow: () => ({ id: "a" }) } as unknown as GridApi<Row>;
+const api = { refresh: vi.fn(), getRow: () => ({ id: "a" }) } as unknown as GridApi<Row>;
 const menu: OpenContextMenu = {
   target: "row",
   rowId: "a",

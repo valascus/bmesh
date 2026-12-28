@@ -39,8 +39,6 @@ the same way, on flat and grouped views, and keep the pinned rows until the answ
 When rows move on the server between two page loads, a block can bring a row that another loaded
 block still holds. The row is shown where it landed last, and the other block is fetched again.
 
-`refetch()` is deprecated: it is an alias of `refresh({ mode: "reset" })`.
-
 Grouped views keep their rows too: the group list and the open groups in the window are refetched
 first, other open groups when they are scrolled back into view. So do cursor views, flat or
 grouped: old cursors would page through moved rows, so the pages up to the window are read again in

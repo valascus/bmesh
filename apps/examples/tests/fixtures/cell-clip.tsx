@@ -1,7 +1,7 @@
 /** Page of bmesh-cell-clip.spec.ts: plain-text columns whose text does or does not fit. */
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { InMemoryAdapter, type ColumnDef, type GridApi } from "@bmesh/core";
+import { InMemoryAdapter, type ColumnDef, type GridApi, Sel } from "@bmesh/core";
 import { BMesh, useGridApi } from "@bmesh/react";
 import "@bmesh/react/styles.css";
 import "@bmesh/themes/tokens.css";
@@ -116,7 +116,7 @@ const App = () => {
       sort: [],
       expandedGroups: [],
       expandedDetail: [],
-      selection: { kind: "explicit", rowIds: [] },
+      selection: Sel.serialize(Sel.empty({}, [])),
     },
   });
   (window as unknown as { clip: ClipPage }).clip = {

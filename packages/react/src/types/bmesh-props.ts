@@ -9,7 +9,7 @@ import type {
   GridError,
   GridSnapshot,
   GroupPath,
-  GroupPathKey,
+  PathKey,
   GroupTreeNodeStatus,
   FormatContext,
   LastChange,
@@ -151,7 +151,7 @@ export interface GridBannerRenderContext {
  */
 export interface GroupRowRenderContext<TRow, TMeta = unknown> {
   readonly path: GroupPath;
-  readonly pathKey: GroupPathKey;
+  readonly pathKey: PathKey;
   /** 0 = top level. */
   readonly level: number;
   /** The grouping column. */

@@ -98,7 +98,7 @@ describe("a saved selection", () => {
 
   it("T-SL-54 ids restored in a grouped view get their group", async () => {
     const t = setup({
-      initialState: { groupBy: byCcy, selection: { kind: "explicit", rowIds: ["r8"] } } as never,
+      initialState: { groupBy: byCcy, selection: Sel.serialize(Sel.fromIds(["r8"])) } as never,
     });
     await t.drain();
     toggleGroupSelection(t.grid, groupId(t.grid, "GBP"), "all");
@@ -114,7 +114,7 @@ describe("a saved selection", () => {
     });
     await t.drain();
     const result = t.grid.applyState(
-      { selection: { kind: "explicit", rowIds: ["r1"] } },
+      { selection: Sel.serialize(Sel.fromIds(["r1"])) },
       { partial: true },
     );
     expect(!result.ok || warn.mock.calls.length > 0).toBe(true);
@@ -163,7 +163,7 @@ describe("a saved selection", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     setup({
       selection: undefined as never,
-      initialState: { selection: { kind: "explicit", rowIds: ["r1"] } } as never,
+      initialState: { selection: Sel.serialize(Sel.fromIds(["r1"])) } as never,
     });
     expect(warn).toHaveBeenCalledTimes(1);
     setup({ selection: undefined as never, initialState: setup().grid.getState() });
@@ -242,10 +242,11 @@ describe("a saved select-all", () => {
       other.grid.applyState(ticked);
       expect([...other.grid.getSelection().include.keys()]).toEqual(["r1", "r2"]);
     }
-    // The form of the last release does not say where it was made.
+    // The form before the scoped model is no selection any more.
     const old = await open("ledger 7");
     const selection = { kind: "all-matching", scope: {}, excludedRowIds: [] } as never;
-    old.grid.applyState({ selection }, { partial: true });
+    const result = old.grid.applyState({ selection }, { partial: true });
+    expect(result).toMatchObject({ ok: false, error: { kind: "validation" } });
     expect(old.grid.getSelection().base).toBe("none");
   });
 });

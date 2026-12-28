@@ -1,3 +1,5 @@
+import { Sel } from "../selection/sel";
+import { EMPTY_SELECTION_STATE } from "../selection/sel";
 import { describe, expect, it } from "vitest";
 import { Operator } from "../filtering/operators";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
@@ -88,13 +90,13 @@ describe("createGrid (construction + eager fetch)", () => {
       getRowId: (r) => r.id,
       enabled: false,
       initialState: {
-        version: 1,
+        version: 3,
         columns: { order: [], widths: {}, hidden: [], pinned: {} },
         sort: undefined,
         groupBy: [{ field: "amount" }],
         expandedGroups: [],
         expandedDetail: [],
-        selection: { kind: "explicit", rowIds: [] },
+        selection: EMPTY_SELECTION_STATE,
       },
     });
 
@@ -114,16 +116,12 @@ describe("createGrid (construction + eager fetch)", () => {
       scheduler: createManualScheduler(),
       enabled: false,
       initialState: {
-        version: 1,
+        version: 3,
         columns: { order: ["amount"], widths: {}, hidden: [], pinned: {} },
         sort: undefined,
         expandedGroups: [],
         expandedDetail: [],
-        selection: {
-          kind: "all-matching",
-          scope: {},
-          excludedRowIds: [],
-        },
+        selection: Sel.serialize(Sel.selectAll(Sel.empty({}, []))),
       },
     });
     expect(grid.getSnapshot().selection.base).toBe("none");
@@ -216,16 +214,19 @@ describe("createGrid all-matching initialState ingress (T0.3)", () => {
         expandedGroups: [],
         expandedDetail: [],
         // active filter is undefined, but the scope carries a filter -> mismatch.
-        selection: {
-          kind: "all-matching",
-          scope: {
-            filter: {
-              kind: "predicate",
-              predicate: { field: "amount", op: Operator.Gt, value: 5 },
-            },
-          },
-          excludedRowIds: [],
-        },
+        selection: Sel.serialize(
+          Sel.selectAll(
+            Sel.empty(
+              {
+                filter: {
+                  kind: "predicate",
+                  predicate: { field: "amount", op: Operator.Gt, value: 5 },
+                },
+              },
+              [],
+            ),
+          ),
+        ),
       },
     });
     expect(grid.getSnapshot().selection.base).toBe("none");

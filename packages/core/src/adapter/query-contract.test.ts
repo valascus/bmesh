@@ -47,7 +47,6 @@ describe("query/adapter contract types (master plan §7)", () => {
       ],
       params: { viewMode: 2, flags: [true, null], nested: { a: "b" } },
       computedColumns: [{ id: "net", expression: "amount - fee", dataType: "number" }],
-      projection: ["id", "amount"],
     } satisfies Query<Row>;
 
     expectTypeOf(query).toMatchTypeOf<Query<Row>>();

@@ -36,3 +36,7 @@ An amount that cannot be read makes the total of its dimension `unknown`: no num
 - Rejected: totals drawn by the app (it would copy the layout), sums over loaded rows (wrong for a server), and approximate money next to waiting changes.
 - On a busy feed with deferred changes, a change can arrive between the rows and their totals. The footer then shows the count until the user applies.
 - An adapter that answers `getRows` with rows and totals from two calls makes both for a totals request. It can look at the reason and skip the rows.
+
+## Note, 2026-12-28
+
+The capability `totalsDelivery` is removed: nothing read it.
