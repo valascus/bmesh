@@ -59,3 +59,5 @@ Rejected: to group a date by its day alone (moments of one day that a column sho
 ## Note, 2026-12-28
 
 A group whose children come in cursor pages ends where its last page ends, whatever its count says, as a flat list with cursors does (ADR-0016). The count can have a row that came above the pages that were read, and none of them has it: its place would load for ever. The group row goes on showing the count of the server.
+
+A group that a push has emptied takes no place, so no row names the block it is in. A window names the out-of-date blocks of such places too: after a refresh or an invalidate they are read again with the reason of that. A block that is up to date is not.

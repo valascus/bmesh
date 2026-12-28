@@ -735,12 +735,30 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
     const total = region(rootRec).size;
     const lo = Math.max(0, Math.floor(first));
     const hi = Math.min(total - 1, Math.floor(last));
+    const lists = new Set<PathKey>();
     for (let d = lo; d <= hi; d += 1) {
       const row = locate(d);
       if (!row) continue;
       const pk = pathOf(row.scope);
       // A loading row without an offset: the child count comes with the first block.
       want(pk, Math.floor((row.offset ?? 0) / blockSize));
+      if (row.kind === "group" && row.expanded) lists.add(row.pathKey);
+      for (let own = pk; !lists.has(own); own = nodes.get(own)!.parent) lists.add(own);
+    }
+    // Groups that were empty take no place, so no row names their block. Once that is out of date they may
+    // have rows again, and nothing else would tell.
+    for (const pk of lists) {
+      const layout = layoutOf(nodes.get(pk)!);
+      if (layout.kind === "leaf") continue;
+      const base = pk === ROOT ? 0 : displayIndexOfGroup(pk)! + 1;
+      let block = -1;
+      let isStale = false;
+      for (const offset of layout.hidden) {
+        const own = Math.floor(offset / blockSize);
+        if (own !== block) isStale = blockState(pk, (block = own)) === "stale";
+        const at = isStale ? base + layout.fw.prefix(offset) : -1;
+        if (at >= lo && at <= hi + 1) want(pk, block);
+      }
     }
     return out;
   };
