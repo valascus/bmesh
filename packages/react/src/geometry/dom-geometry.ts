@@ -57,6 +57,7 @@ export const createDomGeometryProvider = (
       },
     };
   },
+  rootElement: getRoot,
   rowElement: (rowId) => {
     const element = rowMap.get(rowId);
     return element !== undefined && element.isConnected ? element : null;
