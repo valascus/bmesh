@@ -1,8 +1,9 @@
 import { selectRange, type CellRef, type GridApi, type RangeSelection } from "@bmesh/core";
 
 /** A plain click: only this row is selected, and it anchors the next Shift-click. */
-export const replaceRowSelection = <TRow>(api: GridApi<TRow>, rowId: string): void =>
+export const replaceRowSelection = <TRow>(api: GridApi<TRow>, rowId: string): void => {
   api.selectRows([rowId], { replace: true });
+};
 
 /** Ctrl/Cmd-click or Space: changes this row only, also under a select-all. */
 export const toggleRowSelection = <TRow>(api: GridApi<TRow>, rowId: string): void => {

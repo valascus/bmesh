@@ -56,7 +56,7 @@ export interface LiveApi {
    * Says that the list is out of date when no patch does (a push message of the app). `reason` is
    * for the reader of the code; `live.reason` is `marked`.
    */
-  markStale(reason?: string): void;
+  markStale(reason?: string): AdapterResult<void>;
   /**
    * Shows the changes that wait: applies the patches, or reads the rows again (reason
    * `apply-pending`) after an invalidate or a mark. The first visible row, the selection, the focus
@@ -195,10 +195,10 @@ export interface LiveModel extends LiveOptions {
 
 /** The methods of a grid without the option. */
 export const noLiveApi = (ctx: Pick<GridContext<unknown>, "diagnostics">): LiveApi => {
-  const refused = refuses("live", "deferredLive");
+  const refused = refuses("live", "deferredLive()");
   return {
     setLiveMode: refused,
     applyPending: async () => refused(),
-    markStale: warnsMissing(ctx, "live", "deferredLive"),
+    markStale: warnsMissing(ctx, "live", "deferredLive()"),
   };
 };

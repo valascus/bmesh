@@ -9,8 +9,9 @@ order: 33
 
 `useGridApi` grids select rows out of the box; its `selectionPolicy` option sets the policy. For
 `createGrid`, selection is a model you pass in. A grid without it bundles no selection code and selects
-nothing: `setSelection` and `selectAllMatching` return an error, and `selectRows`, `deselectRows` and
-`clearSelection` emit one development warning (`option-missing`, see `diagnostics.subscribeWarnings`):
+nothing: `setSelection`, `selectAllMatching`, `selectRows`, `deselectRows` and `clearSelection` return
+an error. The last three also say it once on the console (`option-missing`, see
+`diagnostics.subscribeWarnings`):
 
 ```ts
 import { createGrid, scopedSelection } from "@bmesh/core";

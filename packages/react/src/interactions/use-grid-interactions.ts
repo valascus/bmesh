@@ -284,7 +284,7 @@ export const createGridInteractions = <TRow>(
 
   const copySelection = (): void => {
     const told = (message: string) => void (disposedRef.current || announce(message));
-    if (api.copyCells) return void api.copyCells({ announce: told });
+    if (!api.copyCells._isOff) return void api.copyCells({ announce: told });
     const snapshot = api.getSnapshot();
     const { cellRanges, focusedCell: cell } = snapshot;
     const range = cellRanges?.[0] ?? (cell && { anchor: cell, focus: cell });

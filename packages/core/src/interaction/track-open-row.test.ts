@@ -192,8 +192,13 @@ describe("the open row outside of the loaded window", () => {
     await g.clock.run(1000);
     expect(g.asked()).toEqual([]);
 
-    const plain = await openAt("r150", { openRow: undefined as never }).catch(() => undefined);
-    expect(plain).toBeUndefined(); // no such event without the option
+    // Without the option nothing is asked and the event, which is there, stays silent.
+    const plain = await openAt("r150", { openRow: undefined as never });
+    plain.drop("r150");
+    plain.grid.refresh({ mode: "reset" });
+    await plain.clock.run(2000);
+    expect(plain.asked()).toEqual([]);
+    expect(plain.removed).toEqual([]);
   });
 
   it("T-LV-72 scrolling, patches of other rows and an expansion are no cause", async () => {

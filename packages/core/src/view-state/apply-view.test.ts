@@ -52,7 +52,7 @@ describe("T-VS-01 a view is applied in one step", () => {
       "query-changed:computedColumns,filter,groupBy,sort",
     ]);
     expect(h.adapter.callsOf("row")).toHaveLength(1);
-    expect(h.grid.getViewState()).toBe(result.applied);
+    expect(h.grid.getViewState()!).toBe(result.applied);
     expect(densityOf(h.grid).getDensity()).toMatchObject({ rowHeight: 44, headerHeight: 50 });
   });
 
@@ -76,7 +76,7 @@ describe("T-VS-01 a view is applied in one step", () => {
     applied(h, changed(h, everything));
     await h.settle();
     h.reset();
-    const result = applied(h, encodeViewState(h.grid.getViewState()));
+    const result = applied(h, encodeViewState(h.grid.getViewState()!));
     await h.settle();
     expect([h.seen.publications, h.adapter.calls.length, h.seen.changes.length]).toEqual([0, 0, 0]);
     expect(h.seen.applied).toEqual([result]);
@@ -90,7 +90,7 @@ describe("T-VS-01 a view is applied in one step", () => {
     expect(h.reasons()).toEqual(["query-changed:search,sort"]);
     h.reset();
     h.grid.setSearch("name 2");
-    applied(h, h.grid.getViewState());
+    applied(h, h.grid.getViewState()!);
     await h.settle();
     expect(h.reasons()).toEqual(["query-changed:search"]);
     await h.advance(1000);
@@ -108,7 +108,7 @@ describe("T-VS-01 a view is applied in one step", () => {
     applied(h, changed(h, { sort: [{ columnId: "amount", direction: "desc" }] }));
     expect(h.seen.publications).toBeGreaterThan(0);
     expect(h.grid.getSnapshot().columnLayout.widths.name).toBe(300);
-    expect(h.grid.getViewState().sort).toHaveLength(1);
+    expect(h.grid.getViewState()!.sort).toHaveLength(1);
   });
 });
 
@@ -120,7 +120,7 @@ describe("T-VS-02 nothing is half applied", () => {
     ["a slot that is none", { filterSlots: { user: { kind: "and" } as never } }],
   ])("%s: refused, and the grid is as it was", async (_, patch) => {
     const h = await setup();
-    const now = () => [h.grid.getViewState(), h.grid.getState(), h.grid.getNormalizedColumns()];
+    const now = () => [h.grid.getViewState()!, h.grid.getState(), h.grid.getNormalizedColumns()];
     const before = now();
     const result = h.grid.applyViewState(
       changed(h, {
@@ -134,7 +134,7 @@ describe("T-VS-02 nothing is half applied", () => {
     await h.settle();
     expect(result).toMatchObject({ ok: false, error: { kind: "validation" } });
     expect(now()).toEqual(before);
-    expect(h.grid.getViewState()).toBe(before[0]);
+    expect(h.grid.getViewState()!).toBe(before[0]);
     expect(h.grid.getNormalizedColumns()).toBe(before[2]);
     expect(h.grid.getSnapshot().viewport.rowHeight).toBe(32);
     expect([h.seen.publications, h.adapter.calls.length]).toEqual([0, 0]);
@@ -159,13 +159,13 @@ describe("T-VS-02 nothing is half applied", () => {
 describe("T-VS-03 the dirty marker says which facets differ", () => {
   it.each(Object.entries(everything))("%s", async (name, value) => {
     const h = await setup();
-    const { applied: baseline } = applied(h, h.grid.getViewState());
+    const { applied: baseline } = applied(h, h.grid.getViewState()!);
     const patch = name === "sort" ? { sort: [{ columnId: "name", direction: "asc" }] } : null;
     applied(h, changed(h, (patch ?? { [name]: value }) as ViewPatch));
-    const facets = diffViewState(baseline, h.grid.getViewState());
+    const facets = diffViewState(baseline, h.grid.getViewState()!);
     expect(facets).toContain(name === "columns" ? "widths" : name);
     applied(h, baseline);
-    expect(diffViewState(baseline, h.grid.getViewState())).toEqual([]);
+    expect(diffViewState(baseline, h.grid.getViewState()!)).toEqual([]);
   });
 
   it("ticked values, and the parts of a filter, have no order; the bounds of a range do", () => {
@@ -204,14 +204,14 @@ describe("T-VS-04 a view survives JSON", () => {
     for (const saved of [JSON.stringify(baseline), encodeViewState(baseline)]) {
       const decoded = decodeViewState(saved);
       if (!decoded.ok) throw new Error(decoded.error.message);
-      expect(diffViewState(decoded.value.state, h.grid.getViewState())).toEqual([]);
+      expect(diffViewState(decoded.value.state, h.grid.getViewState()!)).toEqual([]);
     }
     // What `encodeViewState` wrote is a date again.
     const decoded = decodeViewState(encodeViewState(baseline));
     expect(decoded.ok && decoded.value.state.filterSlots).toEqual({ user: eq("due", due) });
     const asText = JSON.parse(JSON.stringify(baseline)) as { filters: object };
     asText.filters = { amount: { op: "between", value: ["10", "50"] } };
-    expect(diffViewState(asText as unknown as ViewState, h.grid.getViewState())).toEqual([]);
+    expect(diffViewState(asText as unknown as ViewState, h.grid.getViewState()!)).toEqual([]);
   });
 
   it("text becomes a number or a boolean again where the column has them", async () => {
@@ -314,7 +314,7 @@ describe("T-VS-06 what the grid cannot have is reported", () => {
       { facet: "computedColumns", ref: "twice", widensResult: false },
       { facet: "filterSlots", ref: "user", widensResult: true },
     ]);
-    expect(diffViewState(view, h.grid.getViewState())).toEqual([]);
+    expect(diffViewState(view, h.grid.getViewState()!)).toEqual([]);
   });
 
   it("levels that the adapter cannot group by, and a locked column that a view hides", async () => {
@@ -331,7 +331,7 @@ describe("T-VS-06 what the grid cannot have is reported", () => {
       }),
     );
     expect(dropped.map((d) => `${d.facet}:${d.ref}`)).toEqual(["hidden:name", "groupBy:done"]);
-    expect(h.grid.getViewState().columns.hidden).toEqual(["due"]);
+    expect(h.grid.getViewState()!.columns.hidden).toEqual(["due"]);
   });
 
   it("facets that an option decides are ignored, and are no part of the view", async () => {
@@ -342,7 +342,7 @@ describe("T-VS-06 what the grid cannot have is reported", () => {
       changed(h, { density: { rowHeight: 60 }, columns: { labels: { name: "Title" } } }),
     );
     expect(ignored).toEqual(["labels", "density"]);
-    expect(view).toEqual(h.grid.getDefaultViewState());
+    expect(view).toEqual(h.grid.getDefaultViewState()!);
     expect(h.grid.getSnapshot().viewport.rowHeight).not.toBe(60);
     controlled();
   });
@@ -363,9 +363,9 @@ describe("T-VS-07 columns that the view does not know (E-104)", () => {
   it("a column whose id is not its field can be sorted and grouped by", async () => {
     const h = await setup();
     h.grid.setSort([{ field: "status", direction: "desc" }]);
-    const saved = h.grid.getViewState();
+    const saved = h.grid.getViewState()!;
     expect(saved.sort).toEqual([{ columnId: "state", direction: "desc" }]);
-    applied(h, h.grid.getDefaultViewState());
+    applied(h, h.grid.getDefaultViewState()!);
     const { dropped } = applied(h, { ...saved, groupBy: [{ columnId: "state" }] });
     expect(dropped).toEqual([]);
     expect(h.grid.getState()).toMatchObject({
@@ -382,7 +382,7 @@ describe("T-VS-08 what is not part of a view", () => {
     h.grid.setColumnWidth("marker", 30);
     h.grid.setColumnPinning("marker", "start");
     expect(h.seen.changes).toEqual([]);
-    expect(JSON.stringify([h.grid.getViewState(), h.grid.getDefaultViewState()])).not.toContain(
+    expect(JSON.stringify([h.grid.getViewState()!, h.grid.getDefaultViewState()!])).not.toContain(
       "marker",
     );
     const { dropped, applied: view } = applied(h, {
@@ -397,14 +397,14 @@ describe("T-VS-08 what is not part of a view", () => {
       pinned: { marker: "start" },
       hidden: [],
     });
-    applied(h, h.grid.getDefaultViewState());
+    applied(h, h.grid.getDefaultViewState()!);
     expect(h.grid.getState().columns.widths).toEqual({ marker: 30 });
   });
 
   it("the checkbox column: a view neither has it nor moves it", async () => {
     const h = await setup();
     h.grid.setColumnOverlays([{ id: "boxes", type: "selection", pinned: "start" }]);
-    expect(JSON.stringify([h.grid.getViewState(), h.grid.getDefaultViewState()])).not.toContain(
+    expect(JSON.stringify([h.grid.getViewState()!, h.grid.getDefaultViewState()!])).not.toContain(
       "boxes",
     );
     const { dropped, applied: view } = applied(h, {
@@ -420,7 +420,7 @@ describe("T-VS-08 what is not part of a view", () => {
 
   it("the scope slot, search, params, quick slots set with persist: false, selection, focus", async () => {
     const h = await setup();
-    const start = h.grid.getViewState();
+    const start = h.grid.getViewState()!;
     h.grid.setFilterSlot("scope", eq("status", "done") as never);
     h.grid.setFilterSlot("quick:mine", eq("done", true) as never, { persist: false });
     h.grid.setSearch("name");
@@ -428,7 +428,7 @@ describe("T-VS-08 what is not part of a view", () => {
     await h.settle();
     h.grid.setSelection(Sel.fromIds(["r1", "r2"]));
     h.grid.focusCell("r2", "name");
-    expect(h.grid.getViewState()).toBe(start);
+    expect(h.grid.getViewState()!).toBe(start);
     applied(h, changed(h, { columns: { widths: { name: 99 } }, filterSlots: {} }));
     expect(Object.keys(h.grid.getFilterSlots())).toEqual(["scope", "quick:mine"]);
     expect(h.grid.getSearch()?.text).toBe("name");
@@ -441,7 +441,7 @@ describe("T-VS-08 what is not part of a view", () => {
     expect(h.grid.getFilterSlots()).toMatchObject({ scope: eq("status", "done") });
     // Set again without `persist: false` it is one that views keep.
     h.grid.setFilterSlot("quick:mine", eq("done", true) as never);
-    expect(h.grid.getViewState().filterSlots).toEqual({ "quick:mine": eq("done", true) });
+    expect(h.grid.getViewState()!.filterSlots).toEqual({ "quick:mine": eq("done", true) });
   });
 
   it("a new query follows the rule of the selection; a view of the columns leaves it alone", async () => {
@@ -473,14 +473,14 @@ describe('T-VS-09 "auto" widths (R-APP-41)', () => {
     h.grid.setColumnVisibility("due", false);
     expect(widthOf(h, "name")).toBe(94);
     h.grid.setColumnVisibility("due", true);
-    expect(diffViewState(baseline, h.grid.getViewState())).toEqual([]);
+    expect(diffViewState(baseline, h.grid.getViewState()!)).toEqual([]);
     expect(h.adapter.calls).toEqual([]);
 
     h.grid.setColumnWidth("name", 130);
-    expect(diffViewState(baseline, h.grid.getViewState())).toEqual(["widths"]);
+    expect(diffViewState(baseline, h.grid.getViewState()!)).toEqual(["widths"]);
     h.grid.setColumnWidth("name", "auto");
     expect(widthOf(h, "name")).toBe(94);
-    expect(diffViewState(baseline, h.grid.getViewState())).toEqual([]);
+    expect(diffViewState(baseline, h.grid.getViewState()!)).toEqual([]);
   });
 
   it("a formatter of the app that throws does not stop a view", async () => {
@@ -490,7 +490,7 @@ describe('T-VS-09 "auto" widths (R-APP-41)', () => {
     const h = await setup({ columns: [{ id: "name", formatValue }], view: { autoWidth: view } });
     applied(h, changed(h, { columns: { widths: { name: "auto" }, hidden: ["due"] } }));
     expect(widthOf(h, "name")).toBe(90);
-    expect(h.grid.getViewState().columns.hidden).toEqual(["due"]);
+    expect(h.grid.getViewState()!.columns.hidden).toEqual(["due"]);
   });
 
   it("of the view that the grid opens with wait for its first rows", async () => {
@@ -501,7 +501,7 @@ describe('T-VS-09 "auto" widths (R-APP-41)', () => {
     await h.settle();
     expect(widthOf(h, "name")).toBe(94);
     expect(h.reasons()).toEqual(["initial"]);
-    expect(h.grid.getViewState().columns.widths).toEqual({ name: "auto" });
+    expect(h.grid.getViewState()!.columns.widths).toEqual({ name: "auto" });
   });
 });
 
@@ -526,7 +526,7 @@ describe("T-VS-15 views of another version (E-103)", () => {
 
   it("a newer one is an error that says so", async () => {
     const h = await setup();
-    const result = h.grid.applyViewState({ ...h.grid.getViewState(), version: 2 });
+    const result = h.grid.applyViewState({ ...h.grid.getViewState()!, version: 2 });
     expect(result).toMatchObject({ ok: false, error: { kind: "validation" } });
     if (!result.ok) expect(result.error.message).toContain("newer");
   });
@@ -541,7 +541,7 @@ describe("T-VS-15 views of another version (E-103)", () => {
         throw new Error("no");
       },
     });
-    const start = h.grid.getViewState();
+    const start = h.grid.getViewState()!;
     for (const raw of [
       null,
       undefined,
@@ -570,7 +570,7 @@ describe("T-VS-15 views of another version (E-103)", () => {
         error: { kind: "validation" },
       });
     }
-    expect(h.grid.getViewState()).toBe(start);
+    expect(h.grid.getViewState()!).toBe(start);
     expect(h.seen.publications).toBe(0);
   });
 
@@ -608,11 +608,11 @@ describe("T-VS-17 the baseline is `applied` (E-169)", () => {
       changed(h, everything),
     ]) {
       const { applied: baseline } = applied(h, saved);
-      expect(diffViewState(baseline, h.grid.getViewState())).toEqual([]);
+      expect(diffViewState(baseline, h.grid.getViewState()!)).toEqual([]);
       await h.settle();
-      expect(diffViewState(baseline, h.grid.getViewState())).toEqual([]);
+      expect(diffViewState(baseline, h.grid.getViewState()!)).toEqual([]);
       const stored = decodeViewState(JSON.stringify(baseline));
-      expect(stored.ok && diffViewState(stored.value.state, h.grid.getViewState())).toEqual([]);
+      expect(stored.ok && diffViewState(stored.value.state, h.grid.getViewState()!)).toEqual([]);
       // Applied once more it asks for nothing.
       h.reset();
       applied(h, JSON.parse(JSON.stringify(baseline)));
@@ -625,8 +625,8 @@ describe("T-VS-17 the baseline is `applied` (E-169)", () => {
     const h = await setup({
       surface: { filterSlots: { user: eq("done", true) as never }, computedColumns: [twice] },
     });
-    const start = h.grid.getViewState();
-    expect(start).toEqual(h.grid.getDefaultViewState());
+    const start = h.grid.getViewState()!;
+    expect(start).toEqual(h.grid.getDefaultViewState()!);
     applied(h, changed(h, { filterSlots: {}, computedColumns: [], density: { rowHeight: 60 } }));
     expect(h.grid.getFilterSlots()).toEqual({});
     const { applied: view } = applied(h, { version: 1 });
@@ -669,7 +669,7 @@ describe("a view meets what waits", () => {
     );
     const byView = await run(
       (h) => applied(h, changed(h, { sort: [{ columnId: "amount", direction: "desc" }] })),
-      (h) => applied(h, h.grid.getDefaultViewState()),
+      (h) => applied(h, h.grid.getDefaultViewState()!),
     );
     expect(byView).toEqual(bySetter);
     expect(byView[1]).toEqual(rows.map((r) => r.id));
@@ -725,13 +725,13 @@ describe("T-VS-17 whatever the view", () => {
       one(byUser)();
       if (next() < 0.5) await h.settle();
       h.reset();
-      const before = h.grid.getViewState();
+      const before = h.grid.getViewState()!;
       const result = h.grid.applyViewState(randomView());
       expect(h.seen.publications).toBeLessThanOrEqual(1);
       expect(h.seen.changes.length).toBeLessThanOrEqual(1);
       expect(h.seen.applied).toHaveLength(result.ok ? 1 : 0);
       if (!result.ok) {
-        expect(h.grid.getViewState()).toBe(before);
+        expect(h.grid.getViewState()!).toBe(before);
         expect(h.seen.publications).toBe(0);
         continue;
       }
@@ -742,7 +742,7 @@ describe("T-VS-17 whatever the view", () => {
       expect(JSON.stringify(baseline)).not.toMatch(/"(marker|gone|scope)"/);
       await h.settle();
       expect(h.reasons().filter((r) => r.startsWith("query-changed")).length).toBeLessThan(2);
-      expect(diffViewState(baseline, h.grid.getViewState())).toEqual([]);
+      expect(diffViewState(baseline, h.grid.getViewState()!)).toEqual([]);
       h.reset();
       for (const again of [JSON.parse(JSON.stringify(baseline)), encodeViewState(baseline)]) {
         const repeated = h.grid.applyViewState(again);

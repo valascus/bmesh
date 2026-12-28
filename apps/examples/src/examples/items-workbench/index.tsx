@@ -348,9 +348,9 @@ export const ItemsWorkbenchExample = ({
 
   // ── Views ──
   const views = {
-    standard: useViewState(standard).viewState,
-    bank: useViewState(bank).viewState,
-    ledger: useViewState(ledger).viewState,
+    standard: useViewState(standard).viewState!,
+    bank: useViewState(bank).viewState!,
+    ledger: useViewState(ledger).viewState!,
   };
   usePersistedViewState(pageStorage, { shell, views });
   const view: PageView = { shell, look, views };
@@ -372,9 +372,9 @@ export const ItemsWorkbenchExample = ({
           shell,
           look,
           views: {
-            standard: standard.getViewState(),
-            bank: bank.getViewState(),
-            ledger: ledger.getViewState(),
+            standard: standard.getViewState()!,
+            bank: bank.getViewState()!,
+            ledger: ledger.getViewState()!,
           },
         },
       };
@@ -388,9 +388,9 @@ export const ItemsWorkbenchExample = ({
     shell: { layout: "standard", linked: false },
     look: DEFAULT_LOOK,
     views: {
-      standard: standard.getDefaultViewState(),
-      bank: bank.getDefaultViewState(),
-      ledger: ledger.getDefaultViewState(),
+      standard: standard.getDefaultViewState()!,
+      bank: bank.getDefaultViewState()!,
+      ledger: ledger.getDefaultViewState()!,
     },
   };
   const baseline = book.baseline ?? defaultPage;
@@ -476,7 +476,7 @@ export const ItemsWorkbenchExample = ({
         events.openRow.subscribe(() => {
           for (const other of all) if (other !== api) interactionOf(other).setOpenRow(undefined);
         }),
-        api.events.rowRemoved?.subscribe(({ rowIds }) => {
+        api.events.rowRemoved.subscribe(({ rowIds }) => {
           if (!rowIds.includes(getOpenRow() ?? "")) return;
           interactionOf(api).setOpenRow(undefined);
           notify(OPEN_ITEM_GONE);
@@ -486,7 +486,7 @@ export const ItemsWorkbenchExample = ({
         }),
       ];
     });
-    return () => offs.forEach((off) => off?.());
+    return () => offs.forEach((off) => off());
   }, [standard, bank, ledger, notify]);
   const openPane = panes.find((pane) => openIds[pane] !== undefined);
   const headerRef = useRef<HTMLElement>(null);

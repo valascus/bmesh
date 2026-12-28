@@ -9,10 +9,13 @@ import {
 } from "@bmesh/core";
 
 export interface UseViewStateResult {
-  /** The current view; referentially stable until a view facet changes. */
-  viewState: ViewState;
+  /**
+   * The current view; referentially stable until a view facet changes. Undefined without the
+   * `viewState` option, as `defaultViewState` is.
+   */
+  viewState: ViewState | undefined;
   /** The view of a freshly configured grid, derived from its columns. */
-  defaultViewState: ViewState;
+  defaultViewState: ViewState | undefined;
   /** True when the view differs from the default in any facet. */
   isDirty: boolean;
   apply(state: ViewState | unknown, options?: ApplyViewStateOptions): AdapterResult<AppliedView>;
@@ -39,7 +42,8 @@ export const useViewState = <TRow>(api: GridApi<TRow>): UseViewStateResult => {
   return {
     viewState,
     defaultViewState,
-    isDirty: diffViewState(viewState, defaultViewState).length > 0,
+    isDirty:
+      !!viewState && !!defaultViewState && diffViewState(viewState, defaultViewState).length > 0,
     apply,
     reset,
   };

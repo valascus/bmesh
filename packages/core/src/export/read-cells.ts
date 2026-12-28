@@ -243,7 +243,7 @@ export const readCells = <TRow>(
         first,
         last,
         { limit, signal: run.signal },
-        api.getKeepOnTopIds?.(),
+        api.getKeepOnTopIds(),
       );
       if (answer.status === "stale-anchor") return isOver() ?? failed(rowsChanged());
       if (answer.status === "error") return isOver() ?? failed(answer.error);

@@ -58,7 +58,7 @@ export const createGridExport =
     const adapter = ctx.adapter();
     const isLoaded = scope === "loaded";
     if (!columnIds && (opts.columns || !(isLoaded || adapter.exportRows))) {
-      return err(missingOption("exporter", "blockExport"));
+      return err(missingOption("exporter", "blockExport()"));
     }
     if (isLoaded) {
       const columns = extractExportColumns(ctx.schema(true));

@@ -3,6 +3,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { Sel, defaultInMemoryCapabilities, InMemoryAdapter, type GridApi } from "@bmesh/core";
 import { BMesh } from "./bmesh";
 
+const NO_IDS: readonly string[] = [];
+
 interface Row {
   id: string;
   amount: number;
@@ -52,6 +54,7 @@ const makeApi = (): GridApi<Row> => {
     selection: Sel.fromIds([]),
   };
   return {
+    getKeepOnTopIds: () => NO_IDS,
     subscribe: () => () => {},
     getSelectionCount: () => ({ value: 0, precision: "exact" as const }),
     getSnapshot: () => snapshot,

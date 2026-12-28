@@ -3,6 +3,7 @@
  * and the methods it adds. A grid without the option bundles none of it.
  */
 import type { AdapterResult } from "../adapter/errors";
+import { refuses } from "../grid/internal/missing-option";
 import type { ChildRowsModel } from "./child-rows-model";
 
 export interface KeepOnTopApi<TRow> {
@@ -15,7 +16,7 @@ export interface KeepOnTopApi<TRow> {
    */
   keepOnTop(rows: readonly (string | TRow)[]): AdapterResult<void>;
   /** Puts the rows back to their own place in the list. */
-  releaseKeepOnTop(): void;
+  releaseKeepOnTop(): AdapterResult<void>;
   /** The rows on top, in the order they show. The same array until it changes. */
   getKeepOnTopIds(): readonly string[];
   /**
@@ -34,3 +35,12 @@ export interface KeepOnTopModel {
   /** @internal The same seam as the child rows, which stay as they are under it. */
   over(childRows: ChildRowsModel | undefined): ChildRowsModel;
 }
+
+const refused = /* @__PURE__ */ refuses("keepOnTop");
+const NO_IDS: readonly string[] = [];
+
+/** The methods of a grid without the option. */
+export const noKeepOnTopApi: Pick<
+  KeepOnTopApi<never>,
+  "keepOnTop" | "releaseKeepOnTop" | "getKeepOnTopIds"
+> = { keepOnTop: refused, releaseKeepOnTop: refused, getKeepOnTopIds: () => NO_IDS };

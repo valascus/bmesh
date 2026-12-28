@@ -84,7 +84,7 @@ describe("T-VS-36 a column that is defined as hidden", () => {
   it("is hidden again by Reset, of the view and of the state", async () => {
     const h = await setup({ columnDefs: hide("due") });
     h.grid.setColumnVisibility("due", true);
-    expect(h.grid.getDefaultViewState().columns.hidden).toEqual(["due"]);
+    expect(h.grid.getDefaultViewState()!.columns.hidden).toEqual(["due"]);
     const reset = h.grid.resetViewState();
     expect(reset.ok && reset.value.dropped).toEqual([]);
     expect(hiddenOf(h)).toEqual(["due"]);
@@ -95,7 +95,7 @@ describe("T-VS-36 a column that is defined as hidden", () => {
 
   it("is hidden by a view that was saved without it, and shown by one that knows it", async () => {
     const h = await setup({ columnDefs: hide("due") });
-    const { columns, ...rest } = h.grid.getViewState();
+    const { columns, ...rest } = h.grid.getViewState()!;
     const order = columns.order.filter((id) => id !== "due");
     const old = { ...rest, columns: { ...columns, order, hidden: ["name"] } };
     expect(applied(h, old).applied.columns.hidden).toEqual(["name", "due"]);
@@ -125,12 +125,12 @@ describe("T-VS-36 a column that is defined as hidden", () => {
     const extra = { id: "extra", field: "name", type: "string", hidden: true } as ColumnDef<Row>;
     h.grid.setAdapter(adapterOf([...schema, extra]));
     expect(h.seen.changes).toEqual([{ facets: ["order", "hidden"], origin: "columns" }]);
-    expect(viewToStore(h.grid.getViewState())).toBe(own);
+    expect(viewToStore(h.grid.getViewState()!)).toBe(own);
   });
 
   it("stays hidden for a view token that does not name it", async () => {
     const h = await setup({ columnDefs: hide("due") });
-    const view = h.grid.getViewState();
+    const view = h.grid.getViewState()!;
     const context = {
       knownColumns: schema.map(({ id }) => id),
       lockVisible: new Set<string>(),

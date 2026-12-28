@@ -11,7 +11,6 @@ import { invalid } from "../adapter/errors";
 import type { QueryFacet } from "../diagnostics/fetch-reason";
 import { pageRange } from "../fetch/cursor-walk";
 import type { GridFetchScheduler } from "../fetch/fetch-scheduler";
-import { createChannel, type Observable } from "../grid/events";
 import type { GridApi } from "../grid/grid-api";
 import { definedProps } from "../grid/internal/defined-props";
 import { changedFields } from "../grid/internal/equality";
@@ -66,8 +65,7 @@ const create = <TRow>(deps: OpenRowDeps<TRow>): void => {
   const { api, ctx, fetch, groupTree, query, selection, store } = deps;
   const host = interactionOf(api);
   const tasks = createTaskScope(ctx.scheduler);
-  const rowRemoved = createChannel<RowRemovedEvent>();
-  (api.events as { rowRemoved?: Observable<RowRemovedEvent> }).rowRemoved = rowRemoved.observable;
+  const { rowRemoved } = ctx.events;
 
   /** A revalidation that has not settled, or whose question about the open row is not answered. */
   let cause: Cause | undefined;

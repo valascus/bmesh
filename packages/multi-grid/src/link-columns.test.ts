@@ -297,7 +297,7 @@ describe("linkColumns (§7.12, §8.8)", () => {
     });
     expect(published).toEqual({ a: 1, b: 1 });
     expect(b.columns()).toEqual(a.columns());
-    expect(result.ok && diffViewState(result.value.applied, a.api.getViewState())).toEqual([]);
+    expect(result.ok && diffViewState(result.value.applied, a.api.getViewState()!)).toEqual([]);
     await Promise.all([a.settle(), b.settle()]);
     expect([a.getRows.mock.calls.length, b.getRows.mock.calls.length]).toEqual([1, 0]);
   });

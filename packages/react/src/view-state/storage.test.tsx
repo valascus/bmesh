@@ -63,7 +63,7 @@ const Page = ({
     viewState: viewState({ initial: storage.load }),
   });
   const { viewState: view } = useViewState(api);
-  orders.push(view.columns.order.join());
+  orders.push(view!.columns.order.join());
   usePersistedViewState(storage, view);
   return <BMesh api={api} aria-label="Items" />;
 };

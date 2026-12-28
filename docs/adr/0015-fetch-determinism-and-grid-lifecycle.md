@@ -47,3 +47,9 @@ Construction is side-effect free when `enabled: false`. `createGrid` keeps auto-
 ## Note, 2026-12-28: a swap drops what the new adapter cannot have
 
 `setAdapter` no longer refuses an adapter for the query of the grid. A sort, filter, group, aggregation, search or slot of the user (`user`, `quick:*`) that does not fit the new schema or its capabilities is left out of the one request of the swap and named by `events.warning`; `sortChange`, `groupByChange` and `aggregationsChange` follow. It still returns `validation`, and touches nothing, when the columns of the grid do not fit the new schema, when the adapter cannot have its computed columns, and when it cannot have a restriction of the app: `params`, or a slot that is not the user's, such as `scope`. Rows that the app rules out must not appear because a filter was dropped.
+
+## Note, 2026-12-28: one rule for a feature that is off
+
+Six answers had grown for a method of an option that a grid was made without: an error result, a warning, an empty value, a throw, a method or event that was absent, and an option that was dropped in silence. Now there is one. A command returns a `validation` error whose text names the option and `useGridApi` or `createGrid`, and changes nothing. A reader returns `undefined` or nothing, never a value that an app could save over a real one. Nothing throws, and no method or event is absent, so no caller has to test for one. `highlight` with `ttlMs` still gives the rows the class, and returns the error for the part that it cannot do.
+
+Where the result is seldom read (the selection setters, `markStale`, `ttlMs`, the readers that used to warn or throw), the console also says it once per grid and option. `copyCells` is there without a copier and marks itself (`_isOff`): Ctrl+C then copies the text on screen, as before.

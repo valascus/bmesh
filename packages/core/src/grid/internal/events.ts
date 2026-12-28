@@ -24,6 +24,7 @@ import {
 } from "../events";
 import type { GridApi } from "../grid-api";
 import type { AppliedView } from "../../view-state/view-state";
+import type { RowRemovedEvent } from "../../interaction/track-open-row";
 
 /** The grid's event channels, keyed by their `GridApi["events"]` name. */
 export interface GridEventChannels<TRow> {
@@ -48,8 +49,10 @@ export interface GridEventChannels<TRow> {
   readonly rowContextMenu: Channel<RowContextMenuEvent>;
   readonly groupContextMenu: Channel<RowContextMenuEvent>;
   readonly headerContextMenu: Channel<HeaderContextMenuEvent>;
-  /** Added by the `viewState` option. */
-  viewApplied?: Channel<AppliedView>;
+  /** Fires with the `viewState` option only. */
+  readonly viewApplied: Channel<AppliedView>;
+  /** Fires with the `openRow` option only. */
+  readonly rowRemoved: Channel<RowRemovedEvent>;
 }
 
 const NAMES = [
@@ -74,12 +77,12 @@ const NAMES = [
   "rowContextMenu",
   "groupContextMenu",
   "headerContextMenu",
+  "viewApplied",
+  "rowRemoved",
 ] as const;
 /** `never`, so nothing can be returned below, while a channel has no name in the list. */
 type AllOf<TRow, TName> =
-  Exclude<keyof GridEventChannels<TRow>, TName | "viewApplied"> extends never
-    ? GridEventChannels<TRow>
-    : never;
+  Exclude<keyof GridEventChannels<TRow>, TName> extends never ? GridEventChannels<TRow> : never;
 
 /** Creates the grid's event channels (zero-cost when no subscribers). */
 export const createGridEventChannels = <TRow>(): GridEventChannels<TRow> =>

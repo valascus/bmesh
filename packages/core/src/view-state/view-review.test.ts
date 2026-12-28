@@ -51,7 +51,7 @@ describe("what the user sees and is told", () => {
     ["the filter of a GridState under version 0", { version: 0, filter: eq("status", "open") }],
   ])("T-VS-20 a filter under a key that no view has is reported: %s", async (_, view) => {
     const h = await setup();
-    const { dropped } = applied(h, { columns: h.grid.getViewState().columns, ...view });
+    const { dropped } = applied(h, { columns: h.grid.getViewState()!.columns, ...view });
     expect(dropped.some((d) => d.widensResult)).toBe(true);
   });
 
@@ -86,7 +86,7 @@ describe("what the user sees and is told", () => {
     });
     expect(refused.ok).toBe(false);
     h.grid.setSort([{ field: "amount", direction: "asc" }]);
-    expect(Object.keys(h.grid.getViewState().filterSlots ?? {})).toEqual(["quick:a"]);
+    expect(Object.keys(h.grid.getViewState()!.filterSlots ?? {})).toEqual(["quick:a"]);
   });
 });
 
@@ -104,7 +104,7 @@ describe("one step, and no throw", () => {
     "T-VS-24 text with %s is refused or reported, and nothing is half applied",
     async (_, patch) => {
       const h = await setup();
-      const before = h.grid.getViewState();
+      const before = h.grid.getViewState()!;
       const text = JSON.stringify({
         ...before,
         columns: { ...before.columns, hidden: ["name"] },
@@ -116,7 +116,7 @@ describe("one step, and no throw", () => {
       } catch (cause) {
         error = cause;
       }
-      const after = h.grid.getViewState();
+      const after = h.grid.getViewState()!;
       expect.soft(error).toBeUndefined();
       // Either all of it, with its event, or nothing.
       if (h.seen.applied.length === 0) expect(after).toEqual(before);
@@ -125,7 +125,7 @@ describe("one step, and no throw", () => {
 
   it("T-VS-25 a view decides the layout of a computed column that an earlier view had", async () => {
     const h = await setup();
-    const base = h.grid.getViewState();
+    const base = h.grid.getViewState()!;
     const withTwice = (columns: Partial<ViewState["columns"]>): ViewState => ({
       ...base,
       columns: { ...base.columns, order: [...base.columns.order, "twice"], ...columns },
@@ -252,11 +252,11 @@ describe("what is left out or refused", () => {
     const more = [...schema, { id: "extra", field: "name", type: "string" } as const];
     h.grid.setAdapter(new InMemoryAdapter<Row>({ rows, columns: more, getRowId: (r) => r.id }));
     expect(h.seen.changes).toEqual([{ facets: ["order"], origin: "columns" }]);
-    expect(viewToStore(h.grid.getViewState())).toBe(own);
+    expect(viewToStore(h.grid.getViewState()!)).toBe(own);
     const lost = applied(h, changed(h, { filters: { gone: { op: "isNull" } } })).applied;
     expect(viewToStore(lost)).toBe(own);
     h.grid.setColumnWidth("name", 88);
-    const last = h.grid.getViewState();
+    const last = h.grid.getViewState()!;
     expect(viewToStore(last)).toBe(last);
   });
 });

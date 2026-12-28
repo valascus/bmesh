@@ -9,6 +9,25 @@ The grid fetches rows in blocks (see [Block cache](../block-cache/)). Refresh an
 block, so a refresh never empties the screen and a failed block never takes the whole grid down
 (D-27, D-28, INV-14, INV-15; ADR-0016).
 
+## A feature that is off
+
+Most features are options of `useGridApi` and `createGrid`, and a grid without one bundles none of its
+code. Its methods and events are there all the same, and one rule holds for all of them. Nothing throws.
+
+- A method that changes something returns an `err` result of kind `validation`, and changes nothing. The
+  message names the option: ``Pass `live: deferredLive()` to useGridApi or createGrid.``
+- A method that reads returns `undefined` or nothing: no ids, no slots, an empty selection. It never
+  returns a value that an app could save over a real one, so `getViewState()` is `undefined`.
+- An event never fires.
+
+`selectRows`, `deselectRows`, `clearSelection`, `markStale`, `getViewState`, `getDefaultViewState`,
+`subscribeViewState`, `getChildRowsState` and a `highlight` with `ttlMs` also say it once on the console,
+because their result is seldom read. `highlight` is the one command that does its main part: the rows
+get the class.
+
+A wrong set-up is another matter: `createGrid` still throws a `GridConfigError` for columns that do not fit
+the adapter.
+
 ## `refresh(opts?)`
 
 ```ts

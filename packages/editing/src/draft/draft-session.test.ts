@@ -22,10 +22,10 @@ describe("drafts", () => {
 
   it("T-CR-02 drafts are in no query, count, selection or export, only in the row numbers", async () => {
     const t = await mountDrafts();
-    const before = JSON.stringify([t.api.getState(), t.api.getViewState()]);
+    const before = JSON.stringify([t.api.getState(), t.api.getViewState()!]);
     t.add({ name: "Rent" });
     await t.settle();
-    expect(JSON.stringify([t.api.getState(), t.api.getViewState()])).toBe(before);
+    expect(JSON.stringify([t.api.getState(), t.api.getViewState()!])).toBe(before);
     expect(t.api.getSnapshot().totalCount).toBe(10);
     expect(t.api.getLoadedRowIds()).toHaveLength(10);
     expect(t.api.getSnapshot().drafts).toMatchObject({ count: 1 });
@@ -40,7 +40,7 @@ describe("drafts", () => {
     t.api.setColumnVisibility("note", false);
     const changes: unknown[] = [];
     t.api.events.columnsChange.subscribe((event) => changes.push(event));
-    const saved = JSON.stringify(t.api.getViewState());
+    const saved = JSON.stringify(t.api.getViewState()!);
     const visible = () => t.api.getSnapshot().columnLayout.visibleMain.map(({ id }) => id);
     const id = t.add();
     expect(visible()).toContain("name");
@@ -50,7 +50,7 @@ describe("drafts", () => {
       ok: false,
       error: { kind: "validation" },
     });
-    expect(JSON.stringify(t.api.getViewState())).toBe(saved);
+    expect(JSON.stringify(t.api.getViewState()!)).toBe(saved);
     t.session.removeDraft(id);
     expect(visible()).not.toContain("name");
     expect(changes).toEqual([]);
@@ -196,7 +196,7 @@ describe("create", () => {
   it("T-CR-17 a saved view that is applied keeps the items, and the column they need", async () => {
     const t = await mountDrafts();
     const id = t.add({ name: "Rent" });
-    const view = t.api.getViewState();
+    const view = t.api.getViewState()!;
     const result = t.api.applyViewState({
       ...view,
       columns: { ...view.columns, hidden: ["name", "note"] },
@@ -205,7 +205,7 @@ describe("create", () => {
     expect(result.ok).toBe(true);
     await t.settle();
     expect(t.session.getView().forcedColumns).toEqual(["name"]);
-    expect(t.api.getViewState().columns.hidden).toEqual(["name", "note"]);
+    expect(t.api.getViewState()!.columns.hidden).toEqual(["name", "note"]);
     expect(t.texts(id).name).toBe("Rent");
   });
 
