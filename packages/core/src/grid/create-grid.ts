@@ -588,7 +588,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     ...noTotalsApi,
     _now: now,
     _setShown(next, isQuiet) {
-      if (destroyed) return;
+      if (isDestroyed()) return;
       projection.setAppPinned(next.pinnedTop, next.pinnedBottom);
       const rowFormat = rowFormatOf(next);
       if (!isQuiet) return store.update((s) => ({ ...s, ...pinnedBands(), rowFormat }));
