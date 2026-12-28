@@ -120,7 +120,7 @@ describe("processColumnFilters", () => {
     expect(result.filter).toBeUndefined();
     expect(result.columnFilters).toBeUndefined();
     expect(result.warnings).toMatchObject([
-      { facet: "columnFilters", kind: "unsupported", columnId: "actions" },
+      { facet: "columnFilters", kind: "missing-column", columnId: "actions" },
     ]);
   });
 

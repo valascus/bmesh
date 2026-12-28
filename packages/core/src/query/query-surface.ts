@@ -22,7 +22,7 @@ import type { ViewQuery } from "../grid/internal/seams";
 import { canonicalRepr, validateSerializableValue } from "../grid/query-key";
 import { resolveColumnValues } from "../values/column-values-model";
 import { canonicalFilterKey, rowBlockKey } from "./canonical-key";
-import { filterMisfit } from "./check-query";
+import { filterMisfit, undeclared } from "./check-query";
 import { computedColumnDef, zoneOf } from "./computed-column-def";
 import { DEFAULT_FILTER_DEBOUNCE_MS } from "./query-controller";
 import type {
@@ -52,6 +52,9 @@ export interface QuerySurfaceOptions<TRow> {
 
 const REMOTE_SEARCH_DEBOUNCE_MS = 250;
 
+/** The slots that a user fills. The others belong to the app, such as `scope`. */
+const isOfUser = (name: string): boolean => /^(user$|quick:)/.test(name);
+
 const isComputed = <TRow>(column: ColumnDef<TRow>): boolean => column.source?.kind === "computed";
 
 const and = <TRow>(
@@ -74,7 +77,7 @@ const checkFilter = <TRow>(
   columns: readonly ColumnDef<TRow>[],
   { capabilities, local = false }: Adapter<TRow>,
 ): AdapterResult<void> => {
-  const misfit = filterMisfit(filter, { columns, capabilities, local });
+  const misfit = filterMisfit(filter, { columns, capabilities, local }, true);
   return misfit ? invalid(misfit.message) : ok(undefined);
 };
 
@@ -112,8 +115,15 @@ const typedFilter = <TRow>(
 };
 
 const definitionOf = <TRow>(column: ColumnDef<TRow>): readonly unknown[] => {
-  const { id, type, header, source } = column;
-  return [id, type, zoneOf(column).timeZone ?? null, header ?? null, source?.expression ?? null];
+  const { id, type, header, source, groupable } = column;
+  return [
+    id,
+    type,
+    zoneOf(column).timeZone ?? null,
+    header ?? null,
+    source?.expression ?? null,
+    groupable ?? null,
+  ];
 };
 
 const partsOf = ({
@@ -122,12 +132,14 @@ const partsOf = ({
   dataType,
   header,
   timeZone,
+  groupable,
 }: ComputedColumnDef): readonly unknown[] => [
   id,
   expression,
   dataType,
   timeZone ?? null,
   header ?? null,
+  groupable ?? null,
 ];
 
 const equal = (a: unknown, b: unknown): boolean =>
@@ -153,8 +165,7 @@ const createQuerySurface = <TRow>(
     | undefined;
   /** `quick:*` slots that no view keeps. */
   const passing = new Set<string>();
-  const inViews = (name: string): boolean =>
-    name === "user" || (name.startsWith("quick:") && !passing.has(name));
+  const inViews = (name: string): boolean => isOfUser(name) && !passing.has(name);
   /** The last search made: an equal one is the same object. */
   let spec: SearchSpec | undefined;
 
@@ -219,22 +230,20 @@ const createQuerySurface = <TRow>(
     const next = adapter === ctx.adapter() ? ok(schema()) : merge(adapter);
     if (!next.ok) return next;
     const columns = next.value;
+    // Params, and every slot but the user's, are restrictions of the app: rows without them are none that
+    // it wants to show. The query is refused, not the restriction dropped.
+    if (local && asked.params) {
+      const names = Object.keys(asked.params).join(", ");
+      return invalid(`Rows in memory cannot use params: ${names}.`);
+    }
     let state = asked;
     for (const [name, slot] of Object.entries(asked.slots)) {
-      const misfit = filterMisfit(slot, { columns, capabilities, local: local === true });
+      const misfit = filterMisfit(slot, { columns, capabilities, local: local === true }, true);
       if (!misfit) continue;
+      if (!isOfUser(name)) return invalid(`Slot "${name}": ${misfit.message}`);
       misfits.push({ ...misfit, facet: "filterSlots", columnId: name });
       const { [name]: _, ...slots } = state.slots;
       state = { ...state, slots };
-    }
-    if (local && state.params) {
-      misfits.push({
-        facet: "params",
-        kind: "unsupported",
-        columnId: Object.keys(state.params).join(", "),
-        message: "An adapter that answers from the rows in memory cannot use params.",
-      });
-      state = { ...state, params: undefined };
     }
     const filter = and([query.filter, ...Object.values(state.slots)]);
     const values = columns.map((column) => resolveColumnValues(column));
@@ -284,11 +293,9 @@ const createQuerySurface = <TRow>(
         if (fields.length === 0) {
           const { enabled, operators } = capabilities.filtering;
           return invalid(
-            `No column of this grid can be searched.${
-              searching || (enabled && operators.includes(Operator.Contains))
-                ? ""
-                : ` The adapter declares neither "capabilities.search" nor "contains" in "capabilities.filtering".`
-            }`,
+            searching || (enabled && operators.includes(Operator.Contains))
+              ? "No column of this grid can be searched."
+              : undeclared("search").message,
           );
         }
         search = { text: state.text, fields, mode: "contains" };
@@ -535,8 +542,7 @@ const createQuerySurface = <TRow>(
           if (!normalized.ok) return normalized;
           const visible = columns.validateVisible(normalized.value);
           if (!visible.ok) return visible;
-          // A column filter that its column can no longer answer would be dropped, and show more rows; for
-          // any other clause `change` refuses.
+          // A filter that its column can no longer answer would be dropped, and show more rows.
           const { capabilities } = adapter;
           const filters = query.columnFilters() ?? {};
           const unfit = normalized.value.find((column) => {
@@ -544,6 +550,11 @@ const createQuerySurface = <TRow>(
             return op && !getColumnFilterOperators({ column, capabilities }).includes(op);
           });
           if (unfit) return invalid(`Column "${unfit.id}" has a filter its new type cannot have.`);
+          const filter = query.programmaticFilter();
+          if (filter && checkFilter(filter, before, adapter).ok) {
+            const valid = checkFilter(filter, next.value, adapter);
+            if (!valid.ok) return valid;
+          }
           columns.commit(normalized.value);
           const applied = query.change({}, { debounceMs: 0 });
           return applied.ok ? ok(true) : applied;

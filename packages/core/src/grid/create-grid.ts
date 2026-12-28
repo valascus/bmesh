@@ -595,11 +595,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     setAdapter(next) {
       if (lifecycle.isDestroyed()) return lifecycleErr(lifecycle.status, "setAdapter");
       if (next === adapter) return ok(undefined);
-      // An immediate change: a pending debounced facet commits first.
-      query.flush();
-      const committed = query.committed();
+      // As it was asked for: what waits for a debounce goes along.
+      const before = query.desired();
+      const expansion = groupTree.expansion();
       // First what can fail, before anything is touched: columns that do not fit the new schema leave the
-      // grid exactly as it was (D-4). The query does not fail, it loses the clauses that do not fit.
+      // grid exactly as it was (D-4), and so does a restriction of the app. Other clauses that do not fit
+      // are left out.
       const renormalized = columns.normalizeFor(schemaOf(next));
       if (!renormalized.ok) return renormalized;
       const nextNormalized = renormalized.value;
@@ -607,7 +608,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       if (!visible.ok) return visible;
       const nextQuery = query.prepare(
         { programmaticFilter: query.programmaticFilter(), columnFilters: query.columnFilters() },
-        committed,
+        before,
         { adapter: next, columns: nextNormalized },
       );
       if (!nextQuery.ok) return nextQuery;
@@ -635,9 +636,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         fetch.start();
       }
       query.sayDropped(nextQuery.value.warnings);
-      query.said.sort(committed.sort, "state");
-      query.said.groupBy(committed.groupBy, "state");
-      query.said.aggregations(committed.aggregations, "state");
+      query.said(before, "state");
+      groupTree.emitIfChanged(expansion, "state");
       return ok(undefined);
     },
     refresh(opts) {

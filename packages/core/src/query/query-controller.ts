@@ -152,16 +152,10 @@ export interface GridQueryController<TRow>
   assign(next: QueryAssignInput<TRow>): QueryCommit;
   /** Names the clauses that a state lost: an event, or the console while nobody listens to it. */
   sayDropped(warnings: readonly QueryMisfit[]): void;
-  /** Emits the change event of a facet when the committed one is another than `previous`. */
-  readonly said: {
-    readonly [K in "sort" | "groupBy" | "aggregations"]: (
-      previous: ViewQueryState<TRow>[K],
-      source: "api" | "state",
-    ) => void;
-  };
+  /** Emits the change event of the sort, groups and sums that are other ones than in `previous`. */
+  said(previous: ViewQueryState<TRow>, source: "api" | "state"): void;
   /** Names what the initial state lost, once (on the first start). */
   emitInitialWarnings(): void;
-  clearInitialWarnings(): void;
   /** The initial state had column filters that were dropped: its query matches more than it says. */
   lostFilters(): boolean;
 }
@@ -280,12 +274,6 @@ export const createQueryController = <TRow>(
       { state: surface?.initial },
     ),
   );
-  // The slots and params are options of the app itself, and may say which rows a user can see: a page that
-  // asks for some that it cannot have does not open without them.
-  const wrong = initialQuery.warnings.find(({ facet }) =>
-    ["filterSlots", "params"].includes(facet),
-  );
-  if (wrong) valueOrThrow(invalid(wrong.message));
   let pendingInitialWarnings = initialQuery.warnings;
   committedState = initialQuery;
   desiredState = committedState;
@@ -306,7 +294,7 @@ export const createQueryController = <TRow>(
     for (const { facet, kind, columnId, message } of warnings) {
       // In production too: the rows are other ones than the state says.
       if (!events.warning.hasSubscribers()) {
-        console.warn(`[bmesh] Not in the query (${facet}): ${message}`);
+        console.warn(`[bmesh] ${facet} was dropped. ${message}`);
       }
       events.warning.emit({
         kind: "column-filter-dropped",
@@ -429,25 +417,22 @@ export const createQueryController = <TRow>(
   });
 
   /** Tells the app of a facet that is another one than before, whoever changed it. */
-  const said: GridQueryController<TRow>["said"] = {
-    sort(previousSort, source) {
-      const { sort } = committedState.viewQuery;
-      if (!sortClausesEqual(previousSort, sort)) {
-        events.sortChange.emit({ sort, previousSort, source });
-      }
-    },
-    groupBy(previousGroupBy, source) {
-      const { groupBy } = committedState.viewQuery;
-      if (!groupClausesEqual(previousGroupBy, groupBy)) {
-        events.groupByChange.emit({ groupBy, previousGroupBy, source });
-      }
-    },
-    aggregations(previousAggregations, source) {
-      const { aggregations } = committedState.viewQuery;
-      if (!aggregationClausesEqual(previousAggregations, aggregations)) {
-        events.aggregationsChange.emit({ aggregations, previousAggregations, source });
-      }
-    },
+  const said: GridQueryController<TRow>["said"] = (previous, source) => {
+    const { sort, groupBy, aggregations } = committedState.viewQuery;
+    const {
+      sort: previousSort,
+      groupBy: previousGroupBy,
+      aggregations: previousAggregations,
+    } = previous;
+    if (!sortClausesEqual(previousSort, sort)) {
+      events.sortChange.emit({ sort, previousSort, source });
+    }
+    if (!groupClausesEqual(previousGroupBy, groupBy)) {
+      events.groupByChange.emit({ groupBy, previousGroupBy, source });
+    }
+    if (!aggregationClausesEqual(previousAggregations, aggregations)) {
+      events.aggregationsChange.emit({ aggregations, previousAggregations, source });
+    }
   };
 
   // ─── Setters api fragment ─────────────────────────────────────────────────────
@@ -462,6 +447,19 @@ export const createQueryController = <TRow>(
     return column?.kind === "schema" && isFieldBackedColumn(column.column)
       ? getColumnFilterOperators({ column, capabilities: ctx.capabilities() })
       : [];
+  };
+
+  /** Sets a sort, groups or sums, and tells of it. */
+  const set = (input: SetViewQueryInput<TRow>): AdapterResult<void> => {
+    const previous = desiredState.viewQuery;
+    const result = change(input, { debounceMs: 0 });
+    if (result.ok) {
+      if (!groupClausesEqual(previous.groupBy, committedState.viewQuery.groupBy)) {
+        deps.groupTree.onGroupByChanged();
+      }
+      said(previous, "api");
+    }
+    return result;
   };
 
   const api: Pick<GridApi<TRow>, QuerySetterKeys> = {
@@ -481,11 +479,9 @@ export const createQueryController = <TRow>(
           if (!operatorsOf(columnId).includes(op)) {
             const { enabled, operators } = ctx.capabilities().filtering;
             return invalid(
-              `Column filter operator "${op}" is not supported for column "${columnId}".${
-                enabled && operators.includes(op)
-                  ? ""
-                  : ` ${undeclared("filtering.operators", op).message}`
-              }`,
+              enabled && operators.includes(op)
+                ? `Column filter operator "${op}" is not supported for column "${columnId}".`
+                : undeclared("filtering.operators", op).message,
             );
           }
           nextFilters[columnId] = normalizedModel;
@@ -505,29 +501,9 @@ export const createQueryController = <TRow>(
       if (!deps.isDestroyed()) commit();
       return committedState.viewQuery.filter;
     },
-    setSort(sort) {
-      const previousSort = desiredState.viewQuery.sort;
-      const result = change({ sort }, { debounceMs: 0 });
-      if (result.ok) said.sort(previousSort, "api");
-      return result;
-    },
-    setGroupBy(groupBy) {
-      if (deps.isDestroyed()) return destroyedErr();
-      const previousGroupBy = desiredState.viewQuery.groupBy;
-      const result = change({ groupBy }, { debounceMs: 0 });
-      if (result.ok && !groupClausesEqual(previousGroupBy, committedState.viewQuery.groupBy)) {
-        deps.groupTree.onGroupByChanged();
-        said.groupBy(previousGroupBy, "api");
-      }
-      return result;
-    },
-    setAggregations(aggregations) {
-      if (deps.isDestroyed()) return destroyedErr();
-      const previousAggregations = desiredState.viewQuery.aggregations;
-      const result = change({ aggregations }, { debounceMs: 0 });
-      if (result.ok) said.aggregations(previousAggregations, "api");
-      return result;
-    },
+    setSort: (sort) => set({ sort }),
+    setGroupBy: (groupBy) => set({ groupBy }),
+    setAggregations: (aggregations) => set({ aggregations }),
   };
 
   // Sums change no row of a view, nor its place: `totals()` adds some to what it asks for.
@@ -568,9 +544,6 @@ export const createQueryController = <TRow>(
       const warnings = pendingInitialWarnings;
       pendingInitialWarnings = [];
       sayDropped(warnings);
-    },
-    clearInitialWarnings() {
-      pendingInitialWarnings = [];
     },
     lostFilters: () => isFilterLost(pendingInitialWarnings),
   };

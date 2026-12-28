@@ -698,8 +698,9 @@ export const createGroupTreeController = <TRow>(
         return;
       }
       if (kind === "adapter-swap") {
-        // The new adapter may page differently, and its nodes are another data set.
-        boundKey = query.rowKey();
+        // The new adapter may page differently, and its nodes are another data set. It may also have lost a
+        // level: what was open below is of other groups.
+        bindQuery();
         tree = createTree({ defaults: tree.getExpansion().defaults, exceptions: new Set() });
         requeue();
         const ids = details;
