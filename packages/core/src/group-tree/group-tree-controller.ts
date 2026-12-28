@@ -94,11 +94,10 @@ export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<
   sweep(): void;
   /**
    * Children the adapter delivered inline with the group; they need no request. `outdated` once a
-   * refresh asked for the group again: its new answer brings the new children.
+   * refresh asked for the group again: its new answer brings the new children. `listed`: outdated, and
+   * nothing but the list of the group can bring them again.
    */
-  inlineChildren(pathKey: PathKey): GroupChildren<TRow> | "outdated" | undefined;
-  /** The adapter can be asked for the children of this group. */
-  canAsk(pathKey: PathKey): boolean;
+  inlineChildren(pathKey: PathKey): GroupChildren<TRow> | "outdated" | "listed" | undefined;
   /** What came inline until now is out of date: a refresh, or a live value that it may not have. */
   outdateInline(): void;
   /** The group row at a path key (`undefined` for the root or an unknown group). */
@@ -350,12 +349,14 @@ export const createGroupTreeController = <TRow>(
     const parent = groups.get(scope);
     const adopted = items.map((item) => adopt(parent, item));
     const keys = adopted.map(pathKeyOf);
-    if (isUnread && items.length > 0) replace(expansion);
-    isUnread &&= items.length === 0;
+    if (isUnread && items.length > 0) {
+      replace(expansion);
+      isUnread = false;
+    }
     if (waiting.size > 0) adopted.forEach((group, i) => settleWaiting(group.id, keys[i]!));
     adopted.forEach((group, i) => {
+      locked.delete(keys[i]!);
       if (!group.children && misfitOf(group)) locked.add(keys[i]!);
-      else locked.delete(keys[i]!);
     });
     const outcome = tree.resolveGroups(
       scope,
@@ -600,12 +601,9 @@ export const createGroupTreeController = <TRow>(
     tree: () => tree,
     syncChildren: (rowId) => tree.setRowChildren(rowId, extraRows(rowId)),
     inlineChildren(pathKey) {
-      const inline = groups.get(pathKey)?.children;
-      return inline && (freshInline.has(pathKey) ? inline : "outdated");
-    },
-    canAsk: (pathKey) => {
       const group = groups.get(pathKey);
-      return !group || !misfitOf(group);
+      if (!group?.children || freshInline.has(pathKey)) return group?.children;
+      return misfitOf(group) ? "listed" : "outdated";
     },
     outdateInline: () => freshInline.clear(),
     group: (pathKey) => groups.get(pathKey),
@@ -618,8 +616,8 @@ export const createGroupTreeController = <TRow>(
           defaultAt(group.level, then) === "expanded"
             ? !collapsedGroups?.includes(group.id)
             : expandedGroups.includes(group.id);
-        const isLocked = open && !group.children && misfitOf(group) !== undefined;
-        return { group, pathKey: pathKeyOf(group), open: open && !isLocked };
+        const canOpen = group.children || !misfitOf(group);
+        return { group, pathKey: pathKeyOf(group), open: open && !!canOpen };
       };
     },
     isListed: (pathKey) => tree.listOf(pathKey)?.state === "ready",

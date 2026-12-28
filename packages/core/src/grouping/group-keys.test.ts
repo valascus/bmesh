@@ -621,7 +621,7 @@ describe("T-GK-05 what was saved before 2026-12-28", () => {
     for (const id of [
       "own-id",
       "group:",
-      "group:gone:string:1",
+      'group:gone:string:"x"',
       "group:d:symbol:x#1",
       "group:d:string:{",
       'group:s:string:"nobody"',

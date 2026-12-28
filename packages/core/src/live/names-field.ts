@@ -84,27 +84,19 @@ export const namedBy = <TRow>(
   return undefined;
 };
 
+type Keyed<TRow> = Pick<Adapter<TRow>, "normaliseGroupKey">;
+type Fields = readonly { readonly field: string }[] | undefined;
+
 /** The key that a row has in the group of a field: what the path of its group says. */
-export const groupKeyIn = <TRow>(
-  adapter: Pick<Adapter<TRow>, "normaliseGroupKey">,
-  row: TRow,
-  field: string,
-): unknown => {
+export const groupKeyIn = <TRow>(adapter: Keyed<TRow>, row: TRow, field: string): unknown => {
   const value = (row as Record<string, unknown>)[field];
   return adapter.normaliseGroupKey ? adapter.normaliseGroupKey(field, value, row) : value;
 };
 
 /** The group that a row is in. */
-export const pathOfRowIn = <TRow>(
-  adapter: Pick<Adapter<TRow>, "normaliseGroupKey">,
-  row: TRow,
-  groupBy: readonly { readonly field: unknown }[],
-): PathKey =>
+export const pathOfRowIn = <TRow>(adapter: Keyed<TRow>, row: TRow, groupBy: Fields): PathKey =>
   encodePathKey(
-    groupBy.map(({ field }) => ({
-      field: String(field),
-      value: groupKeyIn(adapter, row, String(field)),
-    })),
+    (groupBy ?? []).map(({ field }) => ({ field, value: groupKeyIn(adapter, row, field) })),
   );
 
 /**
@@ -113,16 +105,15 @@ export const pathOfRowIn = <TRow>(
  */
 export const changesGroup = <TRow>(
   patch: LivePatch<TRow>,
-  adapter: Pick<Adapter<TRow>, "normaliseGroupKey">,
-  groupBy: readonly { readonly field: unknown }[] | undefined,
+  adapter: Keyed<TRow>,
+  groupBy: Fields,
   loaded: (rowId: string) => TRow | undefined,
 ): string | undefined => {
   if (!adapter.normaliseGroupKey || !groupBy?.length || !isValuePatch(patch)) return undefined;
   const before = patch.kind === "row-update" ? patch.previousRow : loaded(patch.rowId);
-  const after = rowAfter(patch, before);
-  const isSame =
-    !before ||
-    !after ||
-    pathOfRowIn(adapter, before, groupBy) === pathOfRowIn(adapter, after, groupBy);
-  return isSame ? undefined : "group key (groupBy)";
+  return before &&
+    pathOfRowIn(adapter, before, groupBy) !==
+      pathOfRowIn(adapter, rowAfter(patch, before)!, groupBy)
+    ? "group key (groupBy)"
+    : undefined;
 };

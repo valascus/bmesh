@@ -1,13 +1,17 @@
+// The grid that the app has, by the name of the package: a copy of its own would be put in a file that the two
+// entries share, and every import of core would load that.
+import {
+  canSelectGroups,
+  createGrid,
+  encodePathKey,
+  scopedSelection,
+  toggleGroupSelection,
+} from "@bmesh/core";
 import { describe, expect, it } from "vitest";
 import type { Adapter, GetRowsResponse, GetRowsResult } from "../adapter/adapter";
 import type { FilterExpr, Query, Range } from "../adapter/query";
 import type { Field } from "../columns/column-def";
-import { createGrid } from "../grid/create-grid";
-import { buildGroupScopeFilter, pathMisfit } from "../grid/group-scope";
-import { encodePathKey } from "../group-tree/path-key";
 import type { GroupRow } from "../grouping/group-rows";
-import { toggleGroupSelection } from "../selection/group-selection";
-import { scopedSelection } from "../selection/selection-store";
 
 /** Your own rows and group fields, and what you expect of them. */
 export interface GroupContract<TRow> {
@@ -72,11 +76,13 @@ export const groupProblems = async <TRow>({
   const adapter = createAdapter();
   const problems: string[] = [];
   const clauses = groupBy.map((field) => ({ field }));
-  const ctx = {
-    adapter: () => adapter,
-    capabilities: () => adapter.capabilities,
-    schema: () => adapter.columns,
-  };
+  /** Only tells which groups a filter can say; it does not run. */
+  const judge = createGrid<TRow>({
+    adapter,
+    getRowId,
+    selection: scopedSelection(),
+    enabled: false,
+  });
   const unsayable: { readonly group: GroupRow<TRow>; readonly opens: boolean }[] = [];
   const found: string[] = [];
 
@@ -87,7 +93,8 @@ export const groupProblems = async <TRow>({
   ): Promise<ReadonlySet<string>> => {
     const name = path.map(({ field, key }) => `${field} = ${String(key)}`).join(", ");
     const isLeaf = path.length === groupBy.length;
-    const misfit = pathMisfit(path, ctx);
+    const asKeys = path.map(({ field, key }) => ({ field, value: key }));
+    const canSay = canSelectGroups(judge, asKeys).ok;
     const own = adapter.getGroupChildren
       ? await readAll(adapter, (range) =>
           adapter.getGroupChildren!({
@@ -100,10 +107,13 @@ export const groupProblems = async <TRow>({
           rows: group.children.kind === "rows" ? group.children.rows : [],
           groups: group.children.kind === "groups" ? group.children.groups : [],
         };
-    if (path.length === 1 && misfit) unsayable.push({ group, opens: own !== undefined });
+    if (path.length === 1 && !canSay) unsayable.push({ group, opens: own !== undefined });
 
-    const filter = misfit ? undefined : buildGroupScopeFilter<TRow>(undefined, path);
-    const query = filter?.ok && filter.value ? { filter: filter.value } : undefined;
+    const children: FilterExpr<TRow>[] = path.map(({ field, key }) => ({
+      kind: "predicate",
+      predicate: { field, op: "eq", value: key },
+    }));
+    const query = canSay ? { filter: { kind: "and", children } as const } : undefined;
     const filtered =
       query &&
       new Set(
@@ -112,13 +122,13 @@ export const groupProblems = async <TRow>({
         ),
       );
 
-    let children = own;
-    if (!children && query && !isLeaf) {
+    let below = own;
+    if (!below && query && !isLeaf) {
       const rest = { ...query, groupBy: clauses.slice(path.length) };
-      children = await readAll(adapter, (range) => adapter.getRows({ ...rest, range }));
+      below = await readAll(adapter, (range) => adapter.getRows({ ...rest, range }));
     }
     const ids = new Set(isLeaf ? (own?.rows.map(getRowId) ?? filtered) : []);
-    for (const child of isLeaf ? [] : (children?.groups ?? [])) {
+    for (const child of isLeaf ? [] : (below?.groups ?? [])) {
       const part = child.path.at(-1) ?? { field: child.field as Field<TRow>, key: child.key };
       for (const id of await visit(child, [...path, part])) ids.add(id);
     }
@@ -134,6 +144,7 @@ export const groupProblems = async <TRow>({
 
   const top = await readAll(adapter, (range) => adapter.getRows({ groupBy: clauses, range }));
   for (const group of top.groups) await visit(group, group.path);
+  judge.destroy();
   const wanted = expected.map(say);
   // A group that nothing can open has no rows to compare.
   if (unsayable.every(({ opens }) => opens)) {

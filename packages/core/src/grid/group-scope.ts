@@ -1,6 +1,5 @@
 import { invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { FilterExpr, GroupClause, Query, Range } from "../adapter/query";
-import type { Field } from "../columns/column-def";
 import type { GroupRow, GroupScopePart } from "../grouping/group-rows";
 import { filterMisfit, partMisfit } from "../query/check-query";
 import type { GridContext, QueryController } from "./internal/seams";
@@ -16,18 +15,18 @@ export const pathMisfit = <TRow>(
   ctx: PathContext<TRow>,
 ): string | undefined => {
   const capabilities = ctx.capabilities();
-  if (capabilities.grouping.pathIsFilter === false) {
-    return 'The adapter declares "capabilities.grouping.pathIsFilter: false".';
-  }
   const { local } = ctx.adapter();
   const target = { columns: ctx.schema(), capabilities, ...(local && { local }) };
-  for (const { field, key } of path) {
-    if (typeof key === "symbol" || (key && typeof key === "object" && !(key instanceof Date))) {
-      return `No filter finds an object in "${String(field)}".`;
+  for (const { field, key } of path as GroupRow<TRow>["path"]) {
+    const isObject = !!key && typeof key === "object" && !(key instanceof Date);
+    if (capabilities.grouping.pathIsFilter === false || isObject || typeof key === "symbol") {
+      return `No filter finds the group of "${field}".`;
     }
-    const predicate = { field: field as Field<TRow>, op: "eq", value: key } as const;
     // What an adapter in memory gets does not have to be written down.
-    const misfit = (local ? partMisfit : filterMisfit)({ kind: "predicate", predicate }, target);
+    const misfit = (local ? partMisfit : filterMisfit)(
+      { kind: "predicate", predicate: { field, op: "eq", value: key } },
+      target,
+    );
     if (misfit) return misfit.message;
   }
   return undefined;

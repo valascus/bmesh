@@ -362,7 +362,7 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
       if (state !== "missing" && state !== "stale") continue;
       const pathKey = pathOf(scope);
       const inline = groups.inlineChildren(pathKey);
-      if (inline === undefined || inline === "outdated") continue;
+      if (inline === undefined || typeof inline === "string") continue;
       const counts = tree.countsOf(pathKey);
       const items = inline.kind === "rows" ? inline.rows : inline.groups;
       const { length } = items;
@@ -401,18 +401,14 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     const tree = groups.tree();
     if (dropFlights(deps.window())) return "settled";
     const { w, wanted: inWindow } = seedInline();
-    // Children that came inline, are out of date and cannot be asked for: their list is read again.
     const wanted = [...inWindow];
     for (const { scope, state } of inWindow) {
-      const pathKey = pathOf(scope);
-      const list = tree.listOf(pathKey);
-      if (list?.state !== "ready" || (state !== "missing" && state !== "stale")) continue;
-      if (groups.inlineChildren(pathKey) !== "outdated" || groups.canAsk(pathKey)) continue;
-      const { scope: of, blockIndex } = list.key;
-      tree.cache.markRangeStale(query.rowKey(), of, blockIndex, blockIndex);
-      if (!wanted.some((b) => b.scope === of && b.blockIndex === blockIndex)) {
-        wanted.push({ scope: of, blockIndex, state: "stale" });
-      }
+      const list = tree.listOf(pathOf(scope))?.key;
+      if (!list || !isRequestable(state, false)) continue;
+      // Only their list brings them again: it is read in their place.
+      if (groups.inlineChildren(pathOf(scope)) !== "listed") continue;
+      tree.cache.markRangeStale(list.queryKey, list.scope, list.blockIndex, list.blockIndex);
+      wanted.push({ ...list, state: "stale" });
     }
     const keys = wanted.map((b) => cacheKey(pathOf(b.scope), b.blockIndex));
     // The lists that hold the groups on display stay with them: their children may have come inline.
@@ -439,8 +435,8 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     const byScope = new Map<PathKey, number[]>();
     for (const { scope, blockIndex } of wanted) {
       const pathKey = pathOf(scope);
-      if (listed.has(pathKey) && groups.inlineChildren(pathKey) === "outdated") continue;
-      byScope.set(pathKey, [...(byScope.get(pathKey) ?? []), blockIndex]);
+      if (listed.has(pathKey) && typeof groups.inlineChildren(pathKey) === "string") continue;
+      byScope.set(pathKey, [...new Set([...(byScope.get(pathKey) ?? []), blockIndex])]);
     }
     const cursorMode = ctx.capabilities().pagination === "cursor";
     const { maxBlocksPerRequest } = deps.geometry();

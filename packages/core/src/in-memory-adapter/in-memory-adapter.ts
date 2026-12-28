@@ -22,7 +22,7 @@ import type {
   SearchSpec,
   SortClause,
 } from "../adapter/query";
-import type { ColumnDef, FieldBackedColumnDef } from "../columns/column-def";
+import type { ColumnDef } from "../columns/column-def";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import { rowTest } from "../filtering/evaluate-filter";
 import type { SelectionFilter, SelectionSummary } from "../adapter/selection-filter";
@@ -150,11 +150,8 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   readonly #values: ColumnValuesModel<TRow>;
   /** Reads the key of a value, per column. */
   readonly #keyReaders = new WeakMap<object, (value: unknown) => unknown>();
-  /** Made only to read ids that were saved: see `#keysOf`. */
-  readonly #savedKeys = new Map<
-    string,
-    { readonly version: number; readonly keys: Set<string>; readonly byLabel: Map<string, unknown> }
-  >();
+  /** Made only to read ids that were saved: see `#savedKeysOf`. */
+  readonly #savedKeys = { version: 0, byField: new Map<string, Map<string, unknown>>() };
 
   constructor(options: InMemoryAdapterOptions<TRow>) {
     this.#rows = [...options.rows];
@@ -318,28 +315,32 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
 
   /** @internal */
   readGroupId(id: string): string {
-    return readGroupId(id, this.columns, (field, value) => {
+    return readGroupId(id, (field, value) => {
       const key = this.normaliseGroupKey(field, value);
       const column = groupColumnOf(this.columns, field);
-      if (!column?.filterValue) return key;
-      // The ids of before had the value of the field, and not what the filter compares.
-      const { keys, byLabel } = this.#keysOf(column);
-      return keys.has(groupKeyId(key)) ? key : (byLabel.get(groupKeyId(value)) ?? key);
+      return column?.filterValue ? (this.#savedKeysOf(field).get(groupKeyId(key)) ?? key) : key;
     });
   }
 
-  /** The keys that the rows have now, and the first one for each value of the field: read once. */
-  #keysOf(column: FieldBackedColumnDef<TRow>) {
-    let own = this.#savedKeys.get(column.field);
-    if (own?.version === this.#dataVersion) return own;
-    own = { version: this.#dataVersion, keys: new Set(), byLabel: new Map() };
-    this.#savedKeys.set(column.field, own);
+  /**
+   * The keys that the rows have now, by their ids. The ids of before had the value of the field, and not
+   * what `filterValue` makes of it: such a value has the key of its first row, unless it is a key itself.
+   */
+  #savedKeysOf(field: string): ReadonlyMap<string, unknown> {
+    const { version, byField } = this.#savedKeys;
+    if (version !== this.#dataVersion) byField.clear();
+    this.#savedKeys.version = this.#dataVersion;
+    let own = byField.get(field);
+    if (own) return own;
+    byField.set(field, (own = new Map()));
+    const keys = new Set<unknown>();
     for (const row of this.#rows) {
-      const key = this.normaliseGroupKey(column.field, undefined, row);
-      const label = groupKeyId(row[column.field]);
-      own.keys.add(groupKeyId(key));
-      if (!own.byLabel.has(label)) own.byLabel.set(label, key);
+      const key = this.normaliseGroupKey(field, undefined, row);
+      const label = groupKeyId(this.normaliseGroupKey(field, row[field as keyof TRow]));
+      if (!own.has(label)) own.set(label, key);
+      keys.add(key);
     }
+    for (const key of keys) own.set(groupKeyId(key), key);
     return own;
   }
 
