@@ -1,20 +1,22 @@
-@media print {
-  :where(.bmesh) {
-    contain: none;
-    overflow: visible;
-  }
+@layer bmesh {
+  @media print {
+    :where(.bmesh) {
+      contain: none;
+      overflow: visible;
+    }
 
-  :where(.bmesh-viewport) {
-    contain: none;
-    overflow: visible;
-  }
+    :where(.bmesh-viewport) {
+      contain: none;
+      overflow: visible;
+    }
 
-  :where(.bmesh-row) {
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
+    :where(.bmesh-row) {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
 
-  :where([data-bmesh-column-type="actions"], [data-bmesh-column-type="selection"]) {
-    display: none;
+    :where([data-bmesh-column-type="actions"], [data-bmesh-column-type="selection"]) {
+      display: none;
+    }
   }
 }

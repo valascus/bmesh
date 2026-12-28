@@ -1,222 +1,50 @@
-:where([data-bmesh-theme="dark"]) {
-  --bmesh-color-surface: #171b20;
-  --bmesh-color-surface-raised: #20262d;
-  --bmesh-color-border: #3a444f;
-  --bmesh-color-text: #eef2f5;
-  --bmesh-color-muted: #a6b0ba;
-  --bmesh-color-accent: #43b3a5;
-  --bmesh-tone-danger-bg: #351d20;
-  --bmesh-tone-danger-fg: #ffb8b2;
-  --bmesh-tone-danger-border: #8c4545;
-  --bmesh-tone-success-bg: #183126;
-  --bmesh-tone-success-fg: #9bd9b5;
-  --bmesh-tone-success-border: #3f7e57;
-  --bmesh-tone-warning-bg: #302916;
-  --bmesh-tone-warning-fg: #e8c774;
-  --bmesh-tone-warning-border: #826b2d;
-  --bmesh-tone-info-bg: #1c2c3a;
-  --bmesh-tone-info-fg: #acd2f2;
-  --bmesh-tone-info-border: #4c789d;
-  --bmesh-tone-neutral-bg: #252b31;
-  --bmesh-tone-neutral-fg: #c7d0d8;
-  --bmesh-tone-neutral-border: #47515d;
-  --bmesh-row-hover-bg: #1d2b2e;
-  --bmesh-row-selected-bg: #223b40;
-  --bmesh-row-border-color: #2c333b;
-  --bmesh-row-stripe-bg: #1c2127;
-  --bmesh-column-divider-color: #262d35;
-  --bmesh-cell-focus-outline-color: #43b3a5;
-  --bmesh-header-bg: #20262d;
-  --bmesh-header-fg: #dce4ea;
-  --bmesh-header-border-block-end: #424d59;
-  --bmesh-header-resize-handle-color: #7f8c99;
-  --bmesh-paired-highlight-bg: #4d3a00;
-  --bmesh-row-banded-bg: var(--bmesh-row-stripe-bg);
-  --bmesh-row-changed-accent: #4fc3d4;
-  --bmesh-editing-pending-color: #d9b25f;
-  --bmesh-editing-error-color: #ff8a80;
-  --bmesh-draft-band-bg: #2a2410;
-  --bmesh-paired-highlight-accent: #ffd43b;
-  --bmesh-row-changed-bg: #10324d;
-  --bmesh-row-changed-accent: #4dabf7;
-}
+@import "./rules.css";
 
-:where([data-bmesh-theme="dark"] .bmesh) {
-  background: var(--bmesh-color-surface);
-  color: var(--bmesh-color-text);
-  border: 1px solid var(--bmesh-color-border);
-  font-family: var(--bmesh-font-family);
-  font-size: var(--bmesh-font-size);
-}
-
-:where([data-bmesh-theme="dark"] .bmesh-header) {
-  background: var(--bmesh-header-bg);
-  color: var(--bmesh-header-fg);
-  border-block-end: 1px solid var(--bmesh-header-border-block-end);
-}
-
-:where([data-bmesh-theme="dark"] .bmesh-header-cell) {
-  background: var(--bmesh-header-bg);
-  color: var(--bmesh-header-fg);
-  font-weight: 600;
-}
-
-:where([data-bmesh-theme="dark"] .bmesh-row) {
-  background: var(--bmesh-color-surface);
-  border-block-end: 1px solid var(--bmesh-row-border-color);
-}
-
-/* Zebra striping (Phase 11). Rows are virtualized + absolutely positioned, so :nth-child cannot
- * drive parity — the react row box emits data-bmesh-row-parity. Zero-specificity :where() keeps
- * the stripe below the selected/hover/paired rules (which use real class specificity below). */
-:where([data-bmesh-theme="dark"] .bmesh-row[data-bmesh-row-parity="odd"]) {
-  background: var(--bmesh-row-banded-bg);
-}
-
-/* Hover wins over the stripe: real class specificity (no :where()). */
-[data-bmesh-theme="dark"] .bmesh-row:hover {
-  background: var(--bmesh-row-hover-bg);
-}
-
-:where([data-bmesh-theme="dark"] .bmesh-cell) {
-  color: var(--bmesh-color-text);
-}
-
-/* Column dividers (Phase 11). Cells are box-sizing:border-box, so the trailing border does not
- * grow the cell box. Transparent by default (token baseline); each theme paints a subtle line. */
-:where([data-bmesh-theme="dark"] .bmesh-cell),
-:where([data-bmesh-theme="dark"] .bmesh-header-cell) {
-  border-inline-end: 1px solid var(--bmesh-column-divider-color);
-}
-
-/* Selected row wins over the stripe and hover: real class specificity. Covers the body row box and
- * pinned rows so the selected band reads consistently across panes and the full row height. */
-[data-bmesh-theme="dark"] .bmesh-row-selected,
-[data-bmesh-theme="dark"] .bmesh-pinned-row.bmesh-row-selected {
-  background: var(--bmesh-row-selected-bg);
-}
-
-/* Partner-row highlight. Apps apply it with `api.highlight(ids, "bmesh-paired-highlight")`, which
- * puts the class on the public row box. */
-:where([data-bmesh-theme="dark"] .bmesh-row.bmesh-paired-highlight),
-:where([data-bmesh-theme="dark"] .bmesh-pinned-row.bmesh-paired-highlight) {
-  background-color: var(--bmesh-paired-highlight-bg);
-  box-shadow: inset 2px 0 0 0 var(--bmesh-paired-highlight-accent);
-}
-
-/* Rows that `applyPending()` changed (deferred live mode); the grid takes the class off again. */
-:where([data-bmesh-theme="dark"] .bmesh-row.bmesh-row-changed) {
-  background-color: var(--bmesh-row-changed-bg);
-  box-shadow: inset 2px 0 0 0 var(--bmesh-row-changed-accent);
-}
-
-/* The tint of the selected cells, painted once per pane: a pane is as wide as its cells. An image, so
- * that a pinned pane keeps the opaque color it takes from its row. No custom property: the cells would
- * inherit it, and every one of them would be styled again. */
-[data-bmesh-theme="dark"] .bmesh-row-selected > .bmesh-pane,
-[data-bmesh-theme="dark"] .bmesh-row-selected > .bmesh-row-main > .bmesh-row-inner {
-  background-image: linear-gradient(
-    color-mix(in srgb, var(--bmesh-color-accent) 18%, transparent) 0 0
-  );
-}
-
-:where([data-bmesh-theme="dark"] .bmesh-cell-range-selected) {
-  background: color-mix(in srgb, var(--bmesh-color-accent) 24%, transparent);
-}
-
-/* On top of the tint of a selected row: together the 24% of any other range. */
-:where([data-bmesh-theme="dark"] .bmesh-row-selected .bmesh-cell-range-selected) {
-  background: color-mix(in srgb, var(--bmesh-color-accent) 7.32%, transparent);
-}
-
-:where([data-bmesh-theme="dark"] .bmesh-error-banner) {
-  background: var(--bmesh-tone-danger-bg);
-  color: var(--bmesh-tone-danger-fg);
-  border: 1px solid var(--bmesh-tone-danger-border);
-  padding: 8px 10px;
-}
-
-:where([data-bmesh-theme="dark"] .bmesh-empty-state) {
-  background: var(--bmesh-tone-neutral-bg);
-  color: var(--bmesh-tone-neutral-fg);
-  border: 1px solid var(--bmesh-tone-neutral-border);
-  padding: 12px;
-}
-
-:where([data-bmesh-theme="dark"] .bmesh-loading-skeleton-row) {
-  background: color-mix(in srgb, var(--bmesh-color-muted) 15%, var(--bmesh-color-surface));
-  border-block-end: 1px solid var(--bmesh-row-border-color);
-}
-
-:where([data-bmesh-theme="dark"] .bmesh-column-resize-handle) {
-  background: transparent;
-}
-
-:where([data-bmesh-theme="dark"] .bmesh-column-resize-handle:hover) {
-  background: var(--bmesh-header-resize-handle-color);
-}
-
-:where([data-bmesh-theme="dark"] .bmesh-header-cell-drop-before)::before,
-:where([data-bmesh-theme="dark"] .bmesh-header-cell-drop-after)::after {
-  background: var(--bmesh-color-accent);
-}
-
-:where([data-bmesh-theme="dark"] .bmesh-select-all-banner) {
-  background: color-mix(in srgb, var(--bmesh-color-accent) 18%, var(--bmesh-color-surface));
-  color: var(--bmesh-color-text);
-  border-block-end: 1px solid var(--bmesh-color-border);
-  padding: 8px 10px;
-}
-
-:where([data-bmesh-theme="dark"] .bmesh-select-all-banner-action) {
-  background: transparent;
-  border: 0;
-  color: var(--bmesh-color-accent);
-  text-decoration: underline;
-  font: inherit;
-}
-
-@keyframes bmesh-cell-flash-up-dark {
-  from {
-    background-color: color-mix(in srgb, var(--bmesh-tone-success-bg) 70%, transparent);
-  }
-  to {
-    background-color: transparent;
-  }
-}
-
-@keyframes bmesh-cell-flash-down-dark {
-  from {
-    background-color: color-mix(in srgb, var(--bmesh-tone-danger-bg) 70%, transparent);
-  }
-  to {
-    background-color: transparent;
-  }
-}
-
-@keyframes bmesh-cell-flash-neutral-dark {
-  from {
-    background-color: color-mix(in srgb, var(--bmesh-color-accent) 30%, transparent);
-  }
-  to {
-    background-color: transparent;
-  }
-}
-
-:where([data-bmesh-theme="dark"] .bmesh-cell[data-bmesh-cell-flash="up"]) {
-  animation: bmesh-cell-flash-up-dark var(--bmesh-cell-flash-duration) ease-out;
-}
-
-:where([data-bmesh-theme="dark"] .bmesh-cell[data-bmesh-cell-flash="down"]) {
-  animation: bmesh-cell-flash-down-dark var(--bmesh-cell-flash-duration) ease-out;
-}
-
-:where([data-bmesh-theme="dark"] .bmesh-cell[data-bmesh-cell-flash="neutral"]) {
-  animation: bmesh-cell-flash-neutral-dark var(--bmesh-cell-flash-duration) ease-out;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :where([data-bmesh-theme="dark"] .bmesh-cell[data-bmesh-cell-flash]) {
-    animation: none;
+@layer bmesh {
+  :where([data-bmesh-theme="dark"]) {
+    --bmesh-color-surface: #171b20;
+    --bmesh-color-surface-raised: #20262d;
+    --bmesh-color-border: #3a444f;
+    --bmesh-color-text: #eef2f5;
+    --bmesh-color-muted: #a6b0ba;
+    --bmesh-color-accent: #43b3a5;
+    --bmesh-tone-danger-bg: #351d20;
+    --bmesh-tone-danger-fg: #ffb8b2;
+    --bmesh-tone-danger-border: #8c4545;
+    --bmesh-tone-success-bg: #183126;
+    --bmesh-tone-success-fg: #9bd9b5;
+    --bmesh-tone-success-border: #3f7e57;
+    --bmesh-tone-warning-bg: #302916;
+    --bmesh-tone-warning-fg: #e8c774;
+    --bmesh-tone-warning-border: #826b2d;
+    --bmesh-tone-info-bg: #1c2c3a;
+    --bmesh-tone-info-fg: #acd2f2;
+    --bmesh-tone-info-border: #4c789d;
+    --bmesh-tone-neutral-bg: #252b31;
+    --bmesh-tone-neutral-fg: #c7d0d8;
+    --bmesh-tone-neutral-border: #47515d;
+    --bmesh-row-hover-bg: #1d2b2e;
+    --bmesh-row-selected-bg: #223b40;
+    --bmesh-row-border-color: #2c333b;
+    --bmesh-row-stripe-bg: #1c2127;
+    --bmesh-column-divider-color: #262d35;
+    --bmesh-cell-focus-outline-color: #43b3a5;
+    --bmesh-header-bg: #20262d;
+    --bmesh-header-fg: #dce4ea;
+    --bmesh-header-border-block-end: #424d59;
+    --bmesh-header-resize-handle-color: #7f8c99;
+    --bmesh-paired-highlight-bg: #4d3a00;
+    --bmesh-row-banded-bg: var(--bmesh-row-stripe-bg);
+    --bmesh-editing-pending-color: #d9b25f;
+    --bmesh-editing-error-color: #ff8a80;
+    --bmesh-draft-band-bg: #2a2410;
+    --bmesh-paired-highlight-accent: #ffd43b;
+    --bmesh-row-changed-bg: #10324d;
+    --bmesh-row-changed-accent: #4dabf7;
+    --bmesh-row-selected-tint: 18%;
+    --bmesh-cell-range-selected-tint: 24%;
+    --bmesh-cell-range-selected-on-row-tint: 7.32%;
+    --bmesh-loading-skeleton-tint: 15%;
+    --bmesh-select-all-banner-tint: 18%;
   }
 }

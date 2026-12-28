@@ -1,0 +1,239 @@
+---
+title: Theming
+summary: The light and dark themes, a theme of your own with custom properties only, the cascade layer and every token.
+group: features
+order: 4
+---
+
+`@bmesh/themes` is plain CSS. The rules that paint the grid stand once, in `rules.css`, and read custom
+properties (tokens). A theme is a set of values for them. `data-bmesh-theme` on an ancestor of the grid
+turns the rules on.
+
+```tsx
+import "@bmesh/react/styles.css";
+import "@bmesh/themes/tokens.css";
+import "@bmesh/themes/light.css";
+import "@bmesh/themes/dark.css";
+
+<div data-bmesh-theme="light">
+  <BMesh api={api} aria-label="Accounts" />
+</div>;
+```
+
+| File                      | What it holds                                                                                  |
+| ------------------------- | ---------------------------------------------------------------------------------------------- |
+| `tokens.css`              | A default for every token (system colours), and the styles that need no theme: menus, popovers |
+| `rules.css`               | The painting of grid, header, rows, cells and states. It turns on with `data-bmesh-theme`      |
+| `light.css`, `dark.css`   | Values only. Each imports `rules.css`                                                          |
+| `density-compact.css`     | Smaller rows, padding and text, for `data-bmesh-density="compact"`                             |
+| `density-comfortable.css` | Larger ones, for `data-bmesh-density="comfortable"`                                            |
+| `conditional.css`         | The five [tone classes](../conditional-formatting/)                                            |
+| `finance.css`             | The badges and bars of [`@bmesh/finance`](../finance/)                                         |
+| `print.css`               | Print                                                                                          |
+
+## A theme of your own
+
+Import `tokens.css` and `rules.css`, give your theme a name, and set the tokens. You write no rule for the
+grid. This one follows the variables of [shadcn/ui](https://ui.shadcn.com/) on Tailwind, so it turns dark
+with your `.dark` class:
+
+```css
+[data-bmesh-theme="app"] {
+  --bmesh-color-surface: var(--background);
+  --bmesh-color-surface-raised: var(--card);
+  --bmesh-color-border: var(--border);
+  --bmesh-color-text: var(--foreground);
+  --bmesh-color-muted: var(--muted-foreground);
+  --bmesh-color-accent: var(--primary);
+  --bmesh-cell-focus-outline-color: var(--ring);
+  --bmesh-header-bg: var(--muted);
+  --bmesh-header-fg: var(--foreground);
+  --bmesh-header-border-block-end: var(--border);
+  --bmesh-header-resize-handle-color: var(--ring);
+  --bmesh-row-border-color: var(--border);
+  --bmesh-column-divider-color: var(--border);
+  --bmesh-row-hover-bg: var(--muted);
+  --bmesh-row-selected-bg: var(--accent);
+  --bmesh-row-stripe-bg: var(--background);
+  --bmesh-row-changed-accent: var(--primary);
+  --bmesh-tone-danger-bg: color-mix(in srgb, var(--destructive) 14%, var(--background));
+  --bmesh-tone-danger-fg: color-mix(in srgb, var(--destructive) 70%, var(--foreground));
+  --bmesh-tone-danger-border: var(--destructive);
+  --bmesh-tone-success-bg: color-mix(in srgb, #16a34a 14%, var(--background));
+  --bmesh-tone-success-fg: color-mix(in srgb, #16a34a 55%, var(--foreground));
+  --bmesh-tone-success-border: #16a34a;
+  --bmesh-tone-warning-bg: color-mix(in srgb, #d97706 14%, var(--background));
+  --bmesh-tone-warning-fg: color-mix(in srgb, #d97706 55%, var(--foreground));
+  --bmesh-tone-warning-border: #d97706;
+  --bmesh-tone-info-bg: color-mix(in srgb, #2563eb 14%, var(--background));
+  --bmesh-tone-info-fg: color-mix(in srgb, #2563eb 55%, var(--foreground));
+  --bmesh-tone-info-border: #2563eb;
+  --bmesh-tone-neutral-bg: var(--muted);
+  --bmesh-tone-neutral-fg: var(--muted-foreground);
+  --bmesh-tone-neutral-border: var(--border);
+  --bmesh-font-family: var(--font-sans, system-ui, sans-serif);
+}
+```
+
+```tsx
+import "@bmesh/themes/tokens.css";
+import "@bmesh/themes/rules.css";
+
+<div data-bmesh-theme="app">
+  <BMesh api={api} aria-label="Accounts" />
+</div>;
+```
+
+- Give `--bmesh-row-hover-bg` and `--bmesh-row-selected-bg` opaque colours when columns are pinned: a pinned
+  pane takes the colour of its row, and the other cells scroll under it.
+- Older shadcn themes keep bare numbers in their variables. Write `hsl(var(--background))` there.
+- Contrast is yours to check: text needs 4.5:1 on its background (WCAG 1.4.3).
+- Set your values outside any cascade layer, or in a layer after `bmesh`. In a layer before it, the defaults of
+  `tokens.css` win when `data-bmesh-theme` is on `<html>`.
+
+## The cascade layer
+
+Every rule of `@bmesh/themes` is in `@layer bmesh`. CSS outside a layer wins over it, whatever its
+specificity, so your own rules need no `!important` and no longer selector than the theme's.
+
+The other side of this: a reset outside a layer now wins over the theme as well. `* { padding: 0 }`, or the
+preflight of Tailwind 3, takes away the padding and the borders of the cells. Put such a reset into a layer
+that comes before `bmesh`.
+
+With Tailwind 4, name the order in your CSS file and import the themes from there, so that utilities win
+over the theme and the theme wins over the preflight:
+
+```css
+@layer theme, base, bmesh, components, utilities;
+@import "tailwindcss";
+@import "@bmesh/themes/tokens.css";
+@import "@bmesh/themes/rules.css";
+```
+
+The structural styles of `@bmesh/react` and `@bmesh/editing` are mostly outside a layer. They do what the
+grid needs to work, so a theme does not override them.
+
+## Tokens
+
+The names are stable ([ADR-0010](https://github.com/valascus/bmesh/blob/main/docs/adr/0010-design-token-contract.md)). Set a token on the
+element that has `data-bmesh-theme`, or below it.
+
+### Colours
+
+| Token                          | Used for                                   |
+| ------------------------------ | ------------------------------------------ |
+| `--bmesh-color-surface`        | Background of the grid, rows and menus     |
+| `--bmesh-color-surface-raised` | Tooltips, the row menu and notices         |
+| `--bmesh-color-border`         | Borders                                    |
+| `--bmesh-color-text`           | Text                                       |
+| `--bmesh-color-muted`          | Secondary text                             |
+| `--bmesh-color-accent`         | Selection tints, links, marks and outlines |
+
+### Header
+
+| Token                                | Used for                                            |
+| ------------------------------------ | --------------------------------------------------- |
+| `--bmesh-header-bg`                  | Background                                          |
+| `--bmesh-header-fg`                  | Text                                                |
+| `--bmesh-header-border-block-end`    | The line under the header                           |
+| `--bmesh-header-resize-handle-color` | The resize handle on hover and the line of a resize |
+| `--bmesh-header-height`              | Height; the grid writes it once a density is set    |
+
+### Rows
+
+| Token                             | Used for                                                             |
+| --------------------------------- | -------------------------------------------------------------------- |
+| `--bmesh-row-hover-bg`            | The row under the pointer                                            |
+| `--bmesh-row-selected-bg`         | A selected row                                                       |
+| `--bmesh-row-selected-tint`       | Share of the accent over the cells of a selected row                 |
+| `--bmesh-row-stripe-bg`           | Every other row                                                      |
+| `--bmesh-row-banded-bg`           | What an odd row takes: the stripe, or the surface with banding off   |
+| `--bmesh-row-border-color`        | The line under a row                                                 |
+| `--bmesh-column-divider-color`    | The line between columns                                             |
+| `--bmesh-row-changed-bg`          | A row that `applyPending()` changed                                  |
+| `--bmesh-row-changed-accent`      | The bar at the start of a changed row                                |
+| `--bmesh-paired-highlight-bg`     | A row with `bmesh-paired-highlight` ([linked grids](../multi-grid/)) |
+| `--bmesh-paired-highlight-accent` | Its bar                                                              |
+
+`data-look-banded` and `data-look-lines` of the [look options](../density-look/) set the striping and the line
+tokens again.
+
+### Cells and states
+
+| Token                                     | Used for                                                                   |
+| ----------------------------------------- | -------------------------------------------------------------------------- |
+| `--bmesh-cell-focus-outline-color`        | Focus outline                                                              |
+| `--bmesh-cell-focus-outline-width`        | Its width                                                                  |
+| `--bmesh-cell-focus-outline-offset`       | Its offset                                                                 |
+| `--bmesh-cell-range-selected-tint`        | Share of the accent over a selected range                                  |
+| `--bmesh-cell-range-selected-on-row-tint` | The same in a selected row, on top of its tint                             |
+| `--bmesh-cell-flash-duration`             | How long a changed cell flashes                                            |
+| `--bmesh-loading-skeleton-tint`           | Share of the muted colour in a loading row                                 |
+| `--bmesh-select-all-banner-tint`          | Share of the accent in the select-all banner                               |
+| `--bmesh-stale-color`                     | Text of rows and totals of the previous query, else between muted and text |
+
+The two tints of a range add up: with `s` for `--bmesh-row-selected-tint` and `r` for the range tint, set the
+on-row one to `(r - s) / (1 - s)`.
+
+### Tones
+
+| Token                         | Used for                                  |
+| ----------------------------- | ----------------------------------------- |
+| `--bmesh-tone-danger-bg`      | Background, error banner, flash downwards |
+| `--bmesh-tone-danger-fg`      | Text                                      |
+| `--bmesh-tone-danger-border`  | Border                                    |
+| `--bmesh-tone-success-bg`     | Background, flash upwards                 |
+| `--bmesh-tone-success-fg`     | Text                                      |
+| `--bmesh-tone-success-border` | Border                                    |
+| `--bmesh-tone-warning-bg`     | Background                                |
+| `--bmesh-tone-warning-fg`     | Text                                      |
+| `--bmesh-tone-warning-border` | Border                                    |
+| `--bmesh-tone-info-bg`        | Background                                |
+| `--bmesh-tone-info-fg`        | Text                                      |
+| `--bmesh-tone-info-border`    | Border                                    |
+| `--bmesh-tone-neutral-bg`     | Background, empty state                   |
+| `--bmesh-tone-neutral-fg`     | Text                                      |
+| `--bmesh-tone-neutral-border` | Border                                    |
+
+### Size and type
+
+| Token                                 | Used for                              |
+| ------------------------------------- | ------------------------------------- |
+| `--bmesh-row-height`                  | Smallest height of a row              |
+| `--bmesh-row-padding-block`           | Padding of cells, top and bottom      |
+| `--bmesh-cell-padding-inline`         | Padding of cells, start and end       |
+| `--bmesh-font-family`                 | Font                                  |
+| `--bmesh-font-size`                   | Text size                             |
+| `--bmesh-font-size-compact`           | Text size of the compact density      |
+| `--bmesh-font-size-comfortable`       | Text size of the comfortable density  |
+| `--bmesh-numeric-font-variant`        | Digits of number and currency columns |
+| `--bmesh-actions-gap`                 | Space between row action buttons      |
+| `--bmesh-column-resize-handle-width`  | Width of the resize handle            |
+| `--bmesh-column-drop-indicator-width` | Width of the line of a column move    |
+
+### Editing
+
+The editing package reads the colours and tones above. These three names are kept for your own rules; no rule
+of bmesh reads them.
+
+| Token                           | Meant for                         |
+| ------------------------------- | --------------------------------- |
+| `--bmesh-editing-pending-color` | Text of a value that is not saved |
+| `--bmesh-editing-error-color`   | Text of a value that failed       |
+| `--bmesh-draft-band-bg`         | Background of new items           |
+
+## Values that the grid writes
+
+The grid sets these itself. Read them if you need them; do not set them.
+
+| Token                         | What it says                                             |
+| ----------------------------- | -------------------------------------------------------- |
+| `--bmesh-group-row-height`    | Height of group rows, once a density is set              |
+| `--bmesh-reserve-top`         | Room that an overlay takes at the top of the grid        |
+| `--bmesh-reserve-bottom`      | The same at the bottom                                   |
+| `--bmesh-scroll-x`            | Horizontal scroll, in a browser without scroll timelines |
+| `--bmesh-resize-x`            | Where the line of a column resize stands                 |
+| `--bmesh-draft-gutter`        | Room for the scrollbar beside new items                  |
+| `--bmesh-confidence-value`    | The value of a confidence bar                            |
+| `--bmesh-cell-focused`        | Marks the focused cell                                   |
+| `--bmesh-cell-range-selected` | Marks a cell of the selected range                       |
