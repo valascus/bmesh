@@ -386,6 +386,8 @@ describe("Soak", () => {
     ["extended: three levels, inline children", 820000104],
     // What came inline was not noted as seen: a page that was read later cut the list at a low estimate.
     ["two levels, inline children, approximate count, too low", 850000296],
+    // A change while a request waited in the shared scheduler: its answer was taken for miscounted.
+    ["extended: flat offset, child rows, shared scheduler", 850000253],
   ];
   for (const [name, seed] of env.SOAK_SEEDS === undefined ? foundLast : []) {
     it(`${name}: seed ${seed} stays fixed`, async () => {
