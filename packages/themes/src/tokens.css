@@ -147,6 +147,13 @@
   );
 }
 
+/* As a header cell, with the name in the middle of a row whose height was set. */
+:where(.bmesh-header-group) {
+  padding-block: var(--bmesh-row-padding-block);
+  padding-inline: var(--bmesh-cell-padding-inline);
+  align-content: safe center;
+}
+
 :where(.bmesh-header-cell-label) {
   flex: 1 1 auto;
   min-inline-size: 0;

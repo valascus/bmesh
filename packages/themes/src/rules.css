@@ -21,6 +21,19 @@
   font-weight: 600;
 }
 
+/* A line under each group and at its end: what stands under one line belongs together. Nothing over a column
+   without a group. Both lines are inside of the box, which is as wide as its columns. */
+:where([data-bmesh-theme] .bmesh-header-group) {
+  border-block-end: 1px solid var(--bmesh-header-border-block-end);
+  border-inline-end: 1px solid var(--bmesh-header-border-block-end);
+  font-weight: 600;
+}
+
+/* A group that goes on under the columns pinned to the end is cut off there: this is its line. */
+:where([data-bmesh-theme] .bmesh-pane-end .bmesh-header-group:first-child) {
+  border-inline-start: 1px solid var(--bmesh-header-border-block-end);
+}
+
 :where([data-bmesh-theme] .bmesh-row) {
   background: var(--bmesh-color-surface);
   border-block-end: 1px solid var(--bmesh-row-border-color);
