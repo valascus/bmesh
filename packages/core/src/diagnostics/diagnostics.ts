@@ -127,6 +127,13 @@ const createDevWarnings = () => {
       missing.add(warning.option);
       console.warn(`[bmesh] ${warning.message}`);
     }
+    if (warning.kind === "adapter-churn" && !missing.has(warning.kind)) {
+      // Once per grid: each swap reads again and drops the selection.
+      missing.add(warning.kind);
+      console.warn(
+        "[bmesh] adapter-churn: the grid got several adapters within a second. Each one is read again. Make the adapter once, outside of the component or with useState, not during render.",
+      );
+    }
     for (const listener of listeners) listener(warning);
   };
   return {
