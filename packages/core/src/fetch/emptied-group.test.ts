@@ -105,3 +105,57 @@ describe("a group that pushes have emptied", () => {
     grid.destroy();
   });
 });
+
+/** Section 4 of the plan: at most 10 requests for a refresh. */
+describe("what a refresh costs when 990 of 1,000 closed groups were emptied", () => {
+  const pad = (i: number): string => `R${String(i).padStart(4, "0")}`;
+  for (const how of ["refresh", "invalidate"] as const) {
+    // A server can keep an entry that says "nothing here": the list stays as long as it was.
+    for (const keepsEntries of [false, true]) {
+      for (const comesBack of [false, true]) {
+        it(`${how}, ${keepsEntries ? "the server keeps their entries" : "the server drops them"}${comesBack ? ", one has a row again" : ""}`, async () => {
+          const g = await open(
+            Array.from({ length: 1_000 }, (_, i) => ({ region: pad(i) })),
+            { groupBy: ["region"], maxPage: 10, maxBlocks: 100 },
+          );
+          const { grid, clock, server, log } = g;
+          if (keepsEntries) {
+            const real = server.groups.bind(server);
+            server.groups = (...args) => {
+              const found = new Map(real(...args).map((group) => [group.key, group]));
+              const field = "region" as const;
+              return Array.from({ length: 1_000 }, (_, i) => {
+                const key = pad(i);
+                return found.get(key) ?? { key, field, members: [], path: [{ field, key }] };
+              });
+            };
+          }
+          for (let i = 0; i < 1_000; i += 8) await g.scroll(i);
+          await g.scroll(0);
+          const isGone = (i: number): boolean => i >= 5 && i < 995;
+          const [home] = server.rows;
+          server.rows = server.rows.filter((_, i) => !isGone(i));
+          server.emit(
+            Array.from({ length: 990 }, (_, i) => ({
+              kind: "group-update" as const,
+              pathKey: encodePathKey([{ field: "region", value: pad(5 + i) }]),
+              rowCount: 0,
+            })),
+          );
+          await clock.run(1_000);
+          expect(g.shown()).toHaveLength(10);
+          if (comesBack) server.rows.push({ ...home!, id: "back", region: pad(25), pos: 5.5 });
+          const sent = log.length;
+          if (how === "refresh") void grid.refresh();
+          else grid.invalidate();
+          await clock.run(10_000);
+          expect(g.shown()).toHaveLength(comesBack ? 11 : 10);
+          if (!keepsEntries) expect(g.problems()).toEqual([]);
+          // Without one that came back the counts tell that nothing is missing.
+          expect(log.length - sent).toBeLessThanOrEqual(comesBack ? 6 : 2);
+          grid.destroy();
+        });
+      }
+    }
+  }
+});

@@ -244,6 +244,13 @@ export interface GroupTree<TRow> {
   displayIndexOfGroup(pathKey: PathKey): number | undefined;
   /** Every block behind display rows `first..last` (inclusive), in display order, in any state. */
   windowBlocks(first: number, last: number): readonly GroupTreeWindowBlock[];
+  /**
+   * Groups that were empty take no place, so no row names their block. Of each list on display: the first
+   * block with such a group between these rows that is out of date, or being read.
+   */
+  emptyPlaces(first: number, last: number): readonly GroupTreeWindowBlock[];
+  /** The rows of the loaded groups that a list has, by their own counts; `NaN` when one has none. */
+  rowsOf(pathKey: PathKey): number;
   /** Counts of a node (`ROOT_PATH_KEY` = root). */
   countsOf(
     pathKey: PathKey,
@@ -735,30 +742,29 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
     const total = region(rootRec).size;
     const lo = Math.max(0, Math.floor(first));
     const hi = Math.min(total - 1, Math.floor(last));
-    const lists = new Set<PathKey>();
     for (let d = lo; d <= hi; d += 1) {
       const row = locate(d);
       if (!row) continue;
       const pk = pathOf(row.scope);
       // A loading row without an offset: the child count comes with the first block.
       want(pk, Math.floor((row.offset ?? 0) / blockSize));
-      if (row.kind === "group" && row.expanded) lists.add(row.pathKey);
-      for (let own = pk; !lists.has(own); own = nodes.get(own)!.parent) lists.add(own);
     }
-    // Groups that were empty take no place, so no row names their block. Once that is out of date they may
-    // have rows again, and nothing else would tell.
-    for (const pk of lists) {
-      const layout = layoutOf(nodes.get(pk)!);
-      if (layout.kind === "leaf") continue;
+    return out;
+  };
+
+  const emptyPlaces = (first: number, last: number): readonly GroupTreeWindowBlock[] => {
+    const out: GroupTreeWindowBlock[] = [];
+    for (const [pk, layout] of layouts) {
+      if (layout.kind === "leaf" || layout.gen !== gen || !showsChildren(nodes.get(pk))) continue;
       const base = pk === ROOT ? 0 : displayIndexOfGroup(pk)! + 1;
-      let block = -1;
-      let isStale = false;
-      for (const offset of layout.hidden) {
-        const own = Math.floor(offset / blockSize);
-        if (own !== block) isStale = blockState(pk, (block = own)) === "stale";
-        const at = isStale ? base + layout.fw.prefix(offset) : -1;
-        if (at >= lo && at <= hi + 1) want(pk, block);
-      }
+      const blockOf = (offset: number): number => Math.floor(offset / blockSize);
+      const offset = layout.hidden.find((own) => {
+        const at = base + layout.fw.prefix(own);
+        return at >= first && at <= last + 1 && /stale|loading/.test(blockState(pk, blockOf(own)));
+      });
+      if (offset === undefined) continue;
+      const blockIndex = blockOf(offset);
+      out.push({ scope: scopeOf(pk), blockIndex, state: blockState(pk, blockIndex) });
     }
     return out;
   };
@@ -1002,6 +1008,15 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
     displayIndexOf,
     displayIndexOfGroup,
     windowBlocks,
+    emptyPlaces,
+    rowsOf(pathKey) {
+      let rows = 0;
+      const { childCount } = nodes.get(pathKey)!;
+      for (const [offset, child] of childIndex.get(pathKey) ?? []) {
+        if (offset < childCount!) rows += nodes.get(child)!.rowCount ?? NaN;
+      }
+      return rows;
+    },
     countsOf(pathKey) {
       const rec = nodes.get(pathKey);
       return rec && { rowCount: rec.rowCount, childCount: rec.childCount };

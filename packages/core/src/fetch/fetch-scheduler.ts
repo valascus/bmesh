@@ -1317,6 +1317,7 @@ export const createFetchScheduler = <TRow>(
   /** The user moved on: a block found out of date before may be found so again. */
   const recheck = (): void => {
     flights.renew();
+    groupFetch?.renew();
     (query.isGrouped() ? deps.groups().tree().cache : blockCache).recheck();
   };
 
