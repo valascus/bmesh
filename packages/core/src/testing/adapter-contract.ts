@@ -5,6 +5,7 @@ import type { FilterExpr, Query } from "../adapter/query";
 import type { ColumnDef } from "../columns/column-def";
 import { Operator } from "../filtering/operators";
 import { Sel, type Selection } from "../selection/sel";
+import { groupProblems } from "./group-contract";
 
 export interface ContractRow {
   id: string;
@@ -236,6 +237,21 @@ export const adapterContract = (
         expect(result.value.totalCount).toBe(3);
         expect(result.value.groupCount).toBe(2);
       }
+    });
+
+    it("a group means its rows: the ones it brings, and the ones its path finds (INV-22)", async () => {
+      const { grouping } = createAdapter().capabilities;
+      if (!grouping.enabled) return;
+      const contract = { createAdapter, getRowId: (row: ContractRow) => row.id };
+      const byStatus = [["1", "3"], ["2"]];
+      const all = [["1"], ["2"], ["3"]];
+      expect(await groupProblems({ ...contract, groupBy: ["status"], expected: byStatus })).toEqual(
+        [],
+      );
+      if ((grouping.maxDepth ?? 2) < 2) return;
+      expect(
+        await groupProblems({ ...contract, groupBy: ["status", "amount"], expected: all }),
+      ).toEqual([]);
     });
 
     it("returns validation failures for unsupported sort fields", async () => {
