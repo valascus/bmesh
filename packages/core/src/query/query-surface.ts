@@ -8,12 +8,17 @@
  */
 import type { Adapter } from "../adapter/adapter";
 import type { AdapterCapabilities } from "../adapter/capabilities";
-import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
+import { destroyedErr, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { FilterExpr, SearchSpec } from "../adapter/query";
-import { isFieldBackedColumn, type ColumnDef, type Field } from "../columns/column-def";
+import {
+  columnOfField,
+  isFieldBackedColumn,
+  type ColumnDef,
+  type Field,
+} from "../columns/column-def";
 import type { QueryFacet } from "../diagnostics/fetch-reason";
 import { getColumnFilterOperators } from "../filtering/column-filter-model";
-import { Operator, validOperatorsByColumnType } from "../filtering/operators";
+import { validOperatorsByColumnType } from "../filtering/operators";
 import { isFilterExpr } from "../filtering/is-filter-expr";
 import { MAX_FILTER_VALUES, typedOperand } from "../filtering/typed-operand";
 import { valueOrThrow } from "../grid/grid-config-error";
@@ -103,8 +108,7 @@ const typedFilter = <TRow>(
     case "predicate": {
       const { field, value } = filter.predicate;
       const column =
-        columns.find((c) => isFieldBackedColumn(c) && c.field === field) ??
-        columns.find((c) => namesOf(c).includes(field));
+        columnOfField(columns, field) ?? columns.find((c) => namesOf(c).includes(field));
       if (!column || value === undefined) return filter;
       const typed = typedOperand(column, value);
       return typed === undefined
@@ -288,12 +292,12 @@ const createQuerySurface = <TRow>(
             column: { kind: "schema", id, column, copyable: false },
             capabilities,
           });
-          return operators.includes(Operator.Contains) ? [serverKey ?? id] : [];
+          return operators.includes("contains") ? [serverKey ?? id] : [];
         });
         if (fields.length === 0) {
           const { enabled, operators } = capabilities.filtering;
           return invalid(
-            searching || (enabled && operators.includes(Operator.Contains))
+            searching || (enabled && operators.includes("contains"))
               ? "No column of this grid can be searched."
               : undeclared("search").message,
           );
@@ -304,7 +308,7 @@ const createQuerySurface = <TRow>(
         if (!searching) {
           const children = fields.map((field): FilterExpr<TRow> => ({
             kind: "predicate",
-            predicate: { field: field as Field<TRow>, op: Operator.Contains, value: state.text },
+            predicate: { field: field as Field<TRow>, op: "contains", value: state.text },
           }));
           lowered = children.length > 1 ? { kind: "or", children } : children[0];
         }
@@ -475,7 +479,7 @@ const createQuerySurface = <TRow>(
       },
       getSearch: () => host().query.state().own?.search,
       flushQuery() {
-        if (isDestroyed()) return err(gridError("lifecycle", "Grid has been destroyed."));
+        if (isDestroyed()) return destroyedErr();
         host().query.flush();
         return ok(undefined);
       },
@@ -518,7 +522,7 @@ const createQuerySurface = <TRow>(
       getParams: () => surfaceState().params,
       setComputedColumns(defs) {
         const { api, columns, query, store } = host();
-        if (isDestroyed()) return err(gridError("lifecycle", "Grid has been destroyed."));
+        if (isDestroyed()) return destroyedErr();
         const adapter = ctx.adapter();
         const before = schema();
         const previous = { catalogue, normalized: columns.columns() };

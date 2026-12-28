@@ -244,19 +244,19 @@ export const encodeViewState = (state: ViewState): string =>
       widths: state.columns.widths,
       hidden: state.columns.hidden,
       pinned: state.columns.pinned,
-      ...(state.columns.labels ? { labels: state.columns.labels } : {}),
+      ...(state.columns.labels && { labels: state.columns.labels }),
     },
-    ...(state.computedColumns ? { computedColumns: state.computedColumns } : {}),
+    ...(state.computedColumns && { computedColumns: state.computedColumns }),
     sort: state.sort.map((s) => ({ columnId: s.columnId, direction: s.direction })),
     groupBy: state.groupBy.map((g) =>
       g.direction === "desc"
         ? { columnId: g.columnId, direction: "desc" }
         : { columnId: g.columnId },
     ),
-    ...(state.expansionDefaults ? { expansionDefaults: state.expansionDefaults } : {}),
+    ...(state.expansionDefaults && { expansionDefaults: state.expansionDefaults }),
     filters: tagSpecialValues(state.filters),
-    ...(state.filterSlots ? { filterSlots: tagSpecialValues(state.filterSlots) } : {}),
-    ...(state.density ? { density: state.density } : {}),
+    ...(state.filterSlots && { filterSlots: tagSpecialValues(state.filterSlots) }),
+    ...(state.density && { density: state.density }),
   });
 
 const isStringArray = (v: unknown): v is string[] =>

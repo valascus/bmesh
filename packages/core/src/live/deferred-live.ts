@@ -18,7 +18,14 @@
  */
 import { changedFields } from "../grid/internal/equality";
 import type { GetRowsResponse, GetRowsResult } from "../adapter/adapter";
-import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
+import {
+  destroyedErr,
+  err,
+  gridError,
+  ok,
+  type AdapterResult,
+  type GridError,
+} from "../adapter/errors";
 import type { Range } from "../adapter/query";
 import type { Block, BlockCacheCore, BlockScope } from "../fetch/block-cache";
 import type { FetchReason } from "../diagnostics/fetch-reason";
@@ -1124,10 +1131,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       const { invalidate, refresh, retry } = api;
       Object.assign(api, liveApi, {
         highlight,
-        markStale: () =>
-          api.status === "destroyed"
-            ? err(gridError("lifecycle", "Grid has been destroyed."))
-            : liveApi.markStale(),
+        markStale: () => (api.status === "destroyed" ? destroyedErr() : liveApi.markStale()),
         refresh(o) {
           rereads();
           return refresh(o);

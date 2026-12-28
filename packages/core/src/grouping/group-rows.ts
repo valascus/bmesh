@@ -1,6 +1,6 @@
 import type { AggregationClause, GroupClause } from "../adapter/query";
 import {
-  isFieldBackedColumn,
+  columnOfField,
   type ColumnDef,
   type Field,
   type FieldBackedColumnDef,
@@ -41,31 +41,18 @@ const createGroupKeyEncoder = () => {
   const symbolIds = new Map<symbol, number>();
 
   return (key: unknown): string => {
-    if (key === undefined) {
-      return "undefined";
-    }
-    if (typeof key === "number" && Number.isNaN(key)) {
-      return "number:NaN";
-    }
-    if (typeof key === "bigint") {
-      return `bigint:${key.toString()}`;
-    }
     if (typeof key === "symbol") {
       const globalKey = Symbol.keyFor(key);
-      if (globalKey !== undefined) {
-        return `symbol:global:${globalKey}`;
-      }
-      let id = symbolIds.get(key);
-      if (id === undefined) {
-        id = symbolIds.size + 1;
-        symbolIds.set(key, id);
-      }
+      if (globalKey !== undefined) return `symbol:global:${globalKey}`;
+      const id = symbolIds.get(key) ?? symbolIds.size + 1;
+      symbolIds.set(key, id);
       return `symbol:${key.description ?? ""}#${id}`;
     }
-    if (key instanceof Date) {
-      return `date:${key.toISOString()}`;
-    }
-    return `${typeof key}:${JSON.stringify(key)}`;
+    if (key === undefined) return "undefined";
+    if (key instanceof Date) return `date:${key.toISOString()}`;
+    // What JSON has no text for, or another one.
+    const isPlain = typeof key === "bigint" || Number.isNaN(key);
+    return `${typeof key}:${isPlain ? String(key) : JSON.stringify(key)}`;
   };
 };
 
@@ -76,16 +63,6 @@ export const groupKeyId: GroupKeyEncoder = createGroupKeyEncoder();
 
 const encodeGroupPart = (field: string, key: unknown, encodeGroupKey: GroupKeyEncoder) =>
   `${field}:${encodeGroupKey(key)}`;
-
-/** The column that the rows are grouped by: the one that a filter on this field compares. */
-export const groupColumnOf = <TRow>(
-  columns: readonly ColumnDef<TRow>[],
-  field: string,
-): FieldBackedColumnDef<TRow> | undefined =>
-  columns.find(
-    (column): column is FieldBackedColumnDef<TRow> =>
-      isFieldBackedColumn(column) && column.field === field,
-  );
 
 interface Bucket<TRow> {
   readonly key: unknown;
@@ -137,7 +114,7 @@ const groupRowsLevel = <TRow>(
 ): readonly GroupRow<TRow>[] => {
   const clause = groupBy[level];
   // Without its column a level has no groups, and neither has one below it.
-  const column = clause && groupColumnOf(columns, clause.field);
+  const column = clause && columnOfField(columns, clause.field);
   if (!column) return [];
   const { field, direction } = clause;
   const buckets = bucketsOf(rows, column, encodeGroupKey).sort((a, b) =>

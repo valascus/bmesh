@@ -63,18 +63,9 @@ export const resolveInteractionOptions = <TRow>(
 ): ResolvedInteractionOptions<TRow> => {
   const defaults = DEFAULT_INTERACTION_OPTIONS as ResolvedInteractionOptions<TRow>;
   if (options === undefined) return defaults;
-  const rangeLimit = options.rangeLimit;
-  return {
-    rowClick: options.rowClick ?? defaults.rowClick,
-    contextMenuSelection: options.contextMenuSelection ?? defaults.contextMenuSelection,
-    escape: options.escape ?? defaults.escape,
-    rangeLimit:
-      rangeLimit !== undefined && Number.isFinite(rangeLimit) && rangeLimit > 0
-        ? Math.floor(rangeLimit)
-        : defaults.rangeLimit,
-    isRowSelectable: options.isRowSelectable,
-    isRowLocked: options.isRowLocked,
-    rowName: options.rowName,
-    interactiveSelector: options.interactiveSelector ?? defaults.interactiveSelector,
-  };
+  const given = Object.entries(options).filter(([, value]) => value != null);
+  const own: ResolvedInteractionOptions<TRow> = { ...defaults, ...Object.fromEntries(given) };
+  const { rangeLimit } = own;
+  const isLimit = Number.isFinite(rangeLimit) && rangeLimit > 0;
+  return { ...own, rangeLimit: isLimit ? Math.floor(rangeLimit) : defaults.rangeLimit };
 };

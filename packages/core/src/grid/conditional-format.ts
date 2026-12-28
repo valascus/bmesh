@@ -79,26 +79,17 @@ export const deriveCellClasses = <TRow>(
   return classesOf(config?.cellClassName, config?.cellClassRules, [value, row, ctx]);
 };
 
-const mergeStyles = (parts: ReadonlyArray<CellStyleObject>): CellStyleObject | undefined => {
-  let merged: Record<string, string | number> | undefined;
-  for (const part of parts) {
-    for (const [key, val] of Object.entries(part)) {
-      if (merged === undefined) merged = {};
-      merged[key] = val;
-    }
-  }
-  return merged;
-};
-
 const styleOf = <TArgs extends readonly unknown[]>(
   style: OrFrom<TArgs, CellStyleObject> | readonly OrFrom<TArgs, CellStyleObject>[] | undefined,
   args: TArgs,
 ): CellStyleObject | undefined => {
   if (style === undefined) return undefined;
-  const entries = (Array.isArray(style) ? style : [style]) as OrFrom<TArgs, CellStyleObject>[];
-  return mergeStyles(
-    entries.map((entry) => (typeof entry === "function" ? entry(...args) : entry)),
+  const entries = [style].flat() as OrFrom<TArgs, CellStyleObject>[];
+  const merged: CellStyleObject = Object.assign(
+    {},
+    ...entries.map((entry) => (typeof entry === "function" ? entry(...args) : entry)),
   );
+  return Object.keys(merged).length > 0 ? merged : undefined;
 };
 
 export const deriveCellStyle = <TRow>(

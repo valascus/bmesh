@@ -13,7 +13,7 @@ import { countOf, itemsOf } from "../fetch/short-page";
 import type { GridApi } from "../grid/grid-api";
 import { scopedGroupQuery } from "../grid/group-scope";
 import type { GroupRow } from "../grouping/group-rows";
-import { ROOT_PATH_KEY, type PathKey } from "../group-tree/path-key";
+import { pathOf, ROOT_PATH_KEY, type PathKey } from "../group-tree/path-key";
 import type { OffsetRange } from "../adapter/query";
 import type { ReadIds } from "../live/live-model";
 import type { SelectionIdRef } from "./sel";
@@ -143,7 +143,7 @@ const walk = <TRow>(
     const at = tree.locate(i);
     // Rows under a row are not rows of the query (D-25).
     if (!at || (at.kind === "row" && at.childIndex > 0)) return undefined;
-    const scope = at.scope === "root" ? ROOT_PATH_KEY : (at.scope as PathKey);
+    const scope = pathOf(at.scope);
     const { offset = 0 } = at;
     if (at.kind === "row") return { scope, offset, id: at.rowId };
     if (at.kind === "group") return { scope, offset, id: at.pathKey, groups: true };

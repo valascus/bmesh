@@ -1,9 +1,9 @@
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import { invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { FilterExpr, Predicate } from "../adapter/query";
-import { isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
+import { columnOfField, isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
 import { compareAmounts, dayOf, isAmountType, isOfClock, valueReader } from "../values/read-value";
-import { Operator, isOperatorValidForColumnType } from "./operators";
+import { isOperatorValidForColumnType } from "./operators";
 
 export interface FilterContext<TRow> {
   columns: readonly ColumnDef<TRow>[];
@@ -55,25 +55,25 @@ const testOf = (
     };
   };
   switch (op) {
-    case Operator.Eq:
-    case Operator.Neq:
-      return isAny([right], op === Operator.Eq);
-    case Operator.In:
-    case Operator.NotIn:
-      return isAny(list, op === Operator.In);
-    case Operator.Contains:
-    case Operator.StartsWith:
-    case Operator.EndsWith: {
+    case "eq":
+    case "neq":
+      return isAny([right], op === "eq");
+    case "in":
+    case "notIn":
+      return isAny(list, op === "in");
+    case "contains":
+    case "startsWith":
+    case "endsWith": {
       // Upper and lower case are the same, as in the search (R-PRO-36).
-      const how = op === Operator.Contains ? "includes" : op;
+      const how = op === "contains" ? "includes" : op;
       const text = String(right).toLowerCase();
       return (value) => value != null && right != null && String(value).toLowerCase()[how](text);
     }
-    case Operator.IsNull:
+    case "isNull":
       return (value) => value == null;
-    case Operator.IsNotNull:
+    case "isNotNull":
       return (value) => value != null;
-    case Operator.Between: {
+    case "between": {
       const [lower, upper] = [against(list[0]).order, against(list[1]).order];
       return (value) => {
         const own = read(value);
@@ -96,7 +96,7 @@ const findColumn = <TRow>(
   columns: readonly ColumnDef<TRow>[],
   field: string,
 ): ColumnDef<TRow> | undefined =>
-  columns.find((column) => isFieldBackedColumn(column) && column.field === field) ??
+  columnOfField(columns, field) ??
   columns.find(
     (column) => !isFieldBackedColumn(column) && column.id === field && !!column.filterValue,
   );

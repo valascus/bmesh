@@ -10,10 +10,11 @@
  * is not loaded waits in `waiting` and becomes a tree exception when the group arrives.
  */
 import { inlineItems } from "../adapter/check-answer";
-import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
+import { destroyedErr, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { GroupClause } from "../adapter/query";
 import type { BlockSettleOutcome } from "../fetch/block-cache";
 import { pathMisfit } from "../grid/group-scope";
+import { definedProps } from "../grid/internal/defined-props";
 import { sameItems, uniqueStrings } from "../grid/internal/equality";
 import type {
   GridContext,
@@ -42,10 +43,13 @@ import {
   type ExpansionState,
   type GroupTree as PureGroupTree,
   type GroupUpdatePatch,
+  defaultAt,
 } from "./group-tree";
 import {
   ROOT_PATH_KEY,
   encodePathKey,
+  pathKeyOf,
+  pathOf,
   ownKeyOf,
   parentPathKey,
   pathKeyDepth,
@@ -88,6 +92,8 @@ type LateGroups = ReadonlyMap<string, GroupUpdatePatch<unknown>>;
 
 export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<TRow> {
   tree(): PureGroupTree<TRow>;
+  /** Its children are rows. */
+  isLeafScope(pathKey: PathKey): boolean;
   /** The number of rows under a data row changed: resizes its slot. */
   syncChildren(rowId: string): void;
   /** These blocks were evicted: the children that came inline with their groups go with them. */
@@ -197,14 +203,13 @@ export const createGroupTreeController = <TRow>(
       retained: deps.retained,
       queryKey: query.rowKey(),
       locked,
-      ...(state !== undefined ? { expansion: state } : {}),
+      ...(state !== undefined && { expansion: state }),
     });
   let tree = createTree();
 
   // ─── Expansion ───────────────────────────────────────────────────────────────
-  const defaultAt = (level: number, { defaults } = tree.getExpansion()): ExpansionDefault => {
-    return defaults[Math.min(level, defaults.length - 1)] ?? "collapsed";
-  };
+  const isOpenByDefault = (level: number, { defaults } = tree.getExpansion()): boolean =>
+    defaultAt(defaults, level) === "expanded";
   const hasExpandedDefault = (defaults: readonly ExpansionDefault[]): boolean =>
     defaults.includes("expanded");
 
@@ -217,27 +222,30 @@ export const createGroupTreeController = <TRow>(
     if (!sameExpansion(expansion, next)) expansion = next;
   };
 
+  /** Leaves out the ids that it does not keep, and adds these. */
+  const keepIds = (
+    keeps: (id: string) => boolean,
+    expanded: readonly string[] = [],
+    collapsed: readonly string[] = [],
+  ): void =>
+    publish(
+      [...expansion.expandedGroups.filter(keeps), ...expanded],
+      [...(expansion.collapsedGroups ?? []).filter(keeps), ...collapsed],
+    );
+
   /** Replaces the whole expansion; ids of groups that are not loaded wait for them. */
   const replace = (next: Partial<GroupExpansion>): void => {
     const expanded = uniqueStrings(next.expandedGroups ?? []);
     const collapsed = uniqueStrings(next.collapsedGroups ?? []);
-    const defaults =
-      next.expansionDefaults !== undefined && next.expansionDefaults.length > 0
-        ? next.expansionDefaults
-        : COLLAPSED;
+    const defaults = next.expansionDefaults?.length ? next.expansionDefaults : COLLAPSED;
     const exceptions = new Set<PathKey>();
-    const levels = new Map(waiting);
+    const levels = new Map([...expanded, ...collapsed].map((id) => [id, levelOf(id)]));
     waiting.clear();
     const add = (id: string, exceptionUnder: ExpansionDefault): void => {
       const pathKey = pathById.get(id);
-      if (pathKey === undefined) {
-        waiting.set(id, levels.get(id) ?? groupIdLevel(id));
-        return;
-      }
-      const level = pathKeyDepth(pathKey) - 1;
-      if (defaults[Math.min(level, defaults.length - 1)] === exceptionUnder) {
-        exceptions.add(pathKey);
-      }
+      const level = levels.get(id)!;
+      if (pathKey === undefined) waiting.set(id, level);
+      else if (defaultAt(defaults, level) === exceptionUnder) exceptions.add(pathKey);
     };
     for (const id of expanded) add(id, "collapsed");
     for (const id of collapsed) add(id, "expanded");
@@ -248,9 +256,9 @@ export const createGroupTreeController = <TRow>(
   /** A group landed: apply the expansion saved under its id. */
   const settleWaiting = (id: string, pathKey: PathKey): void => {
     if (!waiting.delete(id)) return;
-    const collapsedByDefault = defaultAt(pathKeyDepth(pathKey) - 1) === "collapsed";
-    if (collapsedByDefault && expansion.expandedGroups.includes(id)) tree.toggle(pathKey, true);
-    if (!collapsedByDefault && expansion.collapsedGroups?.includes(id)) tree.toggle(pathKey, false);
+    const opens = !isOpenByDefault(pathKeyDepth(pathKey) - 1);
+    const ids = opens ? expansion.expandedGroups : expansion.collapsedGroups;
+    if (ids?.includes(id)) tree.toggle(pathKey, opens);
   };
 
   const emitIfChanged = (previous: GroupExpansion, source: "api" | "state"): boolean => {
@@ -292,10 +300,7 @@ export const createGroupTreeController = <TRow>(
     beforeGroupBy = undefined;
     if (lowest >= 0) {
       beforeGroupBy = expansion;
-      const keep = (ids: readonly string[]) => ids.filter((id) => levelOf(id) < lowest);
-      const expanded = keep(expansion.expandedGroups);
-      const collapsed = keep(expansion.collapsedGroups ?? []);
-      publish(expanded, collapsed);
+      keepIds((id) => levelOf(id) < lowest);
     }
     tree.setQueryKey(query.rowKey());
     tree.clear();
@@ -325,9 +330,6 @@ export const createGroupTreeController = <TRow>(
       id: parent === undefined ? `group:${part}` : `${parent.id}|${part}`,
     };
   };
-  const pathKeyOf = (group: GroupRow<TRow>): PathKey =>
-    encodePathKey(group.path.map((part) => ({ field: String(part.field), value: part.key })));
-
   const settleLate = (late: LateGroups | undefined, pathKey: PathKey): void => {
     const patch = late?.get(pathKey);
     if (patch) controller.update(patch);
@@ -469,7 +471,7 @@ export const createGroupTreeController = <TRow>(
       expanded,
       ...(whyClosed && { whyClosed }),
       posInSet,
-      ...(setSize !== undefined ? { setSize } : {}),
+      ...(setSize !== undefined && { setSize }),
     };
     groupRows.set(pathKey, row);
     return row;
@@ -504,7 +506,7 @@ export const createGroupTreeController = <TRow>(
             row,
             level,
             posInSet,
-            ...(setSize !== undefined ? { setSize } : {}),
+            ...(setSize !== undefined && { setSize }),
           };
     const own = children()?.mark(plain) ?? plain;
     return own === cached ? own : remember(own);
@@ -513,7 +515,7 @@ export const createGroupTreeController = <TRow>(
   const rowAt = (displayIndex: number): RenderRow<TRow> | undefined => {
     const at = tree.locate(displayIndex);
     if (at === undefined) return undefined;
-    const scope = at.scope === "root" ? ROOT_PATH_KEY : (at.scope as PathKey);
+    const scope = pathOf(at.scope);
     if (at.kind === "group") return groupRenderRow(at.pathKey, at.expanded, scope, at.offset);
     if (at.kind === "row") {
       if (at.childIndex === 0) {
@@ -566,14 +568,14 @@ export const createGroupTreeController = <TRow>(
     const offset = hash < 0 ? Number.NaN : Number(rowId.slice(hash + 1));
     if (!Number.isInteger(offset)) return undefined;
     const scope = rowId.slice(0, hash);
-    return tree.displayIndexOf(scope === "root" ? ROOT_PATH_KEY : (scope as PathKey), offset);
+    return tree.displayIndexOf(pathOf(scope), offset);
   };
 
   /** Resident rows that are on display (their groups are expanded), in display order. */
   const places: GroupTreeController<TRow>["places"] = () => {
     const at: { index: number; isReady: boolean }[] = [];
     for (const block of tree.cache.blocks(query.rowKey())) {
-      const scope = block.key.scope === "root" ? ROOT_PATH_KEY : (block.key.scope as PathKey);
+      const scope = pathOf(block.key.scope);
       const start = block.key.blockIndex * tree.blockSize;
       const isReady = block.state === "ready";
       block.rows.forEach((entry, i) => {
@@ -604,14 +606,14 @@ export const createGroupTreeController = <TRow>(
       const then = tree.getExpansion();
       return (parent, raw) => {
         const group = adopt(parent, raw);
-        const open =
-          defaultAt(group.level, then) === "expanded"
-            ? !collapsedGroups?.includes(group.id)
-            : expandedGroups.includes(group.id);
+        const open = isOpenByDefault(group.level, then)
+          ? !collapsedGroups?.includes(group.id)
+          : expandedGroups.includes(group.id);
         const canOpen = group.children || !misfitOf(group);
         return { group, pathKey: pathKeyOf(group), open: open && !!canOpen };
       };
     },
+    isLeafScope,
     isListed: (pathKey) => tree.listOf(pathKey)?.state === "ready",
     isHidden(pathKey) {
       let key = "";
@@ -627,11 +629,11 @@ export const createGroupTreeController = <TRow>(
       if (group === undefined) return false;
       const next = {
         ...group,
-        ...(patch.rowCount !== undefined ? { rowCount: patch.rowCount as number } : {}),
-        ...(patch.aggregates !== undefined
-          ? { aggregations: patch.aggregates as GroupRow<TRow>["aggregations"] }
-          : {}),
-        ...(patch.meta !== undefined ? { meta: patch.meta } : {}),
+        ...definedProps({
+          rowCount: patch.rowCount as number | undefined,
+          aggregations: patch.aggregates as GroupRow<TRow>["aggregations"] | undefined,
+          meta: patch.meta,
+        }),
       };
       if (!tree.applyPatch(patch)) return false;
       // The patch is newer than the count the children came with.
@@ -756,13 +758,9 @@ export const createGroupTreeController = <TRow>(
         if (why) return invalid(why);
         const previous = expansion;
         tree.toggle(pathKey, expand);
-        const byDefault = defaultAt(group.level) === "expanded";
-        const without = (ids: readonly string[]) => ids.filter((id) => id !== groupId);
-        const expanded = without(expansion.expandedGroups);
-        const collapsed = without(expansion.collapsedGroups ?? []);
-        if (expand && !byDefault) expanded.push(groupId);
-        if (!expand && byDefault) collapsed.push(groupId);
-        publish(expanded, collapsed);
+        // An exception to the default of its level, or none any more.
+        const own = expand === isOpenByDefault(group.level) ? [] : [groupId];
+        keepIds((id) => id !== groupId, expand ? own : [], expand ? [] : own);
         emitIfChanged(previous, "api");
         deps.expansionChanged("single");
         return ok(undefined);
@@ -787,7 +785,7 @@ export const createGroupTreeController = <TRow>(
   };
 
   const notDestroyed = (): AdapterResult<void> | undefined =>
-    deps.isDestroyed() ? err(gridError("lifecycle", "Grid has been destroyed.")) : undefined;
+    deps.isDestroyed() ? destroyedErr() : undefined;
 
   const setAll = (value: ExpansionDefault, level: number | undefined): AdapterResult<void> => {
     const guard = notDestroyed();
@@ -798,13 +796,9 @@ export const createGroupTreeController = <TRow>(
     const previous = expansion;
     if (value === "expanded") tree.expandAll(level);
     else tree.collapseAll(level);
-    const keep = (ids: readonly string[]) =>
-      level === undefined ? [] : ids.filter((id) => levelOf(id) !== level);
-    const expanded = keep(expansion.expandedGroups);
-    const collapsed = keep(expansion.collapsedGroups ?? []);
-    const kept = new Set([...expanded, ...collapsed]);
-    for (const id of waiting.keys()) if (!kept.has(id)) waiting.delete(id);
-    publish(expanded, collapsed);
+    const keeps = (id: string): boolean => level !== undefined && levelOf(id) !== level;
+    keepIds(keeps);
+    for (const id of waiting.keys()) if (!keeps(id)) waiting.delete(id);
     if (emitIfChanged(previous, "api")) deps.expansionChanged("bulk");
     return ok(undefined);
   };

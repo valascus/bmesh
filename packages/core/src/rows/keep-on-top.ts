@@ -8,7 +8,7 @@
  * Nothing here asks the server for rows. What is known of a row on top is the newest of three: the loaded
  * copy of a block, the live patches, and the object that was handed in.
  */
-import { err, gridError, invalid, ok } from "../adapter/errors";
+import { destroyedErr, invalid, ok } from "../adapter/errors";
 import { insertDetailRows, type DataRenderRow, type RenderRow } from "../grid/render-row";
 import {
   noChildRowsApi,
@@ -91,7 +91,7 @@ const createKeepOnTop = <TRow>(
 
   const api: KeepOnTopApi<TRow> = {
     keepOnTop(rows) {
-      if (deps.isDestroyed()) return err(gridError("lifecycle", "Grid has been destroyed."));
+      if (deps.isDestroyed()) return destroyedErr();
       const refuse = (message: string) => invalid(`keepOnTop: ${message}`);
       if (query.isGrouped()) return refuse("the view is grouped.");
       const next = new Map<string, DataRenderRow<TRow>>();

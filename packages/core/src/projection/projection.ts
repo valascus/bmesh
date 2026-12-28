@@ -15,7 +15,7 @@
  */
 import type { GetRowsResponse } from "../adapter/adapter";
 import type { Block } from "../fetch/block-cache";
-import { err, gridError, ok } from "../adapter/errors";
+import { destroyedErr, err, gridError, ok } from "../adapter/errors";
 import type { GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import { sameItems, uniqueStrings } from "../grid/internal/equality";
@@ -143,6 +143,18 @@ interface EntryProjection<TRow> {
   metrics: RenderRowMetrics | undefined;
 }
 
+/** What a projection writes besides the rows. */
+const SHOWN = [
+  "viewport",
+  "rowsStartIndex",
+  "rowsStartOffset",
+  "scrollHeight",
+  "totalCount",
+  "renderRowMetrics",
+  "pinnedTop",
+  "pinnedBottom",
+] as const;
+
 /**
  * Keeps the previous snapshot's arrays (and the snapshot itself) when the projected window is
  * unchanged, so subscribers selecting `rows` see the same identity and React does not commit.
@@ -159,16 +171,7 @@ export const reuseProjection = <TRow>(
     ...(snap.renderRowMetrics?.totalHeight === next.renderRowMetrics?.totalHeight &&
       snap.renderRowMetrics && { renderRowMetrics: snap.renderRowMetrics }),
   };
-  const unchanged =
-    reused.viewport === snap.viewport &&
-    reused.rowsStartIndex === snap.rowsStartIndex &&
-    reused.rowsStartOffset === snap.rowsStartOffset &&
-    reused.scrollHeight === snap.scrollHeight &&
-    reused.totalCount === snap.totalCount &&
-    reused.renderRowMetrics === snap.renderRowMetrics &&
-    reused.pinnedTop === snap.pinnedTop &&
-    reused.pinnedBottom === snap.pinnedBottom;
-  return unchanged ? snap : reused;
+  return SHOWN.every((part) => reused[part] === snap[part]) ? snap : reused;
 };
 
 /** Joins two pinned bands; the same bands give the same array. */
@@ -553,7 +556,8 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     deps.store.update((s) => project(s));
     children?.published();
   };
-  const emitDetailExpansionIfChanged = (previous: readonly string[], source: "api" | "state") => {
+  const expandDetail = (ids: readonly string[], source: "api" | "state") => {
+    const previous = projection.assignExpandedDetail(ids);
     if (sameItems(previous, expandedDetail)) return;
     ctx.events.detailExpansionChange.emit({
       expandedDetail,
@@ -561,8 +565,6 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       source,
     });
   };
-  const destroyedErr = () =>
-    deps.isDestroyed() ? err(gridError("lifecycle", "Grid has been destroyed.")) : undefined;
   const detailDisabledErr = refuses("detailRows", "true");
 
   const loadedFlatIds = (): string[] => uniqueStrings(cache.blocks().flatMap((b) => b.ids));
@@ -582,31 +584,22 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       rowAt: (index) => windowRows({ firstIndex: index, lastIndex: index }).rows[0],
     }),
     toggleDetail(rowId) {
-      const guard = destroyedErr();
-      if (guard) return guard;
+      if (deps.isDestroyed()) return destroyedErr();
       if (!detailRowsEnabled) return detailDisabledErr();
       if (rowOf(rowId) === undefined) {
         return err(
           gridError("validation", `toggleDetail: row "${rowId}" is not in the loaded window.`),
         );
       }
-      const previousExpandedDetail = expandedDetail;
-      if (expandedDetail.includes(rowId)) {
-        expandedDetail = expandedDetail.filter((id) => id !== rowId);
-        heights.deleteMeasured(`detail:${rowId}`);
-      } else {
-        expandedDetail = [...expandedDetail, rowId];
-      }
-      emitDetailExpansionIfChanged(previousExpandedDetail, "api");
+      const others = expandedDetail.filter((id) => id !== rowId);
+      expandDetail(others.length < expandedDetail.length ? others : [...others, rowId], "api");
       republish();
       return ok(undefined);
     },
     setDetailExpansion(expanded) {
-      const guard = destroyedErr();
-      if (guard) return guard;
+      if (deps.isDestroyed()) return destroyedErr();
       if (!detailRowsEnabled) return detailDisabledErr();
-      const previousExpandedDetail = projection.assignExpandedDetail(expanded);
-      emitDetailExpansionIfChanged(previousExpandedDetail, "api");
+      expandDetail(expanded, "api");
       republish();
       return ok(undefined);
     },
@@ -617,23 +610,18 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     row: rowOf,
     renderRow: renderRowOf,
     setAdapterPinned(response: GetRowsResponse<TRow>) {
-      const hasPinnedRows =
-        (response.pinnedTop !== undefined && response.pinnedTop.length > 0) ||
-        (response.pinnedBottom !== undefined && response.pinnedBottom.length > 0);
-      if (!ctx.capabilities().pinnedRows) {
-        adapterPinnedTop = [];
-        adapterPinnedBottom = [];
-        if (hasPinnedRows) {
-          ctx.events.warning.emit({
-            kind: "adapter-pinned-rows-unsupported",
-            reason: "capability-disabled",
-            message: "Adapter returned pinned rows but pinnedRows capability is disabled.",
-          });
-        }
-        return;
+      const isAllowed = ctx.capabilities().pinnedRows;
+      const top = [...(response.pinnedTop ?? [])];
+      const bottom = [...(response.pinnedBottom ?? [])];
+      adapterPinnedTop = isAllowed ? top : [];
+      adapterPinnedBottom = isAllowed ? bottom : [];
+      if (!isAllowed && top.length + bottom.length > 0) {
+        ctx.events.warning.emit({
+          kind: "adapter-pinned-rows-unsupported",
+          reason: "capability-disabled",
+          message: "Adapter returned pinned rows but pinnedRows capability is disabled.",
+        });
       }
-      adapterPinnedTop = [...(response.pinnedTop ?? [])];
-      adapterPinnedBottom = [...(response.pinnedBottom ?? [])];
     },
     project,
     window: () => deps.store.getSnapshot().rows,
@@ -720,10 +708,10 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     onRowDeleted(rowId) {
       children?.heard?.({ kind: "row-delete", rowId });
       if (!expandedDetail.includes(rowId)) return;
-      const previous = expandedDetail;
-      expandedDetail = expandedDetail.filter((id) => id !== rowId);
-      heights.deleteMeasured(`detail:${rowId}`);
-      emitDetailExpansionIfChanged(previous, "state");
+      expandDetail(
+        expandedDetail.filter((id) => id !== rowId),
+        "state",
+      );
     },
     reset(kind) {
       // An invalidated view keeps what is on screen until the answer replaces it.

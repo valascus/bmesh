@@ -295,7 +295,7 @@ export function sumByDimension<TRow>(
     .sort((a, b) => compareDimensions(a.dims, b.dims))
     .map(({ dims, acc }) => ({
       dimension: dims[0] ?? null,
-      ...(multi ? { dimensions: dims } : {}),
+      ...(multi && { dimensions: dims }),
       value: acc.value(),
       count: acc.count,
     }));
