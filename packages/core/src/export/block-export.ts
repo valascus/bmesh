@@ -301,7 +301,9 @@ const exportBlocks = async <TRow>(
     content = await buildContent({
       columns: defs,
       columnTypes: types,
-      timeZones: columns.map(({ of }) => of.overlay?.dateFormat?.timeZone),
+      timeZones: columns.map(({ column }) =>
+        column.type === "date" ? column.timeZone : undefined,
+      ),
       header,
       rows,
       rawValues,

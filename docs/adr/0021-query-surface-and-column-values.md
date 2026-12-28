@@ -40,3 +40,14 @@ The first grid had one filter. A quick filter of the page, the filter of a colum
 - While a search that the server does itself or params are in force, "select all" is refused: the scope of a selection cannot hold them yet, and a select-all would take rows the user does not see. Bringing them into the scope adds to the contract of an adapter and is for the council.
 - `getEffectiveFilter()` commits a search that waits. A listener that calls it on every change ends the waiting.
 - In memory, a column that is drawn by the app now sorts and filters by `sortValue` and `filterValue`, where it used the raw field before.
+
+## Amendment 2026-12-28: one reading of a value
+
+`values/read-value.ts` reads a value by the type of its column. The filter, the sort, `min` and `max` of the in-memory adapter use it, and a cell reads a date with the same function.
+
+- **An amount** is a JS number where that is exact (at most 15 digits), and else minor units with a scale. Two amounts are told apart by their closest numbers first and by all digits only when those are the same, so plain numbers cost nothing more.
+- **A date** is one number: the day that the cell shows, and the ms that have passed in that day. A day filter compares the first part, a sort all of it. When the clock goes back, the second 01:30 comes after the first; text without a zone never depends on a clock.
+- **The time zone** of a date column is `timeZone` of the column definition, default the system's. The adapter has to know it, so it is a schema fact (ADR-0008): an overlay whose `dateFormat.timeZone` says another one is refused. A computed column says it in its request.
+- Text that its column cannot read equals only itself and is in no range.
+
+Rejected: `filterValue` and `sortValue` on each date column (every app had to know of the fault first); the zone of the overlay (the adapter never sees it); all amounts as BigInt (much slower for plain numbers).

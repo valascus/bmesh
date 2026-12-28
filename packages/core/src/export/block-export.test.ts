@@ -69,6 +69,7 @@ describe("T-EX-02 real values", () => {
         id,
         field: "booked",
         type: "date",
+        ...(id === "tokyo" && { timeZone: "Asia/Tokyo" }),
         exportValue: () => when,
       })),
       { id: "broken", field: "booked", type: "date", exportValue: () => new Date(NaN) },
@@ -77,10 +78,7 @@ describe("T-EX-02 real values", () => {
       1,
       { columns },
       {
-        columns: [
-          { id: "tokyo", dateFormat: { timeZone: "Asia/Tokyo" } },
-          { id: "time", dateFormat: { dateStyle: "short", timeStyle: "short" } },
-        ],
+        columns: [{ id: "time", dateFormat: { dateStyle: "short", timeStyle: "short" } }],
       },
     );
     const local = `${when.getFullYear()}-${String(when.getMonth() + 1).padStart(2, "0")}-${String(when.getDate()).padStart(2, "0")}`;

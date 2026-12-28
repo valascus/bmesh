@@ -23,12 +23,12 @@ export const normalizeColumns = <TRow>(
   const { schema, overlays, stateRefs } = options;
 
   // 1. Reject duplicate ids in schema.
-  const schemaIds = new Set<string>();
+  const schemaById = new Map<string, ColumnDef<TRow>>();
   for (const col of schema) {
-    if (schemaIds.has(col.id)) {
+    if (schemaById.has(col.id)) {
       return invalid(`Duplicate schema column id: ${col.id}`);
     }
-    schemaIds.add(col.id);
+    schemaById.set(col.id, col);
   }
 
   // 2. Reject duplicate ids in overlays.
@@ -46,7 +46,7 @@ export const normalizeColumns = <TRow>(
 
   // 3. Classify overlays.
   for (const ov of overlays) {
-    if (schemaIds.has(ov.id)) {
+    if (schemaById.has(ov.id)) {
       // Overlay matches a schema column.
       if ((ov as { field?: unknown }).field !== undefined) {
         return invalid(`Overlay "${ov.id}" cannot redeclare field; field belongs to schema.`);
@@ -56,6 +56,11 @@ export const normalizeColumns = <TRow>(
       }
       if ((ov as { filterOperators?: unknown }).filterOperators !== undefined) {
         return invalid(`Overlay "${ov.id}" cannot override schema filterOperators.`);
+      }
+      const timeZone = ov.dateFormat?.timeZone;
+      // The adapter filters and sorts by the day that the cell shows, and does not see the overlay.
+      if (timeZone && timeZone !== (schemaById.get(ov.id) as { timeZone?: string }).timeZone) {
+        return invalid(`Overlay "${ov.id}" cannot override schema timeZone.`);
       }
     } else {
       // View-only entry.

@@ -2,7 +2,7 @@ import type { AdapterCapabilities } from "../adapter/capabilities";
 import { err, ok, type AdapterResult } from "../adapter/errors";
 import type { FilterExpr, Predicate } from "../adapter/query";
 import { isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
-import { normalizeSortKey } from "../values/column-values-model";
+import { compareAmounts, dayOf, isAmountType, valueReader } from "../values/read-value";
 import { Operator, isOperatorValidForColumnType } from "./operators";
 
 export interface FilterContext<TRow> {
@@ -12,91 +12,79 @@ export interface FilterContext<TRow> {
   getRowId?: (row: TRow) => string;
 }
 
-const comparableValue = (value: unknown): number | string | boolean | null | undefined => {
-  if (value instanceof Date) {
-    return value.getTime();
-  }
+/** How the value of a row may stand to the one of the filter. */
+const SIGNS = { gt: [1], gte: [1, 0], lt: [-1], lte: [-1, 0] } as const;
 
-  if (typeof value === "number" || typeof value === "string" || typeof value === "boolean") {
-    return value;
-  }
+/** What a predicate asks of the value of a row. Its own values are read once. */
+const testOf = (
+  { op, value: right }: Predicate<unknown>,
+  column: Parameters<typeof valueReader>[0],
+): ((value: unknown) => boolean) => {
+  const read = valueReader(column);
+  const isAmount = isAmountType(column.type);
+  const isDate = column.type === "date";
 
-  return value == null ? value : String(value);
-};
+  /**
+   * How a value that was read stands to this one: below, at or above 0, and NaN when the two do not
+   * compare. A day is about the day that the cell shows.
+   */
+  const against = (operand: unknown) => {
+    const isDay = isDate && (operand as string | null)?.length === 10;
+    const dated = (value: unknown) => (isDay && typeof value === "number" ? dayOf(value) : value);
+    const own = dated(read(operand));
+    const order = (value: unknown): number => {
+      const cell = dated(value);
+      const [left, type] = [typeof cell, typeof own];
+      // Text that is still text here is no amount, such as "1,000", and no date.
+      if (cell == null || own == null || (isDate && left !== type)) return Number.NaN;
+      if (isAmount && (left === "string" || type === "string")) return Number.NaN;
+      if (left === "object" || type === "object") return compareAmounts(cell, own);
+      return cell < own ? -1 : cell > own ? 1 : cell <= own ? 0 : Number.NaN;
+    };
+    const equals = (value: unknown): boolean =>
+      Object.is(dated(value), own) || (isAmount && order(value) === 0);
+    return { order, equals };
+  };
 
-const asArray = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
-
-/** Money and numbers as exact decimals, whether a side has them as text or as a number. */
-const decimalOf = (value: unknown): unknown =>
-  typeof value === "string" || typeof value === "number"
-    ? normalizeSortKey(String(value), { decimal: true })
-    : value;
-
-/** Both sides as values that compare: by amount in a money or number column (INV-10). */
-const comparable = (left: unknown, right: unknown, numeric: boolean) => {
-  if (numeric && (typeof left === "string" || typeof right === "string")) {
-    const [a, b] = [decimalOf(left), decimalOf(right)];
-    if (typeof a === "bigint" && typeof b === "bigint") return [a, b] as const;
-  }
-  return [comparableValue(left), comparableValue(right)] as const;
-};
-
-const equals = (left: unknown, right: unknown, numeric: boolean): boolean => {
-  const [a, b] = comparable(left, right, numeric);
-  return Object.is(a, b);
-};
-
-/** `undefined` when the two do not compare: such a row matches no `gt`, `gte`, `lt`, `lte` or `between`. */
-const compare = (left: unknown, right: unknown, numeric: boolean): number | undefined => {
-  const [a, b] = comparable(left, right, numeric);
-  if (a == null || b == null) return undefined;
-  // A number column compares amounts. Text that is still text here is none, such as "1,000".
-  if (numeric && (typeof a === "string" || typeof b === "string")) return undefined;
-  return a < b ? -1 : a > b ? 1 : a <= b ? 0 : undefined;
-};
-
-const evaluatePredicateValue = (
-  left: unknown,
-  predicate: Predicate<unknown>,
-  numeric: boolean,
-): boolean => {
-  const right = predicate.value;
-
-  switch (predicate.op) {
+  const list: readonly unknown[] = Array.isArray(right) ? right : [];
+  const isAny = (operands: readonly unknown[], isWanted: boolean) => {
+    const all = operands.map(against);
+    return (value: unknown): boolean => {
+      const own = read(value);
+      return all.some(({ equals }) => equals(own)) === isWanted;
+    };
+  };
+  switch (op) {
     case Operator.Eq:
-      return equals(left, right, numeric);
     case Operator.Neq:
-      return !equals(left, right, numeric);
-    case Operator.Gt:
-      return (compare(left, right, numeric) ?? 0) > 0;
-    case Operator.Gte:
-      return (compare(left, right, numeric) ?? -1) >= 0;
-    case Operator.Lt:
-      return (compare(left, right, numeric) ?? 0) < 0;
-    case Operator.Lte:
-      return (compare(left, right, numeric) ?? 1) <= 0;
-    case Operator.Between: {
-      const [min, max] = asArray(right);
-      const lower = compare(left, min, numeric);
-      const upper = compare(left, max, numeric);
-      return lower !== undefined && upper !== undefined && lower >= 0 && upper <= 0;
-    }
+      return isAny([right], op === Operator.Eq);
     case Operator.In:
-      return asArray(right).some((value) => equals(value, left, numeric));
     case Operator.NotIn:
-      return !asArray(right).some((value) => equals(value, left, numeric));
+      return isAny(list, op === Operator.In);
     case Operator.Contains:
     case Operator.StartsWith:
     case Operator.EndsWith: {
-      if (left == null || right == null) return false;
       // Upper and lower case are the same, as in the search (R-PRO-36).
-      const how = predicate.op === Operator.Contains ? "includes" : predicate.op;
-      return String(left).toLowerCase()[how](String(right).toLowerCase());
+      const how = op === Operator.Contains ? "includes" : op;
+      const text = String(right).toLowerCase();
+      return (value) => value != null && right != null && String(value).toLowerCase()[how](text);
     }
     case Operator.IsNull:
-      return left == null;
+      return (value) => value == null;
     case Operator.IsNotNull:
-      return left != null;
+      return (value) => value != null;
+    case Operator.Between: {
+      const [lower, upper] = [against(list[0]).order, against(list[1]).order];
+      return (value) => {
+        const own = read(value);
+        return lower(own) >= 0 && upper(own) <= 0;
+      };
+    }
+    default: {
+      const { order } = against(right);
+      const signs: readonly number[] = SIGNS[op];
+      return (value) => signs.includes(Math.sign(order(read(value))));
+    }
   }
 };
 
@@ -187,44 +175,64 @@ export const validateFilter = <TRow>(
   }
 };
 
-const idSets = /* @__PURE__ */ new WeakMap<readonly string[], ReadonlySet<string>>();
-/** An `id-in` list is tested once per row: a set, built once per list. */
-const idSet = (ids: readonly string[]): ReadonlySet<string> => {
-  let set = idSets.get(ids);
-  if (!set) idSets.set(ids, (set = new Set(ids)));
-  return set;
+type RowTest<TRow> = (row: TRow) => boolean;
+
+/** A filter as one function of a row, for many rows. */
+export const rowTest = <TRow>(
+  expression: FilterExpr<TRow>,
+  context: Pick<FilterContext<TRow>, "columns" | "getRowId">,
+): RowTest<TRow> => {
+  switch (expression.kind) {
+    case "and": {
+      const tests = expression.children.map((child) => rowTest(child, context));
+      return (row) => tests.every((test) => test(row));
+    }
+    case "or": {
+      const tests = expression.children.map((child) => rowTest(child, context));
+      return (row) => tests.some((test) => test(row));
+    }
+    case "not": {
+      const test = rowTest(expression.child, context);
+      return (row) => !test(row);
+    }
+    case "false":
+      return () => false;
+    case "id-in": {
+      const { getRowId } = context;
+      const ids = new Set(expression.ids);
+      return (row) => getRowId !== undefined && ids.has(getRowId(row));
+    }
+    case "predicate": {
+      const column = findColumn(context.columns, expression.predicate.field);
+      if (!column) return () => false;
+      const test = testOf(expression.predicate as Predicate<unknown>, column);
+      return (row) => test(filterValueOf(column, row));
+    }
+  }
 };
 
+interface Compiled {
+  readonly columns: unknown;
+  readonly getRowId: unknown;
+  readonly test: RowTest<never>;
+}
+const compiled = /* @__PURE__ */ new WeakMap<object, Compiled>();
+
+/** Whether a row matches. A filter that is asked again with the same columns is read once. */
 export const evaluateFilter = <TRow>(
   expression: FilterExpr<TRow> | undefined,
   row: TRow,
-  context: FilterContext<TRow>,
+  { columns, getRowId }: FilterContext<TRow>,
 ): boolean => {
-  if (!expression) {
-    return true;
+  if (!expression) return true;
+  let own = compiled.get(expression);
+  if (own?.columns !== columns || own.getRowId !== getRowId) {
+    own = {
+      columns,
+      getRowId,
+      test: rowTest(expression, { columns, ...(getRowId && { getRowId }) }),
+    };
+    compiled.set(expression, own);
   }
-
-  switch (expression.kind) {
-    case "and":
-      return expression.children.every((child) => evaluateFilter(child, row, context));
-    case "or":
-      return expression.children.some((child) => evaluateFilter(child, row, context));
-    case "not":
-      return !evaluateFilter(expression.child, row, context);
-    case "false":
-      return false;
-    case "id-in":
-      return context.getRowId !== undefined && idSet(expression.ids).has(context.getRowId(row));
-    case "predicate": {
-      const column = findColumn(context.columns, expression.predicate.field);
-      if (!column) {
-        return false;
-      }
-      return evaluatePredicateValue(
-        filterValueOf(column, row),
-        expression.predicate as Predicate<unknown>,
-        column.type === "currency" || column.type === "number",
-      );
-    }
-  }
+  return (own.test as RowTest<TRow>)(row);
 };

@@ -14,7 +14,7 @@ export const outputTypeOf = <TRow>({
 
 /**
  * The value of a column as a file has it. In a `date` column that is a `Date` at the start of the day that the
- * grid shows, on the user's clock: a day of another time zone (`dateFormat.timeZone`) is the same day here.
+ * grid shows, on the user's clock: a day of another time zone (`timeZone`) is the same day here.
  */
 export const outputValue = <TRow>(
   column: Pick<OutputColumn<TRow>, "column" | "of" | "value">,
@@ -22,7 +22,7 @@ export const outputValue = <TRow>(
   const { value } = column;
   if (column.column.type !== "date") return value;
   const isDay = outputTypeOf(column) === "date";
-  const timeZone = column.of.overlay?.dateFormat?.timeZone;
+  const { timeZone } = column.column;
   const day =
     isDay && timeZone !== undefined
       ? new Intl.DateTimeFormat("en-US", {

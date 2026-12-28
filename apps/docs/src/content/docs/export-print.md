@@ -46,7 +46,7 @@ else downloadBlob(result.value.content, "payments.csv", "text/csv;charset=utf-8"
   hidden ones, and a list of ids picks them. Checkbox, action and marker columns (`system`) are never there.
 - **Values.** `exportValue` of the column, else the label of a status (`enumLabels`), else the raw value, with
   decimal strings as they are. `values: "formatted"` writes what the screen shows.
-- **Dates.** What a `date` column has is a day: `yyyy-mm-dd`, the one that the grid shows (`dateFormat.timeZone`,
+- **Dates.** What a `date` column has is a day: `yyyy-mm-dd`, the one that the grid shows (`timeZone` of the definition,
   else the clock of the user). When its `dateFormat` shows a time, it is a moment: ISO, in UTC. Files, copies
   and workbooks do the same.
 - **Formulas.** Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a `'` in front, so that
@@ -141,7 +141,7 @@ places (`TextAmounts`). `columnTypes` are of `OutputType`, a `ColumnType` or `da
 option pass `columns.map((column) => column.type)`, with `datetime` for a `date` column that shows a time.
 
 A sheet has no time zones, so a moment has the date and time that the grid shows: on the clock of the user, or in
-the `timeZone` of the column's `dateFormat` (`timeZones`). A CSV file and a copy have it as ISO text in UTC.
+the `timeZone` of the column definition (`timeZones`). A CSV file and a copy have it as ISO text in UTC.
 
 The grid works in pieces of a few milliseconds; a builder works in one.
 

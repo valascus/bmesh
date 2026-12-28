@@ -6,15 +6,19 @@ import {
   DecimalAccumulator,
   formatDecimal,
   readAmount,
-  rescaleMinor,
   type DecimalParts,
 } from "../values/money";
+import { difference } from "../values/read-value";
 
-/** Reads a column by its id or its field, or else the field itself. */
-const accessor = <TRow>(columns: readonly ColumnDef<TRow>[], key: string) => {
+/**
+ * Reads the column of a field, or a column without a field by its id, as a filter does; else the field
+ * itself. The id of a column with another field names no field, and never takes the place of one: only `by`
+ * may use it (`byId`).
+ */
+const accessor = <TRow>(columns: readonly ColumnDef<TRow>[], key: string, byId = false) => {
   const column =
-    columns.find(({ id }) => id === key) ??
-    columns.find((own) => isFieldBackedColumn(own) && own.field === key);
+    columns.find((own) => isFieldBackedColumn(own) && own.field === key) ??
+    columns.find((own) => own.id === key && (byId || !isFieldBackedColumn(own)));
   return (row: TRow): unknown =>
     column ? getColumnValue(column, row) : (row as Record<string, unknown>)[key];
 };
@@ -28,12 +32,6 @@ const dimensionOf = (value: unknown): string | null =>
 
 /** There are amounts, but one of them cannot be read: no sum is right. */
 const UNKNOWN = { value: null, unknown: true } as const;
-
-/** What `a` is more than `b`, in the smaller unit of the two. */
-const difference = (a: DecimalParts, b: DecimalParts): bigint => {
-  const scale = Math.max(a.scale, b.scale);
-  return rescaleMinor(a.minor, a.scale, scale) - rescaleMinor(b.minor, b.scale, scale);
-};
 
 /**
  * `sum`, `avg`, `min` or `max` of at least one amount, exact: numbers count by their shortest text. A
@@ -79,7 +77,7 @@ export function aggregateByDimension<TRow>(
   const { by = [] } = clause;
   const multi = typeof by !== "string" && by.length > 0;
   const dimensionAccessors = (typeof by === "string" ? [by] : by).map((key) =>
-    accessor(columns, key),
+    accessor(columns, key, true),
   );
   const valueAccessor = clause.field !== undefined ? accessor(columns, clause.field) : undefined;
 

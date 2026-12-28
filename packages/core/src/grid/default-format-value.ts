@@ -1,3 +1,4 @@
+import { readDate } from "../values/read-value";
 import type { NormalizedColumn, FormatContext } from "./column-overlay";
 
 /**
@@ -11,7 +12,7 @@ import type { NormalizedColumn, FormatContext } from "./column-overlay";
 const EMPTY_OPTIONS: Readonly<Record<string, never>> = /* @__PURE__ */ Object.freeze({});
 
 interface Formatter {
-  format(value: number | Date): string;
+  format(value: number | string): string;
 }
 
 /** By what the formatter depends on beside the options, then by those. `clear()` is a memory reset. */
@@ -41,9 +42,6 @@ const cached = (
   if (!formatter) byOptions.set(opts, (formatter = make()));
   return formatter;
 };
-
-/** A day, its time and in that the time zone. Other text is no date. */
-const DATE_TEXT = /^(\d{4}-\d\d-\d\d)(T[\d:.]+(Z|[+-][\d:]+)?)?$/;
 
 /** @internal The label of an enum value, or the value: a "constructor" finds nothing that is inherited. */
 export const enumLabel = <T>(labels: Record<string, string> | undefined, value: T): string | T => {
@@ -81,23 +79,21 @@ export const defaultFormatValue = <TRow>(
           new Intl.NumberFormat(locale, {
             ...(currency && { style: "currency", currency }),
             ...opts,
-          }),
-      ).format(Number(value));
+          }) as Formatter,
+        // Text goes to `Intl` with all its digits: a number has room for about 16.
+      ).format(typeof value === "string" ? value : Number(value));
     }
     case "date": {
       const opts = overlay?.dateFormat ?? EMPTY_OPTIONS;
-      const isText = typeof value === "string";
-      const [, day, time, zone] = (isText && DATE_TEXT.exec(value)) || [];
+      const date = readDate(value);
+      if (!date) return String(value);
       // Text without a zone means that day and hour everywhere: it is read and written as UTC.
-      const isEverywhere = day && !zone;
-      const date = new Date(time && !zone ? `${value}Z` : (value as Date));
-      // What is no date stays as it is. Chrome makes March 3 of February 31.
-      if (Number.isNaN(+date) || (isText && !new Date(day!).toJSON()?.startsWith(day!))) {
-        return String(value);
-      }
-      return cached(cache, opts, `${locale}/${isEverywhere}`, () => {
+      const { isEverywhere } = date;
+      const { timeZone } = schema;
+      return cached(cache, opts, `${locale}/${isEverywhere || timeZone}`, () => {
         const { timeStyle } = opts;
         return new Intl.DateTimeFormat(locale, {
+          ...(timeZone && { timeZone }),
           ...opts,
           ...(isEverywhere && {
             timeZone: "UTC",
@@ -105,8 +101,8 @@ export const defaultFormatValue = <TRow>(
             timeZoneName: undefined,
             timeStyle: timeStyle && (timeStyle === "short" ? timeStyle : "medium"),
           }),
-        });
-      }).format(date);
+        }) as Formatter;
+      }).format(date.at);
     }
     case "boolean": {
       const is = value ? "true" : "false";

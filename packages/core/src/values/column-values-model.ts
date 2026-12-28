@@ -1,6 +1,6 @@
 import type { SortClause } from "../adapter/query";
 import { getColumnValue, isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
-import { readDecimal, rescaleMinor, MAX_DECIMAL_SCALE } from "./money";
+import { compareAmounts, isAmountType, valueReader, type ExactAmount } from "./read-value";
 
 /**
  * Column value model resolution (master plan §7.15, D-24, R-PRO-03). Each column role resolves to
@@ -18,8 +18,11 @@ import { readDecimal, rescaleMinor, MAX_DECIMAL_SCALE } from "./money";
  * `valueGetter` stays display-only: it never drives sort or filter (D-24).
  */
 
-/** A normalised in-memory sort key. `null` covers null, undefined, "" and NaN (D-23). */
-export type SortKey = string | number | bigint | boolean | null;
+/**
+ * A normalised in-memory sort key, for `compareSortKeys`. `null` covers null, undefined, "" and NaN (D-23);
+ * an object is an amount with more digits than a number holds.
+ */
+export type SortKey = string | number | bigint | boolean | ExactAmount | null;
 
 /** A column's resolved value roles (master plan §7.15, D-24). */
 export interface ResolvedColumnValues<TRow> {
@@ -45,27 +48,21 @@ const DEFAULT_SEARCHABLE_TYPES: ReadonlySet<string> = /* @__PURE__ */ new Set([
   "custom",
   "progress",
 ]);
-/** Column types whose string values sort as exact decimals (money, INV-10). */
-const DECIMAL_TYPES: ReadonlySet<string> = /* @__PURE__ */ new Set(["currency", "money"]);
-
-const toSortKey = (value: unknown, decimal: boolean): SortKey => {
-  if (value == null || value === "") return null;
-  if (typeof value === "number") return Number.isNaN(value) ? null : value;
-  if (typeof value === "bigint" || typeof value === "boolean") return value;
-  if (value instanceof Date) return toSortKey(value.getTime(), decimal);
-  if (typeof value === "string") {
-    if (decimal) {
-      const parts = readDecimal(value);
-      if (parts) return rescaleMinor(parts.minor, parts.scale, MAX_DECIMAL_SCALE);
-    }
-    return value;
-  }
-  return String(value);
+/** The sort key of a value of this column: an exact amount, a date by its moment, else the value. */
+export const sortKeyReader = (
+  column: Parameters<typeof valueReader>[0],
+): ((value: unknown) => SortKey) => {
+  const read = valueReader(column);
+  return (value) => {
+    if (value == null || value === "") return null;
+    const key = (typeof value === "bigint" ? value : read(value)) as SortKey;
+    return Number.isNaN(key) ? null : key;
+  };
 };
 
 /** Normalises a raw value into a sort key: null/undefined/""/NaN → null; Date → epoch ms (D-23). */
 export const normalizeSortKey = (value: unknown, options: { decimal?: boolean } = {}): SortKey =>
-  toSortKey(value, options.decimal ?? false);
+  sortKeyReader({ type: options.decimal ? "number" : "string" })(value);
 
 const fieldValue = <TRow>(column: ColumnDef<TRow>) =>
   isFieldBackedColumn(column) ? (row: TRow): unknown => row[column.field] : undefined;
@@ -91,12 +88,12 @@ const toCopy = (value: string | number | boolean | Date | null): string | number
 /** Resolves one column's value roles with the §7.15 defaults (master plan §7.15, D-24). */
 export function resolveColumnValues<TRow>(column: ColumnDef<TRow>): ResolvedColumnValues<TRow> {
   const field = fieldValue(column);
-  const decimal = DECIMAL_TYPES.has(column.type);
+  const keyOf = sortKeyReader(column);
   const declaredSort = column.sortValue;
   const sortValue = declaredSort
-    ? (row: TRow) => toSortKey(declaredSort(row), decimal)
+    ? (row: TRow) => keyOf(declaredSort(row))
     : field
-      ? (row: TRow) => toSortKey(field(row), decimal)
+      ? (row: TRow) => keyOf(field(row))
       : undefined;
   const filterValue = column.filterValue ?? field;
   const declaredSearch = column.searchText;
@@ -194,6 +191,7 @@ const typeRank = (key: Exclude<SortKey, null>): number => {
   switch (typeof key) {
     case "number":
     case "bigint":
+    case "object":
       return 0;
     case "string":
       return 1;
@@ -218,12 +216,12 @@ export function compareSortKeys(
     return left === null ? nullFirst : -nullFirst;
   }
   let comparison: number;
-  const leftRank = typeRank(left);
-  const rightRank = typeRank(right);
-  if (leftRank !== rightRank) {
-    comparison = leftRank - rightRank;
-  } else {
+  const type = typeof left;
+  if (type === typeof right && type !== "object") {
     comparison = left < right ? -1 : left > right ? 1 : 0;
+  } else {
+    // Amounts, in any form, or values of different kinds.
+    comparison = typeRank(left) - typeRank(right) || compareAmounts(left, right);
   }
   return direction === "asc" ? comparison : -comparison;
 }
