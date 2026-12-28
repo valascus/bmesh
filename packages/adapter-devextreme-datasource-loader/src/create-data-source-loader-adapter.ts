@@ -8,11 +8,13 @@ import {
   releaseSignal,
   resolveCapabilities,
   UnsupportedQueryError,
+  type CallbackAdapterConfig,
   type CallbackCapabilitiesInput,
 } from "@bmesh/adapter-kit";
 import {
   err,
   gridError,
+  Operator,
   type Adapter,
   type ColumnDef,
   type GetRowsResult,
@@ -22,14 +24,26 @@ import {
 import { DataSourceLoaderHttpError } from "./http-store";
 import type { DataSourceLoaderStore, LoadOptions } from "./load-options";
 import { mapResult } from "./map-result";
-import { defaultLoadOperators } from "./translate-filter";
+import { defaultLoadOperators, type LoadFilterDialect } from "./translate-filter";
 import { translateQuery } from "./translate-query";
 
-export interface DataSourceLoaderAdapterConfig<TRow> {
+/**
+ * With the optional members of `Adapter` that the source has beside its rows, such as `exportRows`,
+ * `subscribe`, `sourceId` or the selection methods: they are passed on as with `createCallbackAdapter`.
+ */
+export interface DataSourceLoaderAdapterConfig<TRow> extends Omit<
+  CallbackAdapterConfig<TRow>,
+  "columns" | "capabilities" | "getRows" | "local"
+> {
   store: DataSourceLoaderStore;
   columns: readonly ColumnDef<TRow>[];
   capabilities?: CallbackCapabilitiesInput;
   timeoutMs?: number;
+  /**
+   * How your server says a filter. Every operator that it takes stands in its `operators`, also one
+   * that `lowerNode` writes: the others are not offered. Default: `defaultLoadFilterDialect`.
+   */
+  filterDialect?: LoadFilterDialect;
   /**
    * What is added to the load options for a search, with `capabilities.search`. Without it the adapter
    * claims no search, and the grid sends one as a filter.
@@ -83,13 +97,17 @@ export const createDataSourceLoaderAdapter = <TRow>(
   config: DataSourceLoaderAdapterConfig<TRow>,
 ): Adapter<TRow> => {
   const { filtering, search, ...own } = config.capabilities ?? {};
+  const { filterDialect } = config;
+  const sayable = filterDialect
+    ? new Set([...Object.keys(filterDialect.operators), Operator.IsNull, Operator.IsNotNull])
+    : defaultLoadOperators;
   // No control for what load options cannot say, whatever the app declared (INV-23).
   const capabilities: CallbackCapabilitiesInput = {
     ...own,
     ...(filtering && {
       filtering: {
         ...filtering,
-        operators: (filtering.operators ?? []).filter((op) => defaultLoadOperators.has(op)),
+        operators: (filtering.operators ?? []).filter((op) => sayable.has(op)),
       },
     }),
     ...(search && config.encodeSearch ? { search } : {}),
@@ -101,13 +119,15 @@ export const createDataSourceLoaderAdapter = <TRow>(
   const declared = resolveCapabilities(capabilities);
 
   return createCallbackAdapter<TRow>({
+    // The kit takes the members of `Adapter` from this, and nothing else of it.
+    ...config,
     columns: config.columns,
     capabilities,
     getRows: async (query, ctx): Promise<GetRowsResult<TRow>> => {
       let loadOptions: LoadOptions;
       try {
         assertDeclaredParts(query, declared);
-        loadOptions = withOwnParts(translateQuery(query), query, config);
+        loadOptions = withOwnParts(translateQuery(query, filterDialect), query, config);
       } catch (cause) {
         return err(
           gridError(

@@ -1,5 +1,6 @@
 import {
   createGrid,
+  ok,
   Operator,
   querySurface,
   viewState,
@@ -583,5 +584,46 @@ describe("what ended a request", () => {
       ok: false,
       error: { kind: "aborted" },
     });
+  });
+});
+
+describe("createRestAdapter says what the contract has", () => {
+  const range = { kind: "offset", offset: 0, limit: 10 } as const;
+  const answer = {
+    rows: [{ id: "2", status: "open", amount: 2 }],
+    pinnedTop: [{ id: "1", status: "open", amount: 1 }],
+    pinnedBottom: [{ id: "3", status: "open", amount: 3 }],
+  };
+
+  it("maps the pinned rows of an answer", async () => {
+    const adapter = createRestAdapter<Row>({
+      url: "http://api/rest/rows",
+      columns,
+      capabilities: { pinnedRows: true },
+      fetch: async () => jsonResponse(answer),
+    });
+    const result = await adapter.getRows({ range });
+    expect(result.ok && result.value).toMatchObject({
+      pinnedTop: answer.pinnedTop,
+      pinnedBottom: answer.pinnedBottom,
+    });
+  });
+
+  it("takes the other members of the contract in its config", () => {
+    const plain = createRestAdapter<Row>({ url: "http://api/rest/rows", columns });
+    expect(plain.exportRows).toBeUndefined();
+    expect(plain.getRowIds).toBeUndefined();
+    const full = createRestAdapter<Row>({
+      url: "http://api/rest/rows",
+      columns,
+      sourceId: "orders",
+      exportRows: async () => ok({ kind: "job", status: "queued" }),
+      getRowIds: async () => ok([]),
+      subscribe: () => () => {},
+    });
+    expect(full.sourceId).toBe("orders");
+    expect(full.exportRows).toBeDefined();
+    expect(full.getRowIds).toBeDefined();
+    expect(full.subscribe).toBeDefined();
   });
 });

@@ -1,4 +1,4 @@
-import { type ColumnDef, Operator } from "@bmesh/core";
+import { type ColumnDef, ok, Operator } from "@bmesh/core";
 import { describe, expect, it, vi } from "vitest";
 import {
   createDataSourceLoaderAdapter,
@@ -401,5 +401,101 @@ describe("createDataSourceLoaderAdapter", () => {
     const result = await adapter.getRows({ range: { kind: "offset", offset: 0, limit: 10 } });
     expect(result).toMatchObject({ ok: false, error: { kind: "adapter" } });
     expect(!result.ok && result.error.retryable).not.toBe(true);
+  });
+});
+
+describe("createDataSourceLoaderAdapter says what the contract has", () => {
+  const row = (id: string): Row => ({ id, status: "open", amount: 1 });
+  const paging = (all: readonly Row[]) =>
+    stubStore((options) => ({
+      data: all.slice(options.skip, (options.skip ?? 0) + (options.take ?? all.length)),
+      totalCount: all.length,
+    }));
+
+  it("gives the cursors of a cursor page, so that the next one can be read", async () => {
+    const adapter = createDataSourceLoaderAdapter<Row>({
+      store: paging(["1", "2", "3"].map(row)),
+      columns,
+      capabilities: { pagination: "cursor" },
+    });
+    const read = async (cursor?: string) => {
+      const result = await adapter.getRows({
+        range: { kind: "cursor", direction: "next", limit: 2, ...(cursor && { cursor }) },
+      });
+      if (!result.ok || result.value.kind !== "flat") throw new Error("no page");
+      const { rows, nextCursor, prevCursor } = result.value;
+      return { ids: rows.map(({ id }) => id), nextCursor, prevCursor };
+    };
+    const first = await read();
+    expect(first).toMatchObject({ ids: ["1", "2"], prevCursor: undefined });
+    const second = await read(first.nextCursor);
+    expect(second).toMatchObject({ ids: ["3"], nextCursor: undefined });
+    expect(second.prevCursor).toBeDefined();
+  });
+
+  it("goes on after a full page when the server does not count, and stops at an empty one", async () => {
+    const store = stubStore((options) => ({
+      data: (options.skip ?? 0) === 0 ? [row("1"), row("2")] : [],
+    }));
+    const adapter = createDataSourceLoaderAdapter<Row>({
+      store,
+      columns,
+      capabilities: { pagination: "cursor" },
+    });
+    const first = await adapter.getRows({ range: { kind: "cursor", direction: "next", limit: 2 } });
+    const cursor = first.ok ? first.value.nextCursor : undefined;
+    expect(cursor).toBeDefined();
+    const second = await adapter.getRows({
+      range: { kind: "cursor", direction: "next", limit: 2, cursor: cursor! },
+    });
+    expect(second.ok && second.value.nextCursor).toBeUndefined();
+  });
+
+  it("maps the pinned rows of an answer", async () => {
+    const adapter = createDataSourceLoaderAdapter<Row>({
+      store: stubStore(() => ({
+        data: [row("2")],
+        pinnedTop: [row("1")],
+        pinnedBottom: [row("3")],
+      })),
+      columns,
+      capabilities: { pinnedRows: true },
+    });
+    const result = await adapter.getRows({ range: { kind: "offset", offset: 0, limit: 10 } });
+    expect(result.ok && result.value).toMatchObject({
+      pinnedTop: [row("1")],
+      pinnedBottom: [row("3")],
+    });
+  });
+
+  it("speaks the filter dialect of the server", async () => {
+    const store = paging([]);
+    const adapter = createDataSourceLoaderAdapter<Row>({
+      store,
+      columns,
+      capabilities: { filtering: { enabled: true, operators: [Operator.Eq, Operator.In] } },
+      filterDialect: { operators: { [Operator.Eq]: "==", [Operator.In]: "anyof" } },
+    });
+    expect(adapter.capabilities.filtering.operators).toEqual([Operator.Eq, Operator.In]);
+    await adapter.getRows({
+      range: { kind: "offset", offset: 0, limit: 10 },
+      filter: {
+        kind: "predicate",
+        predicate: { field: "status", op: Operator.In, value: ["open"] },
+      },
+    });
+    expect(store.calls[0]?.filter).toEqual(["status", "anyof", ["open"]]);
+  });
+
+  it("takes the other members of the contract in its config", () => {
+    const adapter = createDataSourceLoaderAdapter<Row>({
+      store: paging([]),
+      columns,
+      sourceId: "orders",
+      exportRows: async () => ok({ kind: "job", status: "queued" }),
+    });
+    expect(adapter.sourceId).toBe("orders");
+    expect(adapter.exportRows).toBeDefined();
+    expect(adapter.getRowIds).toBeUndefined();
   });
 });

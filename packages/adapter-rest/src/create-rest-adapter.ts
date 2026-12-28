@@ -9,6 +9,7 @@ import {
   releaseSignal,
   resolveCapabilities,
   UnsupportedQueryError,
+  type CallbackAdapterConfig,
   type CallbackCapabilitiesInput,
 } from "@bmesh/adapter-kit";
 import {
@@ -30,7 +31,14 @@ import {
   type RequestPlan,
 } from "./request-plan";
 
-export interface RestAdapterConfig<TRow> {
+/**
+ * With the optional members of `Adapter` that the source has beside its rows, such as `exportRows`,
+ * `subscribe`, `sourceId` or the selection methods: they are passed on as with `createCallbackAdapter`.
+ */
+export interface RestAdapterConfig<TRow> extends Omit<
+  CallbackAdapterConfig<TRow>,
+  "columns" | "capabilities" | "getRows" | "local"
+> {
   url: string;
   columns: readonly ColumnDef<TRow>[];
   capabilities?: CallbackCapabilitiesInput;
@@ -56,8 +64,12 @@ const toResponse = <TRow>(
     groupCount?: number;
     nextCursor?: string;
     prevCursor?: string;
+    pinnedTop?: readonly TRow[];
+    pinnedBottom?: readonly TRow[];
     aggregates?: NonNullable<RestResponseEnvelope<TRow>["aggregates"]>;
   } = {};
+  if (envelope.pinnedTop) base.pinnedTop = envelope.pinnedTop;
+  if (envelope.pinnedBottom) base.pinnedBottom = envelope.pinnedBottom;
   if (envelope.aggregates && query.aggregations?.length) base.aggregates = envelope.aggregates;
   if (typeof envelope.totalCount === "number") base.totalCount = envelope.totalCount;
   if (envelope.nextCursor) base.nextCursor = envelope.nextCursor;
@@ -103,6 +115,8 @@ export const createRestAdapter = <TRow>(config: RestAdapterConfig<TRow>): Adapte
   };
 
   return createCallbackAdapter<TRow>({
+    // The kit takes the members of `Adapter` from this, and nothing else of it.
+    ...config,
     columns: config.columns,
     capabilities,
     getRows: async (query, ctx) => {
