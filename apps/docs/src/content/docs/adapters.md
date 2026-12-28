@@ -281,9 +281,10 @@ A grouped grid loads every level in blocks: the groups in the window, then the c
 ones. An adapter answers those requests in one of two ways.
 
 - **`getRows` only.** The grid sends the group's path as extra `eq` filters and the remaining levels
-  as `groupBy` (empty for the rows of a group). Every adapter that supports filters works this way.
+  as `groupBy` (empty for the rows of a group). Every adapter that declares `eq` works this way.
 - **`getGroupChildren(req)`** (optional). It receives a `GroupChildrenRequest`: the grid's full
-  `query`, the group's `path`, a `range` among its direct children, `signal` and `reason`. Return a
+  `query`, the group's `path`, a `range` among its direct children, `signal` and `reason`. The range is of
+  the pagination that you declare: with cursor pages type it `GroupChildrenRequest<Row, CursorRange>`. Return a
   `grouped` response with `groupCount` above the last level, and a `flat` one with `totalCount` for
   rows. `InMemoryAdapter` implements it; the REST and DevExtreme adapters do
   not. A wrapper that only forwards `getRows` still works, through the filter form.
@@ -299,6 +300,38 @@ Return `rowCount` on every group (it sizes the scrollbar before the rows load) a
 you know it. A group with `rowCount: 0` is not shown but keeps its server position. Children sent
 inline as `GroupRow.children` are used without a request. `InMemoryAdapter` does that with
 `groupChildren: "inline"`; by default it pages.
+
+### A group means its rows
+
+The `path` of a group has a key for each level, and an `eq` with these keys has to find exactly the rows of the
+group: the grid opens a group with it, and a ticked group is sent as it. The keys of a server go back exactly as
+they came. `GroupRow.key` is what the user sees, and may be another text.
+
+`InMemoryAdapter` groups by the value that its filter compares: `filterValue` when the column has one, `1.0` and
+`1.00` of an amount as one group, and a date by the day and the hour that the cell shows. The label is the value of
+the first row in the group, and the groups stand in the order of their labels.
+
+Not every group can be said that way: the key is an object, `eq` is not an operator of the column or of the adapter
+(`capabilities.filtering`), or you declare `grouping: { enabled: true, pathIsFilter: false }`. Then nothing is sent:
+
+- the group cannot be ticked. `toggleGroupSelection` and `setSelection` return an error, a saved selection of it is
+  left out and `events.selectionNarrowed` says so, and `canSelectGroups(api, path)` tells before;
+- it opens only when you bring its rows yourself, inline or by `getGroupChildren`. Else `toggleGroup` returns an
+  error, and the row has `canExpand: false`.
+
+`groupContract` of `@bmesh/core/testing` checks this with your own rows, in a test file:
+
+```ts
+import { groupContract } from "@bmesh/core/testing";
+
+groupContract("orders by price", {
+  createAdapter: () => createOrdersAdapter(),
+  getRowId: (row) => row.id,
+  groupBy: ["price"],
+  // The ids in each group. Take values that look alike: 1.0 and 1.00, "A" and "a", null and "".
+  expected: [["1", "2"], ["3"]],
+});
+```
 
 ## Simulating server latency
 

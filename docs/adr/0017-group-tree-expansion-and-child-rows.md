@@ -41,3 +41,16 @@ The first grid kept its open groups as a list of ids, dropped from that list wha
 - The number of rows of a view with groups that were not loaded is a lower bound; scrolling to the end of an expand-all can grow it.
 - Opening a group draws the rows on screen in one commit. That costs at most 60 ms of work at 4x throttle and 1.15 times the reference build (council budgets r8, Z1); twice the time of plain DOM stays the target and is just missed (2.1). What is left is mostly React creating the cells.
 - Rows kept on top come through the seam of the child rows (DV-12-35). The tree has nothing of its own for them (DV-04-51).
+
+## Note, 2026-12-28: a group means its rows
+
+A group said 1 and opened with 2 rows, or was ticked and acted on others: the bucket, the path, the membership of a row and the filters each read a value in their own way.
+
+- **One key per field**, `groupKeyReader`: the value that a filter compares (`filterValue`), in one form for all values that are equal to it. An amount is a number, or decimal text with more digits than a number has. A date is the day and the hour that the cell shows, as text, also at midnight: a filter reads the day alone as every hour of it.
+- **The path has the key, `GroupRow.key` what the user sees**: the value of the first row. The id of a group in memory is made of its key, so it does not change with the order of the rows. Ids and rules that were saved before are still read; for a column with a `filterValue` a saved rule is read as the value that it compares, because that is what it acted on.
+- **The keys of a server** go back exactly as they came.
+- **Not every group can be said by equality.** `pathMisfit` is the one check, for each level of the path: the grid sends nothing then, refuses the tick, and opens the group only with children that the adapter brings itself. An adapter declares it with `grouping.pathIsFilter: false`.
+- **`getGroupChildren` is asked for cursor pages too**, in place of the filter and with as many requests. Its type stays the one of offsets by default, so that adapters with offsets need no change.
+- **A key may read other fields** (`normaliseGroupKey(field, value, row)`). The grid compares the keys of a row before and after a patch; `InMemoryAdapter` sends both versions of a row whose key changed and whose field did not.
+
+Rejected: to group a date by its day alone (moments of one day that a column shows with their hour would be one group); to count each transformed key as "may read every field" (each new value of any field would read the groups again); a filter other than `eq` for the path (servers know `eq`).
