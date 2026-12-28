@@ -125,6 +125,7 @@ export const BMeshContextMenu = <TRow,>({
                       closeMenu: close,
                       requestConfirm,
                       confirming: confirmingRef.current,
+                      api,
                     });
                   }}
                 >
