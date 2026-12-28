@@ -283,6 +283,7 @@ The same day: a flat list shifted by one row when a colleague inserted a row abo
 
 Found on 2026-12-28 while the plan of [`api-plan.md`](./api-plan.md) was built, open and small:
 
+- A key within one frame after the row with the focus was deleted is lost: the list holds the focus then, and the next row gets it a frame later. An arrow could go on from there at once; Space or Enter must not act on another row than the one the user saw.
 - Column groups: when two parts of a group join while the header of the second has the focus, the focus goes to the first cell of the body.
 - A confirm dialog in two shadow roots, one in the other, is hidden from screen readers: `markOthers` of Base UI 1.10 steps out of one root only, and marks the outer host. The docs name the way round.
 

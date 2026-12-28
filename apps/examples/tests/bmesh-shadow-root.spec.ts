@@ -108,9 +108,9 @@ for (const root of ["page", "open", "closed"] as const) {
       await page.keyboard.press("ArrowDown");
       await isAt(page, "r2.a");
       await page.evaluate(() => (window as unknown as ShadowWindow).shadowPage.remove("r2"));
-      await expect.poll(() => at(page)).toMatch(/^r\d+\.a$/);
+      await isAt(page, "r3.a"); // a frame later: a key before that is lost
       await page.keyboard.press("ArrowRight");
-      await expect.poll(() => at(page)).toMatch(/^r\d+\.b$/);
+      await isAt(page, "r3.b");
     });
 
     test("the focus that is outside stays there when rows change", async ({ page }) => {
