@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { formatMoney } from "./money";
 import { MatchCell, SignOffCell } from "./progress-cells";
 import { MoneyCell } from "./money-cell";
-import { VarianceList } from "./variance-list";
+import { formatVariance, VarianceList } from "./variance-list";
 
 afterEach(() => cleanup());
 
@@ -83,11 +83,22 @@ describe("MoneyCell and formatMoney", () => {
   });
 });
 
+describe("the minus of finance money", () => {
+  it("is U+2212, as in the money of core", () => {
+    expect(formatMoney(-5, "EUR")).toBe("\u2212€5.00");
+    expect(formatMoney(-5n, "JPY")).toBe("\u2212¥5");
+    expect(formatMoney("-5", null)).toBe("\u22125.00");
+    expect(formatMoney("-5", "ZZZ9")).toBe("\u22125.00 ZZZ9");
+    expect(formatMoney("-5", "EUR", { locale: "de" })).toBe("\u22125,00\u00a0€");
+    expect(formatVariance({ variance: "-1.5", currencyCode: "GBP" })).toBe("\u2212£1.50");
+  });
+});
+
 // Why this formatter stays beside the `formatMoney` of core.
 describe("formatMoney of finance and of core", () => {
   it.each([
     ["1234.5", "EUR", "€1,234.50", "1,234.50"],
-    ["-5", "EUR", "-€5.00", "\u22125.00"],
+    ["-5", "EUR", "\u2212€5.00", "\u22125.00"],
     ["1234", "JPY", "¥1,234", "1,234"],
   ])("%s %s: the cell shows the symbol and core does not", (amount, currency, shown, plain) => {
     expect(formatMoney(amount, currency)).toBe(shown);

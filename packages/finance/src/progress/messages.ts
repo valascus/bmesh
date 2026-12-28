@@ -7,8 +7,10 @@ import type { BMeshMessages, BMeshMessageValue, CldrVariantRecord } from "@bmesh
  * an app can merge `financeProgressMessages` into the grid's `messages` (and hand the same object,
  * plus the grid locale, to these components). Interpolation uses `{name}` placeholders.
  *
- * TODO(P2): once the core catalog may carry finance keys, move these into `@bmesh/core`'s
- * `defaultMessages` and `en.json` so the completeness fixture covers them.
+ * They stay here and not in `defaultMessages` of `@bmesh/core`: every grid that reads words carries that
+ * catalogue, and only a page with these cells should pay for these. The keys are the contract: an app's
+ * `messages` and translations name them, and `bindGridToI18next` takes this object as its `catalog`. The
+ * catalogue test of core checks that each key that the cells ask for is here.
  */
 export const financeProgressMessages = {
   // Match caption (Items-in-period cell).

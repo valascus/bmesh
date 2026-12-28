@@ -45,7 +45,7 @@ else downloadBlob(result.value.content, "payments.csv", "text/csv;charset=utf-8"
 - **Columns.** The visible ones in display order, pinned first, with their headers. `columns: "all"` adds the
   hidden ones, and a list of ids picks them. Checkbox, action and marker columns (`system`) are never there.
 - **Values.** `exportValue` of the column, else the label of a status (`enumLabels`), else the raw value, with
-  decimal strings as they are. `values: "formatted"` writes what the screen shows.
+  decimal strings as they are. `values: "formatted"` writes what the screen shows, with a hyphen for the minus of an amount.
 - **Dates.** What a `date` column has is a day: `yyyy-mm-dd`, the one that the grid shows (`dateFormat.timeZone`, else `timeZone` of the definition,
   else the clock of the user). When its `dateFormat` shows a time, it is a moment: ISO, in UTC. Files, copies
   and workbooks do the same.

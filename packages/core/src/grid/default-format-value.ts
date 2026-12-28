@@ -1,3 +1,4 @@
+import { withMoneyMinus } from "../values/money";
 import { readDate } from "../values/read-value";
 import type { NormalizedColumn, FormatContext } from "./column-overlay";
 
@@ -71,7 +72,7 @@ export const defaultFormatValue = <TRow>(
       const opts = overlay?.numberFormat ?? EMPTY_OPTIONS;
       // Only of a currency column: what else an app writes into its columns says nothing here.
       const currency = schema.type === "currency" && schema.currency;
-      return cached(
+      const text = cached(
         cache,
         opts,
         `${locale}|${currency}`,
@@ -82,6 +83,8 @@ export const defaultFormatValue = <TRow>(
           }) as Formatter,
         // Text goes to `Intl` with all its digits: a number has room for about 16.
       ).format(typeof value === "string" ? value : Number(value));
+      // A number is no money: its minus is that of the locale.
+      return schema.type === "currency" ? withMoneyMinus(text, value) : text;
     }
     case "date": {
       const opts = overlay?.dateFormat ?? EMPTY_OPTIONS;

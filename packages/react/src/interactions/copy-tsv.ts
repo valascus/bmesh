@@ -5,6 +5,7 @@ import {
   type GridSnapshot,
   type RangeSelection,
 } from "@bmesh/core";
+import { withSheetMinus } from "@bmesh/core/internal";
 import { columnTypeOf, visibleColumnsOf } from "../columns/column-facts";
 
 export type CopyTsvResult =
@@ -53,7 +54,7 @@ export const buildTsvForRange = <TRow>({
           .map((column) =>
             column.copyable
               ? cellText(
-                  api.getFormattedCellValue(rowId, column.id),
+                  withSheetMinus(api.getFormattedCellValue(rowId, column.id), columnTypeOf(column)),
                   columnTypeOf(column) as OutputType,
                 ).replace(/\t|\r?\n|\r/g, " ")
               : "",

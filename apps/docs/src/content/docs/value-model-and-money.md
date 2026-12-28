@@ -48,6 +48,9 @@ splitMoney("100.00", 3); // { ok: true, value: ["33.33", "33.33", "33.34"] }
 - `formatMoney(value, { currency, locale?, scale?, scales? })` (`FormatMoneyOptions`) rounds extra
   digits half away from zero, uses `MONEY_MINUS` for negatives and `EMPTY_MONEY` for empty values.
   `currencyScale(code, overrides?)` asks `Intl` (GBP 2, JPY 0, TND 3); what is no code gets 2.
+- One sign for negative money, U+2212: `formatMoney`, the default text of a `currency` column, totals and the cells
+  of `@bmesh/finance`. A `number` column keeps the sign of its locale. The clipboard and a file with
+  `values: "formatted"` get a hyphen, which a spreadsheet reads; real values are written as they are.
 - `sumByDimension(rows, options)` (`SumByDimensionOptions`) returns `DimensionSum` entries sorted
   by dimension, null last (`compareDimensions`). `by` may return an array for several dimensions;
   then each entry also carries `dimensions`. It throws a `RangeError` on a non-decimal value.

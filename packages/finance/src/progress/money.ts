@@ -1,3 +1,4 @@
+import { withMoneyMinus } from "@bmesh/core/internal";
 import type { FinanceI18nOptions } from "./messages";
 import { DEFAULT_FINANCE_LOCALE, resolveFinanceMessage } from "./messages";
 
@@ -7,7 +8,7 @@ import { DEFAULT_FINANCE_LOCALE, resolveFinanceMessage } from "./messages";
  * (INV-10); `Intl.NumberFormat` formats the decimal string exactly.
  *
  * The `formatMoney` of `@bmesh/core` does not replace this one: it writes the amount without the
- * currency symbol, with U+2212 for a negative amount, and takes decimal text only.
+ * currency symbol and takes decimal text only. A negative amount has U+2212 in both.
  */
 export type MoneyAmount = string | number | bigint | null | undefined;
 
@@ -58,7 +59,7 @@ export const formatMoney = (
   const locale = options.locale ?? DEFAULT_FINANCE_LOCALE;
   const format = numberFormat(locale, currency);
   // Intl.NumberFormat accepts decimal strings and formats them exactly (no Number round-trip).
-  const text = format.format(amount as number | bigint);
+  const text = withMoneyMinus(format.format(amount as number | bigint), amount);
   return currency != null && currency !== "" && !isCurrencyFormat(format)
     ? `${text} ${currency}`
     : text;

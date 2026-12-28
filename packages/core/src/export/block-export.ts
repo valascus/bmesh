@@ -39,6 +39,7 @@ import {
 import type { ExportDataResult } from "../adapter/export-request";
 import { createBreath, type Breath } from "./breath";
 import { EMPTY, quoteField } from "./build-csv";
+import { withSheetMinus } from "../values/money";
 import { cellText } from "./cell-text";
 import { addExporter } from "./export-formats";
 import { sanitizeFormula } from "./sanitize-formula";
@@ -271,9 +272,12 @@ const exportBlocks = async <TRow>(
   const now = () => host.ctx.scheduler.now();
   const isFormatted = opts.values === "formatted";
   const formatted = (row: TRow): string[] =>
-    columns.map(({ of }) =>
-      defaultFormatValue(readColumnValue(of, row), row, of, { locale, messages, now }),
-    );
+    columns.map(({ of }, i) => {
+      const value = readColumnValue(of, row);
+      const text = defaultFormatValue(value, row, of, { locale, messages, now });
+      // What is shown of a number is an amount, also in a `custom` column.
+      return withSheetMinus(text, types[i] === "custom" && isNumber(value) ? "number" : types[i]!);
+    });
   const header = columns.map((column) => column.header);
   const values = columns.map(outputValue);
   const types = columns.map(outputTypeOf);

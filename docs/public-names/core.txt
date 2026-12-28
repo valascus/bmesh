@@ -459,7 +459,7 @@ validateFilter: value
 viewState: value
 viewToStore: value
 
-# @bmesh/core/internal (81)
+# @bmesh/core/internal (83)
 Anchor: type
 Block: type
 BlockCache: type
@@ -541,6 +541,8 @@ resolveInteractionOptions: value
 resolverOf: value
 sameLayout: value
 shellMessages: value
+withMoneyMinus: value
+withSheetMinus: value
 
 # @bmesh/core/testing (39)
 ALL_COLUMN_IDS: value
