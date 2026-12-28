@@ -49,6 +49,8 @@ const DRAFTS = ".bmesh-drafts";
 /** The menu of the row actions, which is there only while it is open. */
 export const ROW_MENU = ".bmesh-actions-kebab-menu";
 const HEADER_CELL = '[role="columnheader"][data-bmesh-column-id]';
+/** In place of a column id, on the header of a group of columns (`columnGroups()`). */
+const GROUP_RUN = "data-bmesh-group-run";
 const CONTROL_CELL = "[data-bmesh-state]:not([data-bmesh-state='loading']) [data-bmesh-state-cell]";
 
 export interface FocusControllerDeps {
@@ -115,9 +117,9 @@ export const targetOfElement = (
     if (key && key !== "loading")
       return { target: { kind: "control-row", rowKey: key }, cell: control };
   }
-  const header = element.closest<HTMLElement>(HEADER_CELL);
+  const header = element.closest<HTMLElement>(`${HEADER_CELL},[${GROUP_RUN}]`);
   if (header !== null) {
-    const columnId = header.getAttribute("data-bmesh-column-id") ?? "";
+    const columnId = header.getAttribute("data-bmesh-column-id") ?? header.getAttribute(GROUP_RUN)!;
     return { target: { kind: "header", columnId }, cell: header };
   }
   const own = element.closest<HTMLElement>("[data-bmesh-column-id]");
@@ -154,10 +156,12 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
     const grid = gridElement;
     if (grid === null) return null;
     switch (target.kind) {
-      case "header":
+      case "header": {
+        const id = `="${cssEscape(target.columnId)}"]`;
         return grid.querySelector<HTMLElement>(
-          `[role="columnheader"][data-bmesh-column-id="${cssEscape(target.columnId)}"]`,
+          `[role="columnheader"][data-bmesh-column-id${id},[${GROUP_RUN}${id}`,
         );
+      }
       case "control-row":
         return grid.querySelector<HTMLElement>(
           `[data-bmesh-state="${cssEscape(target.rowKey)}"] [data-bmesh-state-cell]`,

@@ -25,6 +25,7 @@ import {
   onTestFinished,
 } from "vitest";
 import { Sel, createGrid, scopedSelection, interactionOf, type GridApi } from "@bmesh/core";
+import { columnGroups } from "../columns/column-groups";
 import { BMesh } from "../components/bmesh";
 import { columnBudgetFor, mainPrefixOf, visibleColumnRange } from "../components/horizontal-window";
 import { useGridApi } from "../hooks/use-grid-api";
@@ -837,6 +838,42 @@ describe("P2 render layer gates (INV-9)", () => {
     expect(crossing.renders.VirtualRow ?? 0).toBeGreaterThan(0);
     const budget = visibleColumnCount(ctx.api(), 1_500) + 2 * PREFETCH_COLUMNS;
     expect(firstRow.querySelectorAll("[role='gridcell']").length).toBeLessThanOrEqual(budget);
+  });
+
+  it("column groups: no commit in a vertical scroll, and none of theirs in a sideways one (ADR-0029)", async () => {
+    /** The commits of the same scrolls, inside of the column window and across it. */
+    const scrolls = async (name: string, options: Parameters<typeof mount>[1]) => {
+      const ctx = await mount(false, options);
+      await act(async () => ctx.api().setViewport({ containerHeight: 4_000 }));
+      await settle();
+      const tallies: RenderTally[] = [];
+      const down = ROW_HEIGHT * 20 + 8;
+      const steps = [[down, 0], [down + 8, 0], ...[40, 900, 1_500].map((x) => [down + 8, x])];
+      for (const [top, left] of steps) {
+        const step = `${name}: scroll to ${top}, ${left}`;
+        tallies.push(await measure(step, ctx.adapter, () => scrollTo(top!, left)));
+      }
+      const labels = document.querySelectorAll(".bmesh-header-group").length;
+      cleanup();
+      await settle();
+      return { commits: tallies.map(({ commits }) => commits), tallies, labels };
+    };
+    const ids = createSyntheticAdapter({ rowCount: 1 }).columns.map(({ id }) => id);
+    const groups = Array.from({ length: Math.ceil(ids.length / 3) }, (_, i) => ({
+      id: `g${i}`,
+      columns: ids.slice(i * 3, i * 3 + 3),
+    }));
+    const without = await scrolls("no groups", {});
+    const withGroups = await scrolls("column groups", { columnGroups: columnGroups(groups) });
+    expect(without.labels).toBe(0);
+    expect(withGroups.labels).toBe(groups.length);
+    expect(withGroups.commits).toEqual(without.commits);
+    expect(withGroups.commits[1]).toBe(0); // the same rows
+    expect(Math.max(...withGroups.commits)).toBeGreaterThan(0); // the test is not vacuous
+    for (const { renders } of withGroups.tallies) {
+      expect(renders.GroupRowImpl ?? 0).toBe(0);
+      expect(renders.RunCell ?? 0).toBe(0);
+    }
   });
 
   it("T-RN-12 visible-first: a cold commit mounts visible columns; an h-scroll fills them first", async () => {

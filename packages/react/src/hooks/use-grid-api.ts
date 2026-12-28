@@ -36,8 +36,8 @@ import { internalOf } from "../internal-api";
  *   (a changed function after start is ignored with a dev warning).
  * - **Controlled by value**: `adapter` (by identity: a change is an in-place `setAdapter`, one
  *   fetch) and `enabled` (maps to `start()`/`stop()`).
- * - **Followed, without a read**: `locale`, `messages`, `pinnedTop`, `pinnedBottom` and the row formats,
- *   compared by content with what the prop said last. `api.setLocale` and `api.setMessages` keep
+ * - **Followed, without a read**: `locale`, `messages`, `columnGroups`, `pinnedTop`, `pinnedBottom` and the
+ *   row formats, compared by content with what the prop said last. `api.setLocale` and `api.setMessages` keep
  *   their say until the prop changes.
  *
  * The §7.6 additions live in the internal options channel (`grid-options.ts`) until core grows
@@ -74,10 +74,11 @@ interface GridSource<TRow> {
   readonly columns: readonly ReactColumnOverlay<TRow>[] | undefined;
 }
 
-/** The words, pinned rows and row formats: what follows its prop without a read. */
+/** The words, column groups, pinned rows and row formats: what follows its prop without a read. */
 const SHOWN_OPTIONS = [
   "locale",
   "messages",
+  "columnGroups",
   "pinnedTop",
   "pinnedBottom",
   "rowClassName",
@@ -292,7 +293,8 @@ const syncShown = <TRow>(holder: GridHolder<TRow>, options: UseGridApiOptions<TR
   const entry = bookkeepingOf(holder);
   const last = entry.props as unknown as UseGridApiOptions<TRow>;
   const isSame = (name: (typeof SHOWN_OPTIONS)[number], isLoose?: boolean): boolean =>
-    sameContent(last[name], options[name], 3, isLoose);
+    // Column ids stand one level deeper: in a group, in the list, in the option.
+    sameContent(last[name], options[name], name === "columnGroups" ? 4 : 3, isLoose);
   if (SHOWN_OPTIONS.every((name) => isSame(name))) return;
   entry.props = options as unknown as UseGridApiOptions<never>;
   if (!isSame("locale")) api.setLocale(options.locale ?? "en-US");

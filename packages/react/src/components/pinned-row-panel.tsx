@@ -26,6 +26,8 @@ export interface PinnedRowView<TRow> {
   readonly totalCount?: number | undefined;
   readonly pinnedTop: readonly TRow[];
   readonly drafts?: { readonly count: number } | undefined;
+  /** Default 1: the row of the column headers. */
+  readonly headerRows?: number | undefined;
 }
 
 export interface PinnedRowPanelProps<TRow> {
@@ -98,7 +100,7 @@ export const PinnedRowPanel = <TRow,>({
     >
       {pinnedRows.map((row, index) => {
         const rowId = getRowId(row);
-        const first = index + 2 + (snapshot.drafts?.count ?? 0);
+        const first = index + 1 + (snapshot.headerRows ?? 1) + (snapshot.drafts?.count ?? 0);
         const ariaRowIndex =
           position === "top"
             ? first

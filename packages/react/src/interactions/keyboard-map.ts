@@ -18,6 +18,7 @@ export interface KeyChord {
 }
 
 export type FocusTarget =
+  /** The header of a column, or of a group of columns above it: then the id is that of its run. */
   | { readonly kind: "header"; readonly columnId: string }
   | { readonly kind: "cell"; readonly rowId: string; readonly columnId: string }
   | { readonly kind: "control-row"; readonly rowKey: string };

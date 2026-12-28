@@ -32,11 +32,13 @@
   justify-items: start;
 }
 
-.bmesh-header-inner > .bmesh-header-cell {
+.bmesh-header-inner > .bmesh-header-cell,
+.bmesh-header-group {
   grid-area: 1 / 1;
 }
 
 .bmesh-header-cell,
+.bmesh-header-group,
 .bmesh-cell {
   box-sizing: border-box;
   flex: 0 0 auto;
@@ -271,6 +273,30 @@
   .bmesh-header-inner[data-bmesh-scrolled]:dir(rtl),
   [data-bmesh-scrolled] .bmesh-row-strip:dir(rtl) {
     animation-name: bmesh-scroll-x-rtl !important;
+  }
+
+  /* From where its group starts to leave the view, up to its end (section b). */
+  .bmesh-header-inner[data-bmesh-scrolled] .bmesh-header-group-label {
+    animation: bmesh-group-label linear both !important;
+    animation-timeline: --bmesh-body-x !important;
+    animation-range: var(--bmesh-group-start)
+      calc(var(--bmesh-group-start) + var(--bmesh-group-width)) !important;
+  }
+
+  .bmesh-header-inner[data-bmesh-scrolled] .bmesh-header-group-label:dir(rtl) {
+    animation-name: bmesh-group-label-rtl !important;
+  }
+}
+
+@keyframes bmesh-group-label {
+  to {
+    transform: translateX(var(--bmesh-group-width));
+  }
+}
+
+@keyframes bmesh-group-label-rtl {
+  to {
+    transform: translateX(calc(-1 * var(--bmesh-group-width)));
   }
 }
 
@@ -550,6 +576,73 @@
 
 .bmesh-header-cell {
   position: relative;
+}
+
+/* Groups of columns (columns/column-groups.tsx): the header is a box of two rows, that of the groups and
+   that of the columns. */
+.bmesh-header[data-bmesh-column-groups] {
+  display: block;
+  block-size: auto;
+}
+
+.bmesh-header-groups,
+.bmesh-header-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  inline-size: 100%;
+  block-size: var(--bmesh-header-height, auto);
+  background-color: inherit;
+}
+
+.bmesh-header-groups {
+  block-size: var(--bmesh-header-group-height, var(--bmesh-header-height, auto));
+}
+
+/* Of a pinned zone: its cells stand one after the other. */
+.bmesh-header-groups-strip {
+  display: flex;
+}
+
+.bmesh-header-groups-strip > * {
+  flex: 0 0 auto;
+}
+
+.bmesh-header-group {
+  position: relative;
+}
+
+/* As wide as its words, so that it can go along with a sideways scroll: the header does not scroll, a
+   transform moves it, so `sticky` would do nothing. It stops at the end of its group, which cuts it off. */
+.bmesh-header-group-label {
+  display: block;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bmesh-header-inner .bmesh-header-group-label {
+  transform: translateX(
+    clamp(
+      0px,
+      calc(-1 * var(--bmesh-scroll-x, 0px) - var(--bmesh-group-start)),
+      var(--bmesh-group-width)
+    )
+  );
+}
+
+.bmesh-header-inner .bmesh-header-group-label:dir(rtl) {
+  transform: translateX(
+    calc(
+      -1 *
+        clamp(
+          0px,
+          calc(var(--bmesh-scroll-x, 0px) - var(--bmesh-group-start)),
+          var(--bmesh-group-width)
+        )
+    )
+  );
 }
 
 .bmesh-header-cell-label {

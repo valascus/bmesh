@@ -28,6 +28,7 @@ import { formatApiMessage } from "../i18n/format-api-message";
 import { readMessage } from "../i18n/read-message";
 import { usePortalContainer } from "../hooks/use-grid-options";
 import { shallowEqual, useSnapshotSelector as useGridSelector } from "../hooks/use-grid-selector";
+import type { ShellColumnGroups } from "../types/column-groups";
 import type {
   BMeshSlots,
   ColumnFilterSlotContext,
@@ -56,9 +57,10 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
   const portalContainer = usePortalContainer(api);
   // Re-render on layout, filters, messages and query-key (sort/group) changes only — never on
   // scroll offsets or selection (INV-9).
-  useGridSelector(
+  const { columnGroups } = useGridSelector(
     api,
     (current) => ({
+      columnGroups: current.columnGroups as ShellColumnGroups | undefined,
       columnLayout: current.columnLayout,
       columnFilters: current.columnFilters,
       messages: current.messages,
@@ -303,7 +305,7 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     );
   };
 
-  return (
+  const row = (
     <div
       ref={headerRootRef}
       role="row"
@@ -347,4 +349,6 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
       </PinnedColumnPane>
     </div>
   );
+  // With groups the header is a box of two rows, and this is the second.
+  return columnGroups?.withGroups(row, snapshot) ?? row;
 };

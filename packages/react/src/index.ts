@@ -120,6 +120,8 @@ export { useColumnFilter } from "./filtering/use-column-filter";
 export { useGridApi } from "./hooks/use-grid-api";
 export { useLocalRows } from "./hooks/use-local-rows";
 export type { UseLocalRowsOptions } from "./hooks/use-local-rows";
+export { columnGroups } from "./columns/column-groups";
+export type { GroupLabelProps, ReactColumnGroup } from "./columns/column-groups";
 export { defineColumns } from "./columns/define-columns";
 export type { ColumnInput, DataColumn } from "./columns/define-columns";
 export { useVersionPinning } from "./hooks/use-version-pinning";
