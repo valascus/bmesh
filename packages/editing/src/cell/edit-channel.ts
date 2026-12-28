@@ -200,7 +200,7 @@ export const createEditChannel = <TRow>(): EditChannel<TRow> => {
         },
         has: (_, key) => key === "subscribe" || Reflect.has(adapter, key),
       });
-      wrapped.set(adapter, proxy);
+      wrapped.set(adapter, proxy).set(proxy, proxy);
       return proxy;
     },
     isConnected: () => current !== undefined,

@@ -25,13 +25,9 @@ import {
   type Query,
 } from "@bmesh/core";
 import { createManualScheduler, type ManualScheduler } from "@bmesh/core/testing";
-import {
-  createEditSession,
-  type CellCommitRequest,
-  type CreateEditSessionOptions,
-  type EditSession,
-} from "./cell-session";
-import { createEditChannel, type EditChannel } from "./edit-channel";
+import type { CellCommitRequest, CreateEditSessionOptions, EditSession } from "./cell-session";
+import type { EditChannel } from "./edit-channel";
+import { openEntry } from "./entry.harness";
 
 export interface Item {
   readonly id: string;
@@ -124,7 +120,7 @@ export interface CellHarness {
   /** The groups as the server has them now. */
   groupsNow(): Promise<GetRowsResult<Item>>;
   emit: (patches: readonly LivePatch<Item>[]) => void;
-  /** Another adapter of the same server, connected to the channel. */
+  /** Another adapter of the same server, as the app gives it to `api.setAdapter`. */
   nextAdapter(): Adapter<Item>;
   /** Runs frames and promises until nothing is left to do. */
   settle(): Promise<void>;
@@ -179,7 +175,6 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     ...rest
   } = options;
   const scheduler = createManualScheduler();
-  const channel = createEditChannel<Item>();
   const server = { rows: makeItems(rows), stream: live };
   const observers = new Set<PatchObserver<Item>>();
   const saves: PendingSave[] = [];
@@ -297,16 +292,18 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     matches: (request) => memory().matches(request),
   });
   const adapter = frozen ? Object.freeze(makeAdapter()) : makeAdapter();
-  const api = createGrid<Item>({
-    adapter: channel.connect(adapter),
-    getRowId: ({ id }) => id,
-    scheduler,
-    locale: "en-GB",
-    selection: scopedSelection(),
-    ...(deferred ? { live: deferredLive() } : {}),
-    ...(view ? { viewState: viewState() } : {}),
-    ...grid,
-  });
+  const { api, channel, ...entry } = openEntry<Item>(adapter, (own) =>
+    createGrid<Item>({
+      adapter: own,
+      getRowId: ({ id }) => id,
+      scheduler,
+      locale: "en-GB",
+      selection: scopedSelection(),
+      ...(deferred ? { live: deferredLive() } : {}),
+      ...(view ? { viewState: viewState() } : {}),
+      ...grid,
+    }),
+  );
   const emit = (patches: readonly LivePatch<Item>[]): void => {
     if (harness.delayed !== null) harness.delayed.push(patches);
     else send(patches);
@@ -314,11 +311,8 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
   const send = (patches: readonly LivePatch<Item>[]): void => {
     for (const observer of observers) observer.onPatches?.(patches);
   };
-  const session = createEditSession<Item>({
+  const session = entry.session({
     ...rest,
-    api,
-    channel,
-    mode: "cell",
     onCellEdit: (request) =>
       new Promise((resolve, reject) => {
         const pending: PendingSave = {
@@ -390,7 +384,7 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     listNow: () => select(harness.asked ?? { range: { kind: "offset", offset: 0, limit: 1 } }),
     deliver: () => send(harness.delayed?.shift() ?? []),
     groupsNow: () => memory().getRows(lastGroups!),
-    nextAdapter: () => channel.connect(makeAdapter()),
+    nextAdapter: () => entry.connect(makeAdapter()),
     settle,
     edit(rowId: string, columnId: string, draft: unknown) {
       // As a user does it: `beginEdit` is for the app, and does not commit the editor that is open.
