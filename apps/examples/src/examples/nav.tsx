@@ -25,6 +25,23 @@ const groupExamples = (examples: readonly ExampleDefinition[]): readonly NavGrou
   return groups;
 };
 
+const isSample = (id: string): boolean => id.startsWith("sample-");
+
+/**
+ * One link for the samples of the docs; a page that shows one lists them all. The bar keeps its height so:
+ * the specs put a grid into small windows below it.
+ */
+const withOneSample = (
+  examples: readonly ExampleDefinition[],
+  activeId: string,
+): readonly ExampleDefinition[] => {
+  if (isSample(activeId)) return examples;
+  const first = examples.find(({ id }) => isSample(id));
+  return examples.flatMap((example) =>
+    example === first ? { ...example, title: "Samples" } : isSample(example.id) ? [] : example,
+  );
+};
+
 /**
  * Accessible top-bar navigation listing every manifest example as a real `<a href="?example=…">`
  * link, grouped batteries vs headless and highlighting the active entry. It is a `<nav>` landmark
@@ -33,7 +50,7 @@ const groupExamples = (examples: readonly ExampleDefinition[]): readonly NavGrou
  * bar (not a sidebar) keeps `<main>` full-width so the themes element screenshots stay identical.
  */
 export const ExamplesNav = ({ examples, activeId }: ExamplesNavProps) => {
-  const groups = groupExamples(examples);
+  const groups = groupExamples(withOneSample(examples, activeId));
   return (
     <nav className="examples-nav" aria-label="Examples">
       {/* Distinct from the ExampleShell <h1> "bmesh examples" so the smoke spec's
