@@ -262,6 +262,16 @@ describe("an option written inline does not make a circle", () => {
     }
   });
 
+  it("columns that are instances of a class, made anew with the same members, change nothing", async () => {
+    class Look {
+      readonly id = "amount";
+      readonly width = 200;
+    }
+    const grid = await mount({ columns: [new Look()] });
+    for (let i = 0; i < 3; i += 1) await grid.set({ columns: [new Look()] });
+    expect(grid.publications()).toBe(0);
+  });
+
   it("pinned rows whose instances alone are others are shown, without a publication", async () => {
     class Money {
       constructor(readonly units: number) {}

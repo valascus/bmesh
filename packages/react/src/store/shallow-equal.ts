@@ -1,17 +1,3 @@
-/** Shallow equality for plain objects and arrays (one level, `Object.is` per key/item). */
-export const shallowEqual = <T>(a: T, b: T): boolean => {
-  if (Object.is(a, b)) return true;
-  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
-  if (Array.isArray(a)) {
-    return Array.isArray(b) && a.length === b.length && a.every((item, i) => Object.is(item, b[i]));
-  }
-  const keys = Object.keys(a) as (keyof T)[];
-  return (
-    keys.length === Object.keys(b).length &&
-    keys.every((key) => Object.hasOwn(b, key) && Object.is(a[key], b[key]))
-  );
-};
-
 /**
  * Whether two options say the same: plain objects and arrays by content, a few levels deep, dates by their
  * moment, everything else (functions, class instances) by identity. An option written inline is then not a
@@ -36,3 +22,6 @@ export const sameContent = (a: unknown, b: unknown, depth = 3, isLoose = false):
     keys.every((key) => Object.hasOwn(b, key) && sameContent(a[key], b[key], depth - 1, isLoose))
   );
 };
+
+/** Shallow equality for plain objects and arrays (one level, `Object.is` per key/item). */
+export const shallowEqual = <T>(a: T, b: T): boolean => sameContent(a, b, 1);

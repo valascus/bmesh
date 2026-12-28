@@ -447,6 +447,7 @@ const mountLifecycle = <TRow>(holder: GridHolder<TRow>, enabled: boolean): (() =
   };
 };
 
+/** By the own members of each overlay, also of one that is an instance of a class: hence the spread. */
 const overlaysEqual = <TRow>(
   a: readonly ReactColumnOverlay<TRow>[] | undefined,
   b: readonly ReactColumnOverlay<TRow>[] | undefined,
@@ -455,7 +456,7 @@ const overlaysEqual = <TRow>(
   (!!a &&
     !!b &&
     a.length === b.length &&
-    a.every((overlay, index) => shallowEqual(overlay, b[index]!)));
+    a.every((overlay, index) => shallowEqual({ ...overlay }, { ...b[index]! })));
 
 /** In development: what a change of an option that is read once, or of `getRowId`, gets to hear. */
 const warnOfIgnored = <TRow>(holder: GridHolder<TRow>, options: UseGridApiOptions<TRow>): void => {
