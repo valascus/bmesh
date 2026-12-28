@@ -116,6 +116,10 @@ const OPT_IN = {
   "cell-copy": { react: "cellCopy", option: "copier: cellCopy()" },
   "open-row": { core: "trackOpenRow", option: "openRow: trackOpenRow()" },
   "keep-on-top": { core: "keepOnTop", option: "keepOnTop: keepOnTop()" },
+  "column-groups": {
+    react: "columnGroups",
+    option: 'columnGroups: columnGroups([{ id: "all", columns: ["id"] }])',
+  },
 } as const satisfies Readonly<Record<string, PagePart>>;
 
 const importsOf = (parts: readonly PagePart[]): string =>

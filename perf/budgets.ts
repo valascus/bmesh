@@ -520,6 +520,7 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
       "cell-copy": 13_074,
       "open-row": 3_889,
       "keep-on-top": 4_033,
+      "column-groups": plus3(5_323), // recorded at its landing, 2026-12-28
     },
     reported: ["everythingGzipBytes"],
     regressionKey: null,
