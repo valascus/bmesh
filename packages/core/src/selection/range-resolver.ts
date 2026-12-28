@@ -261,6 +261,7 @@ const readGaps = async <TRow>(
   const childOf = groupTree.child();
   /** A group, or a row: then `pathKey` is its id. */
   type Item = Partial<ReturnType<typeof childOf>> & { readonly pathKey: PathKey };
+  const wasLoaded = slotOf(anchorId) !== undefined;
   let requests: number;
   let usable: boolean;
 
@@ -351,8 +352,9 @@ const readGaps = async <TRow>(
       usable = false;
       return [];
     }
-    // One more at an end that no loaded row marks: the list may have grown.
-    const more = cut && after === undefined ? 0 : 1;
+    // One more at an end that no loaded row marks: the list may have grown. On the way up that is the end
+    // of the list, also when the limit cuts the range.
+    const more = cut && !up && after === undefined ? 0 : 1;
     const got = await page(gap, from - head, head + count + more);
     if (cut && !up && !groups) {
       // No loaded row marks where it stops: a row that came would push another one out unseen.
@@ -437,8 +439,8 @@ const readGaps = async <TRow>(
     }
     if (again) break;
   }
-  // An anchor that is not loaded may be somewhere else by now.
-  return slotOf(anchorId) ? failed(rowsChanged()) : STALE;
+  // An anchor that was not loaded may have been somewhere else all along.
+  return wasLoaded || slotOf(anchorId) ? failed(rowsChanged()) : STALE;
 };
 
 /** The rows between the ends: at once when they are loaded. */
