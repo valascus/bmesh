@@ -355,6 +355,8 @@ export const createFetchScheduler = <TRow>(
   let cancelSecond: (() => void) | undefined;
   // The total the last plan went by (undefined: it knew none), to notice that an answer moved it.
   let plannedTotal: number | undefined;
+  /** The same with the detail and child rows of the loaded rows. */
+  let plannedRows = 0;
   // Fling (D-7): velocity in rows/s from scroll deltas between plans; one settle timer per grid.
   let velocity = 0;
   let lastScrollAt: number | undefined;
@@ -735,11 +737,15 @@ export const createFetchScheduler = <TRow>(
     const total = knownTotal(viewKey);
     // The total moved: the window may cover rows it did not before. Plans fetch missing blocks only.
     const moved = plannedTotal !== undefined && plannedTotal !== total;
+    // Rows that landed above the window can have others under them, and those they took the place of too:
+    // with nothing on screen that keeps its place, the window is over other rows than the plan was for.
+    const shifted =
+      plannedTotal !== undefined && plannedRows !== projection.scrollExtent(store.getSnapshot());
     if (isRestart(reason) && (moved || grows())) noteReason(reason);
     // A view that grows may need the next page, or a cursor walk its next step. That goes out before
     // a refresh that waits for this one.
     if (grows()) planAndFetch();
-    else if (moved) schedulePlan();
+    else if (moved || shifted) schedulePlan();
     runQueuedRestart();
   };
 
@@ -1039,6 +1045,7 @@ export const createFetchScheduler = <TRow>(
     const blockCount = total && Math.ceil(knownEnd(view)! / bs);
     // Before a new random-access view has a count: enough rows for the first visible request.
     const totalRows = projection.scrollExtent(snap, { provisional: true });
+    plannedRows = totalRows;
     // Without a count there is nowhere to jump to yet: a view that grows starts at its top.
     const fresh = grows() && view.reached === 0;
     const at = fresh ? { ...snap.viewport, scrollTop: 0 } : snap.viewport;

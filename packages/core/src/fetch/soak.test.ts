@@ -372,6 +372,10 @@ describe("Soak", () => {
     // A row was in both parts of a page that the server had cut short.
     ["flat cursor, capped page, no count", 30000049],
     ["flat cursor, capped page, few rows", 70000020],
+    // Rows with open lines landed above the window, and pushed rows into it that nobody asked for.
+    ["flat offset, child rows, shared scheduler", 730000030],
+    // The count of a group had a row that none of its cursor pages has: its place loaded for ever.
+    ["deferred: grouped cursor", 730000120],
   ];
   for (const [name, seed] of env.SOAK_SEEDS === undefined ? foundLast : []) {
     it(`${name}: seed ${seed} stays fixed`, async () => {

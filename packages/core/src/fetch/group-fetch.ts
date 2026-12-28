@@ -182,7 +182,10 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
   ): number => {
     let extent = extents.get(scope);
     if (!extent) extents.set(scope, (extent = createExtent()));
-    const exact = reported !== undefined && ctx.capabilities().totalCount === "exact";
+    // Cursor pages end where the last one says, as in a flat view: a row that came before them unheard is
+    // in the count, and no page has it. Its place would load for ever.
+    const exact =
+      reported !== undefined && ctx.capabilities().totalCount === "exact" && !isCursor();
     notePage(extent, { ...page, count: reported ?? fromParent(scope), exact });
     // A guess is a slot short of what has to be looked at next.
     if (extent.guess !== undefined) return Math.min(extent.guess + 1, extent.empty ?? Infinity);
