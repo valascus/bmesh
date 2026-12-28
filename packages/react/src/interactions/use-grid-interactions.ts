@@ -183,7 +183,10 @@ const asElement = (target: EventTarget | null): Element | null =>
   target !== null && typeof (target as Element).closest === "function" ? (target as Element) : null;
 
 /** Where a menu opens: at the pointer, with the size of the element under it. */
-const pointerAnchor = (event: { clientX: number; clientY: number }, element: Element | null) => {
+export const pointerAnchor = (
+  event: { clientX: number; clientY: number },
+  element: Element | null,
+) => {
   const { width = 0, height = 0 } = element?.getBoundingClientRect() ?? {};
   return { x: event.clientX, y: event.clientY, width, height };
 };
