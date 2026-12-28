@@ -74,6 +74,8 @@ export const makeItems = (count: number): Item[] =>
 export const flush = (): Promise<void> => new Promise((resolve) => void setImmediate(resolve));
 
 export interface PendingSave {
+  /** The grid that it was sent for, see `renew`. */
+  readonly grid: number;
   readonly request: CellCommitRequest<Item>;
   /** The server writes the value; returns the row to answer with. */
   handle(): Item;
@@ -122,6 +124,10 @@ export interface CellHarness {
   emit: (patches: readonly LivePatch<Item>[]) => void;
   /** Another adapter of the same server, as the app gives it to `api.setAdapter`. */
   nextAdapter(): Adapter<Item>;
+  /** How many grids there were before this one. */
+  grid: number;
+  /** A new grid in place of this one (`entry.harness.ts`), on the same adapter or on another one. */
+  renew(isSameAdapter: boolean): void;
   /** Runs frames and promises until nothing is left to do. */
   settle(): Promise<void>;
   edit(rowId: string, columnId: string, draft: unknown): void;
@@ -205,7 +211,8 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     return out;
   };
 
-  const harness: Pick<CellHarness, "asked" | "holdReads" | "failReads" | "delayed"> = {
+  const harness: Pick<CellHarness, "asked" | "holdReads" | "failReads" | "delayed" | "grid"> = {
+    grid: 0,
     asked: undefined,
     holdReads: false,
     failReads: false,
@@ -291,10 +298,11 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     countSelection: (request) => memory().countSelection(request),
     matches: (request) => memory().matches(request),
   });
-  const adapter = frozen ? Object.freeze(makeAdapter()) : makeAdapter();
-  const { api, channel, ...entry } = openEntry<Item>(adapter, (own) =>
+  let adapter = frozen ? Object.freeze(makeAdapter()) : makeAdapter();
+  const { api, channel, ...entry } = openEntry<Item>(adapter, (own, enabled) =>
     createGrid<Item>({
       adapter: own,
+      enabled,
       getRowId: ({ id }) => id,
       scheduler,
       locale: "en-GB",
@@ -311,11 +319,13 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
   const send = (patches: readonly LivePatch<Item>[]): void => {
     for (const observer of observers) observer.onPatches?.(patches);
   };
-  const session = entry.session({
+  /** The options of one render: those of the next grid know that they are. */
+  const optionsOf = (grid: number): Parameters<typeof entry.session>[0] => ({
     ...rest,
     onCellEdit: (request) =>
       new Promise((resolve, reject) => {
         const pending: PendingSave = {
+          grid,
           request,
           handle() {
             const at = server.rows.findIndex(({ id }) => id === request.rowId);
@@ -352,6 +362,7 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
         saves.push(pending);
       }),
   });
+  const session = entry.session(optionsOf(0));
   session.onEvent((event) => {
     if (event.kind === "announce") said.push(event.message);
     else focused.push(`${event.rowId}.${event.columnId}`);
@@ -368,7 +379,7 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
   await settle();
   requests.length = 0;
 
-  return Object.assign(harness, {
+  const mounted: CellHarness = Object.assign(harness, {
     api,
     channel,
     session,
@@ -384,11 +395,21 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     listNow: () => select(harness.asked ?? { range: { kind: "offset", offset: 0, limit: 1 } }),
     deliver: () => send(harness.delayed?.shift() ?? []),
     groupsNow: () => memory().getRows(lastGroups!),
-    nextAdapter: () => entry.connect(makeAdapter()),
+    nextAdapter: () => {
+      adapter = makeAdapter();
+      return entry.connect(adapter);
+    },
+    renew(isSameAdapter: boolean) {
+      if (!isSameAdapter) adapter = makeAdapter();
+      const next = entry.renew(adapter);
+      harness.grid += 1;
+      entry.session(optionsOf(harness.grid)); // the effect of the hook runs after those of the old grid
+      Object.assign(harness, next);
+    },
     settle,
     edit(rowId: string, columnId: string, draft: unknown) {
       // As a user does it: `beginEdit` is for the app, and does not commit the editor that is open.
-      const seams = editSeamsOf(api);
+      const seams = editSeamsOf(mounted.api);
       if (!seams.activate(rowId, columnId, "dblclick")) {
         throw new Error(`cannot edit ${rowId}.${columnId}: ${seams.rejectReason(rowId, columnId)}`);
       }
@@ -401,7 +422,8 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
       const mark = session
         .getView()
         .marks.find((cell) => cell.rowId === rowId && cell.columnId === columnId);
-      return mark ? mark.text : String(api.getCellValue(rowId, columnId) ?? "");
+      return mark ? mark.text : String(mounted.api.getCellValue(rowId, columnId) ?? "");
     },
   });
+  return mounted;
 };

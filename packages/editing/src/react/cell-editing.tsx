@@ -1,7 +1,6 @@
 import { useGridApiContext, type EditorRenderContext, type ReactColumnOverlay } from "@bmesh/react";
 import {
   useCallback,
-  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -155,6 +154,9 @@ const EditNotice = <TRow,>({
   );
 };
 
+/** Development only. */
+const warned = /* @__PURE__ */ new WeakSet<object>();
+
 /**
  * Draws the open editor and the pending and failed cells of an edit session. Put it inside
  * `<BMesh.Root>`, or in the `overlay` of the one-piece `<BMesh>`; it attaches the session to the
@@ -163,14 +165,14 @@ const EditNotice = <TRow,>({
 export const CellEditing = <TRow,>({ session }: CellEditingProps<TRow>): ReactElement | null => {
   const api = useGridApiContext<TRow>();
   const own = "_on" in session ? (session as GridCellEditing<TRow>)._on(api)?.session : session;
-  const isMissing = own === undefined;
-  useEffect(() => {
-    if (typeof process === "undefined" || process.env.NODE_ENV === "production" || !isMissing)
-      return;
-    console.error(
-      "[bmesh] <CellEditing> is in a grid that was made without its `editing`, so no cell can be edited. Give it to the grid: useGridApi({ editing }).",
-    );
-  }, [isMissing]);
+  if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
+    if (own === undefined && !warned.has(api)) {
+      warned.add(api);
+      console.error(
+        "[bmesh] <CellEditing> is in a grid that was made without its `editing`, so no cell can be edited. Give it to the grid: useGridApi({ editing }).",
+      );
+    }
+  }
   return own ? <SessionEditing<TRow> session={own} /> : null;
 };
 

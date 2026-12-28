@@ -19,6 +19,7 @@ import {
 } from "@bmesh/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { CellCommitRequest } from "../cell/cell-session";
+import { createEditChannel } from "../cell/edit-channel";
 import { itemAdapter, itemColumns, makeItems, type Item } from "../cell/cell.harness";
 import { createDraftStore } from "../draft-store";
 import { CellEditing } from "./cell-editing";
@@ -174,6 +175,7 @@ const mountPage = async (
   return {
     server,
     seen,
+    adapter,
     ...view,
     again: async (options: Partial<UseGridApiOptions<Item>>) => {
       const before = seen.api;
@@ -194,7 +196,7 @@ describe("one grid", () => {
       columnId: "amount",
       field: "amount",
       value: "5",
-      token: 1,
+      token: expect.any(Number),
     });
     await first!.answer(first!.store());
     await eventually(() => expect(cell("r0").textContent).toContain("£5.00"));
@@ -411,7 +413,7 @@ describe("another adapter, another grid", () => {
     expect(editing.getEditing()).toEqual([]);
     // A server that drops an old token takes the first save of the new grid.
     await save("r0", "6");
-    expect(t.server.saves[1]!.request.token).toBe(2);
+    expect(t.server.saves[1]!.request.token).toBeGreaterThan(first!.request.token);
   });
 
   it("T-ED-45 a save that is refused after a new gridKey is told, and what was typed is listed", async () => {
@@ -475,7 +477,7 @@ describe("another adapter, another grid", () => {
     t.rerender(
       <StrictMode>
         <Activity mode={mode}>
-          <Page server={t.server} seen={t.seen} adapter={t.server.makeAdapter()} />
+          <Page server={t.server} seen={t.seen} adapter={t.adapter} />
         </Activity>
       </StrictMode>,
     );
@@ -483,11 +485,10 @@ describe("another adapter, another grid", () => {
     expect(api.status).toBe("destroyed");
     expect(editing.isDirty("r1")).toBe(true); // still known, for a warning before the user leaves
     mode = "visible";
-    const adapter = t.server.makeAdapter();
     t.rerender(
       <StrictMode>
         <Activity mode={mode}>
-          <Page server={t.server} seen={t.seen} adapter={adapter} />
+          <Page server={t.server} seen={t.seen} adapter={t.adapter} />
         </Activity>
       </StrictMode>,
     );
@@ -552,9 +553,202 @@ describe("another adapter, another grid", () => {
   });
 });
 
+describe("which edits go over to a new grid", () => {
+  it("T-ED-51 another adapter with the same `sourceId` is the same source", async () => {
+    const t = await mountPage();
+    const named = (sourceId: string) => ({ ...t.server.makeAdapter(), sourceId });
+    await t.again({ adapter: named("ledger 1"), gridKey: "one" });
+    type("r1", "77");
+    await t.again({ adapter: named("ledger 1"), gridKey: "two" });
+    expect(notice()).toContain("77");
+    expect(t.seen.editing.isDirty("r1")).toBe(true);
+  });
+
+  it("T-ED-51 another source: nothing goes over, and development says what was left", async () => {
+    consoleWarn.mockImplementation(() => undefined);
+    const t = await mountPage();
+    const { editing } = t.seen;
+    await save("r0", "5");
+    type("r1", "77");
+    expect([editing.isDirty("r0"), editing.isDirty("r1")]).toEqual([true, true]); // to ask the user
+    const other = { ...t.server.makeAdapter(), sourceId: "another ledger" };
+    await t.again({ adapter: other, gridKey: "two" });
+    expect([editing.isDirty("r0"), editing.isDirty("r1")]).toEqual([false, false]);
+    const { length } = t.server.reads;
+    await t.server.saves[0]!.refuse();
+    await settle();
+    expect(notice()).toBeUndefined();
+    expect(editing.getView()).toEqual({ editor: undefined, marks: [], hidden: [] });
+    expect(t.server.reads).toHaveLength(length);
+    expect(consoleWarn.mock.calls.map(String)).toEqual([
+      expect.stringContaining("1 edited cells were not saved"),
+    ]);
+    // Back on the first source: what was left is gone.
+    await t.again({ adapter: t.adapter, gridKey: "three" });
+    expect(editing.getEditing()).toEqual([]);
+    expect(consoleWarn).toHaveBeenCalledTimes(1);
+  });
+
+  it("T-ED-51 the source is that of the adapter that the grid had last", async () => {
+    const t = await mountPage();
+    const second = t.server.makeAdapter();
+    await t.again({ adapter: second });
+    type("r1", "77");
+    await t.again({ adapter: second, gridKey: "two" });
+    expect(notice()).toContain("77");
+  });
+
+  it("T-ED-52 two grids that overlap: what the first one had goes to the second one when it goes", async () => {
+    consoleError.mockImplementation(() => undefined);
+    const server = makeServer();
+    const adapter = server.makeAdapter();
+    let editing!: GridCellEditing<Item>;
+    const apis: Record<string, GridApi<Item>> = {};
+    const One = ({ name }: { name: string }): ReactElement => {
+      const api = useGridApi<Item>({ adapter, getRowId, deferUntilSized: false, editing });
+      apis[name] = api;
+      return <BMesh api={api} aria-label={name} overlay={<CellEditing session={editing} />} />;
+    };
+    const App = ({ names }: { names: readonly string[] }): ReactElement => {
+      editing = useCellEditing<Item>({ onCellEdit: server.onCellEdit, rowName: ({ id }) => id });
+      return (
+        <>
+          {names.map((name) => (
+            <One key={name} name={name} />
+          ))}
+        </>
+      );
+    };
+    const page = (...names: string[]): ReactElement => (
+      <StrictMode>
+        <App names={names} />
+      </StrictMode>
+    );
+    const view = render(page("a"));
+    const show = async (...names: string[]): Promise<void> => {
+      view.rerender(page(...names));
+      const newest = names.at(-1)!;
+      size(apis[newest]!);
+      await eventually(() => expect(cell("r0", "amount", byLabel(newest))).not.toBeNull());
+    };
+    await show("a");
+    await save("r0", "5");
+    await show("a", "b"); // the old one fades out
+    await show("b");
+    expect(notice()).toContain("£5.00");
+    await server.saves[0]!.refuse();
+    expect(notice()).toContain("The period is closed");
+    expect(editing.isDirty("r0")).toBe(true);
+    for (const { id } of editing.getView().hidden) act(() => editing.dismiss(id));
+    // And the move goes on after it.
+    await save("r1", "6");
+    await show("c");
+    expect(notice()).toContain("£6.00");
+    await server.saves[1]!.answer(server.saves[1]!.store());
+    await eventually(() => expect(cell("r1").textContent).toContain("£6.00"));
+    expect(editing.getEditing()).toEqual([]);
+    expect(consoleError).toHaveBeenCalledTimes(1);
+  });
+
+  it("T-ED-53 the rows were deleted meanwhile: nothing stays marked, what was typed is listed", async () => {
+    const t = await mountPage();
+    await save("r0", "5");
+    type("r1", "77");
+    t.server.state.rows = t.server.state.rows.slice(2);
+    t.rerender(<Page server={t.server} seen={t.seen} adapter={t.adapter} gridKey="two" />);
+    size(t.seen.api);
+    await eventually(() => expect(cell("r2")).not.toBeNull());
+    await t.server.saves[0]!.answer();
+    await settle();
+    expect(t.seen.editing.getEditing()).toMatchObject([{ rowId: "r1", phase: "draft" }]);
+    const [entry] = t.seen.editing.getView().hidden;
+    act(() => t.seen.editing.dismiss(entry!.id));
+    expect(t.seen.editing.getEditing()).toEqual([]);
+    expect(cell("r0")).toBeNull();
+  });
+
+  it.each(["before", "after"])(
+    "T-ED-53 the save gives the row another id, and the new grid read it %s that",
+    async (when) => {
+      const t = await mountPage();
+      await save("r0", "5");
+      const rename = (): void => {
+        t.server.state.rows = t.server.state.rows.map((row) =>
+          row.id === "r0" ? { ...row, id: "x0" } : row,
+        );
+      };
+      if (when === "after") rename();
+      t.rerender(<Page server={t.server} seen={t.seen} adapter={t.adapter} gridKey="two" />);
+      size(t.seen.api);
+      await eventually(() => expect(cell(when === "after" ? "x0" : "r0")).not.toBeNull());
+      if (when === "before") rename();
+      t.server.state.rows = t.server.state.rows.map((row) =>
+        row.id === "x0" ? { ...row, amount: "5" } : row,
+      );
+      await t.server.saves[0]!.answer(t.server.state.rows[0]);
+      await eventually(() => expect(cell("x0")?.textContent).toContain("£5.00"));
+      expect(cell("r0")).toBeNull();
+      expect(t.seen.editing.getEditing()).toEqual([]);
+    },
+  );
+
+  it("T-ED-53 the saved row does not match the filter of the new grid: it has its value, and goes with a refresh", async () => {
+    const t = await mountPage();
+    await save("r0", "5");
+    await t.again({ gridKey: "two" });
+    const filter = { field: "amount", op: "eq", value: "1.00" } as const;
+    act(() => void t.seen.api.setFilter({ kind: "predicate", predicate: filter } as never));
+    await eventually(() => expect(cell("r1")).toBeNull());
+    await t.server.saves[0]!.answer(t.server.saves[0]!.store());
+    await eventually(() => expect(cell("r0").textContent).toContain("£5.00"));
+    expect(t.seen.editing.getEditing()).toEqual([]);
+    act(() => void t.seen.api.refresh());
+    await eventually(() => expect(cell("r0")).toBeNull());
+  });
+});
+
+describe("the session of an `api` of the app", () => {
+  it("T-ED-54 a save that waited goes where the last options of its grid send it", async () => {
+    const sent: string[] = [];
+    const answers: (() => void)[] = [];
+    const servers = { A: makeServer("A"), B: makeServer("B") };
+    const connected = Object.fromEntries(
+      Object.entries(servers).map(([name, server]) => {
+        const channel = createEditChannel<Item>();
+        return [name, { channel, adapter: channel.connect(server.makeAdapter()) }];
+      }),
+    );
+    let api!: GridApi<Item>;
+    const App = ({ of }: { of: string }): ReactElement => {
+      const { channel, adapter } = connected[of]!;
+      api = useGridApi<Item>({ adapter, getRowId, deferUntilSized: false, gridKey: of });
+      const session = useCellEditing<Item>({
+        api,
+        channel,
+        onCellEdit: ({ value }) =>
+          new Promise((resolve) => {
+            sent.push(`${of} ${String(value)}`);
+            answers.push(resolve);
+          }),
+      });
+      return <BMesh api={api} aria-label="Items" overlay={<CellEditing session={session} />} />;
+    };
+    const view = render(<App of="A" />);
+    size(api);
+    await eventually(() => expect(cell("r0")).not.toBeNull());
+    await save("r0", "5");
+    await save("r0", "6");
+    view.rerender(<App of="B" />);
+    await act(async () => answers[0]!());
+    await settle();
+    expect(sent).toEqual(["A 5", "A 6"]);
+  });
+});
+
 describe("two grids with one `editing`", () => {
   it("T-ED-48 each edits its own rows, the methods do nothing, and development says so", async () => {
     consoleError.mockImplementation(() => undefined);
+    consoleWarn.mockImplementation(() => undefined);
     const server = makeServer("Left");
     const other = makeServer("Right");
     const apis: Partial<Record<string, GridApi<Item>>> = {};
@@ -600,7 +794,8 @@ describe("two grids with one `editing`", () => {
       ["Left r0", "5"],
       ["Right r0", "6"],
     ]);
-    expect(server.saves.map(({ request }) => request.token)).toEqual([1, 2]);
+    const [one, two] = server.saves.map(({ request }) => request.token);
+    expect(two).toBeGreaterThan(one!);
     expect(editing.isDirty("r0")).toBe(true);
     expect(editing.getEditing()).toHaveLength(2);
     const begun = editing.beginEdit("r1");
@@ -622,6 +817,9 @@ describe("two grids with one `editing`", () => {
     await settle();
     expect(editing.getEditing()).toEqual([]);
     expect(notice()).toBeUndefined();
+    expect(consoleWarn.mock.calls.map(String)).toEqual([
+      expect.stringContaining("1 edited cells were not saved"),
+    ]);
     act(() => expect(editing.beginEdit("r1", { columnId: "amount" }).ok).toBe(true));
   });
 });

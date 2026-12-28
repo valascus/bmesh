@@ -11,9 +11,11 @@ import type { GridCellEditing } from "./grid-editing";
 import { useCellEditing } from "./use-cell-editing";
 
 const consoleError = vi.spyOn(console, "error");
+const consoleWarn = vi.spyOn(console, "warn");
 afterEach(() => {
   cleanup();
   consoleError.mockReset();
+  consoleWarn.mockReset();
 });
 beforeAll(() => {
   vi.stubGlobal("CSS", { escape: (value: string) => value });
@@ -312,7 +314,9 @@ describe("R10 checked and right", () => {
     },
   );
 
-  it("what customer A typed is listed on B, and is not over B's cell", async () => {
+  // Changed after the review: nothing of one customer goes over to the next, also not into the list.
+  it("what customer A typed is neither listed on B nor over B's cell, and is said once", async () => {
+    consoleWarn.mockImplementation(() => undefined);
     const a = makeCustomer("A", "1.00");
     const b = makeCustomer("B", "200.00");
     const sent: Sent[] = [];
@@ -326,7 +330,11 @@ describe("R10 checked and right", () => {
     size(seen.api);
     await eventually(() => expect(cell("r0")).not.toBeNull());
     expect(cell("r0").textContent).toContain("£200.00");
-    expect(listed()).toContain("77");
+    expect(listed()).toBe("");
+    expect(seen.editing.isDirty("r0")).toBe(false);
+    expect(consoleWarn.mock.calls.map(String)).toEqual([
+      expect.stringContaining("1 edited cells were not saved"),
+    ]);
     expect(sent).toEqual([]);
   });
 });

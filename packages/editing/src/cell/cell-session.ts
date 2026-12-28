@@ -34,6 +34,7 @@ import {
   type LivePatch,
   type NormalizedColumn,
 } from "@bmesh/core";
+import { createListeners } from "../listeners";
 import { cellMessage } from "../messages";
 import {
   cellEditorOf,
@@ -63,7 +64,7 @@ export interface CellCommitRequest<TRow> {
   /** The value the user saw when the editor opened; the server can compare it to find a conflict. */
   readonly previous: unknown;
   readonly row: TRow;
-  /** Grows with every save of this session: a server can drop a save that arrives out of order. */
+  /** Grows with every save of the page: a server can drop a save that arrives out of order. */
   readonly token: number;
   /** Aborted by `session.destroy()` only: nothing else stops a save that was sent. */
   readonly signal: AbortSignal;
@@ -210,7 +211,10 @@ export interface EditSession<TRow> {
   readonly editTriggers: readonly ("type" | "delete")[];
   /** Attaches the session to the grid; returns the detach. `CellEditing` does this. */
   attach(): () => void;
-  /** Cells with an open editor, a save on its way, or a failed save. */
+  /**
+   * Cells with an open editor, a save on its way or a failed one, and what is listed as not saved
+   * (`getView().hidden`), also from before the adapter was replaced.
+   */
   getEditing(): readonly {
     readonly rowId: string;
     readonly columnId: string;
@@ -251,6 +255,8 @@ export interface EditSession<TRow> {
   /** What the cell shows when that is not the grid's value: for a copy of what is on screen. */
   getMarkedText(rowId: string, columnId: string): string | undefined;
   getView(): CellEditView<TRow>;
+  /** @internal For the session of the next grid. */
+  readonly _inside?: Inside<TRow>;
   subscribe(listener: () => void): () => void;
   onEvent(listener: (event: EditSessionEvent) => void): () => void;
   /**
@@ -358,8 +364,8 @@ interface Cell<TRow> {
 type Column<TRow> = NormalizedColumn<TRow>;
 type Lost = { -readonly [K in keyof HiddenEdit]: HiddenEdit[K] } & {
   readonly value: unknown;
-  /** Its text now: a number is written in the locale of today. */
-  readonly textNow: () => string;
+  /** Its text now: a number is written in the locale of today, and of the grid that lists it. */
+  readonly textNow: (ctx: TextContext) => string;
   /** A save that failed in a way that may have stored it. */
   isUnsure: boolean;
 };
@@ -376,25 +382,24 @@ export const MAX_TIMEOUT = 2 ** 31 - 1;
 /** The longest pause between two reads of a row that changes all the time. */
 const MAX_PAUSE = 30_000;
 
-/** For all sessions: what one could not save can go to the next one, see `moveEdits`. */
+/** Of all sessions: what is not saved, and the answer of a save, can go on to the next one. */
 let lostId = 0;
+let token = 0;
 
-/** What the session of one grid needs of that of the grid before. */
-interface Insides<TRow> {
-  /** With the signals of the saves on their way: `destroy` aborts them. */
-  take(entries: Iterable<Lost>, signals: Iterable<AbortController>): void;
+/** What the session of a grid that is gone needs of the one that takes over (`moveTo`). */
+interface Inside<TRow> {
+  readonly lost: Map<string, Lost>;
+  readonly controllers: Set<AbortController>;
+  notify(): void;
   verify(save: Pick<Lost, "rowId" | "columnId" | "label" | "value">): void;
   orphaned(entry: Lost, error: { readonly reason: unknown } | undefined, isUnsure: boolean): void;
-  moveTo(next: Insides<TRow>): void;
+  /**
+   * The grid is gone, and `next` belongs to another one over the same source. As when the adapter is
+   * replaced: what was not saved is listed there, and the answer of a save on its way counts there.
+   * `isLate`: that one has read its rows already, so it has to look after the doubts as well.
+   */
+  moveTo(next: EditSession<TRow>, isLate: boolean): void;
 }
-const insides = /* @__PURE__ */ new WeakMap<object, Insides<never>>();
-
-/**
- * The grid of `from` is gone, and `to` belongs to the one that came after it. As when the adapter is
- * replaced: what was not saved is listed there, and the answer of a save on its way counts there.
- */
-export const moveEdits = <TRow>(from: EditSession<TRow>, to: EditSession<TRow>): void =>
-  insides.get(from)?.moveTo(insides.get(to)!);
 
 /** A cell without an edit. */
 const NOTHING = {
@@ -424,8 +429,17 @@ export const messageOf = (error: unknown): string | undefined => {
 
 export const createEditSession = <TRow>(
   options: CreateEditSessionOptions<TRow>,
+): EditSession<TRow> => createSession(options, () => options);
+
+/** `given` has the options of now: those of a hook change with each render. */
+export const createSession = <TRow>(
+  {
+    api,
+    channel,
+    isRowLocked,
+  }: Pick<CreateEditSessionOptions<TRow>, "api" | "channel" | "isRowLocked">,
+  given: () => Omit<CreateEditSessionOptions<TRow>, "api" | "channel" | "mode">,
 ): EditSession<TRow> => {
-  const { api, channel } = options;
   const seams = editSeamsOf(api);
   const ledger = createRowLedger(api, (field, a, b) => {
     const column = api.getNormalizedColumns().find((each) => fieldOf(each) === field);
@@ -435,8 +449,8 @@ export const createEditSession = <TRow>(
   /** What was left when the adapter was replaced: there is no cell for it any more. */
   const lost = new Map<string, Lost>();
   const controllers = new Set<AbortController>();
-  const listeners = new Set<() => void>();
-  const eventListeners = new Set<(event: EditSessionEvent) => void>();
+  const views = createListeners();
+  const events = createListeners<[EditSessionEvent]>();
   /** "hold": rows that were saved since rows had to be loaded last, and when. They keep their place. */
   const held = new Map<string, number>();
   /** "hold": saved rows that do not match the filter any more, and the cell that says so. */
@@ -464,13 +478,12 @@ export const createEditSession = <TRow>(
   let open: Editor<TRow> | undefined;
   let view: CellEditView<TRow> | undefined;
   let hiddenKeys = "";
-  let token = 0;
   let editorId = 0;
   /** Raised when the adapter is replaced: what the old one says means nothing for these rows. */
   let generation = 0;
   let detach: (() => void) | undefined;
   /** The session of the grid that came after this one. */
-  let heir: Insides<TRow> | undefined;
+  let heir: Inside<TRow> | undefined;
   /** The locale of the texts in `view`. */
   let viewLocale = "";
 
@@ -480,16 +493,13 @@ export const createEditSession = <TRow>(
     vars: Parameters<typeof cellMessage>[1] = {},
     count?: number,
   ): string => cellMessage(key, vars, context(), count);
-  const emit = (event: EditSessionEvent): void => {
-    for (const listener of Array.from(eventListeners)) listener(event);
-  };
-  const announce = (message: string): void => emit({ kind: "announce", message });
+  const announce = (message: string): void => events.tell({ kind: "announce", message });
   const columnOf = (columnId: string) => columnIn(api, columnId);
   const rulesOf = (column: NormalizedColumn<TRow>): CellEditor<TRow> | undefined =>
-    cellEditorOf(column, options.editors?.[column.id], context().messages);
+    cellEditorOf(column, given().editors?.[column.id], context().messages);
   const nameOf = (row: TRow | undefined): string => {
     const { messages, locale } = context();
-    const own = row === undefined ? undefined : options.rowName?.(row);
+    const own = row === undefined ? undefined : given().rowName?.(row);
     return own ?? resolveGridMessage(messages, "grid.rowNameFallback", locale);
   };
   const labelOf = (column: NormalizedColumn<TRow>, row: TRow): string =>
@@ -557,8 +567,8 @@ export const createEditSession = <TRow>(
     }
     return saved && { ...rest, phase: "saved", value: saved.value };
   };
-  const textOf = (cell: Cell<TRow>, layer: Layer): string =>
-    "value" in layer ? formatted(cell, layer.value) : cell.rules.textOf(layer.draft, context());
+  const textOf = (cell: Cell<TRow>, layer: Layer, ctx = context()): string =>
+    "value" in layer ? formatted(cell, layer.value, ctx) : cell.rules.textOf(layer.draft, ctx);
 
   /** Nothing left to do for the user: the server has the value. */
   const isSettled = (layer: Layer | undefined): boolean =>
@@ -590,7 +600,7 @@ export const createEditSession = <TRow>(
   };
   const notify = (): void => {
     view = undefined;
-    for (const listener of Array.from(listeners)) listener();
+    views.tell();
   };
   const changed = (rowId: string, columnId: string): void => {
     const key = keyOf(rowId, columnId);
@@ -644,8 +654,8 @@ export const createEditSession = <TRow>(
     return getColumnValue(column.column, row);
   };
 
-  const formatted = (cell: Cell<TRow>, value: unknown): string =>
-    cell.rules.format(value, ledger.latest(cell.rowId) ?? cell.row ?? ({} as TRow), context());
+  const formatted = (cell: Cell<TRow>, value: unknown, ctx = context()): string =>
+    cell.rules.format(value, ledger.latest(cell.rowId) ?? cell.row ?? ({} as TRow), ctx);
   /** What the user sees in a cell when nothing of theirs is over it. */
   const shownIn = (cell: Cell<TRow>): unknown => {
     const row = api.getRow(cell.rowId) ?? cell.row;
@@ -682,7 +692,7 @@ export const createEditSession = <TRow>(
 
   /** "hold": the cell says that its row stays although it does not match the filter any more. */
   const noteFilter = ({ rowId, columnId }: Cell<TRow>, row: TRow): void => {
-    if (options.afterEdit !== "move") setOutside(rowId, leavesFilter(row) ? columnId : undefined);
+    if (given().afterEdit !== "move") setOutside(rowId, leavesFilter(row) ? columnId : undefined);
   };
 
   /**
@@ -863,7 +873,7 @@ export const createEditSession = <TRow>(
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       row = await Promise.race([
-        options.readRow?.(id) ?? channel.readRow(id, api.getRowId),
+        given().readRow?.(id) ?? channel.readRow(id, api.getRowId),
         new Promise<never>((_, reject) => {
           timer = afterTimeout(reject);
         }),
@@ -901,7 +911,7 @@ export const createEditSession = <TRow>(
   };
   /** Runs `then` when a request takes longer than `saveTimeout`. */
   const afterTimeout = (then: () => void): ReturnType<typeof setTimeout> | undefined => {
-    const { saveTimeout = SAVE_TIMEOUT } = options;
+    const { saveTimeout = SAVE_TIMEOUT } = given();
     const isLimited = saveTimeout > 0 && saveTimeout <= MAX_TIMEOUT;
     return isLimited ? setTimeout(then, saveTimeout) : undefined;
   };
@@ -957,7 +967,7 @@ export const createEditSession = <TRow>(
   /** Of a grid that was made with `channel.connect`: else nothing can stay anywhere. */
   const list = (): HeldRows<TRow> | undefined => channel.heldRows(api);
   const isHolding = (): boolean =>
-    options.afterEdit !== "move" && !isGrouped() && list() !== undefined;
+    given().afterEdit !== "move" && !isGrouped() && list() !== undefined;
   const isBusy = (rowId: string): boolean => open?.rowId === rowId || isSaving(rowId);
   const saveOf = ({ rowId, column }: Cell<TRow>): Saved => {
     const field = fieldOf(column);
@@ -990,7 +1000,7 @@ export const createEditSession = <TRow>(
     const own = newIds.get(rowId);
     const move = (next: string): void => {
       api.focusCell(next, columnId, true); // `CellEditing` moves the DOM focus: the grid would scroll to it
-      emit({ kind: "focus-moved", rowId: next, columnId });
+      events.tell({ kind: "focus-moved", rowId: next, columnId });
       notify(); // drawn in one commit with the rows
     };
     if (own !== undefined && !isShown(rowId) && isShown(own)) {
@@ -1054,7 +1064,7 @@ export const createEditSession = <TRow>(
   };
 
   /** The answer of a save whose adapter, or whose grid, was replaced meanwhile. */
-  const orphaned: Insides<TRow>["orphaned"] = (entry, error, isUnsure) => {
+  const orphaned: Inside<TRow>["orphaned"] = (entry, error, isUnsure) => {
     if (heir !== undefined) return heir.orphaned(entry, error, isUnsure);
     const isRefused = error !== undefined && isRefusal(error.reason);
     const isListed = lost.has(entry.id);
@@ -1144,7 +1154,7 @@ export const createEditSession = <TRow>(
       if (isRepeat) cell.next = undefined;
       if (!wasPast) cell.isUnsure = false;
 
-      if (options.afterEdit === "move") needsMove ||= !channel.isLive();
+      if (given().afterEdit === "move") needsMove ||= !channel.isLive();
       else {
         held.set(rowId, flight.sentAt);
         // The field that was saved counts always: what is known of a row that is not loaded can be old.
@@ -1223,7 +1233,11 @@ export const createEditSession = <TRow>(
         // Given up before the adapter was replaced, and perhaps stored after all.
         const { label } = cell;
         const isStored = error === undefined || !isRefusal(error.reason);
-        if (!flight.orphan && isStored) verify({ rowId, columnId, label, value: commit.value });
+        const { value } = commit;
+        if (!flight.orphan && isStored) verify({ rowId, columnId, label, value });
+        // The save gave the row another id: the new list may have it under that one.
+        const newId = answer && api.getRowId(answer);
+        if (newId && newId !== rowId) verify({ rowId: newId, columnId, label, value });
         return;
       }
       if (error === undefined) succeeded(answer);
@@ -1244,7 +1258,7 @@ export const createEditSession = <TRow>(
     let answer: Promise<TRow | void>;
     try {
       answer = Promise.resolve(
-        options.onCellEdit({
+        given().onCellEdit({
           rowId,
           columnId,
           field: fieldOf(column) as Field<TRow> | undefined,
@@ -1275,7 +1289,7 @@ export const createEditSession = <TRow>(
     return editor;
   };
   const focusCell = ({ rowId, columnId }: Editor<TRow>): void =>
-    emit({ kind: "focus-cell", rowId, columnId });
+    events.tell({ kind: "focus-cell", rowId, columnId });
   const cellOf = (editor: Editor<TRow>): Cell<TRow> =>
     cellFor(editor.rowId, editor.column, editor.rules, ledger.latest(editor.rowId) ?? editor.row);
 
@@ -1299,7 +1313,7 @@ export const createEditSession = <TRow>(
     const row = isDeferred() ? api.getRow(rowId) : ledger.latest(rowId);
     const isLocked =
       /^(row-locked|column-not-editable)$/.test(String(seams.rejectReason(rowId, columnId))) ||
-      (row !== undefined && options.isRowLocked?.(row) === true);
+      (row !== undefined && isRowLocked?.(row) === true);
     return isLocked ? say("editing.rowLocked") : undefined;
   };
 
@@ -1309,7 +1323,7 @@ export const createEditSession = <TRow>(
   ): string | undefined | Promise<string | undefined> => {
     try {
       const row = ledger.latest(editor.rowId) ?? editor.row;
-      const verdict = options.validateCell?.(value, row, editor.columnId);
+      const verdict = given().validateCell?.(value, row, editor.columnId);
       // The row may be locked by the time the check is done.
       return chain(
         isPromise(verdict) ? verdict.catch(failureText) : verdict,
@@ -1424,7 +1438,7 @@ export const createEditSession = <TRow>(
     return (
       rules !== undefined &&
       rules.accepts(api.getCellValue(rowId, columnId)) &&
-      options.isEditable?.(rowId, columnId) !== false
+      given().isEditable?.(rowId, columnId) !== false
     );
   };
 
@@ -1502,7 +1516,7 @@ export const createEditSession = <TRow>(
     activate(rowId, columnId, trigger, seed) {
       if (
         (trigger === "type" || trigger === "delete") &&
-        !options.editTriggers?.includes(trigger)
+        !given().editTriggers?.includes(trigger)
       ) {
         return false;
       }
@@ -1553,19 +1567,19 @@ export const createEditSession = <TRow>(
     if (isLoss) announce(message);
   };
 
+  /** What is known of the rows. */
+  const clearRows = (): void => {
+    needsMove = false;
+    for (const set of [held, outside, reading, doubted, tries, leaving, missing, newIds, ledger])
+      set.clear();
+  };
   /** The adapter was replaced, or the grid was destroyed: no value here belongs to its rows. */
   const forgetRows = (): void => {
     const unsent = (cell: Cell<TRow>, layer: Layer): Lost => ({
-      id: `lost:${(lostId += 1)}`,
-      rowId: cell.rowId,
-      columnId: cell.columnId,
-      label: cell.label,
-      text: "",
-      textNow: () => textOf(cell, layer),
-      value: layer.value,
-      phase: isSettled(layer) ? "unknown" : (layer.phase as CellPhase),
+      ...listedAs(`lost:${(lostId += 1)}`, cell, isSettled(layer) ? "unknown" : layer.phase),
       message: layer.message,
-      canDiscard: true,
+      textNow: (ctx) => textOf(cell, layer, ctx),
+      value: layer.value,
       isUnsure: false,
     });
     park();
@@ -1590,10 +1604,7 @@ export const createEditSession = <TRow>(
       cell.out.clear();
       changed(cell.rowId, cell.columnId);
     }
-    needsMove = false;
-    held.clear();
-    for (const set of [outside, reading, doubted, tries, leaving, missing, newIds, ledger])
-      set.clear();
+    clearRows();
     if (isLoss) announce(say("editing.discarded"));
   };
 
@@ -1710,31 +1721,38 @@ export const createEditSession = <TRow>(
       const top = editorOn(cell) ? undefined : topOf(cell);
       return top ? [{ cell, top }] : [];
     });
+  /** An entry of the list of what is not saved. */
+  const listedAs = (
+    id: string,
+    { rowId, columnId, label }: Pick<HiddenEdit, "rowId" | "columnId" | "label">,
+    phase: Layer["phase"],
+    text = "",
+  ): { -readonly [K in keyof HiddenEdit]: HiddenEdit[K] } => ({
+    id,
+    rowId,
+    columnId,
+    label,
+    text,
+    phase: phase as CellPhase,
+    message: undefined,
+    canDiscard: true,
+  });
   const hiddenOf = (): HiddenEdit[] => {
     const hidden: HiddenEdit[] = [];
     if (open?.typed === true && !isShown(open.rowId, open.columnId)) {
       const { rowId, columnId, column, rules, row, draft } = open;
-      hidden.push({
-        id: keyOf(rowId, columnId),
-        rowId,
-        columnId,
-        label: labelOf(column, row),
-        text: rules.textOf(draft, context()),
-        phase: "draft",
-        message: undefined,
-        canDiscard: true,
-      });
+      const cell = { rowId, columnId, label: labelOf(column, row) };
+      hidden.push(listedAs(keyOf(rowId, columnId), cell, "draft", rules.textOf(draft, context())));
     }
     for (const { cell, top } of marked()) {
-      const { rowId, columnId, key, label } = cell;
-      if (isSettled(top) || isShown(rowId, columnId)) continue;
-      const { message } = top;
-      const canDiscard = top.phase !== "saving" || (cell.draft ?? cell.next) !== undefined;
-      const text = textOf(cell, top);
-      const phase = top.phase as CellPhase;
-      hidden.push({ id: key, rowId, columnId, label, text, phase, message, canDiscard });
+      if (isSettled(top) || isShown(cell.rowId, cell.columnId)) continue;
+      hidden.push({
+        ...listedAs(cell.key, cell, top.phase, textOf(cell, top)),
+        message: top.message,
+        canDiscard: top.phase !== "saving" || (cell.draft ?? cell.next) !== undefined,
+      });
     }
-    for (const entry of lost.values()) hidden.push({ ...entry, text: entry.textNow() });
+    for (const entry of lost.values()) hidden.push({ ...entry, text: entry.textNow(context()) });
     return hidden;
   };
 
@@ -1844,16 +1862,37 @@ export const createEditSession = <TRow>(
     return { editor, marks, hidden };
   };
 
+  const inside: Inside<TRow> = {
+    lost,
+    controllers,
+    notify,
+    verify,
+    orphaned,
+    moveTo(next, isLate) {
+      detach?.();
+      const doubts = [...cells.values()].flatMap(({ rowId, columnId, label, doubt: each }) =>
+        isLate && each ? [{ rowId, columnId, label, value: each.value }] : [],
+      );
+      forgetRows();
+      heir = next._inside!;
+      for (const [id, entry] of lost) heir.lost.set(id, entry);
+      for (const each of controllers) heir.controllers.add(each); // `destroy` aborts them
+      lost.clear();
+      doubts.forEach(heir.verify);
+      heir.notify();
+    },
+  };
   const session: EditSession<TRow> = {
     mode: "cell",
+    _inside: inside,
     get editTriggers() {
-      return options.editTriggers ?? [];
+      return given().editTriggers ?? [];
     },
     attach() {
       if (detach !== undefined) return detach;
       const attached = seams.attachEditController(controller);
       if (!attached.ok) throw new Error(attached.error.message);
-      seams.setRowLockedPredicate(options.isRowLocked);
+      seams.setRowLockedPredicate(isRowLocked);
       const offRows = list()?.own({
         isBusy,
         *saving() {
@@ -1919,23 +1958,21 @@ export const createEditSession = <TRow>(
       return off;
     },
     getEditing() {
-      const found: {
-        rowId: string;
-        columnId: string;
-        phase: "editing" | CellPhase;
-        error?: string;
-      }[] = [];
-      if (open) {
-        const { rowId, columnId, error } = open;
-        found.push({ rowId, columnId, phase: "editing", ...(error ? { error } : {}) });
-      }
-      for (const { cell, top } of marked()) {
-        if (isSettled(top)) continue;
-        const { rowId, columnId } = cell;
-        const { message } = top;
-        const phase = top.phase as CellPhase;
-        found.push({ rowId, columnId, phase, ...(message ? { error: message } : {}) });
-      }
+      const found: ReturnType<EditSession<TRow>["getEditing"]>[number][] = [];
+      const add = (
+        { rowId, columnId }: Pick<CellMark, "rowId" | "columnId">,
+        phase: Layer["phase"] | "editing",
+        error: string | undefined,
+      ): void =>
+        void found.push({
+          rowId,
+          columnId,
+          phase: phase as CellPhase,
+          ...(error ? { error } : {}),
+        });
+      if (open) add(open, "editing", open.error);
+      for (const { cell, top } of marked()) if (!isSettled(top)) add(cell, top.phase, top.message);
+      for (const entry of lost.values()) add(entry, entry.phase, entry.message);
       return found;
     },
     isDirty(rowId) {
@@ -2043,14 +2080,8 @@ export const createEditSession = <TRow>(
       viewLocale = locale;
       return view;
     },
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => void listeners.delete(listener);
-    },
-    onEvent(listener) {
-      eventListeners.add(listener);
-      return () => void eventListeners.delete(listener);
-    },
+    subscribe: views.add,
+    onEvent: events.add,
     destroy() {
       detach?.();
       // No answer is heard from here on.
@@ -2061,27 +2092,9 @@ export const createEditSession = <TRow>(
       for (const cell of cells.values()) cell.release();
       cells.clear();
       lost.clear();
-      held.clear();
-      for (const set of [outside, reading, doubted, tries, leaving, missing, newIds, ledger])
-        set.clear();
+      clearRows();
       view = undefined;
     },
   };
-  insides.set(session, {
-    take(entries, signals) {
-      for (const entry of entries) lost.set(entry.id, entry);
-      for (const each of signals) controllers.add(each);
-      notify();
-    },
-    verify,
-    orphaned,
-    moveTo(next) {
-      detach?.();
-      forgetRows();
-      heir = next;
-      next.take(lost.values(), controllers);
-      lost.clear();
-    },
-  });
   return session;
 };

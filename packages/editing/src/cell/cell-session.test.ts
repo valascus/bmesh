@@ -695,7 +695,12 @@ describe("patches, refreshes and queries around an edit", () => {
     const rows = makeItems(5).map((row) => ({ ...row, amount: "100.00" }));
     const next = itemAdapter(() => Promise.resolve(ok({ kind: "flat", rows, totalCount: 5 })));
     expect(h.api.setAdapter(h.channel.connect(next)).ok).toBe(true);
-    expect(h.session.getEditing()).toEqual([]);
+    // No cell has a mark; `getEditing` has what is listed.
+    expect(h.session.getView().marks).toEqual([]);
+    expect(h.session.getEditing()).toMatchObject([
+      { rowId: "r0", phase: "saving" },
+      { rowId: "r1", phase: "draft" },
+    ]);
     expect(h.said.at(-1)).toBe("Your change was not saved");
     h.saves[0]!.answer({ ...h.server.rows[0]!, amount: "5" });
     await h.settle();
@@ -720,7 +725,7 @@ describe("patches, refreshes and queries around an edit", () => {
     expect(h.saves[0]!.request.signal.aborted).toBe(false);
     h.saves[0]!.answer(h.saves[0]!.handle());
     await h.settle();
-    expect(h.session.getEditing()).toEqual([]);
+    expect(h.session.getEditing()).toMatchObject([{ rowId: "r1", phase: "draft" }]); // it is listed
 
     const own = await mountCells();
     own.edit("r0", "amount", "5");
