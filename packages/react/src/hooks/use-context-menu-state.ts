@@ -31,7 +31,9 @@ export const useContextMenuState = <TRow>(
   api: GridApi<TRow>,
   { offers }: ContextMenuStateOptions = {},
 ): ContextMenuState => {
-  const [menu, setMenu] = useState<OpenContextMenu | undefined>(undefined);
+  // With the grid it was opened on: a menu never acts on another one.
+  const [open, setOpen] = useState<{ api: GridApi<TRow>; menu: OpenContextMenu }>();
+  const menu = open?.api === api ? open.menu : undefined;
   // The latest one, so that an inline function subscribes nothing again.
   const offersRef = useRef(offers);
   useLayoutEffect(() => {
@@ -39,6 +41,7 @@ export const useContextMenuState = <TRow>(
   });
 
   useEffect(() => {
+    const setMenu = (next: OpenContextMenu): void => setOpen({ api, menu: next });
     const offered = (rowId: string, target: "cell" | "row" | "group"): boolean =>
       offersRef.current?.(rowId, target) !== false;
     const onCell = (event: CellContextMenuEvent) => {
@@ -77,5 +80,5 @@ export const useContextMenuState = <TRow>(
     return () => unsubs.forEach((u) => u());
   }, [api]);
 
-  return { menu, close: () => setMenu(undefined) };
+  return { menu, close: () => setOpen(undefined) };
 };

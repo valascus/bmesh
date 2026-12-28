@@ -73,15 +73,8 @@ export const useConfirmDialogState = <TRow = unknown>(api?: GridApi<TRow>): Conf
     [stopWatch],
   );
 
-  // No listener and no open promise is left behind.
-  useEffect(
-    () => () => {
-      stopWatch();
-      resolverRef.current?.(false);
-      resolverRef.current = undefined;
-    },
-    [stopWatch],
-  );
+  // No listener and no open promise is left behind. Also for another grid: the question was of the one before.
+  useEffect(() => () => settle(false), [api, settle]);
 
   const request = useCallback(
     ({ selection, ...req }: ConfirmRequest) => {
