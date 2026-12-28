@@ -133,12 +133,12 @@ export function createColumnValuesModel<TRow>(
 ): ColumnValuesModel<TRow> {
   const resolved = columns.map((column) => resolveColumnValues(column));
   const byId = new Map(resolved.map((entry) => [entry.id, entry]));
-  // The first column of a field stands for it.
-  const byField = new Map<string | undefined, ResolvedColumnValues<TRow>>(
-    [...resolved]
-      .reverse()
-      .map((entry) => [isFieldBackedColumn(entry.column) ? entry.column.field : undefined, entry]),
-  );
+  const byField = new Map<string, ResolvedColumnValues<TRow>>();
+  for (const entry of resolved) {
+    if (isFieldBackedColumn(entry.column) && !byField.has(entry.column.field)) {
+      byField.set(entry.column.field, entry);
+    }
+  }
   return {
     columns: resolved,
     get: (key) => byField.get(key) ?? byId.get(key),

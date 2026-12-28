@@ -286,7 +286,8 @@ export const compareGroupKeys = (
   const ra = typeRank(a);
   const rb = typeRank(b);
   if (ra !== rb) return ra - rb;
-  const [x, y] = [a, b].map((v) => (ra === 4 ? (JSON.stringify(v) ?? "") : v)) as [number, number];
+  const x = (ra === 4 ? (JSON.stringify(a) ?? "") : a) as number;
+  const y = (ra === 4 ? (JSON.stringify(b) ?? "") : b) as number;
   return x < y ? -1 : x > y ? 1 : 0;
 };
 

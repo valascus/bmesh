@@ -23,9 +23,7 @@ export interface CanonicalQueryKeyOptions {
   readonly for?: CanonicalKeyScope;
 }
 
-const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-
-const sortedUnique = (values: readonly string[]): string[] => [...new Set(values)].sort(compare);
+const sortedUnique = (values: readonly string[]): string[] => [...new Set(values)].sort();
 
 const encodeFields = (fields: readonly string[]): string =>
   sortedUnique(fields)
@@ -117,7 +115,7 @@ const encodeAggregation = <TRow>(c: AggregationClause<TRow>): string => {
 
 export const encodeAggregations = <TRow>(
   clauses: readonly AggregationClause<TRow>[] = [],
-): string => clauses.map(encodeAggregation).sort(compare).join(",");
+): string => clauses.map(encodeAggregation).sort().join(",");
 
 const encodeSearch = (search: SearchSpec | undefined): string => {
   const text = search?.text.trim();
@@ -131,7 +129,7 @@ const encodeComputedColumns = (columns: readonly ComputedColumnRequest[] = []): 
       (c) =>
         `${JSON.stringify(c.id)}:${c.dataType}:${JSON.stringify(c.expression)}${c.timeZone ? `:${c.timeZone}` : ""}`,
     )
-    .sort(compare)
+    .sort()
     .join(",");
 
 /** `canonicalQueryKey` for the grid. */

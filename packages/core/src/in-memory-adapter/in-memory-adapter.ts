@@ -113,14 +113,6 @@ interface PaginatedRows<TItem> {
   prevCursor?: string;
 }
 
-/** What the steps of a view say of places: a row comes, goes, or does both. */
-interface StepPlaces {
-  readonly kind: string;
-  readonly index?: number;
-  readonly fromIndex?: number;
-  readonly toIndex?: number;
-}
-
 /** Changes that are kept for the cursors of the current view. */
 const MAX_STEPS = 10_000;
 
@@ -699,10 +691,12 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     if (step < first) return undefined;
     let place = offset;
     for (const patch of steps.slice(step - first)) {
-      // `undefined` is before nothing.
-      const { kind, index, fromIndex = index, toIndex = index } = patch as StepPlaces;
-      if (kind !== "row-insert" && fromIndex! < place) place -= 1;
-      if (kind !== "row-delete" && toIndex! < place) place += 1;
+      if (patch.kind === "row-delete" && patch.index < place) place -= 1;
+      if (patch.kind === "row-insert" && patch.index < place) place += 1;
+      if (patch.kind === "row-move") {
+        if (patch.fromIndex < place) place -= 1;
+        if (patch.toIndex < place) place += 1;
+      }
     }
     return place;
   }

@@ -131,6 +131,11 @@ export const createRequestScheduler = (opts: {
     });
   };
 
+  const release = (entry: Entry): void => {
+    running.delete(entry);
+    pump();
+  };
+
   /** Removes a waiting entry; the others keep their order. */
   const dropQueued = (entry: Entry): void => {
     const queue = queues.get(entry.priority)!;
@@ -171,15 +176,18 @@ export const createRequestScheduler = (opts: {
               promise = Promise.reject(error);
             }
             // Free the slot only when the task settles, even if it ignored its abort.
-            const settled =
-              <V>(settle: (value: V) => void) =>
-              (value: V): void => {
+            promise.then(
+              (value) => {
                 cleanup();
-                running.delete(entry);
-                pump();
-                settle(value);
-              };
-            promise.then(settled(resolve), settled<unknown>(reject));
+                release(entry);
+                resolve(value);
+              },
+              (error: unknown) => {
+                cleanup();
+                release(entry);
+                reject(error);
+              },
+            );
           },
           cancelQueued: () => {
             cleanup();
