@@ -94,6 +94,7 @@ export const gridMessages = {
   "bmesh.action.failed": 'Action "{actionId}" failed.',
   "bmesh.action.confirmDismissed":
     'Action "{actionId}" was dismissed because its target row was removed.',
+  "bmesh.action.notAllowed": 'Action "{actionId}" did not run: the row does not allow it any more.',
 } as const satisfies Record<string, BMeshMessageValue>;
 
 /** The messages of the totals row (react: totals-footer.tsx), an import of its own. */

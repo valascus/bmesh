@@ -140,6 +140,26 @@ describe("deferred live mode", () => {
     g.grid.destroy();
   });
 
+  it("T-LV-02 after a sort, a filter and a refresh the last value told wins, also a lower one", async () => {
+    // The steps of soak seed 920315: the row comes and changes, is read again, and changes once more.
+    const g = await openLive();
+    g.server.emit([insert(g, "new", 2.5), set(g, "new", 717)]);
+    g.grid.setSort([{ field: "account", direction: "asc" }]);
+    await g.clock.run(1_000);
+    g.grid.setFilter({ kind: "predicate", predicate: { field: "n", op: "gte", value: 0 } });
+    await g.clock.run(1_000);
+    g.grid.refresh({ mode: "reset" });
+    await g.clock.run(1_000);
+    expect(value(g, "new")).toBe(717);
+    g.server.emit([set(g, "new", 45)]);
+    expect(value(g, "new")).toBe(717);
+    await g.grid.applyPending();
+    expect(value(g, "new")).toBe(45);
+    await g.clock.run(1_000);
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+
   it("T-LV-02 value patches need no request, and nothing pending does nothing", async () => {
     const g = await openLive();
     const sent = g.log.length;

@@ -65,9 +65,67 @@ const adapter = createCallbackAdapter<Row>({
 });
 ```
 
-Its config (`CallbackAdapterConfig`) takes `columns`, `capabilities`, `getRows` and, if the source has them,
-`exportRows` and `subscribe` for live patches. Capabilities that you leave out are off: no filtering, no sorting,
-no grouping, no count, offset pages (`CallbackCapabilitiesInput`, filled in by `resolveCapabilities`).
+Its config (`CallbackAdapterConfig`) takes `columns`, `capabilities`, `getRows` and whatever else of `Adapter` the
+source has. A method is on the adapter only when you give it, and the grid asks whether it is there. Each member that
+is given is used, also one that came with a spread: see [Around another adapter](#around-another-adapter). Only
+`local` and `over` are never taken: they are the grid's own marks. For an adapter on top of this one, which builds
+`getRows` from a config of its own, a second argument says where the members are read, and what their `this` is.
+
+| Member                                                         | What it is for                                                 |
+| -------------------------------------------------------------- | -------------------------------------------------------------- |
+| `getGroupChildren`                                             | The children of one group, see [Paging groups](#paging-groups) |
+| `normaliseGroupKey`                                            | The group key of a row, when it is not the value of the field  |
+| `getRowIds`, `countSelection`, `summariseSelection`, `matches` | [Selection](../selection/) beyond the loaded rows              |
+| `exportRows`                                                   | An export of the server: a file, a download or a queued job    |
+| `subscribe`                                                    | [Live changes](../live-updates/)                               |
+| `getChildren`, `childCount`                                    | The lines of a row                                             |
+| `sourceId`                                                     | The data behind the adapter, for a saved selection             |
+
+`getRows` and `exportRows` get `{ signal, reason }`: `reason` says why the grid asks. `getRows`, `getGroupChildren`
+and `exportRows` are not called when the signal is aborted already. Capabilities that you leave out are off: no
+filtering, no sorting, no grouping, no count, offset pages (`CallbackCapabilitiesInput`, filled in by
+`resolveCapabilities`). `pageSize`, `maxPageSize` and `exportSelectionFilter` are declared there too.
+
+## Around another adapter
+
+A wrapper that changes what `getRows` reads, such as one that shows the open rows only, has to change every other read
+of rows the same way, or to leave that member out. Do not spread the other adapter into the config: the grid opens a
+group by `getGroupChildren` when it is there, ticks a range by `getRowIds` and exports by `exportRows`, and none of
+them would know of your filter. Name what you pass on:
+
+```ts
+import { createCallbackAdapter } from "@bmesh/adapter-kit";
+import type { FilterExpr } from "@bmesh/core";
+
+const open: FilterExpr<Row> = {
+  kind: "predicate",
+  predicate: { field: "status", op: "eq", value: "open" },
+};
+const openOnly = <TQuery extends { filter?: FilterExpr<Row> }>(query: TQuery): TQuery => ({
+  ...query,
+  filter: query.filter ? { kind: "and", children: [open, query.filter] } : open,
+});
+
+const { getGroupChildren, getRowIds, normaliseGroupKey } = inner;
+
+const onlyOpen = createCallbackAdapter<Row>({
+  columns: inner.columns,
+  // No export of the server: `exportRows` is left out.
+  capabilities: { ...inner.capabilities, exportFormats: [] },
+  getRows: (query, context) => inner.getRows(openOnly(query), context),
+  // It reads no rows. Bound to `inner`, as a method of a class needs it.
+  ...(normaliseGroupKey && { normaliseGroupKey: normaliseGroupKey.bind(inner) }),
+  ...(getGroupChildren && {
+    getGroupChildren: (request) =>
+      getGroupChildren.call(inner, { ...request, query: openOnly(request.query) }),
+  }),
+  ...(getRowIds && {
+    getRowIds: (request) => getRowIds.call(inner, { ...request, query: openOnly(request.query) }),
+  }),
+  // Left out: `countSelection`, `summariseSelection` and `matches`, which would count the other rows too,
+  // and `subscribe`, which tells of them.
+});
+```
 
 ## Only what is declared is asked for
 
@@ -123,7 +181,11 @@ const adapter = createRestAdapter<Row>({
 - **Params.** The body has `params` as `encodeParams` maps them: `encodeParams: (params) => params` sends them as they
   are. Without it a query with `params` gives a `validation` error, and nothing is requested.
 - The answer is `{ rows, totalCount? }`, or `{ groups, groupCount?, totalCount? }` for a grouped query, with
-  `nextCursor` and `prevCursor` for cursor pages (`mode: "cursor"`).
+  `nextCursor` and `prevCursor` for cursor pages (`mode: "cursor"`), and `pinnedTop` and `pinnedBottom` for rows that
+  stay above and below, with `capabilities.pinnedRows`.
+- The config takes the other members of `Adapter` too, as `createCallbackAdapter` does: `exportRows`, `subscribe`,
+  `sourceId`, the selection methods and so on. They are yours: `fetch`, `headers` and `timeoutMs` are not applied to
+  them. Their `this` is the config, as that of `headers` is.
 - `RestAdapterConfig` can replace each step: `planRequest`, `encodeFilter`, `mapResponse`, `fetch`. A
   `planRequest` of your own gets the whole query, with the search and the params: nothing is refused for it then. The default plan that it may
   call leaves `params` out unless `encodeParams` is set, so a plan of your own can add them to the URL.
@@ -162,7 +224,8 @@ filter would give more rows than the user asked for.
 | `params`                                  | sent with `encodeParams`                         | sent with `encodeParams`              |
 | computed columns                          | sent with `computedColumns`                      | refused, and not offered              |
 
-`sent with` names the capability that has to be declared; without it the part is refused. For an adapter of your own,
+`sent with` names the capability that has to be declared; without it the part is refused. The DevExtreme column is that
+of the stock dialect: see `filterDialect` below. For an adapter of your own,
 `@bmesh/adapter-kit` has `assertDeclaredParts(query, capabilities)` for the last rows of the table and
 `assertJsonFilter(filter)` for values that JSON would lose. Both throw an `UnsupportedQueryError`; throw it as well for
 what your server cannot do, and answer with `gridError("validation", message)`.
@@ -214,16 +277,294 @@ server puts them there. The sums over all rows (`totalSummary`) come with a flat
 
 After `timeoutMs`, of the adapter or of the HTTP store, the answer is a `timeout` error with `retryable: true`.
 
-The config is a `DataSourceLoaderAdapterConfig`: `store`, `columns`, `capabilities` and `timeoutMs`. The HTTP
+With `capabilities.pagination: "cursor"` the adapter makes the cursors itself: they hold the offset, so the server
+needs no change. Rows that the answer has as `pinnedTop` and `pinnedBottom`, fields of your server's own, are kept above
+and below the list with `capabilities.pinnedRows`. A server that says a filter in another way is given by
+`filterDialect`, see [DevExtreme loadOptions filters](#devextreme-loadoptions-filters).
+
+The config is a `DataSourceLoaderAdapterConfig`: `store`, `columns`, `capabilities`, `timeoutMs`, `filterDialect`,
+`encodeSearch`, `encodeParams` and the other members of `Adapter`, as for `createCallbackAdapter`. The HTTP
 store takes `HttpDataSourceLoaderStoreOptions`: `url`, `fetch`, `headers` and `timeoutMs`. It throws a
 `DataSourceLoaderHttpError` (`status`, `body`) for a status that is not a success; a store of your own can do
 the same, and the adapter then maps the status.
 
-A store of your own that does not speak JSON over HTTP can use the two translations: `translateQuery(query)`
+A store of your own that does not speak JSON over HTTP can use the two translations: `translateQuery(query, dialect?)`
 gives the `LoadOptions`, and `mapResult(result, query)` the response of the grid. The parts of the options are
 `SortDescriptor` (`selector`, `desc`), `GroupDescriptor` (also `isExpanded`), `SummaryDescriptor` (`selector`,
 `summaryType`, a `SummaryType`) and the filter array `LoadFilter`. A grouped answer is made of `GroupItem`
 (`key`, `count`, `summary`, `items`); `isGroupItem(item)` tells one from a row.
+
+## TanStack Query
+
+An app that reads through [TanStack Query](https://tanstack.com/query) can put its `QueryClient` behind `getRows`. The
+grid has its own cache of rows and asks only when it wants the answer of the server: after a change of sort or filter,
+for a page that it does not have, on a refresh. So give it no second cache: `staleTime: 0`.
+
+```ts
+import { createCallbackAdapter, mapRequestError } from "@bmesh/adapter-kit";
+import { err, ok, type ColumnDef } from "@bmesh/core";
+import type { QueryClient } from "@tanstack/react-query";
+
+const columns: ColumnDef<Order>[] = [{ id: "amount", field: "amount", type: "number" }];
+
+let adapters = 0;
+
+const createOrdersAdapter = (queryClient: QueryClient) => {
+  // A number for each adapter: no grid waits for, cancels or gets a page of another one.
+  const adapter = (adapters += 1);
+  return createCallbackAdapter<Order>({
+    columns,
+    capabilities: { totalCount: "exact", sorting: { enabled: true, multi: true } },
+    getRows: async (query, { signal }) => {
+      const queryKey = ["orders", adapter, query];
+      // What the grid gives up is cancelled, so that the next one asks the server again.
+      const cancel = () => void queryClient.cancelQueries({ queryKey, exact: true });
+      signal?.addEventListener("abort", cancel, { once: true });
+      try {
+        const page = await queryClient.fetchQuery({
+          queryKey,
+          queryFn: (context) => fetchOrders(query, context.signal),
+          staleTime: 0,
+          retry: false,
+          // Asked also while the browser says that it is offline: the grid gets an error, and does not
+          // wait for ever.
+          networkMode: "always",
+        });
+        return ok({ kind: "flat", rows: page.rows, totalCount: page.total });
+      } catch (cause) {
+        return err(mapRequestError(cause, { caller: signal }));
+      } finally {
+        signal?.removeEventListener("abort", cancel);
+      }
+    },
+    // `invalidateQueries({ queryKey: ["orders"] })`, anywhere in the app, reads the grid again.
+    subscribe: ({ onInvalidate }) => {
+      // A marker that holds nothing. TanStack Query announces an invalidation only of a query that is
+      // valid, so a page of the grid cannot serve: it may be gone, or still invalid while it is read.
+      const marker = ["orders", "changes"];
+      queryClient.setQueryDefaults(marker, { gcTime: Infinity, queryFn: () => 0 });
+      queryClient.setQueryData(marker, 0);
+      return queryClient.getQueryCache().subscribe((event) => {
+        if (event.type !== "updated" || event.action.type !== "invalidate") return;
+        if (event.query.queryKey[0] !== "orders" || event.query.queryKey[1] !== "changes") return;
+        queryClient.setQueryData(marker, 0);
+        onInvalidate?.();
+      });
+    },
+  });
+};
+```
+
+Make one for each grid, once: `const [adapter] = useState(() => createOrdersAdapter(queryClient))`. Several
+invalidations at once read a grid once. `queryClient.clear()` and `removeQueries` over `["orders"]` remove the marker
+too: make a new adapter after them.
+
+## GraphQL
+
+A GraphQL server answers `200` also when it failed, and half of a page is not a page: `errors` in the answer is an error
+of the result. A filter that the server cannot say is refused, never left out.
+
+```ts
+import {
+  assertJsonFilter,
+  createCallbackAdapter,
+  mapHttpError,
+  mapRequestError,
+  UnsupportedQueryError,
+} from "@bmesh/adapter-kit";
+import {
+  err,
+  gridError,
+  ok,
+  type AdapterResult,
+  type ColumnDef,
+  type FilterExpr,
+} from "@bmesh/core";
+
+const columns: ColumnDef<Order>[] = [
+  { id: "status", field: "status", type: "string" },
+  { id: "amount", field: "amount", type: "number" },
+];
+
+async function request<TData>(
+  query: string,
+  variables: object,
+  signal: AbortSignal | undefined,
+): Promise<AdapterResult<TData>> {
+  try {
+    const response = await fetch("/graphql", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ query, variables }),
+      ...(signal && { signal }),
+    });
+    if (!response.ok) return err(mapHttpError({ status: response.status }, undefined));
+    const body = (await response.json()) as { data: TData; errors?: { message: string }[] };
+    const failed = body.errors?.[0];
+    return failed ? err(gridError("adapter", failed.message, body.errors)) : ok(body.data);
+  } catch (cause) {
+    return err(mapRequestError(cause, { caller: signal }));
+  }
+}
+
+/** The filter input of the server, such as `{ status: { eq: "open" } }`. */
+const where = (filter: FilterExpr<Order>): object => {
+  switch (filter.kind) {
+    case "and":
+    case "or":
+      return { [filter.kind]: filter.children.map(where) };
+    case "not":
+      return { not: where(filter.child) };
+    case "predicate": {
+      assertJsonFilter(filter);
+      const { field, op, value } = filter.predicate;
+      return { [field]: { [op]: value } };
+    }
+    default:
+      throw new UnsupportedQueryError(`The server has no "${filter.kind}" filter.`, filter);
+  }
+};
+
+const byOffset = createCallbackAdapter<Order>({
+  columns,
+  capabilities: {
+    totalCount: "exact",
+    sorting: { enabled: true, multi: true },
+    // `or` of `contains` is what a search becomes.
+    filtering: { enabled: true, operators: ["eq", "contains"] },
+  },
+  getRows: async ({ range, sort, filter }, { signal }) => {
+    if (range.kind !== "offset")
+      return err(gridError("validation", "This server pages by offset."));
+    let input: object | undefined;
+    try {
+      input = filter && where(filter);
+    } catch (cause) {
+      return err(gridError("validation", "The filter cannot be sent.", cause));
+    }
+    const result = await request<{ orders: { totalCount: number; nodes: Order[] } }>(
+      `query ($offset: Int!, $limit: Int!, $orderBy: [OrderSort!], $where: OrderWhere) {
+        orders(offset: $offset, limit: $limit, orderBy: $orderBy, where: $where) {
+          totalCount
+          nodes { id status amount }
+        }
+      }`,
+      { offset: range.offset, limit: range.limit, orderBy: sort, where: input },
+      signal,
+    );
+    if (!result.ok) return result;
+    const { nodes, totalCount } = result.value.orders;
+    return ok({ kind: "flat", rows: nodes, totalCount });
+  },
+});
+```
+
+With cursors, in the form of a Relay connection, declare `pagination: "cursor"`. `direction` says on which side of the
+cursor the page is, and the answer says which cursors go on:
+
+```ts
+import { createCallbackAdapter, mapRequestError } from "@bmesh/adapter-kit";
+import { err, gridError, ok, type ColumnDef } from "@bmesh/core";
+
+interface Connection {
+  edges: { node: Order }[];
+  pageInfo: {
+    startCursor: string | null;
+    endCursor: string | null;
+    hasNextPage: boolean;
+    hasPreviousPage: boolean;
+  };
+}
+
+const columns: ColumnDef<Order>[] = [{ id: "amount", field: "amount", type: "number" }];
+
+const byCursor = createCallbackAdapter<Order>({
+  columns,
+  capabilities: { pagination: "cursor", sorting: { enabled: true, multi: true } },
+  getRows: async ({ range, sort }, { signal }) => {
+    if (range.kind !== "cursor")
+      return err(gridError("validation", "This server pages by cursor."));
+    const { cursor, direction, limit } = range;
+    const isForward = direction === "next";
+    let page: Connection;
+    try {
+      const response = await fetch("/graphql", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          query: `query ($first: Int, $after: String, $last: Int, $before: String, $orderBy: [OrderSort!]) {
+            orders(first: $first, after: $after, last: $last, before: $before, orderBy: $orderBy) {
+              edges { node { id amount } }
+              pageInfo { startCursor endCursor hasNextPage hasPreviousPage }
+            }
+          }`,
+          variables: {
+            ...(isForward ? { first: limit, after: cursor } : { last: limit, before: cursor }),
+            orderBy: sort,
+          },
+        }),
+        ...(signal && { signal }),
+      });
+      const body = (await response.json()) as { data?: { orders: Connection }; errors?: unknown };
+      if (!response.ok || body.errors || !body.data) {
+        return err(gridError("adapter", "The server refused the query.", body.errors));
+      }
+      page = body.data.orders;
+    } catch (cause) {
+      return err(mapRequestError(cause, { caller: signal }));
+    }
+    const { startCursor, endCursor, hasNextPage, hasPreviousPage } = page.pageInfo;
+    // A server may say "no" about the side that it was not asked about: a cursor came from there.
+    const hasNext = isForward ? hasNextPage : cursor !== undefined;
+    const hasPrevious = isForward ? cursor !== undefined : hasPreviousPage;
+    return ok({
+      kind: "flat",
+      rows: page.edges.map((edge) => edge.node),
+      ...(hasNext && endCursor !== null && { nextCursor: endCursor }),
+      ...(hasPrevious && startCursor !== null && { prevCursor: startCursor }),
+    });
+  },
+});
+```
+
+The cursors are the server's: the grid hands `nextCursor` back for the page after, and starts without one after a
+change of sort or filter.
+
+## Check your adapter
+
+`adapterContract` of `@bmesh/core/testing` (also `@bmesh/adapter-kit/testing`) holds an adapter against the contract,
+in a test file. Give it your own rows and columns, and the ids that you expect of them (`ContractData`). What the
+adapter does not declare or have, and what you give nothing for, is reported as skipped, not as passed.
+
+```ts
+import { adapterContract } from "@bmesh/core/testing";
+
+adapterContract("orders", () => nextAdapter, {
+  data: {
+    // What the adapter holds, in the order in which it gives them without a sort. Three rows or more.
+    rows: [
+      { id: "1", status: "open", amount: 30, reference: "a" },
+      { id: "2", status: "paid", amount: 10, reference: "b" },
+      { id: "3", status: "open", amount: 20, reference: "c" },
+    ],
+    columns,
+    getRowId,
+    // Some rows meet it and some do not; their ids in the order of `sort`.
+    filter: {
+      where: { kind: "predicate", predicate: { field: "status", op: "eq", value: "open" } },
+      ids: ["3", "1"],
+    },
+    sort: { by: { field: "amount", direction: "asc" }, ids: ["2", "3", "1"] },
+    groups: [{ by: ["status"], ids: [["1", "3"], ["2"]] }],
+    sum: "amount",
+  },
+});
+```
+
+The data may also have `multiSort`, `change` (for the `changeRow` option), `filter.exported`, texts that a CSV of the
+rows that the filter finds has, and `filter.notExported`, texts of the other rows, which it must not have.
+`createCursorAdapter` checks cursor pages; a cursor that comes a second time fails the check. A group that no filter can say is
+checked as in [`groupContract`](#a-group-means-its-rows), which `adapterContract` runs for each of `groups`.
 
 ## What an adapter says and returns
 
@@ -322,7 +663,7 @@ ones. An adapter answers those requests in one of two ways.
 - **`getGroupChildren(req)`** (optional). It receives a `GroupChildrenRequest`: the grid's full
   `query`, the group's `path`, a `range` among its direct children, `signal` and `reason`. The range is of
   the pagination that you declare: with cursor pages it is a cursor, and an implementation that reads `range.offset`
-  finds none. Type it `GroupChildrenRequest<Row, CursorRange>` then, or leave the method out. Return a
+  finds none. Type it `GroupChildrenRequest<Row, Range>` then, or leave the method out. Return a
   `grouped` response with `groupCount` above the last level, and a `flat` one with `totalCount` for
   rows. `InMemoryAdapter` implements it; the REST and DevExtreme adapters do
   not. A wrapper that only forwards `getRows` still works, through the filter form.
@@ -332,6 +673,20 @@ import type { GroupChildrenRequest } from "@bmesh/core";
 
 const getGroupChildren = ({ query, path, range, signal }: GroupChildrenRequest<Row>) =>
   api.children({ groupBy: query.groupBy, path, skip: range.offset, take: range.limit, signal });
+```
+
+With cursor pages:
+
+```ts
+import { ok, type Adapter, type GroupChildrenRequest, type Range } from "@bmesh/core";
+
+const getCursorChildren: Adapter<Row>["getGroupChildren"] = async ({
+  range,
+}: GroupChildrenRequest<Row, Range>) => {
+  const cursor = range.kind === "cursor" ? range.cursor : undefined;
+  // Ask your server for the rows after `cursor`, and answer with its cursor for the next page.
+  return ok({ kind: "flat", rows: [], ...(cursor && { nextCursor: cursor }) });
+};
 ```
 
 Return `rowCount` on every group (it sizes the scrollbar before the rows load) and `childCount` when
@@ -399,6 +754,8 @@ telemetry live there, and `send` never throws (it resolves to a `GridTransportRe
 `method`, `body`, `headers`, the `signal` and `timeoutMs`; a timeout is a `timeout` error, never
 `aborted`. Retries happen only in the transport.
 
+The REST and DevExtreme adapters do not use it: they call `fetch` themselves, and never repeat a request.
+
 `createFetchTransport(options)` builds one from a caller-supplied `execute`. Its
 `CreateFetchTransportOptions` are `execute`, `defaultTimeoutMs`, `retry`, `normalizeError` and
 `onFailure`. A custom `normalizeError` receives a `FetchTransportNormalizeContext`
@@ -457,7 +814,11 @@ mapServerHttpError(403, { error: { code: "Denied", message: "No access" } }); //
 Every request of one read is sent at the data version of the read's first response, so scrolling
 and group expansion see one consistent version. `createVersionPinnedAdapter(config)` takes a
 `VersionPinnedAdapterConfig` whose `getRows` is a `VersionedGetRows`: it receives the pinned
-`version` (or `undefined`) and returns a result with `{ response, version }`. When the source refuses the pinned
+`version` (or `undefined`) and returns a result with `{ response, version }`. A `getGroupChildren` of the config is
+read the same way. The other members of `Adapter` are passed on as with `createCallbackAdapter`; they are not pinned,
+so one that reads the source takes `getPinState().version`. While the read is `stale`, `getRowIds`, `countSelection`,
+`summariseSelection`, `matches` and `getChildren` are refused with the stale error, as `getRows` is. `exportRows` still
+runs: an export is a new read of the data of now. When the source refuses the pinned
 version, return an error whose cause is a `StaleVersionCause`; `isStaleVersionError(error)`
 recognises it. The resulting `VersionPinnedAdapter` adds `getPinState()` (a `VersionPinState`:
 `version`, `stale`), `subscribePin`, `reset()` and `bindGrid(grid)`, where the grid is any
@@ -488,7 +849,8 @@ return stale ? <button onClick={reload}>Data changed. Reload</button> : null;
 `@bmesh/adapter-devextreme-datasource-loader` lowers a core filter to the DevExtreme loadOptions
 array DSL. `translateFilter(filter, dialect)` throws a `FilterTranslationError` for anything the
 `LoadFilterDialect` cannot express. `defaultLoadFilterDialect` is the stock DevExtreme.AspNet.Data
-dialect; a custom dialect lists the accepted `operators` and may add `lowerNode`, which receives a
+dialect. The adapter takes another one as `filterDialect`, and offers the operators that it lists. A custom dialect
+lists the accepted `operators` and may add `lowerNode`, which receives a
 `LoadFilterLoweringContext` (`fallback()` gives the default translation). `joinLoadFilters` joins
 operands with a combinator, `compactLoadFilter(filter, { maxDepth })` (`CompactLoadFilterOptions`)
 flattens redundant nesting and `loadFilterDepth(filter)` measures it.

@@ -1,4 +1,10 @@
-import { buildGroupRows, type GroupNode } from "@bmesh/adapter-kit";
+import {
+  buildGroupRows,
+  decodeOffsetCursor,
+  encodeOffsetCursor,
+  resolveCursorWindow,
+  type GroupNode,
+} from "@bmesh/adapter-kit";
 import {
   err,
   gridError,
@@ -8,6 +14,7 @@ import {
   type AggregationClause,
   type AggregationValue,
   type GetRowsResponse,
+  type GetRowsResponseBase,
   type GroupClause,
   type Query,
 } from "@bmesh/core";
@@ -123,6 +130,27 @@ const toGroupNode = <TRow>(
 };
 
 /**
+ * The cursors of a page that was asked for with one, as `translateQuery` reads them. `total`: of the rows or
+ * the top groups; without it a full page has a next one. An empty page has none, so a walk ends.
+ */
+const cursorsOf = <TRow>(
+  { range }: Query<TRow>,
+  length: number,
+  total: number | undefined,
+): Pick<GetRowsResponseBase<TRow>, "nextCursor" | "prevCursor"> => {
+  if (range.kind !== "cursor") return {};
+  const window = resolveCursorWindow(range, decodeOffsetCursor);
+  if (!window.ok) return {};
+  const { skip, take } = window.value;
+  const end = skip + length;
+  const isMore = total !== undefined && total >= 0 ? end < total : length >= take;
+  return {
+    ...(length > 0 && isMore && { nextCursor: encodeOffsetCursor(end) }),
+    ...(skip > 0 && { prevCursor: encodeOffsetCursor(skip) }),
+  };
+};
+
+/**
  * Map a DevExtreme {@link LoadResultObject} into a core {@link GetRowsResponse}.
  * The `summary` of the answer are the sums over all rows (`totalSummary`). Flat results become a flat response
  * with the leaf `totalCount`; grouped results become a grouped response carrying both the leaf `totalCount` and the top-level
@@ -144,6 +172,13 @@ export const mapResult = <TRow>(
     if (!sums.ok) return sums;
     aggregates = sums.value as Record<string, AggregateValue>;
   }
+
+  /** What an answer has beside its rows or groups. */
+  const base: Omit<GetRowsResponseBase<TRow>, "totalCount" | "groupCount"> = {
+    ...cursorsOf(query, result.data.length, grouped ? result.groupCount : result.totalCount),
+    ...(result.pinnedTop && { pinnedTop: result.pinnedTop as readonly TRow[] }),
+    ...(result.pinnedBottom && { pinnedBottom: result.pinnedBottom as readonly TRow[] }),
+  };
 
   if (grouped && query.groupBy) {
     const aggregations = query.aggregations ?? [];
@@ -167,7 +202,7 @@ export const mapResult = <TRow>(
 
     const aggregationKeys = aggregations.map((clause) => clause.as);
     const groups = buildGroupRows<TRow>(nodes, aggregationKeys);
-    const response: GetRowsResponse<TRow> = { kind: "grouped", groups };
+    const response: GetRowsResponse<TRow> = { kind: "grouped", groups, ...base };
     if (aggregates) response.aggregates = aggregates;
     if (typeof result.totalCount === "number") response.totalCount = result.totalCount;
     if (typeof result.groupCount === "number") response.groupCount = result.groupCount;
@@ -177,6 +212,7 @@ export const mapResult = <TRow>(
   const response: GetRowsResponse<TRow> = {
     kind: "flat",
     rows: result.data as readonly TRow[],
+    ...base,
   };
   if (aggregates) response.aggregates = aggregates;
   if (typeof result.totalCount === "number") response.totalCount = result.totalCount;

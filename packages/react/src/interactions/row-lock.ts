@@ -1,5 +1,6 @@
 import type { GridApi, RowAction } from "@bmesh/core";
 import { gridOptionsOf } from "../hooks/grid-options";
+import { REFUSES_ITSELF, type RefusingAction } from "./run-row-action";
 import { sayRefusal } from "./say-refusal";
 
 const reported = /* @__PURE__ */ new WeakSet<object>();
@@ -22,21 +23,23 @@ export const isRowLocked = <TRow>(api: GridApi<TRow>, row: TRow): boolean => {
  * A row action that a locked row does not allow: there it is disabled, and `reason` says why. An action
  * that only reads ("Open", "Copy") goes without it. What the action says of itself holds as before.
  */
-export const unlessRowLocked = <TRow>(
-  action: RowAction<TRow>,
-  reason: string,
-): RowAction<TRow> => ({
-  ...action,
-  disabled: (row, ctx) => isRowLocked(ctx.gridApi, row) || (action.disabled?.(row, ctx) ?? false),
-  disabledReason: (row, ctx) =>
-    isRowLocked(ctx.gridApi, row) ? reason : action.disabledReason?.(row, ctx),
-  onClick(row, ctx) {
-    // It may have been locked since it was drawn, behind an open menu or a confirm dialog.
-    const { gridApi } = ctx;
-    const rowId = gridApi.getRowId(row);
-    if (isRowLocked(gridApi, gridApi.getRow(rowId) ?? row)) {
-      return sayRefusal(gridApi, action.id, rowId, reason);
-    }
-    return action.onClick(row, ctx);
-  },
-});
+export const unlessRowLocked = <TRow>(action: RowAction<TRow>, reason: string): RowAction<TRow> => {
+  const locked: RefusingAction<TRow> = {
+    ...action,
+    // Locked behind an open menu or a confirm dialog: the grid still calls `onClick`, which says why.
+    [REFUSES_ITSELF]: (row, api) => isRowLocked(api, row),
+    disabled: (row, ctx) => isRowLocked(ctx.gridApi, row) || (action.disabled?.(row, ctx) ?? false),
+    disabledReason: (row, ctx) =>
+      isRowLocked(ctx.gridApi, row) ? reason : action.disabledReason?.(row, ctx),
+    onClick(row, ctx) {
+      // It may have been locked since it was drawn, behind an open menu or a confirm dialog.
+      const { gridApi } = ctx;
+      const rowId = gridApi.getRowId(row);
+      if (isRowLocked(gridApi, gridApi.getRow(rowId) ?? row)) {
+        return sayRefusal(gridApi, action.id, rowId, reason);
+      }
+      return action.onClick(row, ctx);
+    },
+  };
+  return locked;
+};

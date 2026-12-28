@@ -1,3 +1,4 @@
+export { DataGrid } from "./data-grid";
 export { BMeshColumnHeaderControls } from "./column-header-controls";
 export { BMeshColumnFilterControl } from "./column-filter-control";
 export { BMeshColumnMenu, columnMenuMessageFallbacks } from "./column-menu";
@@ -22,6 +23,7 @@ export { DefaultBMeshToolbar } from "./grid-toolbar";
 export { BMeshSelectAllBanner } from "./select-all-banner";
 export { useFocusToGrid } from "./focus-grid";
 export { BMeshExportMenu, exportMenuMessageFallbacks } from "./exports/export-menu";
+export type { DataGridPart, DataGridProps } from "./data-grid";
 export type { BMeshColumnHeaderControlsProps } from "./column-header-controls";
 export type { BMeshColumnFilterControlProps } from "./column-filter-control";
 export type { BMeshColumnMenuProps } from "./column-menu";

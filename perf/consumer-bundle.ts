@@ -30,6 +30,8 @@
  *                  (report only)
  *   q-product-ui   p with the filter, chip, bulk and select-all parts of base-ui; `@base-ui/react` is
  *                  left out (report only)
+ *   q-wired-by-hand, q-data-grid  p with every part that `<DataGrid>` of base-ui puts together, wired by
+ *                  hand and by `<DataGrid>`; `@base-ui/react` is left out (report only)
  *   s-product-columns p with everything of P8-d: column menu, "+", chooser and toolbar parts of base-ui
  *                  with their models; `@base-ui/react` is left out (a gate of its own, council r8, Z3)
  *   t-columns-model p with `useColumnChooser` and `useToolbarModel` alone, for an app with its own
@@ -133,7 +135,7 @@ const productPage = (
   imports = "",
   elements = "",
   without?: string,
-  more: { readonly options?: string; readonly props?: string } = {},
+  more: { readonly options?: string; readonly props?: string; readonly grid?: string } = {},
 ): string => {
   const parts: readonly PagePart[] = Object.entries(PAGE_PARTS)
     .filter(([name]) => name !== without)
@@ -152,11 +154,34 @@ const adapter = new InMemoryAdapter({ rows: [{ id: 1, name: "a" }], columns, get
 const App = () => {
   const api = useGridApi({ adapter, getRowId, ${parts.map((part) => part.option).join(", ")}, ${more.options ?? ""} });
   ${parts.map((part) => part.use ?? "").join("")}
-  return createElement("main", null, ${elements}createElement(BMesh, { ${["api", ...parts.flatMap((part) => part.prop ?? []), more.props ?? ""].join(", ")} }));
+  return createElement("main", null, ${elements}createElement(${more.grid ?? "BMesh"}, { ${["api", ...parts.flatMap((part) => part.prop ?? []), more.props ?? ""].join(", ")} }));
 };
 createRoot(document.getElementById("app")).render(createElement(App));
 `;
 };
+
+const ACTIONS = `const rowActions = [{ id: "open", label: "Open", scope: "row", requiresConfirm: true, onClick: () => {} }];
+const bulkActions = [{ id: "send", label: "Send", scope: "bulk", onClick: () => {} }];`;
+
+/** The parts of `<DataGrid>`, as an app wires them itself. */
+const BY_HAND = `import { BMeshBulkToolbar, BMeshColumnFilterControl, BMeshColumnHeaderControls, BMeshConfirmDialog, BMeshContextMenu, BMeshSelectAllBanner, DefaultFilterChipBar } from "@bmesh/base-ui";
+import { BMeshToolbar, useConfirmDialogState, useContextMenuState, useSelectionBanner } from "@bmesh/react";
+import { Fragment, useState } from "react";
+${ACTIONS}
+const Wired = (props) => {
+  const { api } = props;
+  const confirm = useConfirmDialogState(api);
+  const { menu, close } = useContextMenuState(api);
+  const banner = useSelectionBanner(api);
+  const [message, setMessage] = useState("");
+  return createElement(Fragment, null,
+    createElement(BMeshToolbar, { api, bulkActions, requestConfirm: confirm.request, onAnnounce: setMessage, renderStart: (context) => createElement(DefaultFilterChipBar, { context }), renderEnd: (context) => createElement(BMeshBulkToolbar, { context }) }),
+    createElement(BMeshSelectAllBanner, { context: banner }),
+    createElement(BMesh, { ...props, requestConfirm: confirm.request, renderColumnHeaderControls: (context) => createElement(BMeshColumnHeaderControls, { context }), renderColumnFilterControl: (context) => createElement(BMeshColumnFilterControl, { context }) }),
+    menu ? createElement(BMeshContextMenu, { api, menu, close, resolveRowActions: () => rowActions, requestConfirm: confirm.request }) : null,
+    createElement(BMeshConfirmDialog, { state: confirm }),
+    createElement("div", { "aria-live": "polite" }, message));
+};`;
 
 /** Everything of P8-d: column menu, "+", chooser and toolbar parts. */
 const COLUMN_PARTS = `import { BMeshColumnChooser, BMeshColumnHeaderControls, BMeshToolbarCustomise, BMeshToolbarFilters, BMeshToolbarGroups, BMeshToolbarSearch, BMeshToolbarSort } from "@bmesh/base-ui"; import { useToolbarModel } from "@bmesh/react";
@@ -294,6 +319,13 @@ globalThis.__grid = createGrid({ adapter, getRowId, ...options });
     `import { BMeshBulkToolbar, BMeshColumnHeaderControls, BMeshSelectAllBanner, DefaultFilterChipBar } from "@bmesh/base-ui";`,
     `...[BMeshBulkToolbar, BMeshColumnHeaderControls, BMeshSelectAllBanner, DefaultFilterChipBar].map((part) => createElement(part, { key: part.name, api })), `,
   ),
+  "q-wired-by-hand": productPage(BY_HAND, "", undefined, { grid: "Wired" }),
+  "q-data-grid": productPage(
+    `import { DataGrid } from "@bmesh/base-ui";\n${ACTIONS}`,
+    "",
+    undefined,
+    { grid: "DataGrid", props: "rowActions, bulkActions" },
+  ),
   "s-product-columns": productPage(COLUMN_PARTS, `createElement(Toolbar, { api }), `, undefined, {
     props: COLUMN_PROPS,
   }),
@@ -347,6 +379,8 @@ const EXTERNAL = ["react", "react-dom", "react/*", "react-dom/*"];
 const EXTRA_EXTERNAL: Readonly<Record<string, readonly string[]>> = {
   "e-canary-react": ["@bmesh/core"],
   "q-product-ui": ["@base-ui/react", "@base-ui/react/*"],
+  "q-wired-by-hand": ["@base-ui/react", "@base-ui/react/*"],
+  "q-data-grid": ["@base-ui/react", "@base-ui/react/*"],
   "s-product-columns": ["@base-ui/react", "@base-ui/react/*"],
   "u-everything": ["@base-ui/react", "@base-ui/react/*"],
 };

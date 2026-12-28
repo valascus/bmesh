@@ -31,7 +31,8 @@ const adapter = createRestAdapter({
 
 ## Wire shape
 
-By default the adapter `POST`s a serialized `Query` to `config.url` with the
+By default a page without filter, search, params, grouping and sums is a `GET` with `skip`, `take` and `sort` in the
+URL. Anything else is a `POST` of a serialized `Query` to `config.url` with the
 structural `range` flattened to `{ skip, take }` for offset pagination (the
 `range` object is forwarded verbatim for cursor mode). The server replies with
 the envelope:
@@ -48,7 +49,8 @@ This matches the `POST /rest/rows` shape of the `@bmesh/core/testing` /
 `@bmesh/adapter-kit/testing` Hono fixture, against which the adapter is verified
 with the capability-gated contract suite (`src/contract.test.ts`). The grouped
 response carries the T0.9 split: `totalCount` is the logical leaf-row count and
-`groupCount` is the top-level group count.
+`groupCount` is the top-level group count. An answer may also have `nextCursor`,
+`prevCursor`, `aggregates`, and `pinnedTop` and `pinnedBottom` (with `capabilities.pinnedRows`).
 
 ## Overridable seams
 
@@ -70,8 +72,8 @@ Every seam is replaceable:
 `flattenFilterParams(filter)` is an opt-in helper for backends that prefer
 dotted query parameters (`filter.<field>.<op>=value`) over a JSON body; it covers
 single predicates and `and` groups of them, and throws an `UnsupportedQueryError`
-for every other filter instead of leaving a part of it out. XLSX/PDF export and live `subscribe`
-are left to userland via the kit's `exportRows`/`subscribe` seams.
+for every other filter instead of leaving a part of it out. The config takes the other members of `Adapter` too,
+such as `exportRows` for XLSX or PDF, `subscribe` for live changes and `sourceId`.
 
 ## Docs
 

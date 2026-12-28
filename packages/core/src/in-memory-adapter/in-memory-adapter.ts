@@ -204,13 +204,13 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     query: Query<TRow>,
     ctx: { signal?: AbortSignal; reason?: FetchReason } = {},
   ): Promise<AdapterResult<GetRowsResponse<TRow>>> {
-    const materialized = this.#read(query, ctx.signal);
+    // What the grid reads next to its view, such as ticked rows by id, does not change the view that
+    // live changes are about. A range of the selection is such a read, by offset also with cursor pages.
+    const isView = ctx.reason?.kind !== "aux";
+    const materialized = this.#read(query, ctx.signal, isView);
     if (!materialized.ok) return materialized;
     const { rows, groupedRows, aggregates } = materialized.value;
 
-    // What the grid reads next to its view, such as ticked rows by id, does not change the view that
-    // live changes are about.
-    const isView = ctx.reason?.kind !== "aux";
     if (isView) {
       this.#lastQuery = query;
       const key = this.#materializeKey(query) ?? "";
@@ -546,9 +546,10 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   #read(
     query: Query<TRow>,
     signal: AbortSignal | undefined,
+    isView = true,
   ): AdapterResult<MaterializedRows<TRow>> {
     if (signal?.aborted) return abortedErr();
-    const problem = this.#rangeProblem(query);
+    const problem = this.#rangeProblem(query, isView);
     return problem ? invalid(problem) : this.#materialize(query);
   }
 
@@ -770,9 +771,9 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     return undefined;
   }
 
-  #rangeProblem({ range }: Query<TRow>): string | undefined {
+  #rangeProblem({ range }: Query<TRow>, isView: boolean): string | undefined {
     const { pagination } = this.capabilities;
-    if (range.kind !== pagination) return `Adapter uses ${pagination} pagination.`;
+    if (isView && range.kind !== pagination) return `Adapter uses ${pagination} pagination.`;
     if (range.limit < 0) return "Range limit must be greater than or equal to zero.";
     return range.kind === "offset" && range.offset < 0
       ? "Range offset must be greater than or equal to zero."

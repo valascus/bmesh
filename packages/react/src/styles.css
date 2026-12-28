@@ -641,7 +641,7 @@
 [data-bmesh-confirm-dialog] {
   position: fixed;
   inset-block-start: 50%;
-  inset-inline-start: 50%;
+  left: 50%;
   transform: translate(-50%, -50%);
   z-index: 1001;
   max-inline-size: min(90vw, 28rem);
@@ -664,6 +664,48 @@
 
 .bmesh-select-all-banner-action {
   cursor: pointer;
+}
+
+/* The room of the bulk bar and the select-all banner, on one line and of one height whether it holds them
+   or not: a tick moves no row under the pointer. `<DataGrid>` of base-ui uses it. */
+.bmesh-selection-room {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  block-size: var(--bmesh-selection-room, 2.5rem);
+  overflow: auto hidden;
+  white-space: nowrap;
+}
+
+.bmesh-selection-room > * {
+  flex: none;
+}
+
+.bmesh-selection-room > .bmesh-select-all-banner {
+  flex: 1 0 auto;
+  inline-size: auto;
+}
+
+/* The bar beside it says the count already; a screen reader still hears the banner's. */
+.bmesh-selection-room
+  > .bmesh-bulk-toolbar
+  ~ .bmesh-select-all-banner
+  > .bmesh-select-all-banner-summary {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* On paper there is nothing to press. */
+@media print {
+  .bmesh-toolbar,
+  .bmesh-selection-room,
+  .bmesh-select-all-banner,
+  .bmesh-header [data-bmesh-header-control] {
+    display: none;
+  }
 }
 /* ==== END section (b) ==== */
 
