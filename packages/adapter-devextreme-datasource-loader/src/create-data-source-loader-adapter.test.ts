@@ -262,7 +262,10 @@ describe("createDataSourceLoaderAdapter", () => {
     const range = { kind: "offset", offset: 0, limit: 10 } as const;
     const hangs = (signal: AbortSignal | undefined): Promise<never> =>
       new Promise((_, reject) => {
-        signal!.addEventListener("abort", () => reject(signal!.reason as Error), { once: true });
+        const end = () => reject(signal!.reason as Error);
+        // As a browser does: what is aborted already ends at once.
+        if (signal!.aborted) end();
+        signal!.addEventListener("abort", end, { once: true });
       });
     const timeout = { ok: false, error: { kind: "timeout", retryable: true } };
 
@@ -282,21 +285,26 @@ describe("createDataSourceLoaderAdapter", () => {
       expect(await adapter.getRows({ range })).toMatchObject(timeout);
     });
 
-    it("keeps the status of an error whose body does not come in time", async () => {
-      const store = createHttpDataSourceLoaderStore({
-        url: "http://api/load",
-        fetch: (async (request: Request) => {
-          const response = new Response("{", { status: 401 });
-          response.json = () => hangs(request.signal);
-          return response;
-        }) as typeof globalThis.fetch,
-      });
-      const adapter = createDataSourceLoaderAdapter<Row>({ store, columns, timeoutMs: 10 });
-      expect(await adapter.getRows({ range })).toMatchObject({
-        ok: false,
-        error: { kind: "auth", status: 401 },
-      });
-    });
+    // 30 ms are longer than the timeout: the signal is aborted before anybody reads the body.
+    it.each([0, 30])(
+      "keeps the status of an error whose body does not come in time (%i ms)",
+      async (wait) => {
+        const store = createHttpDataSourceLoaderStore({
+          url: "http://api/load",
+          fetch: (async (request: Request) => {
+            await new Promise((resolve) => setTimeout(resolve, wait));
+            const response = new Response("{", { status: 401 });
+            response.json = () => hangs(request.signal);
+            return response;
+          }) as typeof globalThis.fetch,
+        });
+        const adapter = createDataSourceLoaderAdapter<Row>({ store, columns, timeoutMs: 10 });
+        expect(await adapter.getRows({ range })).toMatchObject({
+          ok: false,
+          error: { kind: "auth", status: 401 },
+        });
+      },
+    );
 
     it("INV-14 an abort of the caller stays an abort", async () => {
       const store: DataSourceLoaderStore = { load: (_, ctx) => hangs(ctx?.signal) };
