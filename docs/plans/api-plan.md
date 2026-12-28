@@ -233,18 +233,18 @@ stays in 4.
 | 1 Acts are safe                                    | done (2026-12-28)                                                                                                |
 | 2 Clean out                                        | done (2026-12-28); finance's `formatMoney` stays: it writes the currency symbol, core's does not                 |
 | 3 Values are right                                 | done (2026-12-28), with deviation 1                                                                              |
-| 4 A group means its rows                           | open                                                                                                             |
+| 4 A group means its rows                           | done (2026-12-28); `getGroupChildren` serves cursor pages too                                                    |
 | 5 The way in is checked                            | done (2026-12-28); the app's `scope` slot and `params` are never dropped, a swap that they do not fit is refused |
 | 6 The way back is checked                          | done (2026-12-28); one id twice among the lines of a row stays legal (T-TR-21)                                   |
 | 7 One list of columns, local rows, a partial start | open                                                                                                             |
 | 8 React basics                                     | open                                                                                                             |
-| 9 One rule for a feature that is off               | open                                                                                                             |
+| 9 One rule for a feature that is off               | done (2026-12-28)                                                                                                |
 | 10 Editing without the channel                     | open                                                                                                             |
 | 11 `<DataGrid>`                                    | open                                                                                                             |
 | 12 Samples that run                                | open                                                                                                             |
 | 13 The kit covers the contract                     | open                                                                                                             |
 | 14 The surface                                     | open                                                                                                             |
-| 15 Themes: rules once                              | open                                                                                                             |
+| 15 Themes: rules once                              | done (2026-12-28), with deviation 2                                                                              |
 
 Deviation 1: item 3 does not refuse an overlay whose `dateFormat.timeZone` differs from the definition; development warns,
 and a day filter keeps the zone of the definition. Reason: no feature may be lost (one adapter shown in two zones, a zone
