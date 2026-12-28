@@ -42,17 +42,32 @@ export const structuralSteps = <TRow>(
   const steps: Patch<TRow>[] = [];
   /** The rows that stay, with their places once the deleted ones are out. */
   const places = new Map<string, number>();
-  [...previous].forEach(([rowId, row], index) => {
+  // `forEach` of the maps: an array for each entry of 400,000 costs Firefox 40 ms a time.
+  let at = 0;
+  previous.forEach((row, rowId) => {
     if (next.has(rowId)) places.set(rowId, places.size);
-    else steps.push({ kind: "row-delete", rowId, row, index });
+    else steps.push({ kind: "row-delete", rowId, row, index: at });
+    at += 1;
   });
   // From the end, so that no delete changes the index of the ones that follow.
   steps.reverse();
 
   // Each row that changed its order goes right behind the one it follows now, the first one first.
   // The list is one of numbers, the old places: a search in it is quick.
-  const kept = [...next.keys()].filter((rowId) => places.has(rowId));
-  const order = kept.map((rowId) => places.get(rowId)!);
+  const kept: string[] = [];
+  const order: number[] = [];
+  const inserts: Patch<TRow>[] = [];
+  let index = 0;
+  next.forEach((row, rowId) => {
+    const place = places.get(rowId);
+    if (place === undefined) {
+      inserts.push({ kind: "row-insert", rowId, row, index });
+    } else {
+      order.push(place);
+      kept.push(rowId);
+    }
+    index += 1;
+  });
   const movers = outOfOrder(order);
   if (movers.size * order.length > MAX_WORK) return undefined;
   const list = [...places.values()];
@@ -66,10 +81,5 @@ export const structuralSteps = <TRow>(
     }
   }
 
-  let index = 0;
-  for (const [rowId, row] of next) {
-    if (!places.has(rowId)) steps.push({ kind: "row-insert", rowId, row, index });
-    index += 1;
-  }
-  return steps;
+  return [...steps, ...inserts];
 };

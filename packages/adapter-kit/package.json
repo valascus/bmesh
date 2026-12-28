@@ -47,6 +47,9 @@
   "dependencies": {
     "@bmesh/core": "workspace:^"
   },
+  "devDependencies": {
+    "@tanstack/query-core": "5.109.0"
+  },
   "peerDependencies": {
     "hono": "^4.0.0 || ^5.0.0"
   },

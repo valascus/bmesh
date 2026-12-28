@@ -242,7 +242,7 @@ stays in 4.
 | 10 Editing without the channel                     | open                                                                                                             |
 | 11 `<DataGrid>`                                    | open                                                                                                             |
 | 12 Samples that run                                | open                                                                                                             |
-| 13 The kit covers the contract                     | open                                                                                                             |
+| 13 The kit covers the contract                     | done (2026-12-28)                                                                                                |
 | 14 The surface                                     | open                                                                                                             |
 | 15 Themes: rules once                              | done (2026-12-28), with deviation 2                                                                              |
 

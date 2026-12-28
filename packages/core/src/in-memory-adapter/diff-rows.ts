@@ -26,9 +26,10 @@ export const changedCells = <TRow>(
   const patches: Patch<TRow>[] = [];
   const fieldColumns = columns.filter(isFieldBackedColumn);
   const shown = new Set<string>(fieldColumns.map(({ field }) => field));
-  for (const [rowId, next] of nextById) {
+  // `forEach`, as in `structuralSteps`: no array for each entry.
+  nextById.forEach((next, rowId) => {
     const previous = previousById.get(rowId);
-    if (previous === undefined || previous === next) continue;
+    if (previous === undefined || previous === next) return;
     for (const column of fieldColumns) {
       const previousValue = getColumnValue(column, previous);
       const value = getColumnValue(column, next);
@@ -48,6 +49,6 @@ export const changedCells = <TRow>(
       if (groupKeyOf(field, previous) === groupKeyOf(field, next)) continue;
       patches.push({ kind: "cell-update", rowId, field, value, previousValue: value });
     }
-  }
+  });
   return patches;
 };

@@ -7,7 +7,7 @@ import type {
   SummaryDescriptor,
   SummaryType,
 } from "./load-options";
-import { translateFilter } from "./translate-filter";
+import { translateFilter, type LoadFilterDialect } from "./translate-filter";
 
 // AggregationFunction and SummaryType are identical sets, so this is the
 // identity — kept named so a future divergence is a one-line change.
@@ -41,8 +41,12 @@ const toSummaryDescriptor = <TRow>(clause: AggregationClause<TRow>): SummaryDesc
  *
  * What load options cannot say throws an `UnsupportedQueryError` instead of being left out (INV-5):
  * `nulls: "first"`, sums by a dimension, computed columns, and the filters that `translateFilter` refuses.
+ * `dialect`: how the server says a filter, default the stock one.
  */
-export const translateQuery = <TRow>(query: Query<TRow>): LoadOptions => {
+export const translateQuery = <TRow>(
+  query: Query<TRow>,
+  dialect?: LoadFilterDialect,
+): LoadOptions => {
   const options: LoadOptions = { requireTotalCount: true };
 
   if (query.range.kind === "offset") {
@@ -75,7 +79,7 @@ export const translateQuery = <TRow>(query: Query<TRow>): LoadOptions => {
   }
 
   if (query.filter !== undefined) {
-    const filter = translateFilter(query.filter);
+    const filter = translateFilter(query.filter, dialect);
     if (filter !== undefined) {
       options.filter = filter;
     }

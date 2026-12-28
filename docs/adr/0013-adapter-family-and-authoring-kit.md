@@ -42,3 +42,10 @@ The shared suite (`packages/core/src/testing/adapter-contract.ts`) runs each blo
 - Phases 16/17 share a Task-0 (kit + capability-gated suite + fixture server) and then add an adapter each.
 - The export contract (Phase 15) and grouped pagination/counts (Phases 8/17) are honest about heterogeneous adapters.
 - Total/grand-total summaries (DevExtreme top-level `LoadResultObject.summary`) are deferred to a later version; the first version ships per-group summaries via `GroupRow.aggregations` (each `GroupItem.summary`), and the future home is a neutral top-level `aggregations?` on `GetRowsResponse`.
+
+## Note, 2026-12-28: the kit covers the contract
+
+- **The options of the kit are derived from `Adapter`.** `createCallbackAdapter` and `createVersionPinnedAdapter` take each of its optional members, and a list that TypeScript holds complete makes a new one an error until it is passed on. Only what is given is on the adapter, and all of it is used; `local` and `over`, the grid's own marks, are never taken. A wrapper that changes what `getRows` reads has to change the other reads too: the kit cannot know that it does. The REST and DataSourceLoader adapters pass the same on from their config.
+- **Only `getRows` and `getGroupChildren` are pinned** to a data version. Another member that reads the source takes `getPinState().version`. While the read is stale, the selection methods and `getChildren` are refused; `exportRows` still runs, as it did, because an export is a new read.
+- **The suite takes the author's rows** and expected ids beside its three, and a check that does not apply is skipped, not passed. This now holds for the filter of an unknown kind too: an adapter that declares no filtering is never sent one.
+- **The HTTP adapters do not use `createFetchTransport`.** It joins two signals for every request (`AbortSignal.any`, which the adapters need only with a timeout or two signals), and its errors have other messages. It would add bytes and give the adapters nothing: retries are off without a `retry`, and they keep none.

@@ -28,14 +28,15 @@ const adapter = createCallbackAdapter({
   getRows: async (query, ctx) => {
     /* call your backend, return ok({ kind: "flat", rows, totalCount }) */
   },
-  // optional: exportRows(request, ctx), subscribe(observer)
+  // optional: every other member of `Adapter`, such as exportRows, subscribe, getRowIds, sourceId
 });
 ```
 
 Capabilities default to a conservative read-only, offset-paginated, no-count
 adapter and are deep-merged from your input, so you declare only what your
-backend honors. A pre-aborted signal short-circuits `getRows`/`exportRows`
-before your callback runs (the universal abort baseline every adapter owes).
+backend honors. A member that you do not give is not on the adapter, and each one that you give is used: a wrapper
+that filters in `getRows` wraps the other reads too, or leaves them out. `local` and `over` are never taken. A pre-aborted signal
+short-circuits `getRows`, `getGroupChildren` and `exportRows` before your callback runs (the universal abort baseline every adapter owes).
 
 ## Pure helpers
 
@@ -68,11 +69,13 @@ import {
   contractRows,
   contractColumns,
   createContractServer,
+  groupContract,
 } from "@bmesh/adapter-kit/testing";
 ```
 
 `adapterContract(name, createAdapter, options?)` registers the capability-gated
-contract suite (each block runs only when the adapter declares the capability).
+contract suite. It takes your own rows, columns and expected ids as `options.data`;
+a check that does not apply is reported as skipped.
 `createContractServer()` returns a `{ app, adapter }` Hono fixture over
 `contractRows` exposing `POST /rest/rows` (the REST envelope) and `POST /load`
 (the DevExtreme `loadOptions` shape); drive it via `server.app.request(...)`.
