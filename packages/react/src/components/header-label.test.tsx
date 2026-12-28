@@ -82,6 +82,26 @@ describe("renderHeaderLabel", () => {
     expect(header("amount").getAttribute("aria-sort")).toBe("ascending");
   });
 
+  it.each([false, null])("that returns %s leaves the plain label and name", async (none) => {
+    const adapter = new InMemoryAdapter<TestRow>({
+      rows: testRows,
+      columns,
+      getRowId: testGetRowId,
+    });
+    const Probe = () => {
+      const api = useGridApi<TestRow>({
+        adapter,
+        getRowId: testGetRowId,
+        columns: [{ id: "amount", renderHeaderLabel: () => none }],
+      });
+      return <BMesh<TestRow> api={api} aria-label="Rows" />;
+    };
+    render(<Probe />);
+    await act(async () => settleReal());
+    expect(header("amount").hasAttribute("aria-label")).toBe(false);
+    expect(header("amount").querySelector(".bmesh-header-cell-label")!.textContent).toBe("Amount");
+  });
+
   it("leaves a header without it as it was, and the checkbox column its own", async () => {
     await mount();
     expect(header("id").hasAttribute("aria-label")).toBe(false);

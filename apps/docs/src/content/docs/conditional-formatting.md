@@ -75,8 +75,8 @@ locale or the messages change. Time alone does not ask them. A grid that shows a
 
 The cell rules of the `columns` option follow a new value of the option, and with `useGridApi` and `<BMesh>`
 so do `rowClassName`, `rowClassRules` and `rowStyle`, without a request. A plain object or array that says the
-same as before changes nothing. A function counts by its identity: one written inline writes the rows of the
-window again on each render of your component, so keep it outside of the component or memoise it.
+same as before changes nothing. A function counts by its identity. When only functions are new, as with a rule
+written inline, the rows on screen are written again and nothing is published: your page does not render for it.
 
 ## The five tones
 

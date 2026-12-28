@@ -578,10 +578,18 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     copyCells: noCopyCells,
     ...noTotalsApi,
     _now: now,
-    _setShown(next) {
+    _setShown(next, isQuiet) {
       if (destroyed) return;
       projection.setAppPinned(next.pinnedTop, next.pinnedBottom);
-      store.update((s) => ({ ...s, ...pinnedBands(), rowFormat: rowFormatOf(next) }));
+      const rowFormat = rowFormatOf(next);
+      if (!isQuiet) return store.update((s) => ({ ...s, ...pinnedBands(), rowFormat }));
+      // As `setLocale`: written into the snapshot, and only the rows and cells hear of it. The rules go
+      // into the object that the rows have: no render hands them another one.
+      store.mutate((s) => {
+        Object.assign(s, pinnedBands());
+        Object.assign(s.rowFormat ?? {}, rowFormat);
+      });
+      store.notifyAllRows();
     },
     ...selection.api,
     get status() {

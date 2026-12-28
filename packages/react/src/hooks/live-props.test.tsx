@@ -262,6 +262,25 @@ describe("an option written inline does not make a circle", () => {
     }
   });
 
+  it("pinned rows whose instances alone are others are shown, without a publication", async () => {
+    class Money {
+      constructor(readonly units: number) {}
+      valueOf(): number {
+        return this.units;
+      }
+    }
+    const options = (units: number) => ({
+      pinnedTop: [{ id: "top", amount: new Money(units) } as unknown as Row],
+    });
+    const grid = await mount(options(1));
+    await grid.set(options(777));
+    expect(grid.publications()).toBe(0);
+    expect(Number(grid.api.getSnapshot().pinnedTop[0]!.amount)).toBe(777);
+    expect(grid.view.container.querySelector("[data-bmesh-pinned-row-id]")!.textContent).toContain(
+      "777",
+    );
+  });
+
   it("with pinned rows that hold a date and an instance of a class", async () => {
     class Money {
       constructor(readonly units: number) {}

@@ -66,8 +66,10 @@ interface GridSource<TRow> {
   readonly columns: readonly ReactColumnOverlay<TRow>[] | undefined;
 }
 
-/** Pinned rows and row formats: what `_setShown` takes over. */
+/** The words, pinned rows and row formats: what follows its prop without a read. */
 const SHOWN_OPTIONS = [
+  "locale",
+  "messages",
   "pinnedTop",
   "pinnedBottom",
   "rowClassName",
@@ -125,8 +127,10 @@ interface Bookkeeping {
   isRefused: boolean;
   /** The options whose words, pinned rows and row formats the grid last took over. */
   props: UseGridApiOptions<never>;
-  /** A publication of taking them over is being rendered, in this task. */
-  isTelling?: boolean;
+  /** How often columns with nothing but new functions were taken over, in this task. */
+  told?: number;
+  /** The same over tasks, and when it was last; in development only. */
+  churn?: { count: number; at: number };
   /** Bumped by every effect mount and cleanup; a deferred destroy runs only if unchanged. */
   epoch: number;
   /** The `selectionPolicy` option was applied: taking it away restores the default. */
@@ -264,24 +268,56 @@ const readOnceValues = <TRow>(options: UseGridApiOptions<TRow>): ReadonlyMap<str
  * Takes over the words, pinned rows and row formats of a new render where the props say something
  * else than they did. Nothing is read, and an equal value changes and publishes nothing.
  *
- * A component that renders with each publication renders for this one too, and makes its inline
- * functions again: what that render says is left for the next one, so that no circle starts.
+ * What differs in functions or instances only is replaced without a publication. A page that renders
+ * with each publication makes its inline functions again: with a publication for those, it would go round
+ * for ever.
  */
 const syncShown = <TRow>(holder: GridHolder<TRow>, options: UseGridApiOptions<TRow>): void => {
   const { api } = holder;
   const entry = bookkeepingOf(holder);
   const last = entry.props as unknown as UseGridApiOptions<TRow>;
-  const isNew = (name: keyof UseGridApiOptions<TRow>): boolean =>
-    !sameContent(last[name], options[name]);
-  const isNewLocale = isNew("locale");
-  const isNewMessages = isNew("messages");
-  if (entry.isTelling || (!isNewLocale && !isNewMessages && !SHOWN_OPTIONS.some(isNew))) return;
-  entry.isTelling = true;
-  queueMicrotask(() => (entry.isTelling = false));
+  const isSame = (name: (typeof SHOWN_OPTIONS)[number], isLoose?: boolean): boolean =>
+    sameContent(last[name], options[name], 3, isLoose);
+  if (SHOWN_OPTIONS.every((name) => isSame(name))) return;
   entry.props = options as unknown as UseGridApiOptions<never>;
-  if (isNewLocale) api.setLocale(options.locale ?? "en-US");
-  if (isNewMessages) api.setMessages(options.messages ?? {});
-  api._setShown(options);
+  if (!isSame("locale")) api.setLocale(options.locale ?? "en-US");
+  if (!isSame("messages")) api.setMessages(options.messages ?? {});
+  api._setShown(
+    options,
+    SHOWN_OPTIONS.every((name) => isSame(name, true)),
+  );
+};
+
+/**
+ * Columns are read by the parts from the published layout, so new functions of theirs need a publication.
+ * A page that renders with each one and writes them inline would go round: in one task they are taken over
+ * a few times, then they wait for the next render. A page that hears of the grid later starts a task of
+ * its own each time, and nothing tells it from one that renders for a reason of its own: development names it.
+ */
+const isCircle = <TRow>(holder: GridHolder<TRow>): boolean => {
+  const entry = bookkeepingOf(holder);
+  if (!entry.told) queueMicrotask(() => (entry.told = 0));
+  entry.told = (entry.told ?? 0) + 1;
+  if (entry.told > 3) return true;
+  try {
+    if (process.env.NODE_ENV !== "production") noteNewColumns(holder, entry);
+  } catch {
+    // Neither a bundler nor Node: nothing to say.
+  }
+  return false;
+};
+
+/** Says once that the columns are new again and again: 30 times, with less than half a second between. */
+const noteNewColumns = <TRow>(holder: GridHolder<TRow>, entry: Bookkeeping): void => {
+  const at = Date.now();
+  const count = entry.churn && at - entry.churn.at < 500 ? entry.churn.count + 1 : 1;
+  entry.churn = { count, at };
+  if (count < 30) return;
+  warnOnce(
+    holder,
+    "columns-churn",
+    "columns are new on each render, and the page renders again for each: a circle, if it renders with the grid. Keep the columns outside of the component or in useState.",
+  );
 };
 
 /**
@@ -332,6 +368,7 @@ const syncSource = <TRow>(holder: GridHolder<TRow>, source: GridSource<TRow>): v
   const isOther = !overlaysEqual(last.columns, columns);
   const isSwap = adapter !== last.adapter;
   if (!isSwap && !isOther) return;
+  if (!isSwap && sameContent(last.columns, columns, 8, true) && isCircle(holder)) return;
   // Equal columns stay as they are: the app may have set its own since.
   const next = isOther || entry.isRefused ? (columns ?? []) : undefined;
   const result = isSwap ? api.setAdapter(adapter, next) : api.setColumnOverlays(next!);
@@ -497,6 +534,7 @@ export const useGridApi = <TRow>(options: UseGridApiOptions<TRow>): GridApi<TRow
     if (api.status === "destroyed") return;
     syncChannelOptions(holder, options);
     syncShown(holder, options);
+    warnOfIgnored(holder, options);
   });
 
   // Lifecycle: enabled → start/stop. Destroy is deferred so a StrictMode (or enabled-toggle)
@@ -513,9 +551,6 @@ export const useGridApi = <TRow>(options: UseGridApiOptions<TRow>): GridApi<TRow
     return mountLifecycle(holder, enabled);
     // `options` is read only to rebuild a destroyed api; it must not re-run the lifecycle.
   }, [api, holder, enabled]);
-
-  // Read-once and latest-ref options: dev warnings only, never a rebuild.
-  useLayoutEffect(() => warnOfIgnored(holder, options));
 
   return api;
 };

@@ -57,3 +57,9 @@ Where the result is seldom read (the selection setters, `markStale`, `ttlMs`, th
 ## Note, 2026-12-28: each option has a class
 
 An option of `useGridApi` recreates the grid (`gridKey`), follows its prop, or is read once. `locale`, `messages`, `pinnedTop`, `pinnedBottom`, `rowClassName`, `rowClassRules` and `rowStyle` moved from read once to followed, without a read: they are compared by content, functions by identity, with what the prop said last. Every read-once option says in development when it changes; before, a third of them were ignored in silence. A test types a record by the option names, so a new option does not compile until it has a class.
+
+## Note, 2026-12-28: an inline option starts no circle
+
+A change that an option written inline has on each render, a new function or instance, must not make a page render for ever. Row rules and pinned rows that differ in nothing else are written into the snapshot and only the rows hear of it: no publication. A change of content is always published. Columns are read from the published layout, so new functions of theirs are published, at most three times in a task. A page that hears of the grid in another task cannot be told from one that renders for a reason of its own; development names it (`columns-churn`).
+
+Every check for development reads `process.env.NODE_ENV` inside `try` and does not ask for `process` first. A dev server such as Vite puts the value in place and defines no `process`, so the check of before was never true there. A helper function would leave the warning texts in a production build, so each check stands in its place.

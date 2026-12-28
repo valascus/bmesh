@@ -153,9 +153,14 @@ describe("an option written inline makes no circle", () => {
     expect(await rendersOf(columns, useColumnLayout)).toBeLessThan(6);
   });
 
-  it("a cell renderer, on a page that hears of the grid a moment later", async () => {
+  // Changed after the review: each render of such a page starts a task of its own, and nothing tells it
+  // from a page that renders for a reason of its own. It goes on as before item 8, and development names it.
+  it("a cell renderer, on a page that hears of the grid a moment later: the console says once", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const columns = () => ({ columns: [{ id: "amount", renderCell: () => <b>x</b> }] });
-    expect(await rendersOf(columns, useLater)).toBeLessThan(6);
+    expect(await rendersOf(columns, useLater)).toBeGreaterThan(30);
+    const said = warn.mock.calls.filter(([text]) => String(text).includes("columns are new"));
+    expect(said).toHaveLength(1);
   });
 });
 

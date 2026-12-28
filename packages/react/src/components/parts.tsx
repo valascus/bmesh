@@ -19,6 +19,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   type CSSProperties,
@@ -602,17 +603,19 @@ const ConnectedPinnedRowPanel = <TRow,>({
   position: "top" | "bottom";
   prefetchColumns: number;
 }) => {
-  const select = useCallback(
-    (snapshot: GridSnapshot<TRow>) => selectPinnedView(snapshot, api),
-    [api],
-  );
-  const view = useGridSelector(api, select, shallowEqual);
+  // What is new in functions only comes without a publication: the rows hear of it, and so does this.
+  // Compiled, the selector would be the one of before, and keep its answer.
+  "use no memo";
+  const [, hear] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => api.subscribeRow("", hear), [api]);
+  const view = useGridSelector(api, (s) => selectPinnedView(s, api), shallowEqual);
   return (
     <PinnedRowPanel
       api={api}
       position={position}
       rows={position === "top" ? view.pinnedTop : view.pinnedBottom}
-      view={view}
+      // A copy each time: the rules of a quiet change are in the object of before.
+      view={{ ...view, rowFormat: view.rowFormat && { ...view.rowFormat } }}
       getRowId={(row) => api.getRowId(row)}
       prefetchColumns={prefetchColumns}
     />

@@ -124,8 +124,17 @@ const columns = defineColumns<{ amount: number }>([
 ]);
 ```
 
-The header is drawn again with the columns: a label that reads state of your component needs a new
+`false` and `null` leave the `header` text. With more than one sort, the name says the place of the column
+among them. The header is drawn again with the columns: a label that reads state of your component needs a new
 `renderHeaderLabel`, which an inline one is.
+
+## Columns written inline
+
+Columns that are made during render are taken over again at each render, so that a `renderCell` that reads state
+of your component is up to date. A component that also renders with each change of the grid then renders for
+what it just caused. The grid stops that within one task, after the columns were taken over three times. A
+component that hears of the grid later, from a timer or a throttle, goes on: development says once that the
+columns are new on each render. Keep such columns outside of the component or in `useState` or `useMemo`.
 
 ## Column types
 
