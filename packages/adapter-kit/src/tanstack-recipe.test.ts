@@ -90,6 +90,22 @@ describe("the TanStack Query recipe", () => {
     grid.destroy();
   });
 
+  it("reads every grid on the client again after one invalidation", async () => {
+    const client = new QueryClient();
+    const { fetchOrders, answer, change } = server();
+    const grids = [1, 2].map(() => gridOn(adapterOver(client, fetchOrders)));
+    await settle();
+    answer();
+    await settle();
+    change();
+    void client.invalidateQueries({ queryKey: ["orders"] });
+    await settle();
+    answer();
+    await settle();
+    expect(grids.map(shown)).toEqual([[2], [2]]);
+    grids.forEach((grid) => grid.destroy());
+  });
+
   it("a refresh while the page is still on its way shows the rows of after the change", async () => {
     const client = new QueryClient();
     const { fetchOrders, answer, change } = server();

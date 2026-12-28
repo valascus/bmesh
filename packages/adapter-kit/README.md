@@ -34,7 +34,8 @@ const adapter = createCallbackAdapter({
 
 Capabilities default to a conservative read-only, offset-paginated, no-count
 adapter and are deep-merged from your input, so you declare only what your
-backend honors. A member that you do not give is not on the adapter. A pre-aborted signal
+backend honors. A member that you do not give is not on the adapter, and each one that you give is used: a wrapper
+that filters in `getRows` wraps the other reads too, or leaves them out. `local` and `over` are never taken. A pre-aborted signal
 short-circuits `getRows`, `getGroupChildren` and `exportRows` before your callback runs (the universal abort baseline every adapter owes).
 
 ## Pure helpers

@@ -66,7 +66,10 @@ const adapter = createCallbackAdapter<Row>({
 ```
 
 Its config (`CallbackAdapterConfig`) takes `columns`, `capabilities`, `getRows` and whatever else of `Adapter` the
-source has. A method is on the adapter only when you give it, and the grid asks whether it is there.
+source has. A method is on the adapter only when you give it, and the grid asks whether it is there. Each member that
+is given is used, also one that came with a spread: see [Around another adapter](#around-another-adapter). Only
+`local` and `over` are never taken: they are the grid's own marks. For an adapter on top of this one, which builds
+`getRows` from a config of its own, a second argument says where the members are read, and what their `this` is.
 
 | Member                                                         | What it is for                                                 |
 | -------------------------------------------------------------- | -------------------------------------------------------------- |
@@ -77,12 +80,52 @@ source has. A method is on the adapter only when you give it, and the grid asks 
 | `subscribe`                                                    | [Live changes](../live-updates/)                               |
 | `getChildren`, `childCount`                                    | The lines of a row                                             |
 | `sourceId`                                                     | The data behind the adapter, for a saved selection             |
-| `local`                                                        | The rows are in memory                                         |
 
 `getRows` and `exportRows` get `{ signal, reason }`: `reason` says why the grid asks. `getRows`, `getGroupChildren`
 and `exportRows` are not called when the signal is aborted already. Capabilities that you leave out are off: no
 filtering, no sorting, no grouping, no count, offset pages (`CallbackCapabilitiesInput`, filled in by
 `resolveCapabilities`). `pageSize`, `maxPageSize` and `exportSelectionFilter` are declared there too.
+
+## Around another adapter
+
+A wrapper that changes what `getRows` reads, such as one that shows the open rows only, has to change every other read
+of rows the same way, or to leave that member out. Do not spread the other adapter into the config: the grid opens a
+group by `getGroupChildren` when it is there, ticks a range by `getRowIds` and exports by `exportRows`, and none of
+them would know of your filter. Name what you pass on:
+
+```ts
+import { createCallbackAdapter } from "@bmesh/adapter-kit";
+import type { FilterExpr } from "@bmesh/core";
+
+const open: FilterExpr<Row> = {
+  kind: "predicate",
+  predicate: { field: "status", op: "eq", value: "open" },
+};
+const openOnly = <TQuery extends { filter?: FilterExpr<Row> }>(query: TQuery): TQuery => ({
+  ...query,
+  filter: query.filter ? { kind: "and", children: [open, query.filter] } : open,
+});
+
+const { getGroupChildren, getRowIds, normaliseGroupKey } = inner;
+
+const onlyOpen = createCallbackAdapter<Row>({
+  columns: inner.columns,
+  // No export of the server: `exportRows` is left out.
+  capabilities: { ...inner.capabilities, exportFormats: [] },
+  getRows: (query, context) => inner.getRows(openOnly(query), context),
+  // It reads no rows. Bound to `inner`, as a method of a class needs it.
+  ...(normaliseGroupKey && { normaliseGroupKey: normaliseGroupKey.bind(inner) }),
+  ...(getGroupChildren && {
+    getGroupChildren: (request) =>
+      getGroupChildren.call(inner, { ...request, query: openOnly(request.query) }),
+  }),
+  ...(getRowIds && {
+    getRowIds: (request) => getRowIds.call(inner, { ...request, query: openOnly(request.query) }),
+  }),
+  // Left out: `countSelection`, `summariseSelection` and `matches`, which would count the other rows too,
+  // and `subscribe`, which tells of them.
+});
+```
 
 ## Only what is declared is asked for
 
@@ -142,7 +185,7 @@ const adapter = createRestAdapter<Row>({
   stay above and below, with `capabilities.pinnedRows`.
 - The config takes the other members of `Adapter` too, as `createCallbackAdapter` does: `exportRows`, `subscribe`,
   `sourceId`, the selection methods and so on. They are yours: `fetch`, `headers` and `timeoutMs` are not applied to
-  them.
+  them. Their `this` is the config, as that of `headers` is.
 - `RestAdapterConfig` can replace each step: `planRequest`, `encodeFilter`, `mapResponse`, `fetch`. A
   `planRequest` of your own gets the whole query, with the search and the params: nothing is refused for it then. The default plan that it may
   call leaves `params` out unless `encodeParams` is set, so a plan of your own can add them to the URL.
@@ -264,12 +307,16 @@ import type { QueryClient } from "@tanstack/react-query";
 
 const columns: ColumnDef<Order>[] = [{ id: "amount", field: "amount", type: "number" }];
 
-const createOrdersAdapter = (queryClient: QueryClient) =>
-  createCallbackAdapter<Order>({
+let adapters = 0;
+
+const createOrdersAdapter = (queryClient: QueryClient) => {
+  // A number for each adapter: no grid waits for, cancels or gets a page of another one.
+  const adapter = (adapters += 1);
+  return createCallbackAdapter<Order>({
     columns,
     capabilities: { totalCount: "exact", sorting: { enabled: true, multi: true } },
     getRows: async (query, { signal }) => {
-      const queryKey = ["orders", query];
+      const queryKey = ["orders", adapter, query];
       // What the grid gives up is cancelled, so that the next one asks the server again.
       const cancel = () => void queryClient.cancelQueries({ queryKey, exact: true });
       signal?.addEventListener("abort", cancel, { once: true });
@@ -279,6 +326,9 @@ const createOrdersAdapter = (queryClient: QueryClient) =>
           queryFn: (context) => fetchOrders(query, context.signal),
           staleTime: 0,
           retry: false,
+          // Asked also while the browser says that it is offline: the grid gets an error, and does not
+          // wait for ever.
+          networkMode: "always",
         });
         return ok({ kind: "flat", rows: page.rows, totalCount: page.total });
       } catch (cause) {
@@ -302,10 +352,12 @@ const createOrdersAdapter = (queryClient: QueryClient) =>
       });
     },
   });
+};
 ```
 
-Make it once: `const [adapter] = useState(() => createOrdersAdapter(queryClient))`. Several invalidations at once read
-the grid once. `queryClient.clear()` removes the marker too: make a new adapter after it.
+Make one for each grid, once: `const [adapter] = useState(() => createOrdersAdapter(queryClient))`. Several
+invalidations at once read a grid once. `queryClient.clear()` and `removeQueries` over `["orders"]` remove the marker
+too: make a new adapter after them.
 
 ## GraphQL
 
@@ -509,8 +561,9 @@ adapterContract("orders", () => nextAdapter, {
 });
 ```
 
-The data may also have `multiSort`, `change` (for the `changeRow` option) and `filter.exported`, texts that a CSV of
-the rows that the filter finds has. `createCursorAdapter` checks cursor pages. A group that no filter can say is
+The data may also have `multiSort`, `change` (for the `changeRow` option), `filter.exported`, texts that a CSV of the
+rows that the filter finds has, and `filter.notExported`, texts of the other rows, which it must not have.
+`createCursorAdapter` checks cursor pages; a cursor that comes a second time fails the check. A group that no filter can say is
 checked as in [`groupContract`](#a-group-means-its-rows), which `adapterContract` runs for each of `groups`.
 
 ## What an adapter says and returns
@@ -610,7 +663,7 @@ ones. An adapter answers those requests in one of two ways.
 - **`getGroupChildren(req)`** (optional). It receives a `GroupChildrenRequest`: the grid's full
   `query`, the group's `path`, a `range` among its direct children, `signal` and `reason`. The range is of
   the pagination that you declare: with cursor pages it is a cursor, and an implementation that reads `range.offset`
-  finds none. Type it `GroupChildrenRequest<Row, CursorRange>` then, or leave the method out. Return a
+  finds none. Type it `GroupChildrenRequest<Row, Range>` then, or leave the method out. Return a
   `grouped` response with `groupCount` above the last level, and a `flat` one with `totalCount` for
   rows. `InMemoryAdapter` implements it; the REST and DevExtreme adapters do
   not. A wrapper that only forwards `getRows` still works, through the filter form.
@@ -620,6 +673,20 @@ import type { GroupChildrenRequest } from "@bmesh/core";
 
 const getGroupChildren = ({ query, path, range, signal }: GroupChildrenRequest<Row>) =>
   api.children({ groupBy: query.groupBy, path, skip: range.offset, take: range.limit, signal });
+```
+
+With cursor pages:
+
+```ts
+import { ok, type Adapter, type GroupChildrenRequest, type Range } from "@bmesh/core";
+
+const getCursorChildren: Adapter<Row>["getGroupChildren"] = async ({
+  range,
+}: GroupChildrenRequest<Row, Range>) => {
+  const cursor = range.kind === "cursor" ? range.cursor : undefined;
+  // Ask your server for the rows after `cursor`, and answer with its cursor for the next page.
+  return ok({ kind: "flat", rows: [], ...(cursor && { nextCursor: cursor }) });
+};
 ```
 
 Return `rowCount` on every group (it sizes the scrollbar before the rows load) and `childCount` when
@@ -749,7 +816,9 @@ and group expansion see one consistent version. `createVersionPinnedAdapter(conf
 `VersionPinnedAdapterConfig` whose `getRows` is a `VersionedGetRows`: it receives the pinned
 `version` (or `undefined`) and returns a result with `{ response, version }`. A `getGroupChildren` of the config is
 read the same way. The other members of `Adapter` are passed on as with `createCallbackAdapter`; they are not pinned,
-so one that reads the source takes `getPinState().version`. When the source refuses the pinned
+so one that reads the source takes `getPinState().version`. While the read is `stale`, `getRowIds`, `countSelection`,
+`summariseSelection`, `matches` and `getChildren` are refused with the stale error, as `getRows` is. `exportRows` still
+runs: an export is a new read of the data of now. When the source refuses the pinned
 version, return an error whose cause is a `StaleVersionCause`; `isStaleVersionError(error)`
 recognises it. The resulting `VersionPinnedAdapter` adds `getPinState()` (a `VersionPinState`:
 `version`, `stale`), `subscribePin`, `reset()` and `bindGrid(grid)`, where the grid is any

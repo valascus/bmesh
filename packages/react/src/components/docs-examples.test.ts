@@ -93,6 +93,7 @@ declare module "@tanstack/react-query" {
       queryFn: (context: { signal: AbortSignal }) => Promise<T>;
       staleTime?: number;
       retry?: boolean;
+      networkMode?: "always";
     }): Promise<T>;
     cancelQueries(filters: { queryKey: readonly unknown[]; exact?: boolean }): Promise<void>;
     setQueryDefaults(
