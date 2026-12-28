@@ -7,7 +7,7 @@
 import type { Adapter } from "../adapter/adapter";
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import type { ColumnDef } from "../columns/column-def";
-import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
+import { destroyedErr, ok, type AdapterResult } from "../adapter/errors";
 import {
   createGroupTreeController,
   type GroupTreeController,
@@ -465,7 +465,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
   /** Adapter-bound methods (INV-2): only a `running` grid may talk to the adapter. */
   const guard = (operation: string): AdapterResult<void> | undefined => {
-    if (destroyed) return err(gridError("lifecycle", "Grid has been destroyed."));
+    if (destroyed) return destroyedErr();
     return lifecycle.isRunning() ? undefined : lifecycleErr(lifecycle.status, operation);
   };
 

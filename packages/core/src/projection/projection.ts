@@ -15,7 +15,7 @@
  */
 import type { GetRowsResponse } from "../adapter/adapter";
 import type { Block } from "../fetch/block-cache";
-import { err, gridError, ok } from "../adapter/errors";
+import { destroyedErr, err, gridError, ok } from "../adapter/errors";
 import type { GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import { sameItems, uniqueStrings } from "../grid/internal/equality";
@@ -561,8 +561,6 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       source,
     });
   };
-  const destroyedErr = () =>
-    deps.isDestroyed() ? err(gridError("lifecycle", "Grid has been destroyed.")) : undefined;
   const detailDisabledErr = refuses("detailRows", "true");
 
   const loadedFlatIds = (): string[] => uniqueStrings(cache.blocks().flatMap((b) => b.ids));
@@ -582,8 +580,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       rowAt: (index) => windowRows({ firstIndex: index, lastIndex: index }).rows[0],
     }),
     toggleDetail(rowId) {
-      const guard = destroyedErr();
-      if (guard) return guard;
+      if (deps.isDestroyed()) return destroyedErr();
       if (!detailRowsEnabled) return detailDisabledErr();
       if (rowOf(rowId) === undefined) {
         return err(
@@ -602,8 +599,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       return ok(undefined);
     },
     setDetailExpansion(expanded) {
-      const guard = destroyedErr();
-      if (guard) return guard;
+      if (deps.isDestroyed()) return destroyedErr();
       if (!detailRowsEnabled) return detailDisabledErr();
       const previousExpandedDetail = projection.assignExpandedDetail(expanded);
       emitDetailExpansionIfChanged(previousExpandedDetail, "api");

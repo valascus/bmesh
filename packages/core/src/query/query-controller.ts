@@ -20,7 +20,7 @@
  *   the fetch scheduler merges every reason of a frame into one plan (E-8, T-FD-09).
  */
 import { viewFacets } from "./view-facets";
-import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
+import { destroyedErr, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type {
   AggregationClause,
   FilterExpr,
@@ -180,9 +180,6 @@ export interface QueryControllerDeps<TRow> {
 export const DEFAULT_FILTER_DEBOUNCE_MS = 150;
 
 declare const process: { readonly env: Record<string, string | undefined> };
-
-const destroyedErr = (): AdapterResult<void> =>
-  err(gridError("lifecycle", "Grid has been destroyed."));
 
 /** True when the input replaces a facet with a different object (a caller expected a change). */
 const touchesFacet = <TRow>(input: SetViewQueryInput<TRow>, base: QueryState<TRow>): boolean => {

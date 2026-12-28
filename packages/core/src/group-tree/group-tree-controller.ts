@@ -10,7 +10,7 @@
  * is not loaded waits in `waiting` and becomes a tree exception when the group arrives.
  */
 import { inlineItems } from "../adapter/check-answer";
-import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
+import { destroyedErr, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { GroupClause } from "../adapter/query";
 import type { BlockSettleOutcome } from "../fetch/block-cache";
 import { pathMisfit } from "../grid/group-scope";
@@ -787,7 +787,7 @@ export const createGroupTreeController = <TRow>(
   };
 
   const notDestroyed = (): AdapterResult<void> | undefined =>
-    deps.isDestroyed() ? err(gridError("lifecycle", "Grid has been destroyed.")) : undefined;
+    deps.isDestroyed() ? destroyedErr() : undefined;
 
   const setAll = (value: ExpansionDefault, level: number | undefined): AdapterResult<void> => {
     const guard = notDestroyed();

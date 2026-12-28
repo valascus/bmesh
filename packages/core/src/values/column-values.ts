@@ -6,7 +6,7 @@
  */
 import { definedProps } from "../grid/internal/defined-props";
 import { changedFields, sameItems } from "../grid/internal/equality";
-import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
+import { destroyedErr, invalid, ok, type AdapterResult } from "../adapter/errors";
 import { getColumnValue, type ColumnDef } from "../columns/column-def";
 import {
   computeColumnLayout,
@@ -189,7 +189,7 @@ export const createColumnValues = <TRow>(
   };
 
   const notDestroyed = (): AdapterResult<void> | undefined =>
-    deps.isDestroyed() ? err(gridError("lifecycle", "Grid has been destroyed.")) : undefined;
+    deps.isDestroyed() ? destroyedErr() : undefined;
 
   const emitChange = (previous: ColumnsState<TRow>, origin: ColumnsChangeOrigin): void => {
     if (!ctx.events.columnsChange.hasSubscribers()) return;

@@ -7,7 +7,7 @@
  */
 import { definedProps } from "../grid/internal/defined-props";
 import { viewFacets } from "./view-facets";
-import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
+import { destroyedErr, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { ColumnFiltersState } from "../filtering/column-filter-model";
 import type { ApplyStateOptions, GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
@@ -128,7 +128,7 @@ export const createApplyState = <TRow>(
     state: PersistedGridState<TRow> | ClearableGridStatePatch<TRow>,
     opts?: ApplyStateOptions,
   ): AdapterResult<void> => {
-    if (deps.isDestroyed()) return err(gridError("lifecycle", "Grid has been destroyed."));
+    if (deps.isDestroyed()) return destroyedErr();
     const refusal = versionError(state);
     if (refusal) return invalid(refusal);
     // A copy: the clauses below are replaced, and the state belongs to the app.

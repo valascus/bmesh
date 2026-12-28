@@ -16,7 +16,7 @@
  * the window. All offsets it publishes are PHYSICAL px (D-13), so today's React keeps working in
  * the scaled domain.
  */
-import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
+import { destroyedErr, err, invalid, ok, type AdapterResult } from "../adapter/errors";
 import { missingOption } from "../grid/internal/missing-option";
 import type { GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
@@ -323,8 +323,8 @@ export const createViewportController = <TRow>(
     store.update((s) => (s.viewport === viewport ? s : { ...s, viewport }));
   };
 
-  const destroyedErr = (): AdapterResult<void> | undefined =>
-    deps.isDestroyed() ? err(gridError("lifecycle", "Grid has been destroyed.")) : undefined;
+  const notDestroyed = (): AdapterResult<void> | undefined =>
+    deps.isDestroyed() ? destroyedErr() : undefined;
 
   const api: Pick<GridApi<TRow>, ViewportApiKeys> = {
     getScroll,
@@ -344,7 +344,7 @@ export const createViewportController = <TRow>(
       };
     },
     setRenderRowHeight(rowId, height) {
-      const guard = destroyedErr();
+      const guard = notDestroyed();
       if (guard) return guard;
       if (!deps.detailRowsEnabled) {
         return err(missingOption("detailRows", "true"));
@@ -357,7 +357,7 @@ export const createViewportController = <TRow>(
       return ok(undefined);
     },
     setViewport(viewport) {
-      const guard = destroyedErr();
+      const guard = notDestroyed();
       if (guard) return guard;
       const base = live(store.getSnapshot());
       const next: ViewportState = { ...base, ...viewport };
@@ -395,7 +395,7 @@ export const createViewportController = <TRow>(
       return ok(undefined);
     },
     scrollToRow(rowId, opts) {
-      const guard = destroyedErr();
+      const guard = notDestroyed();
       if (guard) return guard;
       const id = store.nextIntentId();
       const request = opts !== undefined ? { id, rowId, opts } : { id, rowId };

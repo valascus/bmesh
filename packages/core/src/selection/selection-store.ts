@@ -13,7 +13,15 @@
  * clock of what it hears, and for each id when it last heard of its row and of its group. An answer
  * is taken for an id only when nothing was heard about it since; what it leaves open is asked again.
  */
-import { err, gridError, invalid, ok, type AdapterResult, type GridError } from "../adapter/errors";
+import {
+  destroyedErr,
+  err,
+  gridError,
+  invalid,
+  ok,
+  type AdapterResult,
+  type GridError,
+} from "../adapter/errors";
 import type { ExportRequest } from "../adapter/export-request";
 import { sourceOf } from "../adapter/source-of";
 import type { FilterExpr, GroupClause } from "../adapter/query";
@@ -702,8 +710,7 @@ const createSelectionStore = <TRow>(
     if (ids.length > 0) events.selectionNarrowed.emit({ dropped: ["ids"], ids });
   };
 
-  const destroyed = (): AdapterResult<void> =>
-    err(gridError("lifecycle", "Grid has been destroyed."));
+  const destroyed = (): AdapterResult<void> => destroyedErr();
 
   /** Why the filter of a selection cannot say one of its groups. */
   const ruleMisfit = (rules: Selection<TRow>["rules"]): string | undefined =>

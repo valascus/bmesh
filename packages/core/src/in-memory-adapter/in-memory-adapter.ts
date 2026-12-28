@@ -11,7 +11,15 @@ import {
   type PaginationMode,
 } from "../adapter/capabilities";
 import { listProblem } from "../adapter/check-answer";
-import { err, gridError, invalid, ok, type AdapterResult, type GridError } from "../adapter/errors";
+import {
+  abortedErr,
+  err,
+  gridError,
+  invalid,
+  ok,
+  type AdapterResult,
+  type GridError,
+} from "../adapter/errors";
 import type { ExportRequest } from "../adapter/export-request";
 import type { AggregateValue } from "../aggregates/aggregates";
 import type {
@@ -199,7 +207,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     ctx: { signal?: AbortSignal; reason?: FetchReason } = {},
   ): Promise<AdapterResult<GetRowsResponse<TRow>>> {
     if (ctx.signal?.aborted) {
-      return err(gridError("aborted", "The query was aborted."));
+      return abortedErr();
     }
 
     const rangeValidation = this.#validateRange(query);
@@ -270,7 +278,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     const { path, range, signal } = req;
     const query: Query<TRow> = { ...req.query, range };
     if (path.length === 0) return this.getRows(query, signal ? { signal } : {});
-    if (signal?.aborted) return err(gridError("aborted", "The query was aborted."));
+    if (signal?.aborted) return abortedErr();
     const rangeValidation = this.#validateRange(query);
     if (!rangeValidation.ok) return rangeValidation;
     const materialized = this.#materialize(query);
@@ -411,7 +419,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     ctx: { signal?: AbortSignal } = {},
   ): Promise<AdapterResult<string>> {
     if (ctx.signal?.aborted) {
-      return err(gridError("aborted", "The query was aborted."));
+      return abortedErr();
     }
 
     if (!this.capabilities.exportFormats.includes(request.format)) {
@@ -515,7 +523,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     query: Omit<Query<TRow>, "range">,
     signal: AbortSignal,
   ): AdapterResult<readonly TRow[]> {
-    if (signal.aborted) return err(gridError("aborted", "The query was aborted."));
+    if (signal.aborted) return abortedErr();
     const view = this.#materialize({ range: this.#fullRange(), ...query });
     return view.ok ? ok(view.value.rows) : view;
   }

@@ -8,7 +8,7 @@
  */
 import type { Adapter } from "../adapter/adapter";
 import type { AdapterCapabilities } from "../adapter/capabilities";
-import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
+import { destroyedErr, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { FilterExpr, SearchSpec } from "../adapter/query";
 import { isFieldBackedColumn, type ColumnDef, type Field } from "../columns/column-def";
 import type { QueryFacet } from "../diagnostics/fetch-reason";
@@ -475,7 +475,7 @@ const createQuerySurface = <TRow>(
       },
       getSearch: () => host().query.state().own?.search,
       flushQuery() {
-        if (isDestroyed()) return err(gridError("lifecycle", "Grid has been destroyed."));
+        if (isDestroyed()) return destroyedErr();
         host().query.flush();
         return ok(undefined);
       },
@@ -518,7 +518,7 @@ const createQuerySurface = <TRow>(
       getParams: () => surfaceState().params,
       setComputedColumns(defs) {
         const { api, columns, query, store } = host();
-        if (isDestroyed()) return err(gridError("lifecycle", "Grid has been destroyed."));
+        if (isDestroyed()) return destroyedErr();
         const adapter = ctx.adapter();
         const before = schema();
         const previous = { catalogue, normalized: columns.columns() };
