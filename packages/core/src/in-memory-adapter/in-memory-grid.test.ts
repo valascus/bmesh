@@ -85,7 +85,7 @@ describe("T-LV-47 local rows without an id of their own", () => {
   const bad: [string, unknown, string][] = [
     ["one id twice", dup, '"r1"'],
     ["no id", [...base, { n: 1, v: 1 }], "undefined"],
-    ["an id that is a number", base.map((r, id) => ({ ...r, id })), "text"],
+    ["an id that is a number", base.map((r, id) => ({ ...r, id })), "String(id)"],
     ["an empty id", [{ ...base[0]!, id: "" }], 'not ""'],
     ["a row that is null", [null], "null"],
     ["no list", undefined, "a list of rows"],
@@ -143,6 +143,23 @@ describe("T-LV-47 local rows without an id of their own", () => {
       });
     }
   }
+
+  it("the check costs no extra pass: making an adapter reads no id, and setData each one once", async () => {
+    let reads = 0;
+    const adapter = new InMemoryAdapter<R>({
+      rows: base,
+      columns: [{ id: "n", field: "n", type: "number" }],
+      getRowId: (r) => ((reads += 1), r.id),
+    });
+    expect(reads).toBe(0);
+    const range = { kind: "offset", offset: 0, limit: 10 } as const;
+    await adapter.getRows({ range });
+    await adapter.getRows({ range });
+    expect(reads).toBe(base.length);
+    reads = 0;
+    expect(adapter.setData(next)).toHaveLength(1);
+    expect(reads).toBe(next.length);
+  });
 
   it("new values for the same rows, a swap of two rows and other rows are all taken", () => {
     const adapter = adapterOf(base);

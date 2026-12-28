@@ -130,8 +130,11 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   readonly local = true;
 
   #rows: readonly TRow[];
-  /** What is wrong with the rows it was made with. */
-  #refused: string | undefined;
+  /**
+   * The rows of a list by their ids: the check that each has one of its own makes it, and `setData`
+   * compares two lists with it. Kept for as long as the list itself is.
+   */
+  readonly #ids = new WeakMap<readonly TRow[], ReadonlyMap<string, TRow>>();
   readonly #computer: ColumnComputer<TRow> | undefined;
   #lastQuery: Query<TRow> | undefined;
   /** The view of `#lastQuery`, and what came, went and moved in it: a cursor follows these steps. */
@@ -152,9 +155,9 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   constructor(options: InMemoryAdapterOptions<TRow>) {
     this.columns = [...options.columns];
     this.#getRowId = options.getRowId;
-    // Adapters are often made while a page renders: a throw would take the whole page down.
-    this.#refused = listProblem(options.rows, options.getRowId);
-    this.#rows = this.#refused ? [] : [...options.rows];
+    // The first read checks them: adapters are often made while a page renders, where a throw would take
+    // the whole page down.
+    this.#rows = options.rows && [...options.rows];
     this.#pinnedTop = [...(options.pinnedTop ?? [])];
     this.#pinnedBottom = [...(options.pinnedBottom ?? [])];
     this.#nullSortPolicy = options.nullSortPolicy ?? "nulls-last";
@@ -314,7 +317,8 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
    * before anything changes: it throws an `Error` that is a `GridError` too, and the rows of before stay.
    */
   setData(nextRows: readonly TRow[]): readonly Patch<TRow>[] {
-    const refused = listProblem(nextRows, this.#getRowId);
+    const given = nextRows && [...nextRows];
+    const refused = this.#problemOf(given);
     if (refused)
       throw Object.assign(new Error(refused), { kind: "validation" } satisfies Partial<GridError>);
     const last = this.#lastQuery;
@@ -328,22 +332,18 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     // A cursor of a list of groups cannot follow a row to another group. A grid that got an error for its
     // rows has none that steps could start from.
     const canTell =
-      !this.#refused &&
+      !this.#problemOf(this.#rows) &&
       (!last || query !== undefined) &&
       !(isGrouped && this.capabilities.pagination === "cursor");
     const previous = canTell ? this.#rowsOf(query) : [];
-    const previousById = new Map(previous.map((row) => [this.#getRowId(row), row]));
-    const before = this.#sourceOf(query).rows;
-    this.#rows = [...nextRows];
-    this.#refused = undefined;
+    const previousById = this.#byId(previous);
+    const before = canTell ? this.#sourceOf(query).rows : [];
+    this.#rows = given;
     this.#dataVersion++;
     this.#materializeCache = [];
     const next = canTell ? this.#rowsOf(query) : [];
-    // An id that is there twice has no place of its own.
-    const steps =
-      canTell && previousById.size === previous.length
-        ? structuralSteps(previousById, next, this.#getRowId)
-        : undefined;
+    const nextById = this.#byId(next);
+    const steps = canTell ? structuralSteps(previousById, nextById) : undefined;
     // Or most rows went to another place: the view is read again. So is a grouped one in which rows came,
     // went or moved. Whether new values change its groups is for the grid to say (ADR-0003).
     if (!steps || (isGrouped && steps.length > 0)) {
@@ -355,7 +355,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     if (this.#view.steps.length + steps.length > MAX_STEPS) this.#newView();
     else this.#view.steps.push(...steps);
     const { columns, rows } = this.#sourceOf(query);
-    const patches = [...changedCells(previousById, next, columns, this.#getRowId), ...steps];
+    const patches = [...changedCells(previousById, nextById, columns), ...steps];
     const id = this.#getRowId;
     // Rows that changed and that this view does not show, or that have another place in it: an empty
     // push says so, for a grid that shows another view.
@@ -518,7 +518,8 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   }
 
   #materialize(query: Query<TRow>): AdapterResult<MaterializedRows<TRow>> {
-    if (this.#refused) return invalid(this.#refused);
+    const refused = this.#problemOf(this.#rows);
+    if (refused) return invalid(refused);
     const source = this.#sourceOf(query);
     const validation = this.#validateQuery(query, source);
     if (!validation.ok) {
@@ -625,6 +626,24 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       !!query.groupBy?.length ||
       this.#activeSearch(query.search) !== undefined
     );
+  }
+
+  /** What is wrong with the ids of a list that an app gave; each list is looked at once. */
+  #problemOf(rows: readonly TRow[]): string | undefined {
+    if (this.#ids.has(rows)) return undefined;
+    const byId = new Map<string, TRow>();
+    const problem = listProblem(rows, this.#getRowId, [], false, byId);
+    if (!problem) this.#ids.set(rows, byId);
+    return problem;
+  }
+
+  #byId(rows: readonly TRow[]): ReadonlyMap<string, TRow> {
+    let byId = this.#ids.get(rows);
+    if (!byId) {
+      byId = new Map(rows.map((row) => [this.#getRowId(row), row]));
+      this.#ids.set(rows, byId);
+    }
+    return byId;
   }
 
   /** The rows of a flat view, in its order. */
