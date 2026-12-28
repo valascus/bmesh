@@ -27,12 +27,13 @@ export interface SubscriptionsStore<TSnapshot> {
   destroy(): void;
 }
 
-/** A set of listeners; `add` returns the removal. */
+/** A set of listeners; `add` returns the removal. After `close` nobody is in it, and nobody comes in. */
 export const createListeners = () => {
   const set = new Set<(field?: string) => void>();
+  let isClosed = false;
   return {
     add(listener: (field?: string) => void): () => void {
-      set.add(listener);
+      if (!isClosed) set.add(listener);
       return () => {
         set.delete(listener);
       };
@@ -42,15 +43,20 @@ export const createListeners = () => {
       for (const listener of Array.from(set)) listener(field);
     },
     isEmpty: () => set.size === 0,
-    clear: () => set.clear(),
+    close(): void {
+      isClosed = true;
+      set.clear();
+    },
   };
 };
 
 /** Listener sets by key; a set goes with its last listener. */
 const createKeyedListeners = () => {
   const sets = new Map<string, ReturnType<typeof createListeners>>();
+  let isClosed = false;
   return {
     add(key: string, listener: (field?: string) => void): () => void {
+      if (isClosed) return () => {};
       let set = sets.get(key);
       if (!set) sets.set(key, (set = createListeners()));
       const remove = set.add(listener);
@@ -65,7 +71,10 @@ const createKeyedListeners = () => {
     notifyAll(): void {
       for (const set of sets.values()) set.notify();
     },
-    clear: () => sets.clear(),
+    close(): void {
+      isClosed = true;
+      sets.clear();
+    },
   };
 };
 
@@ -85,22 +94,11 @@ export const createSubscriptionsStore = <TSnapshot>(
     getSnapshot() {
       return snapshot;
     },
-    subscribe(listener) {
-      if (destroyed) return () => {};
-      return gridListeners.add(listener);
-    },
-    subscribeCell(rowId, columnId, listener) {
-      if (destroyed) return () => {};
-      return cellListeners.add(cellKey(rowId, columnId), listener);
-    },
-    subscribeRow(rowId, listener) {
-      if (destroyed) return () => {};
-      return rowListeners.add(rowId, listener);
-    },
-    subscribeViewport(listener) {
-      if (destroyed) return () => {};
-      return viewportListeners.add(listener);
-    },
+    subscribe: gridListeners.add,
+    subscribeCell: (rowId, columnId, listener) =>
+      cellListeners.add(cellKey(rowId, columnId), listener),
+    subscribeRow: rowListeners.add,
+    subscribeViewport: viewportListeners.add,
     update(updater) {
       if (destroyed) return;
       const next = updater(snapshot);
@@ -114,27 +112,17 @@ export const createSubscriptionsStore = <TSnapshot>(
       mutator(snapshot);
     },
     // Nobody listens after `destroy()`: the listeners are gone and no new ones are taken.
-    notifyCell(rowId, columnId) {
-      cellListeners.notify(cellKey(rowId, columnId));
-    },
-    notifyRow(rowId, field) {
-      rowListeners.notify(rowId, field);
-    },
-    notifyViewport() {
-      viewportListeners.notify();
-    },
-    notifyAllCells() {
-      cellListeners.notifyAll();
-    },
-    notifyAllRows() {
-      rowListeners.notifyAll();
-    },
+    notifyCell: (rowId, columnId) => cellListeners.notify(cellKey(rowId, columnId)),
+    notifyRow: rowListeners.notify,
+    notifyViewport: () => viewportListeners.notify(),
+    notifyAllCells: cellListeners.notifyAll,
+    notifyAllRows: rowListeners.notifyAll,
     destroy() {
       destroyed = true;
-      gridListeners.clear();
-      cellListeners.clear();
-      rowListeners.clear();
-      viewportListeners.clear();
+      gridListeners.close();
+      cellListeners.close();
+      rowListeners.close();
+      viewportListeners.close();
     },
   };
 };

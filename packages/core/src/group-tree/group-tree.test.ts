@@ -211,6 +211,19 @@ describe("group tree", () => {
     expect(demandOf(t2, 0, 5)).toEqual([{ scope: a1, blockIndex: 0, state: "missing" }]);
   });
 
+  it("the rows of a group are found whatever its field is called", () => {
+    const fields = ["children:of"];
+    const tree = makeTree(fields);
+    const key = pk(fields, "a");
+    tree.request(ROOT, 0, 1);
+    tree.resolveGroups(ROOT, 0, 1, [g("children:of", "a", 2)], { childCount: 1 });
+    tree.toggle(key, true);
+    tree.request(key, 0, 1);
+    tree.resolveRows(key, 0, 1, [{ id: "r1" }, { id: "r2" }], { rowCount: 2 });
+    expect(tree.slotOfRow("r2")).toMatchObject({ scope: key, offset: 1 });
+    expect(tree.locate(2)).toMatchObject({ kind: "row", rowId: "r2" });
+  });
+
   it("T-GT-04 expand-all is O(1), sticky for new nodes, and keeps user-closed exceptions afterwards", () => {
     const F = ["a"];
     const tree = makeTree(F);

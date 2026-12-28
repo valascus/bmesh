@@ -10,6 +10,7 @@
  * threshold and the virtualizer maps physical to virtual with a paged offset (see
  * {@link createVirtualizer}). The module has no DOM, timers or framework dependencies.
  */
+import { Fenwick } from "./fenwick";
 import type { RenderRow } from "../grid/render-row";
 
 /** The rows to mount for the current scroll position. Offsets are PHYSICAL px. */
@@ -131,10 +132,9 @@ export const createVirtualizer = (options: CreateVirtualizerOptions): Virtualize
   let viewport = Math.max(0, options.viewportHeight);
   /** index → absolute override height (only indices < count). */
   let overrides = new Map<number, number>();
-  /** 1-based Fenwick tree of `height - rowHeight`; undefined while every row is uniform. */
-  let tree: Float64Array | undefined;
+  /** `height - rowHeight` of each row; undefined while every row is uniform. */
+  let tree: Fenwick | undefined;
   let deltaSum = 0;
-  let topBit = 0;
 
   /** Virtual and physical scrollTop. */
   let virtualTop = 0;
@@ -144,37 +144,16 @@ export const createVirtualizer = (options: CreateVirtualizerOptions): Virtualize
   /** The offset that was fed last. It can have been rebased: the same one once more is no jump back. */
   let fed: number | undefined;
 
-  const computeTopBit = (): void => {
-    topBit = 1;
-    while (topBit * 2 <= count) topBit *= 2;
-  };
-
   const rebuild = (): void => {
     deltaSum = 0;
-    if (overrides.size === 0) {
-      tree = undefined;
-      return;
-    }
-    const t = new Float64Array(count + 1);
+    tree = undefined;
+    if (overrides.size === 0) return;
+    const deltas = new Float64Array(count);
     for (const [i, px] of overrides) {
-      const d = px - rowHeight;
-      t[i + 1] = (t[i + 1] ?? 0) + d;
-      deltaSum += d;
+      deltas[i] = px - rowHeight;
+      deltaSum += px - rowHeight;
     }
-    for (let i = 1; i <= count; i++) {
-      const j = i + (i & -i);
-      if (j <= count) t[j] = (t[j] ?? 0) + (t[i] ?? 0);
-    }
-    tree = t;
-    computeTopBit();
-  };
-
-  /** Sum of deltas of rows `[0, i)`. */
-  const prefixDelta = (i: number): number => {
-    if (tree === undefined) return 0;
-    let s = 0;
-    for (let k = i; k > 0; k -= k & -k) s += tree[k] ?? 0;
-    return s;
+    tree = new Fenwick(deltas);
   };
 
   const totalHeight = (): number => count * rowHeight + deltaSum;
@@ -190,7 +169,7 @@ export const createVirtualizer = (options: CreateVirtualizerOptions): Virtualize
 
   const offsetOf = (i: number): number => {
     const k = clamp(Math.floor(i), 0, count);
-    return k * rowHeight + prefixDelta(k);
+    return k * rowHeight + (tree?.prefix(k) ?? 0);
   };
 
   const heightOf = (i: number): number => overrides.get(i) ?? rowHeight;
@@ -198,42 +177,31 @@ export const createVirtualizer = (options: CreateVirtualizerOptions): Virtualize
   const indexAt = (px: number): number => {
     if (count === 0) return 0;
     if (tree === undefined) return clamp(Math.floor(px / rowHeight), 0, count - 1);
-    // Fenwick descent: the largest row count c with offsetOf(c) <= px.
-    let pos = 0;
-    let rem = px;
-    for (let step = topBit; step > 0; step >>= 1) {
-      const next = pos + step;
-      if (next > count) continue;
-      const s = step * rowHeight + (tree[next] ?? 0);
-      if (s <= rem) {
-        pos = next;
-        rem -= s;
-      }
-    }
-    return clamp(pos, 0, count - 1);
+    // The largest row count c with offsetOf(c) <= px.
+    return clamp(tree.find(px, rowHeight), 0, count - 1);
   };
 
-  /** Physical position for a virtual one: keeps the local offset unless it drifted too far. */
+  const isInside = (top: number, max: number): boolean => top > 0 && top < max;
+
+  /** Physical position for a virtual one: the ends are the ends, and nothing else is at an end. */
+  const proportional = (target: number): number => {
+    const pmax = physicalMax();
+    if (!isInside(target, virtualMax())) return target > 0 ? pmax : 0;
+    return clamp(Math.round(target / ratio()), Math.min(1, pmax), Math.max(0, pmax - 1));
+  };
+
+  /** Keeps the local offset unless it drifted too far. */
   const placePhysical = (): void => {
     const vmax = virtualMax();
     virtualTop = clamp(virtualTop, 0, vmax);
     if (!isScaled()) {
       physicalTop = virtualTop;
-      return;
-    }
-    const pmax = physicalMax();
-    if (virtualTop <= 0) {
-      physicalTop = 0;
-      return;
-    }
-    if (virtualTop >= vmax) {
-      physicalTop = pmax;
-      return;
-    }
-    const proportional = virtualTop / ratio();
-    const inside = physicalTop > 0 && physicalTop < pmax;
-    if (!inside || Math.abs(physicalTop - proportional) > viewport) {
-      physicalTop = clamp(Math.round(proportional), Math.min(1, pmax), Math.max(0, pmax - 1));
+    } else if (
+      !isInside(virtualTop, vmax) ||
+      !isInside(physicalTop, physicalMax()) ||
+      Math.abs(physicalTop - virtualTop / ratio()) > viewport
+    ) {
+      physicalTop = proportional(virtualTop);
     }
   };
 
@@ -243,24 +211,11 @@ export const createVirtualizer = (options: CreateVirtualizerOptions): Virtualize
     const target = pending;
     pending = undefined;
     const pmax = physicalMax();
-    const p = clamp(Number.isFinite(raw) ? raw : 0, 0, pmax);
-    if (!isScaled()) {
-      virtualTop = p;
-      physicalTop = p;
-      return;
-    }
     const vmax = virtualMax();
-    if (p <= 0) {
-      virtualTop = 0;
-      physicalTop = 0;
-      return;
-    }
-    if (p >= pmax) {
-      virtualTop = vmax;
-      physicalTop = pmax;
-      return;
-    }
-    if (target !== undefined && Math.abs(p - target.physical) <= 1) {
+    const p = clamp(Number.isFinite(raw) ? raw : 0, 0, pmax);
+    if (!isScaled()) virtualTop = p;
+    else if (!isInside(p, pmax)) virtualTop = p > 0 ? vmax : 0;
+    else if (target !== undefined && Math.abs(p - target.physical) <= 1) {
       virtualTop = clamp(target.virtual + (p - target.physical), 0, vmax);
     } else if (Math.abs(p - physicalTop) <= viewport) {
       virtualTop = clamp(virtualTop + (p - physicalTop), 0, vmax);
@@ -280,12 +235,12 @@ export const createVirtualizer = (options: CreateVirtualizerOptions): Virtualize
     const vmax = virtualMax();
     const target = clamp(v, 0, vmax);
     if (!isScaled()) return target;
-    const pmax = physicalMax();
-    if (target <= 0) return 0;
-    if (target >= vmax) return pmax;
-    const local = physicalTop + (target - virtualTop);
-    if (Math.abs(target - virtualTop) <= viewport && local > 0 && local < pmax) return local;
-    const physical = clamp(Math.round(target / ratio()), Math.min(1, pmax), Math.max(0, pmax - 1));
+    const by = target - virtualTop;
+    const physical = proportional(target);
+    if (!isInside(target, vmax)) return physical;
+    if (Math.abs(by) <= viewport && isInside(physicalTop + by, physicalMax())) {
+      return physicalTop + by;
+    }
     pending = { physical, virtual: target };
     fed = undefined;
     return physical;

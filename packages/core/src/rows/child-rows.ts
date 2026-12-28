@@ -8,7 +8,7 @@
  * display are wanted, everything else is dropped. The published window decides, so there is one place
  * that asks, whatever changed: a toggle, a scroll, a landing, a refresh, a patch or a start.
  */
-import { err, gridError, invalid, ok, type AdapterResult, type GridError } from "../adapter/errors";
+import { destroyedErr, invalid, ok, type AdapterResult, type GridError } from "../adapter/errors";
 import type { Query } from "../adapter/query";
 import type { BlockScope } from "../fetch/block-cache";
 import { createFlights, singleRequest, type Flight } from "../fetch/flights";
@@ -268,7 +268,7 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
   };
 
   const destroyed = (): AdapterResult<void> | undefined =>
-    deps.isDestroyed() ? err(gridError("lifecycle", "Grid has been destroyed.")) : undefined;
+    deps.isDestroyed() ? destroyedErr() : undefined;
 
   const parentOf = (rowId: string): string | undefined =>
     lines.get(rowId)?.parentId ??

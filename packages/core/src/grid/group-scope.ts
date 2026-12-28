@@ -1,5 +1,6 @@
 import { invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { FilterExpr, GroupClause, Query, Range } from "../adapter/query";
+import { allOf } from "../filtering/column-filter-process";
 import type { GroupRow, GroupScopePart } from "../grouping/group-rows";
 import { partMisfit } from "../query/check-query";
 import type { GridContext, QueryController } from "./internal/seams";
@@ -40,22 +41,19 @@ export const buildGroupScopeFilter = <TRow>(
   original: FilterExpr<TRow> | undefined,
   path: readonly GroupScopePart<TRow>[],
 ): AdapterResult<FilterExpr<TRow> | undefined> => {
-  const predicates: FilterExpr<TRow>[] = [];
-  for (const part of path) {
-    if (part.key === undefined) {
-      return invalid(
-        `Cannot build a scoped group query for undefined key on field "${String(part.field)}".`,
+  const missing = path.find(({ key }) => key === undefined);
+  return missing
+    ? invalid(
+        `Cannot build a scoped group query for undefined key on field "${String(missing.field)}".`,
+      )
+    : ok(
+        allOf([
+          original,
+          ...path.map(({ field, key: value }): FilterExpr<TRow> => {
+            return { kind: "predicate", predicate: { field, op: "eq", value } };
+          }),
+        ]),
       );
-    }
-    predicates.push({
-      kind: "predicate",
-      predicate: { field: part.field, op: "eq", value: part.key },
-    });
-  }
-  if (predicates.length === 0) return ok(original);
-  if (!original)
-    return ok(predicates.length === 1 ? predicates[0] : { kind: "and", children: predicates });
-  return ok({ kind: "and", children: [original, ...predicates] });
 };
 
 export const remainingGroupClauses = <TRow>(

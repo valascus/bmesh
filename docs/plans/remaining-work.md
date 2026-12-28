@@ -172,6 +172,10 @@ The council asked for it before row mode. Go through the sessions branch by bran
 
 **Done for the session of cells and the module of 5.1** (2026-12-23): 2,140 B minified and 377 B gzip less. The minified size is the one to go by: gzip swings by 100 B with the order of the names. No branch of a review went. What is left is one rule each; more has to come out of what the feature promises.
 
+**Done for `packages/core`** (2026-12-28), after the six fault fixes of that day: 7,743 B minified and 1,499 B gzip less in the typical grid (114,592 B now), 7,177 and 1,390 in core only (58,415), 7,891 and 1,355 in the product page (141,354). **It is not enough:** the build fails from 113,580, 57,842 and 140,288 B on. Core only is 3.3 KB minified smaller than before the fixes and still 0.9 KB gzip bigger: what the fixes brought is new logic, and what could go was mostly repeated. A text or a form that is there twice costs next to nothing in gzip; the same logic in two places does. A grid on a server, which no scenario showed, is `a-server`: 105,967 B before the fixes, 107,989 with them, 106,647 now.
+
+The texts of errors that only a wrong set-up brings are about 450 B gzip. They cannot go behind the development check as it is: `typeof process !== "undefined"` is false in a browser that Vite serves, so a developer would lose them. The development warnings that are there have the same fault.
+
 ### 5.3 Row mode of `@bmesh/editing`
 
 **Done** (2026-12-24), after one review and one round of fixes. What is known and rare stands in [`row-mode.md`](./row-mode.md). `linesOf`, which apps copied from the example, is the optional entry `@bmesh/editing/react-hook-form` since (the owner, 2026-12-24).

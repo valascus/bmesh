@@ -6,7 +6,7 @@
  */
 import { definedProps } from "../grid/internal/defined-props";
 import { changedFields, sameItems } from "../grid/internal/equality";
-import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
+import { destroyedErr, invalid, ok, type AdapterResult } from "../adapter/errors";
 import { getColumnValue, type ColumnDef } from "../columns/column-def";
 import {
   computeColumnLayout,
@@ -36,9 +36,7 @@ type ColumnsState<TRow> = GridState<TRow>["columns"];
 const DEFAULT_COLUMN_WIDTH = 120;
 
 export const readColumnValue = <TRow>(col: NormalizedColumn<TRow>, row: TRow): unknown => {
-  if (col.kind === "schema") return getColumnValue(col.column, row);
-  const valueGetter = col.overlay.valueGetter;
-  return valueGetter ? valueGetter(row) : undefined;
+  return col.kind === "schema" ? getColumnValue(col.column, row) : col.overlay.valueGetter?.(row);
 };
 
 const indexColumns = <TRow>(columns: readonly NormalizedColumn<TRow>[]) =>
@@ -189,7 +187,7 @@ export const createColumnValues = <TRow>(
   };
 
   const notDestroyed = (): AdapterResult<void> | undefined =>
-    deps.isDestroyed() ? err(gridError("lifecycle", "Grid has been destroyed.")) : undefined;
+    deps.isDestroyed() ? destroyedErr() : undefined;
 
   const emitChange = (previous: ColumnsState<TRow>, origin: ColumnsChangeOrigin): void => {
     if (!ctx.events.columnsChange.hasSubscribers()) return;

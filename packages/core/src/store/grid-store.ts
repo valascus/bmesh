@@ -10,7 +10,7 @@
  * `createGridStoreApi` holds the store-owned `GridApi` fragment: the `subscribe*` methods,
  * `focusCell`, `highlight`/`clearHighlight` and the `_notify*`/`_ack*` internals.
  */
-import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
+import { destroyedErr, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { ColumnLayoutState } from "../grid/column-layout";
 import type { GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
@@ -62,7 +62,6 @@ export const invalidateQueryState = <TRow>(
 
 export const createGridStore = <TRow>(options: CreateGridStoreOptions<TRow>): GridStore<TRow> => {
   const inner = createSubscriptionsStore<GridSnapshot<TRow>>(options.initial);
-  let destroyed = false;
   const gridListeners = createListeners();
   // Renderers may hear about a state later than `subscribe` listeners (see `updateOwed`).
   const renderListeners = createListeners();
@@ -89,14 +88,8 @@ export const createGridStore = <TRow>(options: CreateGridStoreOptions<TRow>): Gr
 
   const store: GridStore<TRow> = {
     ...inner,
-    subscribe(listener) {
-      if (destroyed) return () => {};
-      return gridListeners.add(listener);
-    },
-    subscribeRender(listener) {
-      if (destroyed) return () => {};
-      return renderListeners.add(listener);
-    },
+    subscribe: gridListeners.add,
+    subscribeRender: renderListeners.add,
     updateOwed(updater) {
       holdRender = true;
       try {
@@ -106,7 +99,7 @@ export const createGridStore = <TRow>(options: CreateGridStoreOptions<TRow>): Gr
       }
     },
     flushOwed() {
-      if (renderOwed && !destroyed) notifyRender();
+      if (renderOwed) notifyRender();
     },
     batch(run) {
       if (batched !== undefined) return run();
@@ -130,10 +123,9 @@ export const createGridStore = <TRow>(options: CreateGridStoreOptions<TRow>): Gr
     },
     nextIntentId: () => nextIntent++,
     destroy() {
-      destroyed = true;
       inner.destroy();
-      gridListeners.clear();
-      renderListeners.clear();
+      gridListeners.close();
+      renderListeners.close();
     },
   };
   return store;
@@ -177,7 +169,6 @@ export const createGridStoreApi = <TRow>(
   const { store, events, isDestroyed } = deps;
   const highlights = createHighlightStore();
   const paint = (): void => store.update((s) => ({ ...s, highlights: highlights.snapshot() }));
-  const gone = (): AdapterResult<void> => err(gridError("lifecycle", "Grid has been destroyed."));
   /** The renderer has done what was asked for, unless something else was asked for since. */
   const ack =
     (request: "pendingScrollRequest" | "pendingFocusRequest") =>
@@ -195,7 +186,7 @@ export const createGridStoreApi = <TRow>(
     subscribeRow: store.subscribeRow,
     subscribeViewport: store.subscribeViewport,
     focusCell(rowId, columnId, hasFocus) {
-      if (isDestroyed()) return gone();
+      if (isDestroyed()) return destroyedErr();
       if (!deps.hasRow(rowId)) {
         return invalid(`focusCell: row "${rowId}" is not in the loaded window.`);
       }
@@ -213,7 +204,7 @@ export const createGridStoreApi = <TRow>(
       return ok(undefined);
     },
     setCellRanges(cellRanges) {
-      if (isDestroyed()) return gone();
+      if (isDestroyed()) return destroyedErr();
       const previous = store.getSnapshot().cellRanges ?? [];
       if (JSON.stringify(previous) === JSON.stringify(cellRanges)) return ok(undefined);
       store.update((s) => ({ ...s, cellRanges }));
@@ -222,7 +213,7 @@ export const createGridStoreApi = <TRow>(
       return ok(undefined);
     },
     highlight(rowIds, className, o) {
-      if (isDestroyed()) return gone();
+      if (isDestroyed()) return destroyedErr();
       highlights.add(rowIds, className);
       paint();
       return o?.ttlMs === undefined ? ok(undefined) : deps.ttlRefused();

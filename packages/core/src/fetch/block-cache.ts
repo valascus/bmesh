@@ -462,9 +462,13 @@ export const createBlockCacheCore = <TRow>(
     entries.delete(e.id);
   };
 
-  const dropKey = (queryKey: string): void => {
-    for (const e of entries.values()) if (e.key.queryKey === queryKey) remove(e);
-  };
+  /** The blocks of a query, or of one scope in it. A list of its own: they may be removed meanwhile. */
+  const entriesOf = (queryKey: string, scope?: BlockScope): Entry<TRow>[] =>
+    [...entries.values()].filter(
+      ({ key }) => key.queryKey === queryKey && (scope === undefined || key.scope === scope),
+    );
+
+  const dropKey = (queryKey: string): void => entriesOf(queryKey).forEach(remove);
 
   /** Ready blocks that hold a row which has just landed elsewhere were read before it moved. */
   const outdateCopies = (landed: Entry<TRow>): void => {
@@ -490,12 +494,8 @@ export const createBlockCacheCore = <TRow>(
     }
   };
 
-  const hasRows = (queryKey: string): boolean => {
-    for (const e of entries.values()) {
-      if (e.key.queryKey === queryKey && (e.state === "ready" || e.state === "stale")) return true;
-    }
-    return false;
-  };
+  const hasRows = (queryKey: string): boolean =>
+    entriesOf(queryKey).some(({ state }) => state === "ready" || state === "stale");
 
   const setQueryKey = (queryKey: string): void => {
     if (queryKey === current) return;
@@ -522,13 +522,9 @@ export const createBlockCacheCore = <TRow>(
     return e;
   };
 
-  const markStale = (queryKey: string, scope?: BlockScope): void => {
-    for (const e of entries.values()) {
-      if (e.key.queryKey !== queryKey || (scope !== undefined && e.key.scope !== scope)) continue;
-      // Without rows there is nothing to keep: a refresh checks an empty block and retries an error.
-      abortEntry(e);
-    }
-  };
+  // Without rows there is nothing to keep: a refresh checks an empty block and retries an error.
+  const markStale = (queryKey: string, scope?: BlockScope): void =>
+    entriesOf(queryKey, scope).forEach(abortEntry);
 
   return {
     request(key, epoch) {
@@ -606,21 +602,14 @@ export const createBlockCacheCore = <TRow>(
     },
 
     markRangeStale(queryKey, scope, from, to) {
-      let changed = false;
-      for (const e of entries.values()) {
-        const { blockIndex } = e.key;
-        if (e.key.queryKey !== queryKey || e.key.scope !== scope) continue;
-        if (blockIndex < from || blockIndex > to || e.state === "loading") continue;
-        if (e.rows.length > 0) {
-          if (e.state === "stale") continue;
-          e.state = "stale";
-          delete e.error;
-        } else if (e.state === "ready") {
-          remove(e);
-        } else continue;
-        changed = true;
-      }
-      return changed;
+      const changed = entriesOf(queryKey, scope).filter(
+        ({ key, rows, state }) =>
+          key.blockIndex >= from &&
+          key.blockIndex <= to &&
+          (state === "ready" || (state === "error" && rows.length > 0)),
+      );
+      changed.forEach(abortEntry);
+      return changed.length > 0;
     },
 
     remove(key) {
@@ -658,9 +647,7 @@ export const createBlockCacheCore = <TRow>(
     },
 
     pin(keys) {
-      const next = new Set<string>();
-      for (const k of keys) next.add(idOf(k));
-      pinned = next;
+      pinned = new Set(Array.from(keys, idOf));
     },
 
     touch(keys) {
@@ -696,22 +683,14 @@ export const createBlockCacheCore = <TRow>(
 
     stateOf: (key) => entries.get(idOf(key))?.state ?? "missing",
 
-    blocks(queryKey, scope) {
-      const out: Entry<TRow>[] = [];
-      for (const e of entries.values()) {
-        if (e.key.queryKey !== queryKey) continue;
-        if (scope !== undefined && e.key.scope !== scope) continue;
-        out.push(e);
-      }
-      out.sort((a, b) =>
+    blocks: (queryKey, scope) =>
+      entriesOf(queryKey, scope).sort((a, b) =>
         a.key.scope === b.key.scope
           ? a.key.blockIndex - b.key.blockIndex
           : a.key.scope < b.key.scope
             ? -1
             : 1,
-      );
-      return out;
-    },
+      ),
 
     locate(rowId) {
       return patchMap.get(rowId) ?? NOWHERE;

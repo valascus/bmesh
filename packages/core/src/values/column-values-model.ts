@@ -89,13 +89,7 @@ const toCopy = (value: string | number | boolean | Date | null): string | number
 export function resolveColumnValues<TRow>(column: ColumnDef<TRow>): ResolvedColumnValues<TRow> {
   const field = fieldValue(column);
   const keyOf = sortKeyReader(column);
-  const declaredSort = column.sortValue;
-  const sortValue = declaredSort
-    ? (row: TRow) => keyOf(declaredSort(row))
-    : field
-      ? (row: TRow) => keyOf(field(row))
-      : undefined;
-  const filterValue = column.filterValue ?? field;
+  const { sortValue = field, filterValue = field } = column;
   const declaredSearch = column.searchText;
   const searchText =
     declaredSearch === false
@@ -113,7 +107,7 @@ export function resolveColumnValues<TRow>(column: ColumnDef<TRow>): ResolvedColu
   return {
     id: column.id,
     column,
-    sortValue,
+    sortValue: sortValue && ((row) => keyOf(sortValue(row))),
     filterValue,
     searchText,
     searchableByDefault:
@@ -232,7 +226,7 @@ export function resolveSortClauses<TRow>(
   return sort.map((clause) => {
     const sortValue = model.get(clause.field)?.sortValue;
     return sortValue
-      ? { sortValue, direction: clause.direction, ...(clause.nulls ? { nulls: clause.nulls } : {}) }
+      ? { sortValue, direction: clause.direction, ...(clause.nulls && { nulls: clause.nulls }) }
       : undefined;
   });
 }

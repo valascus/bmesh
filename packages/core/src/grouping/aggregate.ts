@@ -1,6 +1,6 @@
 import type { AggregationClause } from "../adapter/query";
 import type { DimensionedAggregate } from "../aggregates/aggregates";
-import { getColumnValue, isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
+import { columnOfField, getColumnValue, type ColumnDef } from "../columns/column-def";
 import { compareSortKeys, sortKeyReader, type SortKey } from "../values/column-values-model";
 import { isAmountType } from "../values/read-value";
 import { aggregateByDimension } from "./aggregate-by-dimension";
@@ -20,7 +20,7 @@ export const aggregateRows = <TRow>(
   const result: AggregationResult = {};
   for (const aggregation of aggregations) {
     const { as, by, field, function: fn } = aggregation;
-    const column = columns.find((own) => isFieldBackedColumn(own) && own.field === field);
+    const column = columnOfField(columns, field);
     if (by !== undefined) result[as] = aggregateByDimension(rows, aggregation, columns);
     else if (fn === "count") result[as] = rows.length;
     else if (!column) result[as] = null;

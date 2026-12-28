@@ -420,9 +420,9 @@ const decodeToken = (
       columns: { order, widths, hidden, pinned },
       sort,
       groupBy,
-      ...(expansionDefaults ? { expansionDefaults } : {}),
+      ...(expansionDefaults && { expansionDefaults }),
       filters,
-      ...(density ? { density } : {}),
+      ...(density && { density }),
     },
     dropped,
   });

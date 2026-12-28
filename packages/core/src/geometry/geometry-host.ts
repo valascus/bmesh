@@ -136,9 +136,15 @@ export const createGeometryHost = <TRow, TElement = unknown>(
     const layout = getLayout();
     const { columnLayout } = api.getSnapshot();
     const { widths } = columnLayout;
-    const top = layout.header.y;
-    const height = layout.header.height + layout.body.height;
-    const left = layout.body.x;
+    const { body, header, pinnedStartWidth } = layout;
+    const width = widths[columnId] ?? 0;
+    /** `x`: in the body. */
+    const rect = (x: number): GridRect => ({
+      x: body.x + x,
+      y: header.y,
+      width,
+      height: header.height + body.height,
+    });
     const find = (columns: readonly { id: string }[]): number | undefined => {
       let x = 0;
       for (const column of columns) {
@@ -147,23 +153,17 @@ export const createGeometryHost = <TRow, TElement = unknown>(
       }
       return undefined;
     };
-    const width = widths[columnId] ?? 0;
     const start = find(columnLayout.visibleStart);
-    if (start !== undefined) return { x: left + start, y: top, width, height };
+    if (start !== undefined) return rect(start);
+    const mainEnd = body.width - layout.scrollbar.vertical - layout.pinnedEndWidth;
     const end = find(columnLayout.visibleEnd);
-    if (end !== undefined) {
-      const endStart = layout.body.width - layout.scrollbar.vertical - layout.pinnedEndWidth;
-      return { x: left + endStart + end, y: top, width, height };
-    }
+    if (end !== undefined) return rect(mainEnd + end);
     const main = find(columnLayout.visibleMain);
     if (main === undefined) return undefined; // hidden or unknown
-    const x = layout.pinnedStartWidth + main - scrollLeft();
-    const mainEnd = layout.body.width - layout.scrollbar.vertical - layout.pinnedEndWidth;
+    const x = pinnedStartWidth + main - scrollLeft();
     // Outside the visible main window (the body has a size and the column is clipped away).
-    if (layout.body.width > 0 && (x + width <= layout.pinnedStartWidth || x >= mainEnd)) {
-      return undefined;
-    }
-    return { x: left + x, y: top, width, height };
+    const isClipped = body.width > 0 && (x + width <= pinnedStartWidth || x >= mainEnd);
+    return isClipped ? undefined : rect(x);
   };
 
   const getRowRect = (rowId: string): GridRect | undefined => {

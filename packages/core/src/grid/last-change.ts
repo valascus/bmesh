@@ -1,16 +1,13 @@
 import type { LastChange, PatchChangeDirection } from "../live/patch";
 
-const isFiniteNumber = (value: unknown): value is number =>
-  typeof value === "number" && Number.isFinite(value);
+const isFiniteNumber = (value: unknown): value is number => Number.isFinite(value);
 
 export const computeChangeDirection = (
   previousValue: unknown,
   value: unknown,
 ): PatchChangeDirection => {
-  if (!isFiniteNumber(previousValue) || !isFiniteNumber(value)) return "neutral";
-  if (value > previousValue) return "up";
-  if (value < previousValue) return "down";
-  return "neutral";
+  const by = isFiniteNumber(previousValue) && isFiniteNumber(value) ? value - previousValue : 0;
+  return by > 0 ? "up" : by < 0 ? "down" : "neutral";
 };
 
 /**
@@ -29,7 +26,7 @@ export const mergeLastChange = (
   // of its previousValue: a coalesced base can legitimately be null/undefined and must
   // be preserved (design §5 Phase 13 edge a — earliest previousValue wins).
   const previousValue = existing !== undefined ? existing.previousValue : patchPreviousValue;
-  const value = patchValue;
-  if (Object.is(previousValue, value)) return undefined;
-  return { previousValue, value, direction: computeChangeDirection(previousValue, value) };
+  if (Object.is(previousValue, patchValue)) return undefined;
+  const direction = computeChangeDirection(previousValue, patchValue);
+  return { previousValue, value: patchValue, direction };
 };

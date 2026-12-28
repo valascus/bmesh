@@ -14,6 +14,7 @@
  * diagnostics epoch was bumped (invalidate, refresh, query change, stop/destroy, adapter swap)
  * since it was requested. A later plan of the same key never makes an in-flight response stale.
  */
+import { definedProps } from "../grid/internal/defined-props";
 import { ascending } from "../grid/internal/equality";
 import type { LivePatch } from "../live/patch";
 import { namedBy, type QueryNames } from "../live/names-field";
@@ -345,7 +346,7 @@ export const createFetchScheduler = <TRow>(
   // patches faster than the server cannot starve the window.
   const restartedBlocks = new Set<number>();
   // Failed requests, so one retry covers all the blocks of each (D-P3-4).
-  let failedRuns: { viewKey: string; first: number; count: number }[] = [];
+  let failedRuns: { first: number; count: number }[] = [];
   // A refresh or an invalidate during another one: it runs when that one has landed.
   let queuedRestart: (() => void) | undefined;
   /** It is for a live patch of a grouped view: one a second. */
@@ -411,10 +412,7 @@ export const createFetchScheduler = <TRow>(
 
   const notePinned = (viewKey: string, response: GetRowsResponse<TRow>): void => {
     const { pinnedTop, pinnedBottom } = response;
-    viewOf(viewKey).pinned = {
-      ...(pinnedTop !== undefined ? { pinnedTop } : {}),
-      ...(pinnedBottom !== undefined ? { pinnedBottom } : {}),
-    };
+    viewOf(viewKey).pinned = definedProps({ pinnedTop, pinnedBottom });
     projection.setAdapterPinned(response);
   };
 
@@ -768,7 +766,7 @@ export const createFetchScheduler = <TRow>(
       query: (flight) => query.toQuery(rangeOf(flight)),
       options: { blockSize: bs },
       fail(flight, error) {
-        failedRuns.push({ viewKey, first: flight.first, count: flight.count });
+        failedRuns.push({ first: flight.first, count: flight.count });
         // INV-15: the error belongs to these blocks. A failed revalidation keeps its rows.
         for (const b of blocksOf(flight)) {
           blockCache.reject(blockKey(viewKey, b), flight.epoch, error);
@@ -997,7 +995,6 @@ export const createFetchScheduler = <TRow>(
   const armSettle = (): void => {
     cancelSettle?.();
     cancelSettle = tasks.after(policy.settleMs, () => {
-      cancelSettle = undefined;
       velocity = 0;
       schedulePlan();
     });
@@ -1017,7 +1014,6 @@ export const createFetchScheduler = <TRow>(
     if (reason.kind !== "window" && !(reason.kind === "invalidate" && reason.source === "row")) {
       velocity = 0;
       cancelSettle?.();
-      cancelSettle = undefined;
     }
     if (!isFling()) return false;
     if (reason.kind !== "window") noteReason(reason);
@@ -1130,7 +1126,6 @@ export const createFetchScheduler = <TRow>(
       const failed = (b: number): boolean => stateOf(b) === "error";
       const inWindow = new Set(pinned.filter(failed));
       failedRuns = failedRuns.filter((run) => {
-        if (run.viewKey !== viewKey) return false;
         const blocks = blocksOf(run).filter(failed);
         if (!blocks.some((b) => inWindow.has(b))) return blocks.length > 0;
         for (const b of blocks) retried.add(b);
@@ -1419,14 +1414,13 @@ export const createFetchScheduler = <TRow>(
     if (!ctx.isLive()) return;
     placeQuery();
     viewport.publishPending(); // a scroll made while the grid was stopped
+    const reason = firstFetchReason;
+    firstFetchReason = { kind: "initial" };
     if (query.isGrouped()) {
-      noteReason(firstFetchReason);
-      firstFetchReason = { kind: "initial" };
+      noteReason(reason);
       planAndFetch();
       return;
     }
-    const reason = firstFetchReason;
-    firstFetchReason = { kind: "initial" };
     // Block-aligned first request: the blocks of the initial range, up to one maximum page.
     const bs = geometry.blockSize;
     const viewKey = query.rowKey();
@@ -1625,11 +1619,9 @@ export const createFetchScheduler = <TRow>(
         if (!deps.isDestroyed() && deps.groups().hasRoot()) projection.republish();
       }
       retryPending = false;
-      pendingPlanCancel = undefined;
-      pendingQueryPlanCancel = undefined;
+      cancelPlan();
       queryPlannedThisFrame = false;
       startPending = false;
-      cancelSettle = undefined;
       cancelSecond = undefined;
       velocity = 0;
       lastScrollAt = undefined;

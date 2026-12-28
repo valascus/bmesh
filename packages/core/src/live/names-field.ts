@@ -3,7 +3,7 @@ import type { ColumnDef, FieldColumnBase } from "../columns/column-def";
 import type { QueryFacet } from "../diagnostics/fetch-reason";
 import { changedFields } from "../grid/internal/equality";
 import { deepValueEquals } from "../grid/state-codec";
-import { extractStateRefs } from "../query/state-refs";
+import { clauseFieldIds, programmaticFilterFieldIds } from "../query/state-refs";
 import type { LivePatch } from "./patch";
 
 /**
@@ -27,7 +27,6 @@ export const queryNames = <TRow>(
   query: Omit<Query<TRow>, "range">,
   columns: readonly ColumnDef<TRow>[],
 ): QueryNames => {
-  const refs = extractStateRefs(query);
   const names = new Map<string, QueryFacet>();
   // The first part that names a field tells why. A query may use the id of a column or the key of the
   // server; a patch has the field. Nothing tells which fields a column without one reads.
@@ -40,12 +39,12 @@ export const queryNames = <TRow>(
     }
   };
   for (const part of HIDDEN) if (query[part]) add(part, [ANY]);
-  add("filter", refs.filterIds);
-  add("groupBy", refs.groupIds);
-  add("sort", refs.sortIds);
+  add("filter", programmaticFilterFieldIds(query.filter));
+  add("groupBy", clauseFieldIds(query.groupBy));
+  add("sort", clauseFieldIds(query.sort));
   // The sums of a flat view are no part of its rows.
   if (query.groupBy?.length) {
-    add("aggregations", refs.aggIds);
+    add("aggregations", clauseFieldIds(query.aggregations));
     for (const { by = [] } of query.aggregations ?? []) add("aggregations", [by].flat());
   }
   return names;
