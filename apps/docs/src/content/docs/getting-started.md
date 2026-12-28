@@ -18,7 +18,8 @@ These pages go in order, and each builds on the one before:
 
 ## Install
 
-In a React 19 app with TypeScript. For a new one: `npm create vite@latest my-grid -- --template react-ts`.
+In a React 19 app with TypeScript. For a new one: `npm create vite@latest my-grid -- --template react-ts`,
+then `cd my-grid` and `npm install`; `npm run dev` shows it.
 
 ```sh
 npm install @bmesh/core @bmesh/react react react-dom
@@ -65,7 +66,7 @@ export const Payments = () => {
 };
 ```
 
-And show it, in `src/main.tsx`:
+And show it: replace what is in `src/main.tsx` with
 
 ```tsx
 import { createRoot } from "react-dom/client";
