@@ -25,8 +25,10 @@ import {
  * Options of {@link useGridApi} (master plan §7.6). Option classes:
  *
  * - **Lifecycle key**: `gridKey`. The only option whose change destroys and recreates the grid.
- * - **Read once per `gridKey`**: `initialState` and the construction scalars (`rowHeight`,
- *   `detailRows`, `prefetchRows`, ...). A later change is ignored with a dev warning.
+ * - **Read once per `gridKey`**: `initialState`, the construction scalars (`rowHeight`,
+ *   `detailRows`, `prefetchRows`, ...) and the parts that a grid is made with (`selection`,
+ *   `childRows`, ...). A later change is ignored with a dev warning. A new option gets its class in
+ *   `option-classes.test.tsx`.
  * - **Latest-ref**: `columns` (applied in place through `setColumnOverlays`; identity never
  *   rebuilds or fetches; with a new `adapter` in the same render they are one step) and `getRowId`
  *   (a changed function after start is ignored with a dev warning).
@@ -73,15 +75,30 @@ const SHOWN_OPTIONS = [
   "rowStyle",
 ] as const;
 
-/** Construction scalars that are read once per gridKey (compared by value for the dev warning). */
-const READ_ONCE_SCALARS = [
+/**
+ * Options that are read once per gridKey and compared by content for the warning in development: a
+ * model made inline is a new object on each render, and only its being there can be told.
+ */
+const READ_ONCE_BY_CONTENT = [
   "rowHeight",
   "detailRows",
   "detailRowEstimatedHeight",
   "prefetchRows",
+  "overscanRows",
   "maxRowsPerRequest",
   "maxLoadedRows",
   "filterDebounceMs",
+  "scrollOnQueryChange",
+  "initialRange",
+  "initialViewport",
+  "patchQueue",
+  "selection",
+  "childRows",
+  "keepOnTop",
+  "querySurface",
+  "openRow",
+  "exporter",
+  "copier",
 ] as const satisfies readonly (keyof UseGridApiOptions<unknown>)[];
 
 /**
@@ -230,7 +247,10 @@ const readOnceValues = <TRow>(options: UseGridApiOptions<TRow>): ReadonlyMap<str
     ["initialState", stableKey(options.initialState)],
     // By content: an inline `viewState({ initial })` is new on each render.
     ["viewState", viewStateKey(options)],
-    ...READ_ONCE_SCALARS.map((name) => [name, options[name]] as const),
+    // Of these two, what can change later is left out: the mode, and what is summed.
+    ["live", structuralKey(options.live && { ...options.live, mode: undefined })],
+    ["totals", !!options.totals],
+    ...READ_ONCE_BY_CONTENT.map((name) => [name, structuralKey(options[name])] as const),
     ...READ_ONCE_OPTIONS.map((name) => [name, readOnceKey(options[name])] as const),
   ]);
 

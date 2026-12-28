@@ -79,6 +79,19 @@ const grid = createGrid({ adapter, getRowId, scheduler: createDefaultScheduler()
 grid.destroy();
 ```
 
+## Options that change later
+
+`useGridApi` and `<BMesh>` take each option in one of three ways:
+
+- `gridKey` makes another grid.
+- These follow their value, and none of them reads rows by itself (`adapter` and `enabled` do what they say
+  above): `adapter`, `enabled`, `columns`, `locale`, `messages`, `pinnedTop`, `pinnedBottom`, `rowClassName`,
+  `rowClassRules`, `rowStyle`, `density`, `look`, `interaction`, `selectionPolicy`, `clock`, `announcer`,
+  `getTestId`, `portalContainer`, the mode of `live` and what `totals` sums.
+- All others are read once per `gridKey`, `initialState`, `getRowId` and the parts such as `childRows` among
+  them. In development the console says which one changed and was ignored. A part is told by its being there
+  and by the plain values that it holds, so one made inline says nothing.
+
 ## Machine and errors
 
 `createLifecycleMachine()` returns the pure `LifecycleMachine` behind the status (`start`, `stop`,
