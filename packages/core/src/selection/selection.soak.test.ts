@@ -136,6 +136,11 @@ describe("Selection soak", () => {
     const out = await soak(configs["two levels, groups not counted"]!, 910081, 40);
     expect(out.failure).toBeUndefined();
   });
+  // The model sent an invalidate past an older patch that was on its way: what comes last is the newest.
+  it("a server that keeps the order of its messages leaves no old value in a ticked row: seed 830000265", async () => {
+    const out = await soak(configs["deferred: flat, narrow"]!, 830000265, 40);
+    expect(out.failure).toBeUndefined();
+  });
   // A soak that never reads a gap says nothing about how gaps are read.
   it("reads rows for at least a third of its Shift-ranges, and some of them are selected", () => {
     console.log(`ranges ${JSON.stringify(total)}`);

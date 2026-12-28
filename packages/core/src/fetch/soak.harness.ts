@@ -2009,8 +2009,21 @@ export const soak = async (
       );
       loose = true;
       frozen = undefined;
-      for (const o of server.observers) o.onInvalidate?.("changed");
-      if (!heard()) silent = true;
+      const from = server;
+      const say = (): void => {
+        for (const o of from.observers) o.onInvalidate?.("changed");
+        if (from === server && !heard()) silent = true;
+      };
+      // Not before a patch that is on its way: the channel keeps the order, and no grid could tell that a
+      // value which comes last is the older one.
+      if (onTheWay === 0) return say();
+      blurred = true;
+      onTheWay += 1;
+      clock.scheduleAfter(lastArrival - clock.t, () => {
+        onTheWay -= 1;
+        news += 1;
+        say();
+      });
     },
     markStale: () => void grid.markStale("soak"),
     /** A patch waits for a row whose value changes again before the user scrolls to it. */
