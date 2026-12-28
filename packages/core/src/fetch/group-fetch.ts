@@ -404,6 +404,10 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
       const epoch = diagnostics.epoch();
       if (!tree.request(pathKey, blockIndex, epoch)) continue;
       if (inline.kind === "rows") deps.beforeLanding(inline.rows.map(ctx.getRowId));
+      // These were seen, as in a page: an estimate that is too low does not cut them later (D-P3-34).
+      const got = Math.min(bs, length - start);
+      const last = start + bs >= length;
+      countAfter(pathKey, { issued: 0, offset: start, got, limit: bs, last }, known);
       landBlock(pathKey, blockIndex, epoch, items, 0, known);
       seeded = true;
     }
