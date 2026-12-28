@@ -55,8 +55,6 @@ import {
   createDebouncedAnnouncer,
   formatLiveAnnouncement,
   type LiveAnnouncement,
-  formatLoadedRowsAnnouncement,
-  formatLoadingAnnouncement,
   rangeCellCount,
 } from "../interactions/live-announcements";
 import { useLongPressContextMenu } from "../interactions/long-press";
@@ -389,21 +387,14 @@ const useAnnouncements = <TRow,>(
     if (chrome.queryState.kind === "success") {
       announcedInitialLoad.current = true;
       announce(
-        formatLoadedRowsAnnouncement(chrome.totalCount ?? chrome.rowCount, {
-          messages: chrome.messages,
-          locale: chrome.locale,
-        }),
+        formatLiveAnnouncement(
+          { kind: "loadedRows", rowCount: chrome.rowCount },
+          { messages: chrome.messages, locale: chrome.locale },
+        ),
         "loaded",
       );
     }
-  }, [
-    announce,
-    chrome.messages,
-    chrome.locale,
-    chrome.queryState.kind,
-    chrome.rowCount,
-    chrome.totalCount,
-  ]);
+  }, [announce, chrome.messages, chrome.locale, chrome.queryState.kind, chrome.rowCount]);
 
   useEffect(() => {
     const debounced = createDebouncedAnnouncer(
@@ -497,7 +488,10 @@ const Grid = <TRow,>({
     const timer = setTimeout(
       () =>
         announce(
-          formatLoadingAnnouncement({ messages: chrome.messages, locale: chrome.locale }),
+          formatLiveAnnouncement(
+            { kind: "loading" },
+            { messages: chrome.messages, locale: chrome.locale },
+          ),
           "loading",
         ),
       1_000,
