@@ -940,7 +940,7 @@ export const createDraftSession = <TRow>(
     needsRefresh = !api.refresh().ok;
   };
   const highlight = (): void => {
-    const ids = api.getKeepOnTopIds?.() ?? [];
+    const ids = api.getKeepOnTopIds();
     const left = marked.filter((id) => ids.includes(id));
     if (left.length === marked.length) return;
     marked = left;
@@ -956,7 +956,7 @@ export const createDraftSession = <TRow>(
     // Rows of another grid or adapter are not put into this list, nor rows that may have changed since: it
     // asks its own server.
     const isOwn = flight.from === adapterOf(api) && !flight.isOld;
-    if (isOwn && api.keepOnTop?.(rows).ok) {
+    if (isOwn && api.keepOnTop(rows).ok) {
       marked = [...ids, ...marked];
       api.highlight(ids, CREATED_CLASS);
       if (api.getSnapshot().viewport.scrollTop > 0) api.setViewport({ scrollTop: 0 });

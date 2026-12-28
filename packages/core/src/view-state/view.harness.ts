@@ -133,7 +133,7 @@ export type ViewPatch = Omit<Partial<ViewState>, "columns"> & {
   columns?: Partial<ViewState["columns"]>;
 };
 export const changed = (h: Harness, { columns, ...patch }: ViewPatch): ViewState => {
-  const view = h.grid.getViewState();
+  const view = h.grid.getViewState()!;
   return { ...view, ...patch, columns: { ...view.columns, ...columns } };
 };
 export const applied = (h: Harness, view: unknown): AppliedView => {

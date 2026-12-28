@@ -99,7 +99,7 @@ export const registerSelectionHost = <TRow>(
 ): void => void hosts.set(api.getSelection, host as SelectionHost<unknown>);
 
 /** For the functions that need a selection, in a grid without one. */
-export const noSelectionError = (): GridError => missingOption("selection", "scopedSelection");
+export const noSelectionError = (): GridError => missingOption("selection", "scopedSelection()");
 
 /** The host of a running grid; an error when it is not running, or has no selection model. */
 export const selectionHostOf = <TRow>(

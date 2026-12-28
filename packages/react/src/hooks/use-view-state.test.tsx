@@ -2,7 +2,7 @@
 
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { GridConfigError, InMemoryAdapter, Sel, createGrid, viewState } from "@bmesh/core";
+import { InMemoryAdapter, Sel, createGrid, viewState } from "@bmesh/core";
 import { useGridApi } from "./use-grid-api";
 import { useViewState } from "./use-view-state";
 
@@ -39,23 +39,23 @@ describe("useViewState", () => {
   it("exposes the current and default view and tracks isDirty", () => {
     const api = makeGrid();
     const { result } = renderHook(() => useViewState(api));
-    expect(result.current.viewState).toBe(api.getViewState());
+    expect(result.current.viewState!).toBe(api.getViewState());
     expect(result.current.defaultViewState).toEqual(api.getDefaultViewState());
     expect(result.current.isDirty).toBe(false);
 
     act(() => {
       result.current.apply({
-        ...result.current.viewState,
+        ...result.current.viewState!,
         sort: [{ columnId: "amount", direction: "desc" }],
       });
     });
-    expect(result.current.viewState.sort).toEqual([{ columnId: "amount", direction: "desc" }]);
+    expect(result.current.viewState!.sort).toEqual([{ columnId: "amount", direction: "desc" }]);
     expect(result.current.isDirty).toBe(true);
 
     act(() => {
       result.current.reset();
     });
-    expect(result.current.viewState).toEqual(result.current.defaultViewState);
+    expect(result.current.viewState!).toEqual(result.current.defaultViewState);
     expect(result.current.isDirty).toBe(false);
     api.destroy();
   });
@@ -86,8 +86,8 @@ describe("useViewState", () => {
 
     act(() => {
       result.current.apply({
-        ...result.current.viewState,
-        columns: { ...result.current.viewState.columns, widths: { amount: 200 } },
+        ...result.current.viewState!,
+        columns: { ...result.current.viewState!.columns, widths: { amount: 200 } },
         groupBy: [{ columnId: "account" }],
       });
     });
@@ -95,7 +95,7 @@ describe("useViewState", () => {
 
     // Re-applying the same view is a no-op: no re-render.
     act(() => {
-      result.current.apply(result.current.viewState);
+      result.current.apply(result.current.viewState!);
     });
     expect(renders).toBe(initialRenders + 1);
     api.destroy();
@@ -110,21 +110,26 @@ describe("useViewState", () => {
     const apiBefore = result.current.api;
     act(() => {
       result.current.view.apply({
-        ...result.current.view.viewState,
+        ...result.current.view.viewState!,
         sort: [{ columnId: "amount", direction: "desc" }],
         filters: { account: { op: "eq", value: "Cash" } },
       });
     });
     expect(result.current.api).toBe(apiBefore);
-    expect(result.current.view.viewState.filters).toEqual({
+    expect(result.current.view.viewState!.filters).toEqual({
       account: { op: "eq", value: "Cash" },
     });
   });
 
-  it("T-VS-18 throws for a grid without the option", () => {
+  it("T-VS-18 gives no view for a grid without the option", () => {
     const api = createGrid<Row>({ adapter: makeAdapter(), getRowId, enabled: false });
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(() => renderHook(() => useViewState(api))).toThrow(GridConfigError);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { result } = renderHook(() => useViewState(api));
+    expect(result.current).toMatchObject({
+      viewState: undefined,
+      defaultViewState: undefined,
+      isDirty: false,
+    });
     vi.restoreAllMocks();
   });
 

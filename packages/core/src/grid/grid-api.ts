@@ -161,7 +161,7 @@ export interface CreateGridOptions<TRow> {
   childRows?: ChildRowsModel;
   /**
    * Rows that stay on top until the next query or refresh, for items that were just created:
-   * `keepOnTop()`. Without it the api has no `keepOnTop`, and the code is not bundled.
+   * `keepOnTop()`. Without it `keepOnTop` returns an error, and the code is not bundled.
    */
   keepOnTop?: KeepOnTopModel;
   /**
@@ -170,8 +170,9 @@ export interface CreateGridOptions<TRow> {
    */
   live?: LiveModel;
   /**
-   * Views (what a user saves and shares): `viewState({ initial })`. Without it `getViewState` and the
-   * other readers throw, `applyViewState` returns an error, and their code is not bundled.
+   * Views (what a user saves and shares): `viewState({ initial })`. Without it `getViewState` and
+   * `getDefaultViewState` give undefined, `applyViewState` returns an error, and their code is not
+   * bundled.
    */
   viewState?: ViewStateModel;
   /**
@@ -185,7 +186,7 @@ export interface CreateGridOptions<TRow> {
    */
   totals?: TotalsModel;
   /**
-   * What becomes of the row in the app's panel: `trackOpenRow()`. It adds `api.events.rowRemoved`, and asks
+   * What becomes of the row in the app's panel: `trackOpenRow()`. `api.events.rowRemoved` fires, and it asks
    * for the open row when a refresh or a query change did not bring it. Without it the grid keeps the row
    * object of the open row, and the code is not bundled.
    */
@@ -290,7 +291,8 @@ export interface GridApi<TRow>
     QuerySurfaceApi<TRow>,
     LiveApi,
     TotalsApi,
-    Partial<KeepOnTopApi<TRow>> {
+    Pick<KeepOnTopApi<TRow>, "keepOnTop" | "releaseKeepOnTop" | "getKeepOnTopIds">,
+    Partial<Pick<KeepOnTopApi<TRow>, "_awaitRows" | "_countHidden" | "_hasUnplacedRows">> {
   /**
    * Notified synchronously on every snapshot change. `render` is for code that renders the
    * snapshot: a new query's loading state is then announced only when the adapter does not answer
@@ -324,10 +326,14 @@ export interface GridApi<TRow>
   getLoadedRowIds(): readonly string[];
   exportData(opts: ExportDataOptions<TRow>): Promise<AdapterResult<ExportDataResult>>;
   /**
-   * Copies the cell range, or the focused cell, to the clipboard: what Ctrl/Cmd+C does. Only with the
-   * `copier` option.
+   * Copies the cell range, or the focused cell, to the clipboard: what Ctrl/Cmd+C does. Without the
+   * `copier` option the outcome is `failed`, with the reason in `error`.
    */
-  copyCells?(options?: CopyCellsOptions): Promise<CopyCellsResult>;
+  copyCells: {
+    (options?: CopyCellsOptions): Promise<CopyCellsResult>;
+    /** @internal No copier: Ctrl/Cmd+C copies the text on screen. */
+    readonly _isOff?: true;
+  };
   /**
    * @internal Of the `copier` option. Asked in each frame of a drag of a cell range, with the pointer event
    * that began it and the last one: scrolls when the pointer is near an edge.
@@ -373,15 +379,15 @@ export interface GridApi<TRow>
     headerContextMenu: Observable<HeaderContextMenuEvent>;
     /**
      * After each `applyViewState` and `resetViewState` that was not refused: what the grid took, what it
-     * dropped and what it ignored. Only with the `viewState` option.
+     * dropped and what it ignored. Fires with the `viewState` option only.
      */
-    viewApplied?: Observable<AppliedView>;
+    viewApplied: Observable<AppliedView>;
     /**
      * Rows that are gone: deleted by a live patch (all of one flush at once, when it is applied). For the
      * open row also when it is no longer in the query, or on the server, after `refresh()`,
-     * `invalidate()`, `applyPending()` or a query change. Only with the `openRow` option.
+     * `invalidate()`, `applyPending()` or a query change. Fires with the `openRow` option only.
      */
-    rowRemoved?: Observable<RowRemovedEvent>;
+    rowRemoved: Observable<RowRemovedEvent>;
   };
 
   /** Commits immediately; `{ debounce: true }` (filter editors) waits `filterDebounceMs`. */
@@ -444,12 +450,11 @@ export interface GridApi<TRow>
   /**
    * View state (ADR-0023): the saved-view subset of `GridState` (column layout, sort, groupBy,
    * column filters). Referentially stable until a view facet changes, so it is safe as a
-   * `useSyncExternalStore` snapshot. Throws a `GridConfigError` without the `viewState` option, as the
-   * other readers do.
+   * `useSyncExternalStore` snapshot. Undefined without the `viewState` option.
    */
-  getViewState(): ViewState;
+  getViewState(): ViewState | undefined;
   /** The view state of a freshly configured grid, derived from the current columns. */
-  getDefaultViewState(): ViewState;
+  getDefaultViewState(): ViewState | undefined;
   /**
    * Applies a view as one step: at most one request (none for column-only changes) and one
    * publication; nothing at all when the view equals the current one, and nothing when it is refused.
@@ -496,9 +501,9 @@ export interface GridApi<TRow>
   setSelectionPolicy(policy: Partial<SelectionPolicy>): AdapterResult<void>;
   getSelectionPolicy(): SelectionPolicy;
   /** Selects these rows, resident or not. Changes no other row and sends no request. */
-  selectRows(ids: readonly string[], options?: SelectRowsOptions): void;
-  deselectRows(ids: readonly string[]): void;
-  clearSelection(): void;
+  selectRows(ids: readonly string[], options?: SelectRowsOptions): AdapterResult<void>;
+  deselectRows(ids: readonly string[]): AdapterResult<void>;
+  clearSelection(): AdapterResult<void>;
 
   // Lifecycle (`start`, `stop`, `destroy`, `setAdapter`, `status`) comes from `LifecycleApi`.
   /**
@@ -532,8 +537,16 @@ export interface GridApi<TRow>
    */
   focusCell(rowId: string, columnId?: string, hasFocus?: boolean): AdapterResult<void>;
   /** Replaces the cell ranges (independent of the row selection). */
-  setCellRanges(ranges: readonly RangeSelection[]): void;
-  highlight(rowIds: readonly string[], className: string, options?: HighlightOptions): void;
+  setCellRanges(ranges: readonly RangeSelection[]): AdapterResult<void>;
+  /**
+   * Adds the class to these rows. `ttlMs` needs the `live` option: without it the rows keep the class,
+   * and the result is an error.
+   */
+  highlight(
+    rowIds: readonly string[],
+    className: string,
+    options?: HighlightOptions,
+  ): AdapterResult<void>;
   clearHighlight(className?: string): void;
 
   /** @internal */ _notifyRowClick(rowId: string, modifiers: KeyModifiers): void;

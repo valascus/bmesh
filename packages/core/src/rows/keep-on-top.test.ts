@@ -257,9 +257,10 @@ describe("rows on top", () => {
     expect(t.ids()[0]).toBe("new1");
   });
 
-  it("T-CR-08 a grid without the option has no such method", async () => {
+  it("T-CR-08 a grid without the option refuses, and keeps no row on top", async () => {
     const t = await start(5, {}, { keepOnTop: undefined } as never);
-    expect(t.grid.keepOnTop).toBeUndefined();
+    expect(t.grid.keepOnTop(["r1"])).toMatchObject({ ok: false, error: { kind: "validation" } });
+    expect(t.grid.getKeepOnTopIds()).toEqual([]);
   });
 });
 

@@ -643,11 +643,16 @@ const createSelectionStore = <TRow>(
   };
   const forgetAnchor = (): void => store.mutate((s) => void (s.selectionAnchorId = undefined));
 
-  const setRows = (all: readonly string[], on: boolean, o: SelectRowsOptions = {}): void => {
+  const setRows = (
+    all: readonly string[],
+    on: boolean,
+    o: SelectRowsOptions = {},
+  ): AdapterResult<void> => {
+    if (deps.isDestroyed()) return destroyed();
     const given = all.filter(isRow);
     const ids = [...new Set(given)];
     // Only lines were given: nothing is changed.
-    if (deps.isDestroyed() || (ids.length === 0 && (!o.replace || all.length > 0))) return;
+    if (ids.length === 0 && (!o.replace || all.length > 0)) return ok(undefined);
     if (ids.length === 0) forgetAnchor();
     const refs = ids.map((id) => ({ id, parent: pathOf(id), unsure: on && !isVouched(id) }));
     const from = o.replace ? none() : get();
@@ -662,6 +667,7 @@ const createSelectionStore = <TRow>(
       !o.replace && ids.every((id) => isFresh(id) && isVouched(id)) ? added : undefined,
     );
     if (refs.some(({ id, parent }) => parent === null || !isVouched(id))) placeAll();
+    return ok(undefined);
   };
   /**
    * Select-all and a ticked group cover the rows of the query and forget the ids under them (I1), so
@@ -987,9 +993,7 @@ const createSelectionStore = <TRow>(
       getSelectionPolicy: () => policy,
       selectRows: (ids, o) => setRows(ids, true, o),
       deselectRows: (ids) => setRows(ids, false),
-      clearSelection() {
-        self.api.selectRows([], { replace: true });
-      },
+      clearSelection: () => self.api.selectRows([], { replace: true }),
     },
   };
   registerSelectionHost(self.api, {

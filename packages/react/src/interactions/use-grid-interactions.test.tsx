@@ -160,6 +160,8 @@ const makeApi = (initialSnapshot: GridSnapshot<Row> = baseSnapshot()) => {
       return { ok: true, value: undefined };
     }),
     _notifyRowClick: vi.fn(),
+    // As a grid without the `copier` option has it.
+    copyCells: Object.assign(vi.fn(), { _isOff: true as const }),
   } as unknown as GridApi<Row>;
   return { api, getSnapshot: () => snapshot };
 };

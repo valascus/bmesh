@@ -90,14 +90,14 @@ const view =
 describe("createGrid view state", () => {
   it("getViewState projects the view facets and getDefaultViewState derives from the columns", async () => {
     const { api } = await setup();
-    expect(api.getDefaultViewState()).toEqual({
+    expect(api.getDefaultViewState()!).toEqual({
       version: 1,
       columns: { order: ["amount", "account", "status"], widths: {}, hidden: [], pinned: {} },
       sort: [],
       groupBy: [],
       filters: {},
     });
-    expect(api.getViewState()).toEqual(api.getDefaultViewState());
+    expect(api.getViewState()!).toEqual(api.getDefaultViewState()!);
     api.destroy();
   });
 
@@ -109,12 +109,12 @@ describe("createGrid view state", () => {
         sort: [{ columnId: "amount", direction: "desc" }],
         groupBy: [{ columnId: "account" }],
         filters: { status: { op: "eq", value: "open" } },
-      })(t.api.getViewState()),
+      })(t.api.getViewState()!),
     );
     await t.drain();
     expect(result).toEqual({
       ok: true,
-      value: { applied: t.api.getViewState(), dropped: [], ignored: [] },
+      value: { applied: t.api.getViewState()!, dropped: [], ignored: [] },
     });
     expect(t.fetchesSince(start)).toBe(1);
     const state = t.api.getState();
@@ -127,15 +127,15 @@ describe("createGrid view state", () => {
   it("short-circuits an unchanged view: no applyState, 0 fetches, 0 publications (2, 8)", async () => {
     const t = await setup();
     t.api.applyViewState(
-      view({ sort: [{ columnId: "amount", direction: "asc" }] })(t.api.getViewState()),
+      view({ sort: [{ columnId: "amount", direction: "asc" }] })(t.api.getViewState()!),
     );
     await t.drain();
     const start = t.queries.length;
     const pubs = t.publications();
     const applyState = vi.spyOn(t.api, "applyState");
     // Same reference, and an equal copy through the codec.
-    expect(t.api.applyViewState(t.api.getViewState()).ok).toBe(true);
-    const copy = decodeViewState(encodeViewState(t.api.getViewState()));
+    expect(t.api.applyViewState(t.api.getViewState()!).ok).toBe(true);
+    const copy = decodeViewState(encodeViewState(t.api.getViewState()!));
     expect(copy.ok && t.api.applyViewState(copy.value.state).ok).toBe(true);
     await t.drain();
     expect(applyState).not.toHaveBeenCalled();
@@ -155,7 +155,7 @@ describe("createGrid view state", () => {
           hidden: ["account"],
           pinned: { status: "start" },
         },
-      })(t.api.getViewState()),
+      })(t.api.getViewState()!),
     );
     await t.drain();
     expect(result.ok).toBe(true);
@@ -199,7 +199,7 @@ describe("createGrid view state", () => {
       { facet: "groupBy", ref: "gone", widensResult: false },
       { facet: "filters", ref: "gone", widensResult: true },
     ]);
-    expect(t.api.getViewState()).toEqual({
+    expect(t.api.getViewState()!).toEqual({
       version: 1,
       columns: { order: ["status", "amount", "account"], widths: {}, hidden: [], pinned: {} },
       sort: [{ columnId: "amount", direction: "desc" }],
@@ -212,7 +212,7 @@ describe("createGrid view state", () => {
 
   it("rejects unknown refs and changes nothing under onUnknownRef 'error' (4, error)", async () => {
     const t = await setup();
-    const before = t.api.getViewState();
+    const before = t.api.getViewState()!;
     const pubs = t.publications();
     const start = t.queries.length;
     const result = t.api.applyViewState(
@@ -225,7 +225,7 @@ describe("createGrid view state", () => {
     await t.drain();
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.kind).toBe("validation");
-    expect(t.api.getViewState()).toBe(before);
+    expect(t.api.getViewState()!).toBe(before);
     expect(t.publications()).toBe(pubs);
     expect(t.fetchesSince(start)).toBe(0);
     t.api.destroy();
@@ -258,7 +258,7 @@ describe("createGrid view state", () => {
       view({
         columns: { order: ["account", "amount", "status"], hidden: ["status"] },
         sort: [{ columnId: "amount", direction: "desc" }],
-      })(t.api.getViewState()),
+      })(t.api.getViewState()!),
     );
     await t.drain();
     expect(result.ok).toBe(true);
@@ -269,7 +269,7 @@ describe("createGrid view state", () => {
     expect(after.selection).toEqual(before.selection);
     expect(after.expandedDetail).toEqual(["2"]);
     expect(after.expandedGroups).toEqual(["g1"]);
-    expect(Object.keys(t.api.getViewState()).sort()).toEqual([
+    expect(Object.keys(t.api.getViewState()!).sort()).toEqual([
       "columns",
       "filters",
       "groupBy",
@@ -289,15 +289,15 @@ describe("createGrid view state", () => {
     t.api.setColumnVisibility("account", false);
     t.api.setColumnPinning("status", "end");
     await t.drain();
-    expect(t.api.getViewState()).not.toEqual(t.api.getDefaultViewState());
+    expect(t.api.getViewState()!).not.toEqual(t.api.getDefaultViewState()!);
 
     const result = t.api.resetViewState();
     await t.drain();
     expect(result).toEqual({
       ok: true,
-      value: { applied: t.api.getViewState(), dropped: [], ignored: [] },
+      value: { applied: t.api.getViewState()!, dropped: [], ignored: [] },
     });
-    expect(t.api.getViewState()).toEqual(t.api.getDefaultViewState());
+    expect(t.api.getViewState()!).toEqual(t.api.getDefaultViewState()!);
     const state = t.api.getState();
     expect(state.sort).toEqual([]);
     expect(state.groupBy ?? []).toEqual([]);
@@ -329,16 +329,16 @@ describe("createGrid view state", () => {
         columns: { widths: { amount: 90 } },
         groupBy: [{ columnId: "account" }],
         filters: { status: { op: "eq", value: "open" } },
-      })(t.api.getViewState()),
+      })(t.api.getViewState()!),
     );
     await t.drain();
     expect(calls).toHaveLength(2);
     expect(calls[1]).toMatchObject({ facets: ["widths", "groupBy", "filters"], origin: "api" });
-    expect(calls[1]?.state).toBe(t.api.getViewState());
+    expect(calls[1]?.state).toBe(t.api.getViewState()!);
 
     // An equal sort (new array) is not an effective change.
     t.api.setSort([{ field: "amount", direction: "desc" }]);
-    t.api.applyViewState(t.api.getViewState());
+    t.api.applyViewState(t.api.getViewState()!);
     await t.drain();
     expect(calls).toHaveLength(2);
 
@@ -350,13 +350,13 @@ describe("createGrid view state", () => {
 
   it("getViewState is referentially stable between view changes", async () => {
     const t = await setup();
-    const first = t.api.getViewState();
+    const first = t.api.getViewState()!;
     t.api.setViewport({ scrollTop: 80 });
     t.api.setSort([]);
     await t.drain();
-    expect(t.api.getViewState()).toBe(first);
+    expect(t.api.getViewState()!).toBe(first);
     t.api.setColumnWidth("amount", 140);
-    const second = t.api.getViewState();
+    const second = t.api.getViewState()!;
     expect(second).not.toBe(first);
     expect(second.columns.widths).toEqual({ amount: 140 });
     t.api.destroy();
@@ -368,8 +368,8 @@ describe("createGrid view state", () => {
     t.api.setColumnFilter("amount", { op: "between", value: [5, 25] });
     t.api.setColumnPinning("account", "start");
     await t.drain();
-    const decoded = decodeViewState(encodeViewState(t.api.getViewState()));
-    expect(decoded.ok && decoded.value.state).toEqual(t.api.getViewState());
+    const decoded = decodeViewState(encodeViewState(t.api.getViewState()!));
+    expect(decoded.ok && decoded.value.state).toEqual(t.api.getViewState()!);
     t.api.destroy();
   });
 });

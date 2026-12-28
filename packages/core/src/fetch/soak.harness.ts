@@ -1990,7 +1990,7 @@ export const soak = async (
       for (const o of server.observers) o.onInvalidate?.("changed");
       if (!heard()) silent = true;
     },
-    markStale: () => grid.markStale("soak"),
+    markStale: () => void grid.markStale("soak"),
     /** A patch waits for a row whose value changes again before the user scrolls to it. */
     async overtaken() {
       const ahead = topRow() + 20 + int(40);

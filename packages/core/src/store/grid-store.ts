@@ -10,7 +10,7 @@
  * `createGridStoreApi` holds the store-owned `GridApi` fragment: the `subscribe*` methods,
  * `focusCell`, `highlight`/`clearHighlight` and the `_notify*`/`_ack*` internals.
  */
-import { err, gridError, invalid, ok } from "../adapter/errors";
+import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { ColumnLayoutState } from "../grid/column-layout";
 import type { GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
@@ -167,6 +167,8 @@ export interface GridStoreApiDeps<TRow> {
   columnLayout(): ColumnLayoutState<TRow>;
   /** The cell range is another one, or none. */
   rangeSet(): void;
+  /** A highlight was asked to end by itself, which needs the `live` option. */
+  ttlRefused(): AdapterResult<void>;
 }
 
 export const createGridStoreApi = <TRow>(
@@ -175,6 +177,7 @@ export const createGridStoreApi = <TRow>(
   const { store, events, isDestroyed } = deps;
   const highlights = createHighlightStore();
   const paint = (): void => store.update((s) => ({ ...s, highlights: highlights.snapshot() }));
+  const gone = (): AdapterResult<void> => err(gridError("lifecycle", "Grid has been destroyed."));
   /** The renderer has done what was asked for, unless something else was asked for since. */
   const ack =
     (request: "pendingScrollRequest" | "pendingFocusRequest") =>
@@ -192,7 +195,7 @@ export const createGridStoreApi = <TRow>(
     subscribeRow: store.subscribeRow,
     subscribeViewport: store.subscribeViewport,
     focusCell(rowId, columnId, hasFocus) {
-      if (isDestroyed()) return err(gridError("lifecycle", "Grid has been destroyed."));
+      if (isDestroyed()) return gone();
       if (!deps.hasRow(rowId)) {
         return invalid(`focusCell: row "${rowId}" is not in the loaded window.`);
       }
@@ -210,16 +213,19 @@ export const createGridStoreApi = <TRow>(
       return ok(undefined);
     },
     setCellRanges(cellRanges) {
+      if (isDestroyed()) return gone();
       const previous = store.getSnapshot().cellRanges ?? [];
-      if (isDestroyed() || JSON.stringify(previous) === JSON.stringify(cellRanges)) return;
+      if (JSON.stringify(previous) === JSON.stringify(cellRanges)) return ok(undefined);
       store.update((s) => ({ ...s, cellRanges }));
       deps.rangeSet();
       events.cellRangesChange.emit({ cellRanges });
+      return ok(undefined);
     },
-    highlight(rowIds, className) {
-      if (isDestroyed()) return;
+    highlight(rowIds, className, o) {
+      if (isDestroyed()) return gone();
       highlights.add(rowIds, className);
       paint();
+      return o?.ttlMs === undefined ? ok(undefined) : deps.ttlRefused();
     },
     clearHighlight(className) {
       if (isDestroyed()) return;

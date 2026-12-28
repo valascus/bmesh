@@ -85,7 +85,7 @@ describe("money width floor (R-PRO-02, E-158)", () => {
     expect(layout.widths.name).toBe(snapshot.columnLayout.widths.name);
     expect(layout.totalWidth).toBe(layout.widths.name! + layout.widths.amount!);
     // Core state is unchanged and nothing was emitted.
-    expect(api.getViewState().columns.widths.amount).toBe(50);
+    expect(api.getViewState()!.columns.widths.amount).toBe(50);
     expect(columnsChanges).toBe(0);
     // Same object while nothing changes: identity-based memoisation keeps working.
     expect(effectiveLayout(api, snapshot)).toBe(layout);
@@ -112,7 +112,7 @@ describe("money width floor (R-PRO-02, E-158)", () => {
     await settle();
     const wide = effectiveLayout(api, api.getSnapshot());
     expect(wide.widths.amount!).toBeGreaterThan(before);
-    expect(api.getViewState().columns.widths.amount ?? before).not.toBe(wide.widths.amount);
+    expect(api.getViewState()!.columns.widths.amount ?? before).not.toBe(wide.widths.amount);
 
     // Scrolling back: the floor never shrinks within the session.
     api.setViewport({ scrollTop: 0 });
@@ -142,7 +142,7 @@ describe("money width floor (R-PRO-02, E-158)", () => {
       '[role="gridcell"][data-bmesh-column-id="amount"]',
     );
     expect(cell?.style.inlineSize ?? cell?.parentElement?.style.inlineSize).toBe(`${floor}px`);
-    expect(api.getViewState().columns.widths.amount).toBe(50);
+    expect(api.getViewState()!.columns.widths.amount).toBe(50);
   });
 
   it("non-amount columns are never floored", async () => {

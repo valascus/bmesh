@@ -8,6 +8,8 @@ import type { GridInteractionHandlers } from "../../interactions/use-grid-intera
 import { RowElementMapProvider } from "../../intent/row-element-map";
 import { BodyRows } from "./body-rows";
 
+const NO_IDS: readonly string[] = [];
+
 interface Row {
   id: string;
   amount: number;
@@ -61,6 +63,7 @@ describe("<BodyRows>", () => {
     let snapshot = makeSnapshot({ id: "r1", amount: 10, status: "open" }, 0);
     const listeners = new Set<() => void>();
     const api = {
+      getKeepOnTopIds: () => NO_IDS,
       subscribe: (listener: () => void) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
@@ -135,6 +138,7 @@ describe("<BodyRows>", () => {
       },
     } satisfies GridSnapshot<Row>;
     const api = {
+      getKeepOnTopIds: () => NO_IDS,
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
       getSelectionCount: () => ({ value: 0, precision: "exact" }),
@@ -187,6 +191,7 @@ describe("<BodyRows>", () => {
       },
     };
     const api = {
+      getKeepOnTopIds: () => NO_IDS,
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
       getSelectionCount: () => ({ value: 0, precision: "exact" }),
@@ -237,6 +242,7 @@ describe("<BodyRows>", () => {
       rowIdByIndex: ["r1"],
     } satisfies GridSnapshot<Row>;
     const api = {
+      getKeepOnTopIds: () => NO_IDS,
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
       getSelectionCount: () => ({ value: 0, precision: "exact" }),
@@ -266,6 +272,7 @@ describe("<BodyRows>", () => {
   it("emits data-bmesh-row-parity reflecting the absolute row index for zebra striping", () => {
     const makeApi = (snapshot: GridSnapshot<Row>) =>
       ({
+        getKeepOnTopIds: () => NO_IDS,
         subscribe: () => () => {},
         getSnapshot: () => snapshot,
         getSelectionCount: () => ({ value: 0, precision: "exact" }),
@@ -312,6 +319,7 @@ describe("<BodyRows>", () => {
       rowIdByIndex: ["root#4", "r1"],
     };
     const api = {
+      getKeepOnTopIds: () => NO_IDS,
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
       getSelectionCount: () => ({ value: 0, precision: "exact" }),
@@ -343,6 +351,7 @@ describe("<BodyRows>", () => {
     const snapshot = makeSnapshot({ id: "r1", amount: 10, status: "open" }, 0);
     const notified: unknown[] = [];
     const api = {
+      getKeepOnTopIds: () => NO_IDS,
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
       getSelectionCount: () => ({ value: 0, precision: "exact" }),
