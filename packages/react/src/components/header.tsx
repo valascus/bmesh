@@ -26,7 +26,6 @@ import { handleHeaderContextMenu } from "../interactions/context-menu-events";
 import { cssEscape } from "../interactions/css-escape";
 import { formatApiMessage } from "../i18n/format-api-message";
 import { readMessage } from "../i18n/read-message";
-import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { usePortalContainer } from "../hooks/use-grid-options";
 import { shallowEqual, useSnapshotSelector as useGridSelector } from "../hooks/use-grid-selector";
 import type {
@@ -42,6 +41,7 @@ import {
   useScrollXPane,
 } from "./horizontal-window";
 import { PinnedColumnPane } from "./pinned-column-pane";
+import { useInternalApi } from "../internal-api";
 
 export interface HeaderProps<TRow> {
   prefetchColumns?: number | undefined;
@@ -52,7 +52,7 @@ export interface HeaderProps<TRow> {
 }
 
 export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: HeaderProps<TRow>) => {
-  const api = useGridApiContext<TRow>();
+  const api = useInternalApi<TRow>();
   const portalContainer = usePortalContainer(api);
   // Re-render on layout, filters, messages and query-key (sort/group) changes only — never on
   // scroll offsets or selection (INV-9).

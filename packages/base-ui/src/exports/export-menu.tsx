@@ -1,13 +1,13 @@
 import { DirectionProvider } from "@base-ui/react/direction-provider";
 import { Menu } from "@base-ui/react/menu";
-import {
-  shellMessages,
-  type AdapterResult,
-  type ExportDataResult,
-  type ExportContentBuilder,
-  type ExportFormat,
-  type GridApi,
+import type {
+  AdapterResult,
+  ExportDataResult,
+  ExportContentBuilder,
+  ExportFormat,
+  GridApi,
 } from "@bmesh/core";
+import { shellMessages } from "@bmesh/core/internal";
 import { downloadBlob, printGrid, usePortalContainer } from "@bmesh/react";
 import { useCallback, useRef, useState } from "react";
 import { directionOf, themeOfGrid, type Direction, type PopupTheme } from "../use-header-menu";

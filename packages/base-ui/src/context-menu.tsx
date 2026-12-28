@@ -1,13 +1,7 @@
 import { DirectionProvider } from "@base-ui/react/direction-provider";
 import { Menu } from "@base-ui/react/menu";
-import {
-  formatShellMessage,
-  geometryOf,
-  resolveRowActionState,
-  type ShellMessageKey,
-  type GridApi,
-  type RowAction,
-} from "@bmesh/core";
+import { geometryOf, resolveRowActionState, type GridApi, type RowAction } from "@bmesh/core";
+import { formatShellMessage, type ShellMessageKey } from "@bmesh/core/internal";
 import {
   createActionRunner,
   runRowActionWithConfirm,

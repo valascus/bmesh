@@ -4,6 +4,7 @@
  * scroll (reason `window`). Part of `cellCopy()`.
  */
 import type { GridApi } from "@bmesh/core";
+import type { InternalGridApi } from "@bmesh/core/internal";
 
 /** This near to an edge the view scrolls; the nearer, the faster. */
 const EDGE_PX = 24;
@@ -24,10 +25,10 @@ const within = (at: number, from: number, to: number): number =>
 
 type Point = Pick<PointerEvent, "clientX" | "clientY" | "target">;
 
-/** `GridApi._dragAt`: asked in each frame of a drag; scrolls, and tells what is at the pointer. */
+/** `InternalGridApi._dragAt`: asked in each frame of a drag; scrolls, and tells what is at the pointer. */
 export const edgeScroll = <TRow>(
   api: Pick<GridApi<TRow>, "getSnapshot">,
-): NonNullable<GridApi<TRow>["_dragAt"]> => {
+): NonNullable<InternalGridApi<TRow>["_dragAt"]> => {
   /** The press of the drag, and the viewport that it was in. */
   let press: unknown;
   let scroller: HTMLElement | null | undefined;

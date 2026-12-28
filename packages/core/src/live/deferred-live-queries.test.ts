@@ -9,6 +9,7 @@ import { materialiseSelection } from "../selection/materialise";
 import { scopedSelection } from "../selection/selection-store";
 import { deferredLive } from "./deferred-live";
 import type { LivePatch } from "./patch";
+import { internalOf } from "../grid/internal-grid-api";
 
 interface R {
   id: string;
@@ -161,7 +162,7 @@ describe("T-LV-44 T-LV-45 random queries while changes wait", () => {
                 .slice(first, first + VISIBLE)
                 .map((r) => `${r.id}=${r.v}`);
               const got = screenOf(grid);
-              const size = grid._displayRows().size();
+              const size = internalOf(grid)._displayRows().size();
               if (
                 live!.stale ||
                 live!.pendingCount ||

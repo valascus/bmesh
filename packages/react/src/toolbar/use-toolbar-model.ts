@@ -31,6 +31,7 @@ import { shallowEqual, useGridSelector, useSnapshotSelector } from "../hooks/use
 import { readMessage } from "../i18n/read-message";
 import { useShellMessages } from "../i18n/use-grid-messages";
 import { formatContextOf } from "../rendering/format-context";
+import { internalOf } from "../internal-api";
 
 export interface ToolbarFilter {
   readonly columnId: string;
@@ -204,7 +205,7 @@ export const useToolbarModel = <TRow>(
   /** A sort can name the column instead of its field. */
   const sortFieldOf = (columnId: string): Field<TRow> =>
     api.getState().sort?.find(({ field }) => field === columnId)?.field ??
-    api._sortField(columnId) ??
+    internalOf(api)._sortField(columnId) ??
     levelField(columnId);
   const acts = {
     clearAll: () => {
@@ -285,7 +286,7 @@ export const useToolbarModel = <TRow>(
   const byField = (field: string): ToolbarGroupColumn => {
     const column =
       columns.find((candidate) => fieldOf(candidate) === field) ??
-      columns.find(({ id }) => api._sortField(id) === field) ??
+      columns.find(({ id }) => internalOf(api)._sortField(id) === field) ??
       columns.find(({ id }) => id === field);
     return column ? named(column) : { columnId: field, label: field };
   };

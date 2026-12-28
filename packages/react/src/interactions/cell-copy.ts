@@ -1,18 +1,18 @@
 import {
   COPIED_TYPE,
   copyMessages,
-  formatGridMessage,
   gridError,
   readCells,
   type ApiExtension,
   type CopyCellsOptions,
   type CopyCellsResult,
   type GridApi,
-  type GridMessageKey,
   type ReadCellsResult,
 } from "@bmesh/core";
+import { formatGridMessage, type GridMessageKey } from "@bmesh/core/internal";
 
 import { edgeScroll } from "./edge-scroll";
+import { internalOf } from "../internal-api";
 
 export interface CellCopyOptions {
   /** The most rows of one copy. Default 5,000. */
@@ -81,7 +81,7 @@ const write = async (text: string | Promise<string>): Promise<boolean> => {
  */
 export const cellCopy = ({ limit = 5_000, onCopy }: CellCopyOptions = {}): ApiExtension => ({
   extend<TRow>(api: GridApi<TRow>): void {
-    api._dragAt = edgeScroll(api);
+    internalOf(api)._dragAt = edgeScroll(api);
     let current: AbortController | undefined;
     /** The clipboard is being filled; it settles when that is over. */
     let filling: Promise<unknown> | undefined;

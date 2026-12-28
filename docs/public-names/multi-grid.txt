@@ -1,0 +1,9 @@
+Written by `bun run api:names`: do not edit.
+
+# @bmesh/multi-grid (6)
+LinkColumnsKey: type
+LinkColumnsOptions: type
+LinkScrollXOptions: type
+LinkedGrids: type
+linkColumns: value
+linkScrollX: value

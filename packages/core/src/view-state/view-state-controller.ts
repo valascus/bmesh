@@ -21,6 +21,7 @@ import {
 } from "../filtering/column-filter-model";
 import { typedOperand } from "../filtering/typed-operand";
 import type { ApplyStateOptions, GridApi } from "../grid/grid-api";
+import type { InternalGridApi } from "../grid/internal-grid-api";
 import type { ClearableGridStatePatch } from "../grid/grid-state";
 import { defaultColumnsState, withHiddenDefaults } from "../grid/column-layout";
 import type { NormalizedColumn } from "../grid/column-overlay";
@@ -62,7 +63,7 @@ export interface ViewStateControllerDeps<TRow> {
   readonly groupTree: Pick<GroupTreeController<TRow>, "expansion">;
   loadedRows(): readonly TRow[];
   /** Read when it is used: the grid is made after this. */
-  api(): GridApi<TRow>;
+  api(): InternalGridApi<TRow>;
   applyState(
     patch: ClearableGridStatePatch<TRow>,
     o: ApplyStateOptions & { partial: true },

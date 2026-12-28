@@ -1,6 +1,7 @@
 /** T-ED-33: rows that get another id while rows are held, as in apps that make ids of their own at first. */
 import { describe, expect, it } from "vitest";
 import { mountHeld, type Mounted, type Row } from "./held-rows.harness";
+import { internalOf } from "../internal-api";
 
 /** The server gives the row another id, and says so. */
 const rename = async (h: Mounted, id: string, next: string): Promise<void> => {
@@ -13,7 +14,7 @@ const rename = async (h: Mounted, id: string, next: string): Promise<void> => {
 };
 const mount = (): Promise<Mounted> => mountHeld({ rows: 40, live: true, block: 5, shown: 6 });
 const listed = (h: Mounted, ...ids: string[]): string[] => {
-  const rows = h.api._displayRows();
+  const rows = internalOf(h.api)._displayRows();
   return Array.from({ length: rows.size() }, (_, i) => rows.rowAt(i)).flatMap((row) =>
     row?.kind === "data" && ids.includes(row.rowId) ? [row.rowId] : [],
   );

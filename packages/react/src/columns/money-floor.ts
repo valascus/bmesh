@@ -11,7 +11,8 @@
  * (the same layout object while no floor binds, so identity-based memoisation keeps working).
  * Floors only grow for the session.
  */
-import { measureText, type ColumnLayoutState, type GridApi, type GridSnapshot } from "@bmesh/core";
+import type { ColumnLayoutState, GridApi, GridSnapshot } from "@bmesh/core";
+import { measureText } from "@bmesh/core/internal";
 import { columnTypeOf, visibleColumnsOf } from "./column-facts";
 
 /** Horizontal cell padding that the autosize adds to the measured text (px). */

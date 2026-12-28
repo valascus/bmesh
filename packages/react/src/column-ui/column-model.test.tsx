@@ -26,6 +26,7 @@ import {
   showColumn,
 } from "./column-model";
 import { useColumnChooser } from "./use-column-chooser";
+import { internalOf } from "../internal-api";
 
 interface Row {
   id: string;
@@ -126,7 +127,7 @@ describe("T-QS-11 the columns as the chooser and the menu know them", () => {
   it("T-CR-03, E-160 a column that new items need shows, and says why it cannot be hidden", async () => {
     const { api } = await makeGrid();
     api.setColumnVisibility("note", false);
-    api._setDrafts({ count: 1, forcedVisibleColumns: ["note"] });
+    internalOf(api)._setDrafts({ count: 1, forcedVisibleColumns: ["note"] });
     const note = () => listColumns(api).find(({ id }) => id === "note");
     expect(note()).toMatchObject({ visible: true, alwaysShown: true, shownForItems: true });
     expect(showColumn(api, "note", false)).toMatchObject({
@@ -134,7 +135,7 @@ describe("T-QS-11 the columns as the chooser and the menu know them", () => {
       error: { message: "Note (shown while you create items)" },
     });
     expect(api.getState().columns.hidden).toEqual(["note"]);
-    api._setDrafts(undefined);
+    internalOf(api)._setDrafts(undefined);
     expect(note()).toMatchObject({ visible: false, alwaysShown: false, shownForItems: false });
   });
 

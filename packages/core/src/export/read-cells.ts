@@ -6,6 +6,7 @@ import { gridError, type GridError } from "../adapter/errors";
 import { attachedEditSeamsOf } from "../editing/edit-seams";
 import type { NormalizedColumn } from "../grid/column-overlay";
 import type { GridApi } from "../grid/grid-api";
+import { internalOf } from "../grid/internal-grid-api";
 import { rangeEndpoint, resolveOn } from "../selection/range-resolver";
 import type { RangeSelection } from "../selection/selection";
 import { rowReader } from "../selection/row-reader";
@@ -134,7 +135,7 @@ export const readCells = <TRow>(
   if (columns.every(({ isEmpty }) => isEmpty)) return { status: "empty" };
 
   // What is on display at the gesture, in one step.
-  const display = api._displayRows();
+  const display = internalOf(api)._displayRows();
   const [from, to] = [range.anchor.rowId, range.focus.rowId]
     .map((rowId) => display.indexOf(rowId) ?? -1)
     .sort((a, b) => a - b) as [number, number];

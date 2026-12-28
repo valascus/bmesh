@@ -15,8 +15,6 @@ import {
   canSelectAllMatching,
   canSelectGroups,
   encodePathKey,
-  formatGridMessage,
-  formatSelectionMessage,
   ROOT_PATH_KEY,
   toggleGroupSelection,
   triState,
@@ -24,6 +22,7 @@ import {
   type MessageParams,
   type RenderRow,
 } from "@bmesh/core";
+import { formatGridMessage, formatSelectionMessage } from "@bmesh/core/internal";
 import { gridOptionsOf, rowCheckboxPart } from "../hooks/grid-options";
 import { listen } from "../interactions/listen";
 import { formatLiveAnnouncement } from "../interactions/live-announcements";
@@ -32,6 +31,7 @@ import { interactionPolicyOf, mayTick } from "../interactions/use-grid-interacti
 import { gridSourceOf } from "../store/grid-source";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
 import { shownCount } from "./shown-count";
+import { internalOf } from "../internal-api";
 
 export interface SelectionColumnOptions {
   /** `"none"`: no checkbox for all rows (R-APP-36). Default `"checkbox"`. */
@@ -109,7 +109,7 @@ const attachCheckboxes = <TRow,>(
     setAttr(box, "aria-label", row && rowName ? nameOfRow(rowName(row)) : unnamed);
     box.disabled = !mayTick(api, rowId);
     if (options.get("getTestId")) {
-      const index = api._displayRows().indexOf(rowId);
+      const index = internalOf(api)._displayRows().indexOf(rowId);
       const part = index === undefined ? undefined : options.testId(rowCheckboxPart(index));
       setAttr(box, "data-testid", part);
     }

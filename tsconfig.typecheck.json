@@ -16,6 +16,7 @@
       "@bmesh/adapter-rest": ["./packages/adapter-rest/src/index.ts"],
       "@bmesh/base-ui": ["./packages/base-ui/src/index.ts"],
       "@bmesh/core": ["./packages/core/src/index.ts"],
+      "@bmesh/core/internal": ["./packages/core/src/internal/index.ts"],
       "@bmesh/core/testing": ["./packages/core/src/testing/index.ts"],
       "@bmesh/editing": ["./packages/editing/src/index.ts"],
       "@bmesh/editing/react": ["./packages/editing/src/react/index.ts"],

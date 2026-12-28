@@ -33,7 +33,7 @@ import type { LivePatch, LastChange, Patch } from "../../live/patch";
 import type { AuxRequest } from "../../selection/selection-host";
 import type { NormalizedColumn } from "../column-overlay";
 import type { ColumnsChangeOrigin } from "../events";
-import type { GridApi } from "../grid-api";
+import type { InternalGridApi } from "../internal-grid-api";
 import type { GridSnapshot } from "../grid-snapshot";
 import type { GridState } from "../grid-state";
 import type { StateEvent } from "../grid-state-machine";
@@ -107,8 +107,8 @@ export interface GridContext<TRow> {
   autoWidth?: AutoWidths | undefined;
 }
 
-export interface ApiFragment<TRow, K extends keyof GridApi<TRow>> {
-  readonly api: Pick<GridApi<TRow>, K>;
+export interface ApiFragment<TRow, K extends keyof InternalGridApi<TRow>> {
+  readonly api: Pick<InternalGridApi<TRow>, K>;
 }
 
 // ─── Store ─────────────────────────────────────────────────────────────────────

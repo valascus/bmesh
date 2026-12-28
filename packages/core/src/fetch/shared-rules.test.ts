@@ -23,6 +23,7 @@ import {
 import type { LivePatch } from "../live/patch";
 import { scopedSelection } from "../selection/selection-store";
 import { open, ROW, type Config, type Item } from "./soak.harness";
+import { internalOf } from "../grid/internal-grid-api";
 
 describe("rules shared by flat and grouped views (P4 review)", () => {
   it("T-BC-15 invalidations faster than the server still load the view, grouped", async () => {
@@ -582,7 +583,7 @@ describe("patches that an earlier answer already contained (D-P3-30)", () => {
         const sent = g.log.length;
         await g.clock.run(5000);
         expect(g.log.length).toBe(sent);
-        await g.scroll(g.grid._displayRows().size());
+        await g.scroll(internalOf(g.grid)._displayRows().size());
         expect(g.problems()).toEqual([]);
         expect(g.shown().at(-1)).toBe(g.server.rows.at(-1)!.id);
         g.grid.destroy();
@@ -598,8 +599,8 @@ describe("patches that an earlier answer already contained (D-P3-30)", () => {
     g.grid.refresh(); // the last full page is read, the group row above the window is not
     await g.clock.run(1000);
     await g.scroll(25);
-    await g.scroll(g.grid._displayRows().size() - 12);
-    await g.scroll(g.grid._displayRows().size() - 12);
+    await g.scroll(internalOf(g.grid)._displayRows().size() - 12);
+    await g.scroll(internalOf(g.grid)._displayRows().size() - 12);
     expect(g.shown().at(-1)).toBe("last");
     expect(g.problems()).toEqual([]);
     g.grid.destroy();
@@ -645,7 +646,7 @@ describe("patches that an earlier answer already contained (D-P3-30)", () => {
   const expectWhole = async (g: Awaited<ReturnType<typeof open>>, asked: number) => {
     await g.clock.run(3000);
     expect(g.problems()).toEqual([]);
-    expect(g.grid._displayRows().size()).toBe(61);
+    expect(internalOf(g.grid)._displayRows().size()).toBe(61);
     expect(g.shown().at(-1)).toBe(g.server.rows.at(-1)!.id);
     const ends = g.log.filter((r) => r.range.kind === "offset" && r.range.offset === 60);
     expect(ends).toHaveLength(asked);
@@ -677,7 +678,7 @@ describe("patches that an earlier answer already contained (D-P3-30)", () => {
 
 describe("an estimate that is too low (D-P3-34)", () => {
   type Grid = Awaited<ReturnType<typeof open>>;
-  const size = (g: Grid): number => g.grid._displayRows().size();
+  const size = (g: Grid): number => internalOf(g.grid)._displayRows().size();
   const low = { count: "approximate", estimate: 0.7, maxPage: 10 } as const;
   /**
    * To the end of the content, again and again, as with a scrollbar. The content only grows, the rows
@@ -792,8 +793,8 @@ describe("an estimate that is too low (D-P3-34)", () => {
       },
       { initialState: stateOf({ expandedGroups: [regionId(0)] }) },
     );
-    for (let i = 0; i < 8; i += 1) await goTo(h, h.grid._displayRows().size() - 20);
-    expect(h.grid._displayRows().size()).toBe(201);
+    for (let i = 0; i < 8; i += 1) await goTo(h, internalOf(h.grid)._displayRows().size() - 20);
+    expect(internalOf(h.grid)._displayRows().size()).toBe(201);
     expect(kinds(h)).not.toContain("placeholder");
     h.destroy();
   });
@@ -859,7 +860,7 @@ describe("found by the soak after the live modes", () => {
     g.grid.setViewport({ scrollTop: 429 * ROW });
     g.grid.setSort([{ field: "n", direction: "desc" }]);
     await g.clock.run(3000);
-    expect(g.grid._displayRows().size()).toBe(400);
+    expect(internalOf(g.grid)._displayRows().size()).toBe(400);
     expect(g.grid.getScroll().top).toBe((400 - 12) * ROW);
     expect(g.shown().at(-1)).toBe("r0");
     expect(g.problems()).toEqual([]);

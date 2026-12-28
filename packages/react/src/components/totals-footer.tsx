@@ -4,14 +4,13 @@
  */
 import { useCallback, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 import {
-  formatGridMessage,
-  formatTotalIn,
   formatTotalsMessage,
   type AggregateValue,
   type GridApi,
   type GridSnapshot,
   type NormalizedColumn,
 } from "@bmesh/core";
+import { formatGridMessage, formatTotalIn } from "@bmesh/core/internal";
 import { columnTypeOf, visibleColumnsOf } from "../columns/column-facts";
 import { effectiveLayout } from "../columns/money-floor";
 import { useGridApiContext } from "../hooks/use-grid-api-context";

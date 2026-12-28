@@ -1,7 +1,6 @@
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  attachedEditSeamsOf,
   createGrid,
   editSeamsOf,
   InMemoryAdapter,
@@ -9,6 +8,7 @@ import {
   type EditController,
   type GridApi,
 } from "@bmesh/core";
+import { attachedEditSeamsOf } from "@bmesh/core/internal";
 import { BMesh } from "../components/bmesh";
 import { settleReal } from "../hooks/test-adapters";
 

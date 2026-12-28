@@ -2,6 +2,7 @@ import type { GridApi } from "@bmesh/core";
 import { describe, expect, it, vi } from "vitest";
 import { attachDelegatedEvents, coalescePerFrame, type FrameClock } from "./delegated-events";
 import { createGridInteractions } from "./use-grid-interactions";
+import { internalOf } from "../internal-api";
 
 const manualClock = () => {
   const frames = new Map<number, () => void>();
@@ -68,7 +69,7 @@ describe("delegated events (Grid element)", () => {
         columnLayout: { visibleStart: [], visibleMain: [], visibleEnd: [] },
       }),
     } as unknown as GridApi<unknown>;
-    const interactions = createGridInteractions(api, { current: {} });
+    const interactions = createGridInteractions(internalOf(api), { current: {} });
     const grid = document.createElement("div");
     const remove = vi.spyOn(grid, "removeEventListener");
     interactions.attachGrid(grid);

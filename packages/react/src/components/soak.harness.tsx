@@ -29,6 +29,7 @@ import {
 } from "../../../core/src/fetch/soak.harness";
 import { SelectionOracle } from "../../../core/src/selection/selection-oracle.harness";
 import { BMesh } from "./bmesh";
+import { internalOf } from "../internal-api";
 
 export interface ViewConfig extends Config {
   readonly renderer: boolean;
@@ -182,7 +183,7 @@ export const domProblems = (view: View, loose = false): string[] => {
   );
   for (const element of mounted) {
     const id = element.getAttribute("data-bmesh-row-id")!;
-    const index = api._displayRows().indexOf(id);
+    const index = internalOf(api)._displayRows().indexOf(id);
     if (index === undefined) {
       out.push(`${id}: mounted, not on display`);
       continue;
@@ -302,7 +303,7 @@ export const viewSoak = async (config: ViewConfig, seed: number, steps: number) 
   let hadFocus = false;
   let lastKey = "";
   const kinds = new Map<string, string>(config.renderer ? [["v", "render"]] : []);
-  const size = (): number => Math.max(1, api._displayRows().size());
+  const size = (): number => Math.max(1, internalOf(api)._displayRows().size());
   const scrollTo = (index: number): void =>
     void api.setViewport({ scrollTop: Math.max(0, Math.min(index, size() - VISIBLE)) * ROW });
   const topRow = (): number => Math.floor(api.getSnapshot().viewport.scrollTop / ROW);
@@ -461,7 +462,12 @@ export const viewSoak = async (config: ViewConfig, seed: number, steps: number) 
       if (base === "all" && rules.size + exclude.size === 0) oracle.reset(true);
       // The keyboard does nothing while the focused row is not on display any more. While another key waits
       // for its cell to be drawn, this one comes after it.
-      else if (api._displayRows().indexOf(focusedRow() ?? "") !== undefined) isOwed = true;
+      else if (
+        internalOf(api)
+          ._displayRows()
+          .indexOf(focusedRow() ?? "") !== undefined
+      )
+        isOwed = true;
     },
     tickGroup() {
       const groups = api.getSnapshot().rows.filter((r) => r.kind === "group");

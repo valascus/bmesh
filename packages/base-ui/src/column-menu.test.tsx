@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { BMesh, listColumns, type ColumnHeaderSlotContext } from "@bmesh/react";
 import { BMeshColumnInsert } from "./column-insert";
 import { BMeshColumnMenu } from "./column-menu";
+import { internalOf } from "./internal-api";
 
 interface Row {
   id: string;
@@ -214,7 +215,7 @@ describe("BMeshColumnMenu", () => {
 
   it("T-CR-03, E-160 says that a column shows while items are created", () => {
     const api = makeApi();
-    api._setDrafts({ count: 1, forcedVisibleColumns: ["status"] });
+    internalOf(api)._setDrafts({ count: 1, forcedVisibleColumns: ["status"] });
     const context = makeContext({ api, column: columnOf(api, "status"), label: "Status" });
     render(<BMeshColumnMenu context={context} defaultOpen />);
     expect(

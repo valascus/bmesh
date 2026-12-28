@@ -16,6 +16,7 @@ const stubCss = (): Plugin => ({
 });
 
 const workspaceAlias = {
+  "@bmesh/core/internal": resolve("packages/core/src/internal/index.ts"),
   "@bmesh/core/testing": resolve("packages/core/src/testing/index.ts"),
   "@bmesh/core": resolve("packages/core/src/index.ts"),
   "@bmesh/react": resolve("packages/react/src/index.ts"),

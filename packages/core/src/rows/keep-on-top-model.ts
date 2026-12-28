@@ -19,14 +19,18 @@ export interface KeepOnTopApi<TRow> {
   releaseKeepOnTop(): AdapterResult<void>;
   /** The rows on top, in the order they show. The same array until it changes. */
   getKeepOnTopIds(): readonly string[];
+}
+
+/** What the packages of bmesh ask of these rows. With the option only. */
+export interface InternalKeepOnTopApi {
   /**
-   * @internal Rows are being created: until the returned function is called, live changes and deletes of
+   * Rows are being created: until the returned function is called, live changes and deletes of
    * rows that the grid does not have are kept, because the answer may be older than they are.
    */
   _awaitRows(): () => void;
-  /** @internal How many of these rows the query leaves out; undefined when nobody can say. */
+  /** How many of these rows the query leaves out; undefined when nobody can say. */
   _countHidden(ids: readonly string[], signal: AbortSignal): Promise<number | undefined>;
-  /** @internal A row on top may have a place in the list that is not loaded: `aria-rowcount` is unknown. */
+  /** A row on top may have a place in the list that is not loaded: `aria-rowcount` is unknown. */
   _hasUnplacedRows(): boolean;
 }
 
@@ -40,7 +44,8 @@ const refused = /* @__PURE__ */ refuses("keepOnTop");
 const NO_IDS: readonly string[] = [];
 
 /** The methods of a grid without the option. */
-export const noKeepOnTopApi: Pick<
-  KeepOnTopApi<never>,
-  "keepOnTop" | "releaseKeepOnTop" | "getKeepOnTopIds"
-> = { keepOnTop: refused, releaseKeepOnTop: refused, getKeepOnTopIds: () => NO_IDS };
+export const noKeepOnTopApi: KeepOnTopApi<never> = {
+  keepOnTop: refused,
+  releaseKeepOnTop: refused,
+  getKeepOnTopIds: () => NO_IDS,
+};

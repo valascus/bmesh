@@ -6,11 +6,10 @@ order: 33
 ---
 
 `createVirtualizer` is the pure vertical geometry engine behind the grid body. It has no DOM,
-timers or framework code, so you can drive it from any scroll container. It is not wired into
-`createGrid` yet.
+timers or framework code, so it can be driven from any scroll container. This is engine: it is exported from [`@bmesh/core/internal`](../internal/), without a promise.
 
 ```ts
-import { createVirtualizer } from "@bmesh/core";
+import { createVirtualizer } from "@bmesh/core/internal";
 
 const v = createVirtualizer({ rowHeight: 28, viewportHeight: 560 });
 v.setCount(2_000_000);

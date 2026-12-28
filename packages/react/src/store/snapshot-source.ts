@@ -19,8 +19,6 @@
  * change and its notification can never swallow the notification.
  */
 import {
-  computeRenderRowMetrics,
-  createRowStateChannel,
   densityOf,
   type GridApi,
   type GridSnapshot,
@@ -28,9 +26,11 @@ import {
   type RenderRow,
   interactionOf,
 } from "@bmesh/core";
+import { computeRenderRowMetrics, createRowStateChannel } from "@bmesh/core/internal";
 import type { GridSelectorState, GridSource, StructureView } from "./grid-source";
 import { structuralKey } from "../hooks/grid-options";
 import { shallowEqual } from "./shallow-equal";
+import { internalOf } from "../internal-api";
 
 /** Group, detail and placeholder rows carry structure (counts, expansion, load state). */
 const sameStructuralRows = <TRow>(
@@ -125,7 +125,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
     () => ({
       openRowId: openRowOf(api as GridApi<unknown>),
       isSelected: api.isRowSelected,
-      rowIndexOf: (rowId) => api._displayRows().indexOf(rowId),
+      rowIndexOf: (rowId) => internalOf(api)._displayRows().indexOf(rowId),
     }),
   );
 

@@ -6,6 +6,7 @@ import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { querySurface } from "../query/query-surface";
 import { deferredLive } from "./deferred-live";
 import type { LivePatch } from "./patch";
+import { internalOf } from "../grid/internal-grid-api";
 
 type G = Awaited<ReturnType<typeof open>>;
 const order = (g: G) => [...g.server.rows].sort((a, b) => a.pos - b.pos);
@@ -182,7 +183,7 @@ describe("T-LV-44 a search that is typed and cleared before its answer, then a c
       if (deferred) void g.grid.applyPending();
       await g.clock.run(3_000);
       expect(g.screen()).toEqual(next.slice(0, VISIBLE).map((r) => r.id));
-      expect(g.grid._displayRows().size()).toBe(next.length);
+      expect(internalOf(g.grid)._displayRows().size()).toBe(next.length);
       g.grid.destroy();
     });
   }
@@ -202,10 +203,10 @@ describe("T-LV-45 a new search, a scroll that drops its first page, and a change
       g.adapter.setData(next);
       await g.clock.run(1_000);
       const found = next.filter((r) => r.name === "ab").length;
-      const waiting = g.grid._displayRows().size();
+      const waiting = internalOf(g.grid)._displayRows().size();
       if (deferred) void g.grid.applyPending();
       await g.clock.run(3_000);
-      const size = g.grid._displayRows().size();
+      const size = internalOf(g.grid)._displayRows().size();
       expect(waiting).toBeGreaterThanOrEqual(found);
       expect(size).toBe(found);
       g.grid.destroy();

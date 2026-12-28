@@ -7,6 +7,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import { createGrid, InMemoryAdapter, keepOnTop } from "@bmesh/core";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { BMesh } from "../bmesh";
+import { internalOf } from "../../internal-api";
 
 interface Row {
   id: string;
@@ -60,7 +61,7 @@ it.each([
   await settle(200);
   count(observer.takeRecords());
   observer.disconnect();
-  expect(api._displayRows().indexOf(`r${from}`)).toBe(to);
+  expect(internalOf(api)._displayRows().indexOf(`r${from}`)).toBe(to);
   expect(document.activeElement).toBe(active);
   expect(moves).toBe(0);
 });

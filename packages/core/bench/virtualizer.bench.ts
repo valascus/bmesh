@@ -4,7 +4,7 @@
  */
 import { describe } from "vitest";
 import { bench } from "../../../scripts/bench";
-import { createVirtualizer } from "@bmesh/core";
+import { createVirtualizer } from "@bmesh/core/internal";
 
 const ROWS = 2_000_000;
 const OVERRIDES = 10_000;

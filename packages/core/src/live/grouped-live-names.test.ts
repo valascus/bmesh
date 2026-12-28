@@ -13,6 +13,7 @@ import { createGrid } from "../grid/create-grid";
 import type { CreateGridOptions, GridApi } from "../grid/grid-api";
 import { querySurface } from "../query/query-surface";
 import type { LivePatch, PatchObserver } from "./patch";
+import { internalOf } from "../grid/internal-grid-api";
 
 interface Row {
   readonly id: string;
@@ -112,7 +113,7 @@ describe("T-LV-112 a new value of a field that the query names", () => {
     "a sort by the id of a column with a field": ["amount", (g) => g.setSort(asc("total"))],
     "a sort by a server key": [
       "amount",
-      (g) => g.setSort([{ field: g._sortField("size")!, direction: "asc" }]),
+      (g) => g.setSort([{ field: internalOf(g)._sortField("size")!, direction: "asc" }]),
     ],
     "a sum split by another field": [
       "note",

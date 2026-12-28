@@ -27,6 +27,7 @@ import { DraftBand } from "./draft-band";
 import type { GridCellEditing } from "./grid-editing";
 import { useCellEditing } from "./use-cell-editing";
 import { useDraftSession } from "./use-draft-session";
+import { internalOf } from "../internal-api";
 
 const consoleError = vi.spyOn(console, "error");
 const consoleWarn = vi.spyOn(console, "warn");
@@ -1049,7 +1050,7 @@ describe("beside other parts", () => {
     size(seen.api);
     /** The groups and the rows in them, from top to bottom. */
     const list = (): string[] => {
-      const rows = seen.api._displayRows();
+      const rows = internalOf(seen.api)._displayRows();
       return Array.from({ length: rows.size() }, (_, at) => {
         const row = rows.rowAt(at);
         return row?.kind === "data" ? row.rowId : row?.kind === "group" ? "group" : "?";

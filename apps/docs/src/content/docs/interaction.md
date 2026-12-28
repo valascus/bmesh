@@ -9,18 +9,15 @@ order: 5
 
 `InteractionOptions` is a per-grid option (`useGridApi({ interaction })`, compared structurally, so an
 inline object recreated on every render costs nothing). Every field is optional; the library defaults
-(D-22) are in `DEFAULT_INTERACTION_OPTIONS`, and `resolveInteractionOptions(options)` applies them and
-returns a `ResolvedInteractionOptions`.
+(D-22) are in `DEFAULT_INTERACTION_OPTIONS`, a `ResolvedInteractionOptions`.
 
 ```ts
 import {
   DEFAULT_INTERACTION_OPTIONS,
   DEFAULT_INTERACTIVE_SELECTOR,
-  resolveInteractionOptions,
   type ContextMenuSelectionPolicy,
   type EscapePolicy,
   type InteractionOptions,
-  type ResolvedInteractionOptions,
   type RowClickPolicy,
 } from "@bmesh/core";
 
@@ -33,7 +30,7 @@ const interaction: InteractionOptions<Row> = {
   isRowSelectable: (row) => row.status !== "draft",
   rowName: (row) => row.reference,
 };
-const resolved: ResolvedInteractionOptions<Row> = resolveInteractionOptions(interaction);
+DEFAULT_INTERACTION_OPTIONS.escape; // "clear-range": what holds for an option that you leave out
 ```
 
 | Option                 | Default                        | Behaviour                                                                                                                                          |
@@ -129,8 +126,7 @@ class `bmesh-row-open`; the focused cell never uses `aria-current`. With `rowCli
 opens the row unless Shift is held, it is a double-click, the target matches `interactiveSelector`, or
 a multi-cell range exists. Enter on a non-editable cell without an inner control also opens it.
 
-`interactionOf(api)` returns the grid's `InteractionHost` (it implements `OpenRowApi`; a plain
-`createInteractionHost(api)` makes a detached one for tests). Its `events` (`InteractionEventsHost`)
+`interactionOf(api)` returns the grid's `InteractionHost` (it implements `OpenRowApi`). Its `events` (`InteractionEventsHost`)
 carry `OpenRowEvent` (with an `OpenRowSource`: `"click" | "enter" | "menu" | "api"`),
 `RowDoubleClickEvent`, `CellActivateEvent` and `EditRejectedEvent`.
 
@@ -275,20 +271,20 @@ an `anchor` and a `focus` cell. `api.scrollToRow(rowId, options)` takes `ScrollT
 ## Row state channel
 
 A row's interaction state (selected, focused column, open, highlights, range spans, editing, band)
-reaches the DOM without a React render. `createRowStateChannel(getSnapshot, getExtras?)` builds a
+reaches the DOM without a React render. The channel for it is a part of the shell, in
+[`@bmesh/core/internal`](../internal/) without a promise. `createRowStateChannel(getSnapshot, getExtras?)` builds a
 `RowStateChannel` over any snapshot getter. It keeps one entry per _subscribed_ row, so only mounted
 rows cost anything, and on each `publish()` it recomputes a primitive key for those rows and
 notifies only the rows whose state changed. `getRowState(rowId)` returns a `RowState` that keeps its
 identity while the row's key is unchanged.
 
 ```ts
+import { interactionOf, type RowState } from "@bmesh/core";
 import {
   createRowStateChannel,
-  interactionOf,
-  type RowState,
   type RowStateChannel,
   type RowStateExtras,
-} from "@bmesh/core";
+} from "@bmesh/core/internal";
 
 // `RowStateExtras` carries inputs that are not on the snapshot yet, today the open row id.
 const extras = (): RowStateExtras => ({ openRowId: interactionOf(api).getOpenRow() });

@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { mountCells, type CellHarness, type Item } from "./cell.harness";
 import { mountHeld } from "./held-rows.harness";
+import { internalOf } from "../internal-api";
 
 /**
  * `r2` is edited, the server gives it the id `real`, and a colleague's row has the list read: the row stands under its
@@ -96,7 +97,7 @@ describe("held rows, fifth review: a list without a count", () => {
       grid: { prefetchRows: 1 },
     });
     await h.save("k5", "rank", "67.6");
-    for (let i = 0; i < 20; i += 1) await h.scroll(h.api._displayRows().size() - 6);
-    expect(h.api._displayRows().size()).toBe(70);
+    for (let i = 0; i < 20; i += 1) await h.scroll(internalOf(h.api)._displayRows().size() - 6);
+    expect(internalOf(h.api)._displayRows().size()).toBe(70);
   });
 });

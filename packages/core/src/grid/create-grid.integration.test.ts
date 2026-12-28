@@ -8,6 +8,7 @@ import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { Operator } from "../filtering/operators";
 import { createManualScheduler } from "../testing/manual-scheduler";
 import { createSelectingGrid as createGrid } from "../testing/selecting-grid";
+import { internalOf } from "./internal-grid-api";
 
 interface Row {
   id: string;
@@ -1201,7 +1202,7 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
     });
     const events: unknown[] = [];
     grid.events.rowClick.subscribe((e) => events.push(e));
-    grid._notifyRowClick("r1", { shift: true, ctrl: false, meta: false, alt: false });
+    internalOf(grid)._notifyRowClick("r1", { shift: true, ctrl: false, meta: false, alt: false });
     expect(events).toEqual([
       { rowId: "r1", modifiers: { shift: true, ctrl: false, meta: false, alt: false } },
     ]);

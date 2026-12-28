@@ -1,13 +1,39 @@
 /** Names that were removed because they did nothing or had a full replacement. `bun run typecheck` checks them. */
 import { describe, expectTypeOf, it } from "vitest";
 import type * as core from "./index";
-import type { AdapterCapabilities, CreateGridOptions, EditSeams, GridApi, Query } from "./index";
+import type {
+  AdapterCapabilities,
+  CreateGridOptions,
+  EditSeams,
+  GridApi,
+  KeepOnTopApi,
+  Query,
+} from "./index";
+import type { InternalGridApi } from "./internal/index";
 
 interface Row {
   id: string;
 }
 
 type Gone<T, Name> = Extract<keyof T, Name>;
+
+/** The keys with an underscore, of the methods and events too. */
+type Hidden<T> = {
+  [K in keyof T]-?: Extract<K, `_${string}`> | Extract<keyof T[K], `_${string}`>;
+}[keyof T];
+
+describe("the public type of a grid", () => {
+  it("has no member of our own packages", () => {
+    expectTypeOf<Hidden<GridApi<Row>>>().toBeNever();
+    expectTypeOf<Hidden<KeepOnTopApi<Row>>>().toBeNever();
+    // The check sees them where they are.
+    expectTypeOf<"_displayRows" | "_isOff">().toExtend<Hidden<InternalGridApi<Row>>>();
+  });
+
+  it("is part of the internal one, which is the same object", () => {
+    expectTypeOf<InternalGridApi<Row>>().toExtend<GridApi<Row>>();
+  });
+});
 
 describe("removed names", () => {
   it("are no options, methods, capabilities or keys of a query", () => {

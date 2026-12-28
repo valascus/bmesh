@@ -15,6 +15,7 @@ import { scopedSelection } from "../selection/selection-store";
 import { childRows as childRowsOption } from "./child-rows";
 import { line } from "./child-rows.harness";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
+import { internalOf } from "../grid/internal-grid-api";
 
 interface Row {
   id: string;
@@ -129,14 +130,14 @@ describe.each([
     expect(api.toggleChildren("p0").ok).toBe(true);
     expect(childRows(api)).toMatchObject([{ rowId: "children:p0", status: "loading", level: 1 }]);
     expect(api.getChildRowsState("p0")).toEqual({ status: "loading", count: 0 });
-    expect(api._childRowCount()).toBe(-1);
+    expect(internalOf(api)._childRowCount()).toBe(-1);
 
     await until(() => api.getChildRowsState("p0")?.status === "ready");
     expect(ids(api).slice(0, 5)).toEqual(["p0", line("p0", 1), line("p0", 2), line("p0", 3), "p1"]);
     expect(childRows(api)[2]).toMatchObject({ posInSet: 3, setSize: 3, parentRowId: "p0" });
     expect(rowOf(api, "p0")).toMatchObject({ tree: { expanded: true } });
     expect(api.getRow(line("p0", 2))?.cents).toBe(333);
-    expect(api._childRowCount()).toBe(3);
+    expect(internalOf(api)._childRowCount()).toBe(3);
     expect(src.calls).toEqual(["p0"]);
     api.destroy();
   });
@@ -264,7 +265,7 @@ describe.each([
     });
     api.expandAllGroups();
     await until(() => rowOf(api, "p0") !== undefined);
-    const size = api._groupedRowCount();
+    const size = internalOf(api)._groupedRowCount();
     api.toggleChildren("p0");
     await until(() => childRows(api).length === 3);
     const at = ids(api).indexOf("p0");
@@ -276,10 +277,10 @@ describe.each([
       "p1",
     ]);
     expect(childRows(api)[0]).toMatchObject({ level: 2 });
-    expect(api._groupedRowCount()).toBe(size + 3);
+    expect(internalOf(api)._groupedRowCount()).toBe(size + 3);
     api.toggleChildren("p0");
     expect(childRows(api)).toEqual([]);
-    expect(api._groupedRowCount()).toBe(size);
+    expect(internalOf(api)._groupedRowCount()).toBe(size);
     api.destroy();
   });
 });

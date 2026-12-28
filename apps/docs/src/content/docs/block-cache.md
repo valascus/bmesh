@@ -5,10 +5,10 @@ group: internals
 order: 32
 ---
 
-`@bmesh/core` exports a pure, framework-free block cache: no timers, no adapter calls. The grid's
-fetch policy decides what to request and when; the cache records block state and enforces the rules.
-Grid wiring (`createGrid({ blockCache })`) lands with the fetch policy; the module works on its own
-today.
+Every grid keeps its rows in a pure, framework-free block cache: no timers, no adapter calls. The grid's
+fetch policy decides what to request and when; the cache records block state and enforces the rules. An app
+sets its policy, with `createGrid({ blockCache })` and the type `BlockCachePolicy` of `@bmesh/core`. The cache
+itself and the block math are engine: [`@bmesh/core/internal`](../internal/) exports them, without a promise.
 
 ## Policy
 
@@ -30,7 +30,7 @@ defaults and returns a `validation` error for a non-integer or out-of-range fiel
 that does not divide the adapter's `maxRowsPerRequest`. It takes a `ResolveBlockCachePolicyContext`.
 
 ```ts
-import { resolveBlockCachePolicy } from "@bmesh/core";
+import { resolveBlockCachePolicy } from "@bmesh/core/internal";
 
 const policy = resolveBlockCachePolicy({ maxBlocks: 40 }, { maxRowsPerRequest: 500 });
 if (!policy.ok) throw new Error(policy.error.message);
@@ -87,7 +87,8 @@ an LRU tick.
   `error`, `evicted`, `refetchAfterEviction` and `staleDropped`.
 
 ```ts
-import { blocksForWindow, createBlockCache, DEFAULT_BLOCK_CACHE_POLICY } from "@bmesh/core";
+import { DEFAULT_BLOCK_CACHE_POLICY } from "@bmesh/core";
+import { blocksForWindow, createBlockCache } from "@bmesh/core/internal";
 
 const cache = createBlockCache<Row>({
   policy: DEFAULT_BLOCK_CACHE_POLICY,

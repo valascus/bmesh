@@ -21,6 +21,7 @@ import {
   structuralKey,
   type GridOptionValues,
 } from "./grid-options";
+import { internalOf } from "../internal-api";
 
 /**
  * Options of {@link useGridApi} (master plan §7.6). Option classes:
@@ -296,7 +297,7 @@ const syncShown = <TRow>(holder: GridHolder<TRow>, options: UseGridApiOptions<TR
   entry.props = options as unknown as UseGridApiOptions<never>;
   if (!isSame("locale")) api.setLocale(options.locale ?? "en-US");
   if (!isSame("messages")) api.setMessages(options.messages ?? {});
-  api._setShown(
+  internalOf(api)._setShown(
     options,
     SHOWN_OPTIONS.every((name) => isSame(name, true)),
   );

@@ -87,6 +87,10 @@ export default defineConfig({
       { find: "@bmesh/finance", replacement: fromRoot("packages/finance/src/index.ts") },
       { find: "@bmesh/react/styles.css", replacement: fromRoot("packages/react/src/styles.css") },
       { find: "@bmesh/react", replacement: fromRoot("packages/react/src/index.ts") },
+      {
+        find: "@bmesh/core/internal",
+        replacement: fromRoot("packages/core/src/internal/index.ts"),
+      },
       { find: "@bmesh/core/testing", replacement: fromRoot("packages/core/src/testing/index.ts") },
       { find: "@bmesh/core", replacement: fromRoot("packages/core/src/index.ts") },
       { find: /^@bmesh\/themes\/(.*\.css)$/, replacement: fromRoot("packages/themes/src/$1") },

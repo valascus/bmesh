@@ -8,7 +8,7 @@ import type { AggregateValue } from "../aggregates/aggregates";
 import type { GridFetchScheduler } from "../fetch/fetch-scheduler";
 import type { GridContext, GridStore, QueryController } from "../grid/internal/seams";
 import type { GroupTreeController } from "../group-tree/group-tree-controller";
-import type { GridApi } from "../grid/grid-api";
+import type { InternalGridApi } from "../grid/internal-grid-api";
 import { refuses } from "../grid/internal/missing-option";
 import type { LivePatch } from "../live/patch";
 
@@ -62,7 +62,7 @@ export interface TotalsApi {
  * calls late-bound, so that a grid without totals has no hooks.
  */
 export interface TotalsDeps<TRow> {
-  readonly api: GridApi<TRow>;
+  readonly api: InternalGridApi<TRow>;
   readonly ctx: GridContext<TRow>;
   readonly store: GridStore<TRow>;
   readonly fetch: Pick<GridFetchScheduler<TRow>, "aux" | "blockCache" | "isOutdated">;

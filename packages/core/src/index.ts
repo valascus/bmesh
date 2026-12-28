@@ -150,8 +150,6 @@ export type { AggregationResult, AggregationValue } from "./grouping/aggregate";
 export { groupRows } from "./grouping/group-rows";
 export type { GroupChildren, GroupRow, GroupScopePart } from "./grouping/group-rows";
 export type { ColumnLayoutState } from "./grid/column-layout";
-export { differingFacts } from "./columns/column-facts";
-export { normalizeColumns } from "./grid/column-normalization";
 export type { ColumnOverlay, FormatContext, NormalizedColumn } from "./grid/column-overlay";
 export {
   deriveCellClasses,
@@ -171,9 +169,8 @@ export type {
   RowStyleConfig,
 } from "./grid/conditional-format";
 export { createGrid, GridConfigError } from "./grid/create-grid";
-export type { GridLifecycleStatus, LifecycleApi, LifecycleMachine } from "./lifecycle/lifecycle";
-export { createLifecycleMachine, lifecycleError } from "./lifecycle/lifecycle";
-export { defaultFormatValue, enumLabel } from "./grid/default-format-value";
+export type { GridLifecycleStatus, LifecycleApi } from "./lifecycle/lifecycle";
+export { defaultFormatValue } from "./grid/default-format-value";
 export {
   BMESH_MESSAGE_KEYS,
   cellEditingMessages,
@@ -181,27 +178,16 @@ export {
   defaultMessages,
   draftMessages,
   fieldMessages,
-  gridMessages,
   rowEditingMessages,
-  shellMessages,
 } from "./i18n/messages";
-export type { GridMessageKey, ShellMessageKey, TotalsMessageKey } from "./i18n/messages";
+export type { TotalsMessageKey } from "./i18n/messages";
 export type {
   BMeshMessageKey,
   BMeshMessages,
   BMeshMessageValue,
   CldrVariantRecord,
 } from "./i18n/messages";
-export {
-  formatGridMessage,
-  formatSelectionMessage,
-  formatMessage,
-  formatShellMessage,
-  formatTotalsMessage,
-  resolveGridMessage,
-  resolverOf,
-  resolveMessage,
-} from "./i18n/resolve-message";
+export { formatMessage, formatTotalsMessage, resolveMessage } from "./i18n/resolve-message";
 export type { MessageParams } from "./i18n/resolve-message";
 export { buildCsv } from "./export/build-csv";
 export type { BuildCsvInput, CsvBuilderOptions } from "./export/build-csv";
@@ -230,12 +216,6 @@ export type {
   QueryFacet,
 } from "./diagnostics/fetch-reason";
 export { FETCH_REASON_KINDS } from "./diagnostics/fetch-reason";
-export {
-  createAdapterChurnDetector,
-  createDiagnostics,
-  createNoOpQueryChangeDetector,
-} from "./diagnostics/diagnostics";
-export type { DiagnosticsController, TrackedRequest } from "./diagnostics/diagnostics";
 export type {
   AggregationsChangeEvent,
   CellContextMenuEvent,
@@ -297,7 +277,7 @@ export {
   type CanonicalKeyScope,
   type CanonicalQueryKeyOptions,
 } from "./query/canonical-key";
-export { computeRenderRowMetrics, getChildRowId, getRenderRowId } from "./grid/render-row";
+export { getChildRowId, getRenderRowId } from "./grid/render-row";
 export type {
   ChildRenderRow,
   DataRenderRow,
@@ -306,7 +286,6 @@ export type {
   GroupRenderRow,
   PlaceholderRenderRow,
   RenderRow,
-  RenderRowHeightGetter,
   RenderRowMetrics,
 } from "./grid/render-row";
 export { createDefaultScheduler } from "./grid/scheduler";
@@ -316,7 +295,6 @@ export type { SortCycleOptions } from "./grid/sort-cycle";
 export {
   DEFAULT_STATE_PROJECTION,
   MAX_SERIALIZED_STATE_LENGTH,
-  deepValueEquals,
   deserializeState,
   getDefaultState,
   serializeState,
@@ -324,24 +302,6 @@ export {
 } from "./grid/state-codec";
 export type { SerializeStateOptions, StateFieldKey } from "./grid/state-codec";
 export type { ViewportState } from "./grid/viewport";
-/**
- * Pure vertical virtualizer: Fenwick-tree row offsets, a paged-offset scaled scroll domain above
- * 10,000,000 px (D-13) and scroll anchoring (INV-24). `createHeightModel` keeps measured row
- * heights by row id. Not wired into `createGrid` yet.
- */
-export {
-  DEFAULT_SCALE_THRESHOLD_PX,
-  createHeightModel,
-  createVirtualizer,
-} from "./virtualizer/virtualizer";
-export type {
-  Anchor,
-  CreateHeightModelOptions,
-  CreateVirtualizerOptions,
-  HeightModel,
-  VirtualWindow,
-  Virtualizer,
-} from "./virtualizer/virtualizer";
 export {
   VIEW_FACETS,
   decodeViewState,
@@ -431,65 +391,20 @@ export {
   ROOT_PATH_KEY,
 } from "./group-tree/path-key";
 export type { GroupKey, GroupPath } from "./group-tree/path-key";
-/**
- * Pure group tree (master plan §7.2, D-9): paged group nodes keyed by path key, per-level
- * expansion with O(1) expand-all, `group-update` patches, count-0 removal (INV-16) and the slot
- * index space (`locate`, `displayIndexOf`, `windowBlocks`, INV-18 aria helpers): the tree that every
- * grouped grid runs on. `NodeStatus` is exported as `GroupTreeNodeStatus`.
- */
-export {
-  compareGroupKeys,
-  createGroupTree,
-  groupTreeAriaRowIndex,
-  isExpandedIn,
-} from "./group-tree/group-tree";
+/** What the public types name of the group tree. `NodeStatus` is exported as `GroupTreeNodeStatus`. */
+export { compareGroupKeys } from "./group-tree/group-tree";
 export type {
-  CreateGroupTreeOptions,
   ExpansionDefault,
-  ExpansionState,
-  GroupTree,
-  GroupTreeAriaBands,
-  GroupTreeDisplayRow,
-  GroupTreeEntry,
-  GroupTreeNodeInput,
-  GroupTreeWindowBlock,
   GroupUpdatePatch,
   NodeStatus as GroupTreeNodeStatus,
 } from "./group-tree/group-tree";
 export { createRequestScheduler, SchedulerCancelledError } from "./fetch/request-scheduler";
 export type { RequestScheduler, ScheduleOptions } from "./fetch/request-scheduler";
-/**
- * Pure block cache (master plan §7.3, D-7): block-aligned slices keyed by
- * `(canonicalQueryKey, scope, blockIndex)` with epochs (INV-3), pinning, LRU, stale marks,
- * INV-8-safe eviction, `lastGood` display and an O(1) row patch map. No timers, no adapter calls.
- */
-export {
-  DEFAULT_BLOCK_CACHE_POLICY,
-  blockIndexOf,
-  blockRange,
-  blocksForWindow,
-  createBlockCache,
-  keepAliveSet,
-  prefetchBlocks,
-  resolveBlockCachePolicy,
-} from "./fetch/block-cache";
-export type {
-  Block,
-  BlockCache,
-  BlockCacheCounters,
-  BlockCachePolicy,
-  BlockKey,
-  BlockRange,
-  BlockScope,
-  BlockSettleOutcome,
-  BlockState,
-  BlocksForWindowInput,
-  CreateBlockCacheOptions,
-  PrefetchDirection,
-  ResolveBlockCachePolicyContext,
-} from "./fetch/block-cache";
+/** The policy that the `blockCache` option takes. */
+export { DEFAULT_BLOCK_CACHE_POLICY } from "./fetch/block-cache";
+export type { BlockCachePolicy } from "./fetch/block-cache";
 /** Geometry host (§7.8): the shell attaches DOM measurements; rects derive from grid state. */
-export { createGeometryHost, geometryOf, sameLayout } from "./geometry/geometry-host";
+export { geometryOf } from "./geometry/geometry-host";
 export type {
   GeometryHost,
   GeometryMeasurements,
@@ -499,7 +414,7 @@ export type {
   GridRect,
 } from "./geometry/geometry-host";
 /** Density and look host (§8.15, D-26): runtime row height and look options, 0 fetches. */
-export { createDensityHost, defaultHeaderHeight, densityOf } from "./view/density";
+export { defaultHeaderHeight, densityOf } from "./view/density";
 export type {
   DensityHost,
   DensityOption,
@@ -508,14 +423,11 @@ export type {
   LookValue,
   ResolvedDensity,
 } from "./view/density";
-// P2 (a) row-state channel; internal to the React layer until core wires `api.subscribeRowState`.
-export { createRowStateChannel } from "./store/row-state";
-export type { RowState, RowStateChannel, RowStateExtras } from "./store/row-state";
+export type { RowState } from "./store/row-state";
 /** Interaction policy and open row (§7.7, §8.17, D-22); attached from outside like geometry. */
 export {
   DEFAULT_INTERACTION_OPTIONS,
   DEFAULT_INTERACTIVE_SELECTOR,
-  resolveInteractionOptions,
 } from "./interaction/interaction-options";
 export type {
   ContextMenuSelectionPolicy,
@@ -524,7 +436,7 @@ export type {
   ResolvedInteractionOptions,
   RowClickPolicy,
 } from "./interaction/interaction-options";
-export { createInteractionHost, interactionOf } from "./interaction/open-row";
+export { interactionOf } from "./interaction/open-row";
 export { trackOpenRow } from "./interaction/track-open-row";
 export type { OpenRowModel, RowRemovedEvent } from "./interaction/track-open-row";
 export type {
@@ -538,7 +450,7 @@ export type {
   RowDoubleClickEvent,
 } from "./interaction/open-row";
 /** Editing render seams (§7.16): the single-writer cell edit state and the one `canEdit` gate. */
-export { attachedEditSeamsOf, createEditSeams, editSeamsOf } from "./editing/edit-seams";
+export { editSeamsOf } from "./editing/edit-seams";
 export type {
   CellEditState,
   EditController,
@@ -548,7 +460,6 @@ export type {
   EditSeamsRuntime,
   EditTrigger,
 } from "./editing/edit-seams";
-export { measureText } from "./values/measure-text";
 export { viewState } from "./view-state/view-state-controller";
 export type { ViewDefaults, ViewStateOptions } from "./view-state/view-state-controller";
 export type { AutoWidthOptions } from "./view-state/auto-width";
@@ -578,17 +489,8 @@ export type {
   LiveState,
 } from "./live/live-model";
 export type { ChildRowsOptions } from "./rows/child-rows";
-export type {
-  BlockWalk,
-  ChildRows,
-  ChildRowsApi,
-  ChildRowsDeps,
-  ChildRowsModel,
-  ChildRowsState,
-  ListRowsDeps,
-} from "./rows/child-rows-model";
-export { noChildRowsApi } from "./rows/child-rows-model";
+export type { ChildRowsApi, ChildRowsModel, ChildRowsState } from "./rows/child-rows-model";
 export { totals } from "./totals/totals";
-export { formatTotal, formatTotalIn } from "./totals/format-total";
+export { formatTotal } from "./totals/format-total";
 export type { FormatTotalOptions } from "./totals/format-total";
 export type { TotalsApi, TotalsModel, TotalsSpec, TotalsState } from "./totals/totals-model";

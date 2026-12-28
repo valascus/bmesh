@@ -6,7 +6,8 @@
  */
 import { describe } from "vitest";
 import { bench } from "../../../scripts/bench";
-import { createDiagnostics, type FetchReason } from "@bmesh/core";
+import type { FetchReason } from "@bmesh/core";
+import { createDiagnostics } from "@bmesh/core/internal";
 import { trackedRequest } from "../src/diagnostics/diagnostics";
 
 const reason: FetchReason = { kind: "window", direction: "down" };

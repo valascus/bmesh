@@ -5,6 +5,7 @@ import type { CellRef, GridApi, RangeSelection } from "@bmesh/core";
 import { edgeScroll } from "./edge-scroll";
 import type { FocusControllerRuntime } from "./focus-controller";
 import { createRangeDrag } from "./range-drag";
+import { internalOf } from "../internal-api";
 
 const ROW = 32;
 const at = (rowId: string, columnId = "a"): CellRef => ({ rowId, columnId });
@@ -52,7 +53,7 @@ const setup = (withEdge = true) => {
       extended.push(ranges[0]!.focus.rowId);
     },
   } as unknown as GridApi<unknown>;
-  if (withEdge) api._dragAt = edgeScroll(api);
+  if (withEdge) internalOf(api)._dragAt = edgeScroll(api);
   const focus = {
     moveTo: ({ rowId }: CellRef) => focused.push(rowId),
   } as unknown as FocusControllerRuntime;
@@ -60,7 +61,7 @@ const setup = (withEdge = true) => {
     const row = (target as HTMLElement | null)?.dataset?.at;
     return row === undefined ? undefined : at(row);
   };
-  const drag = createRangeDrag(api, focus, cellAt, ended);
+  const drag = createRangeDrag(internalOf(api), focus, cellAt, ended);
   const press = (rowId: string, x: number, y: number, init: object = {}) => {
     const event = pointer("pointerdown", x, y, init);
     cellUnder(y).dispatchEvent(event); // that is its target
@@ -87,7 +88,7 @@ describe("a drag at the edge", () => {
   it("T-EX-30 the grid knows of the drag, however it ends: no change of the rows takes its range", () => {
     const g = setup();
     const told: boolean[] = [];
-    g.api._dragRange = (isDragged) => void told.push(isDragged);
+    internalOf(g.api)._dragRange = (isDragged) => void told.push(isDragged);
     for (const end of ["pointerup", "pointercancel"]) {
       g.press("r2", 300, 180);
       g.send(end, 300, 180);

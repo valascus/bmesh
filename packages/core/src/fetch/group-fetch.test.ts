@@ -32,6 +32,7 @@ import {
   R,
 } from "./group-fetch.harness";
 import { open, type Item } from "./soak.harness";
+import { internalOf } from "../grid/internal-grid-api";
 
 const down = gridError("adapter", "down");
 
@@ -159,9 +160,9 @@ describe("grouped requests", () => {
     g.grid.invalidate();
     await g.clock.run(1000);
     expect(new Set(g.log.map(({ path }) => path))).toEqual(new Set(["R1"]));
-    expect(g.grid._displayRows().size()).toBe(202);
+    expect(internalOf(g.grid)._displayRows().size()).toBe(202);
     await g.scroll(0);
-    expect(g.grid._displayRows().size()).toBe(201);
+    expect(internalOf(g.grid)._displayRows().size()).toBe(201);
     expect(g.problems()).toEqual([]);
   });
 

@@ -11,6 +11,7 @@ import { scopedSelection } from "../selection/selection-store";
 import { deferredLive } from "./deferred-live";
 import type { LiveOptions } from "./live-model";
 import type { LivePatch } from "./patch";
+import { internalOf } from "../grid/internal-grid-api";
 
 const rowsOf = (count: number): Partial<Item>[] => Array.from({ length: count }, () => ({}));
 type Opened = Awaited<ReturnType<typeof open>>;
@@ -786,13 +787,13 @@ describe("deferred live mode: rows on screen", () => {
     const g = await openLive(400, {}, { ...PAGED, groupBy: ["region"] });
     g.grid.toggleGroup(g.grid.getSnapshot().rows[0]!.rowId);
     await g.clock.run(1_000);
-    const size = g.grid._displayRows().size();
+    const size = internalOf(g.grid)._displayRows().size();
     g.server.emit(Array.from({ length: 30 }, (_, i) => insert(g, `x${i}`, 1000 + i)));
     await g.scroll(8);
-    expect(g.grid._displayRows().size()).toBe(size);
+    expect(internalOf(g.grid)._displayRows().size()).toBe(size);
     await g.scroll(100);
     expect(ids(g).filter((id) => id.startsWith("("))).toEqual([]);
-    expect(g.grid._displayRows().size()).toBe(size + 30);
+    expect(internalOf(g.grid)._displayRows().size()).toBe(size + 30);
     expect(live(g)).toMatchObject({ stale: true, reason: "marked" });
     void g.grid.applyPending();
     await g.clock.run(1_000);

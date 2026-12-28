@@ -1,5 +1,6 @@
 import type { GridApi, NormalizedColumn } from "@bmesh/core";
 import { gridOptionsOf } from "../hooks/grid-options";
+import { internalOf } from "../internal-api";
 
 /** In every time zone a day begins at a full quarter of an hour. */
 const QUARTER_MS = 900_000;
@@ -11,7 +12,7 @@ const shown = new WeakMap<object, number>();
 const readDay = <TRow>(api: GridApi<TRow>): number => {
   const timeZone = gridOptionsOf(api).get("clock")?.timeZone;
   // Swedish writes a date as yyyy-mm-dd.
-  const day = new Intl.DateTimeFormat("sv", { timeZone }).format(api._now());
+  const day = new Intl.DateTimeFormat("sv", { timeZone }).format(internalOf(api)._now());
   return Number(day.replaceAll("-", ""));
 };
 
@@ -39,7 +40,7 @@ export const watchDay = <TRow>(api: GridApi<TRow>): (() => void) => {
       if (!api.setLocale(api.getSnapshot().locale ?? "en-US").ok) return; // destroyed
     }
     // At least a second: an injected clock may stand still.
-    timer = setTimeout(look, Math.max(1000, QUARTER_MS - (api._now() % QUARTER_MS)));
+    timer = setTimeout(look, Math.max(1000, QUARTER_MS - (internalOf(api)._now() % QUARTER_MS)));
   };
   look();
   return () => clearTimeout(timer);

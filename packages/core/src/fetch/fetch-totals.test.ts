@@ -12,6 +12,7 @@ import {
   visibleIds,
 } from "./fetch-server.harness";
 import { open, type Item } from "./soak.harness";
+import { internalOf } from "../grid/internal-grid-api";
 
 describe("P3 review: empty and shrinking data", () => {
   it("refresh() refetches an empty grid", async () => {
@@ -218,7 +219,7 @@ describe("totals, second review", () => {
       for (let i = 0; i < 20; i += 1) {
         await g.clock.run(300);
         // The browser keeps its scroller inside the content.
-        const end = Math.max(0, g.grid._displayRows().size() - 12);
+        const end = Math.max(0, internalOf(g.grid)._displayRows().size() - 12);
         if (g.grid.getScroll().top > end * 32) g.grid.setViewport({ scrollTop: end * 32 });
       }
       expect(g.problems()).toEqual([]);
@@ -246,7 +247,7 @@ describe("totals, second review", () => {
     g.grid.refresh();
     await g.clock.run(1000);
     // The browser keeps its scroller inside the content.
-    expect(g.grid._displayRows().size()).toBe(30);
+    expect(internalOf(g.grid)._displayRows().size()).toBe(30);
     g.grid.setViewport({ scrollTop: 18 * 32 });
     await g.clock.run(1000);
     expect(g.problems()).toEqual([]);

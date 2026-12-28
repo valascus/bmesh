@@ -1,6 +1,7 @@
 /** Who is told of a draft and its fields, and who is not told any more. */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mountDrafts } from "./draft.harness";
+import { internalOf } from "../internal-api";
 
 beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
 afterEach(() => void vi.useRealTimers());
@@ -153,9 +154,9 @@ it("PF-PASTE the rows of a shorter list come with the drafts that took its room"
   const before = t.api.getSnapshot().rows.length;
   t.api.setViewport({ containerHeight: 200, containerWidth: 900 });
   const drafts = { count: 20, forcedVisibleColumns: [] };
-  t.api._setDrafts(drafts);
+  internalOf(t.api)._setDrafts(drafts);
   expect(t.api.getSnapshot().rows).toHaveLength(before); // they are not about the rows (INV-18)
-  t.api._setDrafts(drafts); // the band has taken its room
+  internalOf(t.api)._setDrafts(drafts); // the band has taken its room
   const { rows } = t.api.getSnapshot();
   expect(rows.length).toBeLessThan(before);
   const later = vi.fn();

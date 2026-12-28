@@ -6,20 +6,19 @@
  */
 import {
   currencyScale,
-  deepValueEquals,
   defaultFormatValue,
-  enumLabel,
   parseDecimal,
   rescaleMinor,
-  resolveGridMessage,
   type BMeshMessages,
   type GridApi,
   type NormalizedColumn,
 } from "@bmesh/core";
+import { deepValueEquals, enumLabel, resolveGridMessage } from "@bmesh/core/internal";
 import { localeInfo } from "../locale";
 import { fieldMessage } from "../messages";
 import { normaliseDate, normaliseNumber, normaliseText } from "../normalise";
 import { decimalPlaces, maxLength } from "../validators";
+import { internalOf } from "../internal-api";
 
 export type CellEditorKind = "text" | "money" | "number" | "date" | "select";
 
@@ -166,7 +165,7 @@ const optionsOf = <TRow>(
 /** How the grid writes texts now. */
 export const contextOf = <TRow>(api: GridApi<TRow>): TextContext => {
   const { locale = "en-US", messages = {} } = api.getSnapshot();
-  return { locale, messages, now: api._now };
+  return { locale, messages, now: internalOf(api)._now };
 };
 export const columnIn = <TRow>(
   api: GridApi<TRow>,

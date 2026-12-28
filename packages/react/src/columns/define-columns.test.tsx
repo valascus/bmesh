@@ -1,6 +1,7 @@
 /** `defineColumns`: one list for the adapter and the grid. The types are checked by `bun run typecheck`. */
 import { createCallbackAdapter } from "@bmesh/adapter-kit";
-import { InMemoryAdapter, normalizeColumns, type ColumnDef, type GridApi } from "@bmesh/core";
+import { InMemoryAdapter, type ColumnDef, type GridApi } from "@bmesh/core";
+import { normalizeColumns } from "@bmesh/core/internal";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { BMesh } from "../components/bmesh";
 import { useGridApi } from "../hooks/use-grid-api";

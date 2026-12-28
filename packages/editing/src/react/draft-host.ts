@@ -8,6 +8,7 @@
 import type { GridApi } from "@bmesh/core";
 import { DRAFT, FIELD } from "./draft-field";
 import { placeTip } from "./message-tip";
+import { internalOf } from "../internal-api";
 
 export interface FieldTarget {
   readonly draftId: string;
@@ -191,7 +192,7 @@ export const createBandHost = <TRow>(
     tellRoom();
     isTold = true;
     const { drafts: same } = api.getSnapshot();
-    if (same !== undefined && isFilled()) api._setDrafts(same);
+    if (same !== undefined && isFilled()) internalOf(api)._setDrafts(same);
   };
   /** What `isNear` compares with. Read once for all the rows of a commit: it needs the layout. */
   let nearby: { readonly from: number; readonly to: number } | undefined;

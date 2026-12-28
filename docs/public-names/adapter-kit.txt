@@ -1,0 +1,73 @@
+Written by `bun run api:names`: do not edit.
+
+# @bmesh/adapter-kit (45)
+AggregationKeyClause: type
+CallbackAdapterConfig: type
+CallbackCapabilitiesInput: type
+CreateFetchTransportOptions: type
+FetchPriority: type
+FetchTransportNormalizeContext: type
+GridTransport: type
+GridTransportRequest: type
+GridTransportResponse: type
+GroupNode: type
+HttpErrorResponse: type
+LatencyAdapter: type
+LatencyAdapterOptions: type
+PinnableGrid: type
+RequestErrorContext: type
+RequestScheduler: type
+ScheduleOptions: type
+SchedulerCancelledError: value and type
+StaleVersionCause: type
+UnsupportedQueryError: value and type
+VersionPinState: type
+VersionPinnedAdapter: type
+VersionPinnedAdapterConfig: type
+VersionedGetRows: type
+assertDeclaredParts: value
+assertJsonFilter: value
+buildGroupRows: value
+composeSignals: value
+createCallbackAdapter: value
+createFetchTransport: value
+createLatencyAdapter: value
+createRequestScheduler: value
+createVersionPinnedAdapter: value
+decodeOffsetCursor: value
+encodeOffsetCursor: value
+isStaleVersionError: value
+mapHttpError: value
+mapRequestError: value
+mapServerHttpError: value
+paramsOf: value
+rekeyAggregations: value
+releaseSignal: value
+resolveCapabilities: value
+resolveCursorWindow: value
+resolveOffsetWindow: value
+
+# @bmesh/adapter-kit/testing (23)
+AdapterContractOptions: type
+ContractData: type
+ContractRow: type
+ContractServer: type
+ContractServerOptions: type
+GroupContract: type
+LoadFilter: type
+LoadGroupDescriptor: type
+LoadGroupItem: type
+LoadOptions: type
+LoadResultObject: type
+LoadSortDescriptor: type
+LoadSummaryDescriptor: type
+RestGroupEnvelope: type
+RestRowsRequest: type
+RestRowsResponse: type
+adapterContract: value
+contractColumns: value
+contractRows: value
+createContractServer: value
+groupContract: value
+groupProblems: value
+untoldGroupChange: value

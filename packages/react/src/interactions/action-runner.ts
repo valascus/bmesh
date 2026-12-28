@@ -1,16 +1,6 @@
-import type {
-  ActionContext,
-  BulkAction,
-  GridApi,
-  GridWarningEvent,
-  RowAction,
-  Selection,
-} from "@bmesh/core";
+import type { ActionContext, BulkAction, GridApi, RowAction, Selection } from "@bmesh/core";
+import { internalOf } from "../internal-api";
 import { formatApiMessage } from "../i18n/format-api-message";
-
-interface WarningEmitter {
-  _emitWarning?: (event: GridWarningEvent) => void;
-}
 
 export interface ActionRunner<TRow> {
   /** Resolves `true` when the action's onClick completed, `false` when it threw or was skipped. */
@@ -58,7 +48,7 @@ export const createActionRunner = <TRow>(
       });
       return true;
     } catch {
-      (api as unknown as WarningEmitter)._emitWarning?.({
+      internalOf(api)._emitWarning?.({
         kind: "action-failed",
         actionId: action.id,
         scope: action.scope,

@@ -8,6 +8,7 @@ import { querySurface } from "../query/query-surface";
 import { scopedSelection } from "../selection/selection-store";
 import { childRows } from "./child-rows";
 import { keepOnTop } from "./keep-on-top";
+import { internalOf } from "../grid/internal-grid-api";
 
 const start = async (
   count: number,
@@ -33,7 +34,7 @@ const start = async (
     settle: () => clock.run(1000),
     ids: () => grid.getSnapshot().rows.map((r) => r.rowId),
     /** Every row of the list, by its index. */
-    indexOf: (id: string) => grid._displayRows().indexOf(id),
+    indexOf: (id: string) => internalOf(grid)._displayRows().indexOf(id),
   };
 };
 const inR0: FilterExpr<Item> = {
@@ -64,7 +65,7 @@ describe("rows on top", () => {
     const t = await start(100);
     const row = t.create(24.5); // between r24 and r25
     t.grid.keepOnTop!([row]);
-    expect(t.grid._hasUnplacedRows!()).toBe(true);
+    expect(internalOf(t.grid)._hasUnplacedRows!()).toBe(true);
     await t.scroll(20);
     await t.scroll(60);
     await t.scroll(18);
@@ -83,7 +84,7 @@ describe("rows on top", () => {
     t.server.emit([{ kind: "row-insert", rowId: row.id, row, index: 3 }]);
     await t.settle();
     expect(t.ids().slice(0, 6)).toEqual(["new1", "r0", "r1", "r2", "r3", "r4"]);
-    expect(t.grid._hasUnplacedRows!()).toBe(false);
+    expect(internalOf(t.grid)._hasUnplacedRows!()).toBe(false);
     t.grid.releaseKeepOnTop!();
     await t.settle();
     expect(t.ids().slice(0, 6)).toEqual(["r0", "r1", "r2", "new1", "r3", "r4"]);
@@ -110,7 +111,7 @@ describe("rows on top", () => {
   it("T-CR-08 what was said while the row was created counts, also when the answer is older", async () => {
     const t = await start(100);
     const [a, b] = [t.create(), t.create()];
-    const done = t.grid._awaitRows!();
+    const done = internalOf(t.grid)._awaitRows!();
     t.server.emit([
       { kind: "cell-update", rowId: a.id, field: "v", value: 9, previousValue: 0 },
       { kind: "row-delete", rowId: b.id, row: b, index: 101 },
@@ -340,7 +341,8 @@ describe("rows on top, at random", () => {
       // They come before the first row of the list: they show once that one is read.
       const loaded = new Set(t.grid.getLoadedRowIds());
       const isPlaced =
-        t.grid.getLoadedRowIds().length === 0 || t.grid._displayRows().rowAt(0)?.kind === "data";
+        t.grid.getLoadedRowIds().length === 0 ||
+        internalOf(t.grid)._displayRows().rowAt(0)?.kind === "data";
       const expected = [
         ...(isPlaced ? top : []),
         // The place of a row on top counts until its block is read (INV-18).
@@ -354,13 +356,15 @@ describe("rows on top, at random", () => {
       // On top of the count that the grid has: that one can be off by itself after inserts that come while
       // a query loads (seeds 3001 and 6038, also without rows on top).
       const { totalCount = 0 } = t.grid.getSnapshot();
-      expect(t.grid._displayRows().size(), said).toBe(
+      expect(internalOf(t.grid)._displayRows().size(), said).toBe(
         totalCount + (isPlaced ? top.length : 0) - top.filter((id) => loaded.has(id)).length,
       );
       for (const row of rows) {
         const own = t.server.rows.find((r) => r.id === row.rowId);
         expect(t.grid.getCellValue(row.rowId!, "v"), `${said}; ${row.rowId}`).toBe(own?.v);
-        expect(t.grid._displayRows().indexOf(row.rowId!), said).toBe(expected.indexOf(row.rowId!));
+        expect(internalOf(t.grid)._displayRows().indexOf(row.rowId!), said).toBe(
+          expected.indexOf(row.rowId!),
+        );
       }
     }
   };

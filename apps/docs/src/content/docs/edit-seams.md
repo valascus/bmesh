@@ -12,8 +12,6 @@ state with a single writer, and the rows an open editor keeps mounted.
 
 ```ts
 import {
-  attachedEditSeamsOf,
-  createEditSeams,
   editSeamsOf,
   type CellEditState,
   type EditController,
@@ -24,7 +22,7 @@ import {
   type EditTrigger,
 } from "@bmesh/core";
 
-const seams: EditSeamsRuntime<Row> = editSeamsOf(api); // `createEditSeams(api)` makes a detached one
+const seams: EditSeamsRuntime<Row> = editSeamsOf(api);
 const controller: EditController<Row> = {
   canEdit: (rowId, columnId) => columnId !== "id",
   activate: (rowId, columnId, trigger: EditTrigger) => openEditor(rowId, columnId, trigger),
@@ -33,7 +31,7 @@ const attached = seams.attachEditController(controller); // a second attach retu
 ```
 
 `editSeamsOf(api)` makes the seams of a grid on the first call. The grid itself only reads them, with
-`attachedEditSeamsOf(api)` (`undefined` until something called `editSeamsOf`), so an app without an
+`attachedEditSeamsOf(api)` of [`@bmesh/core/internal`](../internal/) (`undefined` until something called `editSeamsOf`), so an app without an
 editor does not bundle their code. A controller can be attached at any time, also while the grid is on
 screen.
 

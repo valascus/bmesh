@@ -8,6 +8,7 @@ import { createGrid } from "../grid/create-grid";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { childRows } from "./child-rows";
 import { line, parents, start } from "./child-rows.harness";
+import { internalOf } from "../grid/internal-grid-api";
 
 describe("child rows are opt-in", () => {
   it("T-TR-08 without the option, asking for the state warns once, on the console and to subscribers", () => {
@@ -52,7 +53,7 @@ describe("child rows are opt-in", () => {
       expect(result).toMatchObject({ ok: false, error: { kind: "validation" } });
     }
     expect(grid.getChildRowsState("a")).toBeUndefined();
-    expect(grid._childRowCount()).toBeUndefined();
+    expect(internalOf(grid)._childRowCount()).toBeUndefined();
     grid.destroy();
   });
 
@@ -75,7 +76,7 @@ describe("requests for child rows", () => {
     });
     expect(most).toBe(2);
     expect(asked()).toEqual(["r0", "r1", "r2", "r3"]);
-    expect(grid._childRowCount()).toBe(8);
+    expect(internalOf(grid)._childRowCount()).toBe(8);
     grid.destroy();
     expect(requestScheduler.getMetrics()).toMatchObject({ running: 0, queued: 0 });
   });
@@ -208,7 +209,7 @@ describe("requests for child rows", () => {
     await clock.run(500);
     expect(under("r0")).toEqual([]);
     expect(grid.getSnapshot().rows[0]).not.toHaveProperty("tree");
-    expect(grid._displayRows().size()).toBe(12);
+    expect(internalOf(grid)._displayRows().size()).toBe(12);
 
     patch("r0", { childCount: 1 });
     await clock.run(500);
@@ -333,7 +334,7 @@ describe("requests for child rows", () => {
     await clock.run(1500);
     await scroll(150);
     // The parents come first, each with a tall detail row and 4 lines (or 1 row, not seen yet).
-    const extra = grid._displayRows().size() - 300;
+    const extra = internalOf(grid)._displayRows().size() - 300;
     expect(extra).toBeGreaterThan(30);
     const { rows: window, rowsStartIndex } = grid.getSnapshot();
     expect(window.map((r) => r.kind)).toEqual(window.map(() => "data"));

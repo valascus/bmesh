@@ -17,6 +17,7 @@ import { initGridOptions } from "../hooks/grid-options";
 import { settleReal } from "../hooks/test-adapters";
 import { selectionColumn } from "../selection/selection-column";
 import { cellCopy, type CellCopyOptions } from "./cell-copy";
+import { internalOf } from "../internal-api";
 
 interface Row {
   id: string;
@@ -396,7 +397,7 @@ describe("T-EX-07 rows that are not loaded", () => {
     });
     await scrollTo(api, 1_500);
     expect(api.getRow("r300")).toBeUndefined();
-    expect(api._displayRows().indexOf("r5")).toBe(5);
+    expect(internalOf(api)._displayRows().indexOf("r5")).toBe(5);
     await press();
     expect(results[0]).toMatchObject({ outcome: "copied", rows: 1_196 });
     void select;

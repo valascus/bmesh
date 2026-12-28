@@ -12,7 +12,7 @@
  */
 import { destroyedErr, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { ColumnLayoutState } from "../grid/column-layout";
-import type { GridApi } from "../grid/grid-api";
+import type { InternalGridApi } from "../grid/internal-grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import { reduceQueryState, type LastGoodSnapshot } from "../grid/grid-state-machine";
 import { createHighlightStore } from "../grid/highlights";
@@ -178,7 +178,7 @@ export const createGridStoreApi = <TRow>(
         const { [request]: _done, ...rest } = s;
         return rest as GridSnapshot<TRow>;
       });
-  const api: Pick<GridApi<TRow>, GridStoreApiKeys> = {
+  const api: Pick<InternalGridApi<TRow>, GridStoreApiKeys> = {
     subscribe: (listener, o) =>
       o?.render === true ? store.subscribeRender(listener) : store.subscribe(listener),
     getSnapshot: store.getSnapshot,

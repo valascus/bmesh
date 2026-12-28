@@ -45,7 +45,7 @@ issues one fetch). Once a density is set, Root writes `--bmesh-row-height`,
 `--bmesh-header-height` and `--bmesh-group-row-height` and the `data-density` attribute; until
 then the theme's own row height stays in force.
 
-The `@bmesh/core` surface is `densityOf`, `createDensityHost`, `defaultHeaderHeight` and the types
+The `@bmesh/core` surface is `densityOf`, `defaultHeaderHeight` and the types
 `DensityHost`, `DensityValue`, `ResolvedDensity`, `DensityOption`, `LookValue` and `LookLines`.
 
 ## Look

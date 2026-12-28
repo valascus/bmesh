@@ -24,7 +24,6 @@ import {
   evaluateFilter,
   getColumnValue,
   gridError,
-  resolveGridMessage,
   type GridError,
   type AdapterResult,
   type EditController,
@@ -34,6 +33,7 @@ import {
   type LivePatch,
   type NormalizedColumn,
 } from "@bmesh/core";
+import { resolveGridMessage } from "@bmesh/core/internal";
 import { createListeners } from "../listeners";
 import { cellMessage } from "../messages";
 import {
@@ -53,6 +53,7 @@ import {
 import type { EditChannel } from "./edit-channel";
 import type { HeldRows, Saved, Step } from "./held-rows";
 import { createRowLedger, valuesOf, type Disputed } from "./row-ledger";
+import { internalOf } from "../internal-api";
 
 export interface CellCommitRequest<TRow> {
   readonly rowId: string;
@@ -527,7 +528,8 @@ export const createSession = <TRow>(
     return [...visibleStart, ...visibleMain, ...visibleEnd].map(({ id }) => id);
   };
   const isAtRest = (): boolean => /^(success|error)$/.test(api.getSnapshot().queryState.kind);
-  const isListed = (rowId: string): boolean => api._displayRows().indexOf(rowId) !== undefined;
+  const isListed = (rowId: string): boolean =>
+    internalOf(api)._displayRows().indexOf(rowId) !== undefined;
   const isDrawn = (rowId: string): boolean => api.getSnapshot().rowIdByIndex.includes(rowId);
   /** While a new query loads, the rows of the last one are still on screen. */
   const isShown = (rowId: string, columnId?: string): boolean =>
@@ -989,7 +991,7 @@ export const createSession = <TRow>(
     | undefined;
   const watchFocus = (): void => {
     const rowId = api.getSnapshot().focusedCell?.rowId;
-    const rows = api._displayRows();
+    const rows = internalOf(api)._displayRows();
     const at = rowId === undefined ? undefined : rows.indexOf(rowId);
     if (rowId === undefined || at === undefined) return;
     const beside = [1, -1, 2, -2].flatMap((by) => {
@@ -1817,7 +1819,7 @@ export const createSession = <TRow>(
     direction: 1 | -1,
   ): { rowId: string; columnId: string } | undefined => {
     const columns = visibleIds();
-    const rows = api._displayRows();
+    const rows = internalOf(api)._displayRows();
     const start = rows.indexOf(from.rowId);
     if (start === undefined) return undefined;
     let column = columns.indexOf(from.columnId) + direction;

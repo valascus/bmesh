@@ -1,4 +1,5 @@
-import type { GridApi, RenderRow } from "@bmesh/core";
+import type { RenderRow } from "@bmesh/core";
+import type { InternalGridApi } from "@bmesh/core/internal";
 import { useGridSelector } from "../../hooks/use-grid-selector";
 
 type RetainableRow<TRow> = Extract<RenderRow<TRow>, { kind: "data" | "group" | "child" }>;
@@ -29,7 +30,7 @@ const sameRetained = <TRow,>(
  * the document: DOM focus is never dropped to `<body>` on the way (INV-12).
  */
 export const useRetainedRow = <TRow,>(
-  api: GridApi<TRow>,
+  api: InternalGridApi<TRow>,
   windowRowIds: readonly string[],
 ): RetainedRow<TRow> | undefined =>
   useGridSelector(

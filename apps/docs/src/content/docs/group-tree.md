@@ -5,8 +5,8 @@ group: internals
 order: 34
 ---
 
-Every grouped grid runs on this tree. `@bmesh/core` also exports it on its own: it is pure and
-framework-free, with no timers and no adapter calls. The fetch policy asks it which blocks a window
+Every grouped grid runs on this tree. [`@bmesh/core/internal`](../internal/) also exports it on its own, without a
+promise: it is pure and framework-free, with no timers and no adapter calls. The fetch policy asks it which blocks a window
 needs, fetches them, and feeds the responses back.
 
 ## In a grid
@@ -131,7 +131,8 @@ row that lands there. A failed block shows the inline "Try again" row and waits 
 ## On its own
 
 ```ts
-import { ROOT_PATH_KEY, createGroupTree, encodePathKey } from "@bmesh/core";
+import { ROOT_PATH_KEY, encodePathKey } from "@bmesh/core";
+import { createGroupTree } from "@bmesh/core/internal";
 
 const tree = createGroupTree<Row>({ groupBy: ["status"], getRowId: (row) => row.id });
 tree.request(ROOT_PATH_KEY, 0, 1);

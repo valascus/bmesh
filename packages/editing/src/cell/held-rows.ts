@@ -19,20 +19,22 @@
 import {
   err,
   gridError,
-  noChildRowsApi,
   type AdapterResult,
-  type Block,
-  type ChildRows,
-  type ChildRowsDeps,
   type ChildRowsModel,
   type DataRenderRow,
   type GridApi,
-  type ListRowsDeps,
   type LivePatch,
   type OffsetRange,
   type Query,
   type RenderRow,
 } from "@bmesh/core";
+import {
+  noChildRowsApi,
+  type Block,
+  type ChildRows,
+  type ChildRowsDeps,
+  type ListRowsDeps,
+} from "@bmesh/core/internal";
 
 /** A held row that is drawn apart from the blocks. */
 interface Overlay<TRow> {

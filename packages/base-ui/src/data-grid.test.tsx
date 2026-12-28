@@ -4,7 +4,6 @@ import {
   InMemoryAdapter,
   scopedSelection,
   Sel,
-  shellMessages,
   type Adapter,
   type AdapterCapabilities,
   type BulkAction,
@@ -12,12 +11,14 @@ import {
   type GridApi,
   type RowAction,
 } from "@bmesh/core";
+import { shellMessages } from "@bmesh/core/internal";
 import { selectionColumn, unlessRowLocked, useGridApi, type UseGridApiOptions } from "@bmesh/react";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubViewportSize, type ViewportStub } from "../../react/src/hooks/test-viewport";
 import { DataGrid, type DataGridProps } from "./data-grid";
+import { internalOf } from "./internal-api";
 
 /** What `<DataGrid>` hands to `<BMesh>`; a render of one is a render of the other. */
 const grid = vi.hoisted(() => ({ renders: 0, props: {} as Record<string, unknown> }));
@@ -282,7 +283,7 @@ describe("<DataGrid>", () => {
     const rowId = api.getSnapshot().rows[0]!.rowId;
     let prevented = false;
     await act(async () => {
-      prevented = api._notifyContextMenu({
+      prevented = internalOf(api)._notifyContextMenu({
         target: "group",
         rowId,
         anchor: { x: 1, y: 1, width: 1, height: 1 },

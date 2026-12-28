@@ -1,4 +1,4 @@
-import { shellMessages } from "@bmesh/core";
+import { shellMessages } from "@bmesh/core/internal";
 
 const FILTER_MESSAGE_KEYS = [
   "toolbar.label",

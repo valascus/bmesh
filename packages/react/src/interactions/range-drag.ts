@@ -4,7 +4,8 @@
  * the edge of the grid comes with `cellCopy()` (`edge-scroll.ts`): without it a range that is longer than
  * the drawn rows cannot be copied.
  */
-import type { CellRef, GridApi } from "@bmesh/core";
+import type { CellRef } from "@bmesh/core";
+import type { InternalGridApi } from "@bmesh/core/internal";
 import { coalescePerFrame } from "./delegated-events";
 import type { FocusControllerRuntime } from "./focus-controller";
 import { listen } from "./listen";
@@ -13,7 +14,7 @@ import { listen } from "./listen";
 const THRESHOLD_PX = 3;
 
 export const createRangeDrag = <TRow>(
-  api: GridApi<TRow>,
+  api: InternalGridApi<TRow>,
   focus: FocusControllerRuntime,
   /** The cell of an element of this grid; undefined when its row is not loaded. */
   cellAt: (target: EventTarget | null) => CellRef | undefined,

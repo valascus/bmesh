@@ -16,7 +16,7 @@ import {
   type ChildRowsDeps,
   type ChildRowsModel,
 } from "./child-rows-model";
-import type { KeepOnTopApi, KeepOnTopModel } from "./keep-on-top-model";
+import type { InternalKeepOnTopApi, KeepOnTopApi, KeepOnTopModel } from "./keep-on-top-model";
 
 const MAX_ROWS = 500;
 const NO_IDS: readonly string[] = [];
@@ -89,7 +89,7 @@ const createKeepOnTop = <TRow>(
   };
   const firstBlock = () => fetch.cache.blocks().find(({ start }) => start === 0);
 
-  const api: KeepOnTopApi<TRow> = {
+  const api: KeepOnTopApi<TRow> & InternalKeepOnTopApi = {
     keepOnTop(rows) {
       if (deps.isDestroyed()) return destroyedErr();
       const refuse = (message: string) => invalid(`keepOnTop: ${message}`);

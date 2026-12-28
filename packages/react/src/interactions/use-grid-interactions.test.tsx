@@ -21,6 +21,7 @@ import {
   type View,
   type ViewConfig,
 } from "../components/soak.harness";
+import { internalOf } from "../internal-api";
 
 interface Row {
   id: string;
@@ -177,7 +178,7 @@ const Harness = ({
   hasDetailRows?: boolean;
   extraRowId?: string;
 }) => {
-  const interactions = useGridInteractions(api, {
+  const interactions = useGridInteractions(internalOf(api), {
     ...(onAnnounce ? { onAnnounce } : {}),
     ...(hasDetailRows ? { hasDetailRows } : {}),
   });
@@ -540,7 +541,7 @@ describe("useGridInteractions", () => {
       }) as DOMRect;
 
     const ScopedHarness = () => {
-      const interactions = useGridInteractions(api);
+      const interactions = useGridInteractions(internalOf(api));
       return (
         <div data-testid="viewport" ref={interactions.attachGrid}>
           <div data-bmesh-row-id="r1">
@@ -579,7 +580,7 @@ describe("useGridInteractions", () => {
   it("does not handle keyboard navigation from interactive descendants", () => {
     const { api } = makeApi();
     const InteractiveHarness = () => {
-      const interactions = useGridInteractions(api);
+      const interactions = useGridInteractions(internalOf(api));
       return (
         <div data-testid="viewport" onKeyDown={interactions.onViewportKeyDown}>
           <input data-testid="cell-input" />

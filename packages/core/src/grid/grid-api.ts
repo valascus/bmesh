@@ -7,13 +7,12 @@ import type {
   QuerySurfaceModel,
   SurfaceState,
 } from "../query/query-surface-model";
-import type { AggregateValue } from "../aggregates/aggregates";
 import type { TotalsApi, TotalsModel } from "../totals/totals-model";
 import type { OpenRowModel, RowRemovedEvent } from "../interaction/track-open-row";
 import type { AdapterCapabilities, ExportFormat } from "../adapter/capabilities";
 import type { AdapterResult } from "../adapter/errors";
 import type { ExportDataResult } from "../adapter/export-request";
-import type { ColumnDef, Field } from "../columns/column-def";
+import type { ColumnDef } from "../columns/column-def";
 import type { CsvBuilderOptions } from "../export/build-csv";
 import type { OutputType } from "../export/cell-text";
 import type { CopyCellsOptions, CopyCellsResult } from "../export/copy-model";
@@ -43,13 +42,11 @@ import type {
   CellContextMenuEvent,
   ColumnsChangeEvent,
   ColumnsChangeOrigin,
-  ContextMenuAnchor,
   DetailExpansionChangeEvent,
   GroupByChangeEvent,
   GroupExpansionChangeEvent,
   GridScrollEvent,
   HeaderContextMenuEvent,
-  KeyModifiers,
   LiveBackpressureEvent,
   Observable,
   RowClickEvent,
@@ -71,7 +68,7 @@ import type {
 } from "./grid-state";
 import type { HighlightOptions, LiveApi, LiveModel } from "../live/live-model";
 import type { LastChange } from "../live/patch";
-import type { DraftsState, GridSnapshot, ScrollToRowOptions } from "./grid-snapshot";
+import type { GridSnapshot, ScrollToRowOptions } from "./grid-snapshot";
 import type { RenderRow } from "./render-row";
 import type { Scheduler } from "./scheduler";
 import type { BlockCachePolicy } from "../fetch/block-cache";
@@ -293,8 +290,7 @@ export interface GridApi<TRow>
     QuerySurfaceApi<TRow>,
     LiveApi,
     TotalsApi,
-    Pick<KeepOnTopApi<TRow>, "keepOnTop" | "releaseKeepOnTop" | "getKeepOnTopIds">,
-    Partial<Pick<KeepOnTopApi<TRow>, "_awaitRows" | "_countHidden" | "_hasUnplacedRows">> {
+    KeepOnTopApi<TRow> {
   /**
    * Notified synchronously on every snapshot change. `render` is for code that renders the
    * snapshot: a new query's loading state is then announced only when the adapter does not answer
@@ -331,22 +327,7 @@ export interface GridApi<TRow>
    * Copies the cell range, or the focused cell, to the clipboard: what Ctrl/Cmd+C does. Without the
    * `copier` option the outcome is `failed`, with the reason in `error`.
    */
-  copyCells: {
-    (options?: CopyCellsOptions): Promise<CopyCellsResult>;
-    /** @internal No copier: Ctrl/Cmd+C copies the text on screen. */
-    readonly _isOff?: true;
-  };
-  /**
-   * @internal Of the `copier` option. Asked in each frame of a drag of a cell range, with the pointer event
-   * that began it and the last one: scrolls when the pointer is near an edge.
-   */
-  _dragAt?(
-    began: unknown,
-    last: unknown,
-  ): /** The element there; `isScrolling`: ask again in the next frame. */
-    { readonly target: unknown; readonly isScrolling?: true } | undefined;
-  /** @internal The user began or ended a drag of the cell range: meanwhile no change of the rows ends it. */
-  _dragRange?(isDragged: boolean): void;
+  copyCells(options?: CopyCellsOptions): Promise<CopyCellsResult>;
   getLastChange(rowId: string, columnId: string): LastChange | undefined;
 
   /**
@@ -498,11 +479,7 @@ export interface GridApi<TRow>
    * Selects every row that matches the active query, loaded or not, in constant time. Commits a
    * pending debounced filter first. Requires `capabilities.selectAllAcrossPages`.
    */
-  selectAllMatching: {
-    (): AdapterResult<void>;
-    /** @internal No `selection`: nothing can be selected, so a shell keeps no room for it. */
-    readonly _isOff?: true;
-  };
+  selectAllMatching(): AdapterResult<void>;
   /** Merges into the current policy; applies from the next query change or gesture. */
   setSelectionPolicy(policy: Partial<SelectionPolicy>): AdapterResult<void>;
   getSelectionPolicy(): SelectionPolicy;
@@ -554,57 +531,6 @@ export interface GridApi<TRow>
     options?: HighlightOptions,
   ): AdapterResult<void>;
   clearHighlight(className?: string): void;
-
-  /** @internal */ _notifyRowClick(rowId: string, modifiers: KeyModifiers): void;
-  /** @internal */ _notifyRowFocus(rowId: string, source: "keyboard" | "mouse" | "api"): void;
-  /** @internal */ _notifyContextMenu(
-    event:
-      | { target: "cell"; rowId: string; columnId: string; anchor: ContextMenuAnchor }
-      | { target: "row"; rowId: string; anchor: ContextMenuAnchor }
-      | { target: "group"; rowId: string; anchor: ContextMenuAnchor }
-      | { target: "header"; columnId: string; anchor: ContextMenuAnchor },
-  ): boolean;
-  /**
-   * @internal Items are being created above the rows: they count in `aria-rowindex`, and these columns show
-   * although the view hides them (no `columnsChange`, not in the view state). The rows stay as they are.
-   * The same object again: the rows are projected now, and not in the next frame, for the room that
-   * `setViewport` told. Only for a window whose rows are here: one that loads would show without them.
-   */
-  _setDrafts(drafts: DraftsState | undefined): void;
-  /** @internal Display rows of the grouped index space; -1 while any size is unknown (INV-18). */
-  _groupedRowCount(): number;
-  /** @internal The display index space of the current view: groups, rows, detail rows, unloaded slots. */
-  _displayRows(): DisplayRows<TRow>;
-  /** @internal The id of the group a loaded group or row sits in. */
-  _parentGroupId(rowId: string): string | undefined;
-  /** @internal What `FormatContext.now()` returns. */ _now(): number;
-  /**
-   * @internal Takes over the pinned rows and the row formats of new options. No read. It publishes, and
-   * what `setLocale` and `setMessages` wrote is heard with it; with `isQuiet` only the rows hear of it.
-   */
-  _setShown(
-    next: Pick<
-      CreateGridOptions<TRow>,
-      "pinnedTop" | "pinnedBottom" | "rowClassName" | "rowClassRules" | "rowStyle"
-    >,
-    isQuiet: boolean,
-  ): void;
-  /** @internal What a sort by this column names; undefined when the adapter cannot sort by it. */
-  _sortField(columnId: string): Field<TRow> | undefined;
-  /** @internal With the `totals` option: the subtotal of a column it sums, as text. */
-  _totalText?(columnId: string, value: AggregateValue): string | undefined;
-  /** @internal */ _emitWarning(event: GridWarningEvent): void;
-  /** @internal */ _ackScrollRequest(id: number): void;
-  /** @internal */ _ackFocusRequest(id: number): void;
-}
-
-/** @internal See `GridApi._displayRows`. Indices are absolute, not relative to the mounted window. */
-export interface DisplayRows<TRow> {
-  size(): number;
-  /** Undefined for a row that is not loaded, or inside a collapsed group. */
-  indexOf(rowId: string): number | undefined;
-  /** Undefined past the end, and for a flat row that is not loaded. */
-  rowAt(displayIndex: number): RenderRow<TRow> | undefined;
 }
 
 /** Options of `GridApi.refresh` (D-27). */

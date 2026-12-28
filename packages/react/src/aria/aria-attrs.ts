@@ -1,4 +1,5 @@
-import type { GridApi, SortClause } from "@bmesh/core";
+import type { SortClause } from "@bmesh/core";
+import type { InternalGridApi } from "@bmesh/core/internal";
 
 export type AriaSortValue = "ascending" | "descending" | "none";
 
@@ -77,7 +78,7 @@ export const computeBandRowIndex = (
 export const ariaRowsOf =
   <TRow>(
     api: Pick<
-      GridApi<TRow>,
+      InternalGridApi<TRow>,
       "_childRowCount" | "_groupedRowCount" | "_hasUnplacedRows" | "getCapabilities" | "getSnapshot"
     >,
   ) =>

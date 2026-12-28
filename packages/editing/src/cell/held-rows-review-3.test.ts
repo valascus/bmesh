@@ -1,6 +1,7 @@
 /** T-ED-33: what the third review of the held rows found (2026-12-23), against `held-rows.harness.ts`. */
 import { describe, expect, it } from "vitest";
 import { mountHeld, type Mounted } from "./held-rows.harness";
+import { internalOf } from "../internal-api";
 
 const answerAll = async (h: Mounted): Promise<void> => {
   while (h.server.asks.length > 0) {
@@ -71,7 +72,7 @@ describe("held rows, third review", () => {
     h.server.state.isDown = false;
     h.server.state.isSlow = false;
     const list = h.server.list().flatMap(({ id }) => (id === "k22" ? [] : [id]));
-    const rows = Array.from({ length: 30 }, (_, i) => h.api._displayRows().rowAt(i));
+    const rows = Array.from({ length: 30 }, (_, i) => internalOf(h.api)._displayRows().rowAt(i));
     const ids = rows.flatMap((row) => (row?.kind === "data" && row.rowId === "k22" ? [] : [row]));
     const missing = ids.slice(1).flatMap((row, i) => {
       const before = ids[i];

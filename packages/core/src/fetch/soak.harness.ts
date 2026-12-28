@@ -29,6 +29,7 @@ import { malformed, SelectionOracle, type SavedModel } from "../selection/select
 import { scopedSelection } from "../selection/selection-store";
 import { getSelectionSummary } from "../selection/selection-summary";
 import { createRequestScheduler, type RequestScheduler } from "./request-scheduler";
+import { internalOf } from "../grid/internal-grid-api";
 
 export interface Item {
   id: string;
@@ -670,7 +671,7 @@ export const problems = (
         .map((id) => grid.getChildRowsState(id))
         .reduce((n, l) => n + ((l?.count ?? 0) + (l?.status === "error" ? 1 : 0) || 1), 0);
       const rows = want.filter((w) => w.kind === "data").length;
-      const shown = grid._displayRows().size();
+      const shown = internalOf(grid)._displayRows().size();
       if (shown !== rows + under) out.push(`size ${shown}, ${rows} rows and ${under} lines`);
     }
     loose = true;
@@ -687,13 +688,13 @@ export const problems = (
     return out;
   }
   if (rows.length === 0) return [...out, `blank window, server has ${want.length} display rows`];
-  const size = grid._displayRows().size();
+  const size = internalOf(grid)._displayRows().size();
   const top = snap.viewport.scrollTop;
   const first = Math.min(size - 1, Math.floor(top / ROW));
   const last = Math.min(size - 1, Math.ceil((top + ROW * VISIBLE) / ROW) - 1);
   if (rowsStartIndex > first || rowsStartIndex + rows.length - 1 < last)
     out.push(`window ${rowsStartIndex}+${rows.length} misses visible ${first}..${last} of ${size}`);
-  const exact = grid._groupedRowCount() >= 0 && config.count === "exact";
+  const exact = internalOf(grid)._groupedRowCount() >= 0 && config.count === "exact";
   const grouped = (grid.getState().groupBy ?? []).length > 0;
   if (
     !loose &&
@@ -913,7 +914,10 @@ export const soak = async (
     const { queryState, viewport, rows } = grid.getSnapshot();
     if (rows === sorted.rows) return;
     if (queryState.kind === "success" && queryState.viewQueryKey !== sorted.from) {
-      const last = Math.max(0, grid._displayRows().size() * ROW - viewport.containerHeight);
+      const last = Math.max(
+        0,
+        internalOf(grid)._displayRows().size() * ROW - viewport.containerHeight,
+      );
       // Past the end it goes to the end. Lines (5 at most) and detail rows count for it once their
       // parents are loaded, which may be after the sort was published.
       const open = server.opened.size * 5 + (grid.getState().expandedDetail ?? []).length;
@@ -1129,7 +1133,7 @@ export const soak = async (
   let silent = false;
   /** Something changed since everything was dropped: blocks out of the window may be old. */
   let loose = false;
-  const size = (): number => Math.max(1, grid._displayRows().size());
+  const size = (): number => Math.max(1, internalOf(grid)._displayRows().size());
   const scrollTo = (index: number): void =>
     void grid.setViewport({ scrollTop: Math.max(0, Math.min(index, size() - VISIBLE)) * ROW });
   const topRow = (): number => Math.floor(grid.getSnapshot().viewport.scrollTop / ROW);
@@ -1576,7 +1580,7 @@ export const soak = async (
       const between =
         a < 0 || b < 0 ? [] : a <= b ? list.slice(a, b + 1) : list.slice(b, a + 1).reverse();
       // What the grid shows between the two, by its own index.
-      const display = grid._displayRows();
+      const display = internalOf(grid)._displayRows();
       const [x, y] = [display.indexOf(from), display.indexOf(target)];
       const shown = new Set(
         x === undefined || y === undefined

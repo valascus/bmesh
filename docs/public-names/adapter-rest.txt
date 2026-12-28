@@ -1,0 +1,12 @@
+Written by `bun run api:names`: do not edit.
+
+# @bmesh/adapter-rest (9)
+PlanRequestContext: type
+RequestPlan: type
+RestAdapterConfig: type
+RestResponseEnvelope: type
+createRestAdapter: value
+defaultEncodeFilter: value
+defaultMapResponse: value
+flattenFilterParams: value
+planRequest: value
