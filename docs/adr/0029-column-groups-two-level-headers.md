@@ -37,3 +37,6 @@ An app names groups of columns, and a row above the column headers spans each gr
   checkbox column. A rule or a test for the headers of columns alone goes by `.bmesh-header-cell`.
 - Any code that takes the header row for the first row of the grid must ask `rowsAboveOf(snapshot)` of `@bmesh/core/internal`.
 - `GridApi.getLayout().header` covers both rows.
+- When the option comes to a running grid, or goes, React makes the header anew: an open column menu closes, the focus
+  in the header falls to the page and a resize is lost. The same element for every grid would change the DOM of those
+  without groups. The way out is `columnGroups([])` from the start, which the docs name and a test holds.

@@ -191,6 +191,9 @@ group holds columns.
 - A column without a group has an empty place above; its own header stays where it is.
 - The option follows its prop, as `messages` does. A value with the same content changes nothing, and no change
   asks the adapter for rows. `createGrid` takes it too, once.
+- **Groups that come later** than the grid: start with `columnGroups([])`, not with `undefined`. A grid without the
+  option has another header element, so the headers are made anew when the option comes or goes: an open column menu
+  closes, the focus in the header is lost and a resize ends. From an empty list to a full one all of it stays.
 - A column id that no column has, and a column in two groups (the first counts), are warned of once in development.
 - A long name ends with an ellipsis, and goes along while its group is scrolled sideways.
 - `renderLabel` of a `ReactColumnGroup` draws something else than the name, which stays the accessible name. It

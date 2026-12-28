@@ -97,16 +97,16 @@ Adapt the number of parts to the computer. Measure sizes with the Bun version th
 
 ### Sizes (gzip unless said otherwise)
 
-| What                                                                       | Limit                                   |
-| -------------------------------------------------------------------------- | --------------------------------------- |
-| Typical grid                                                               | 115,978 B (the owner, 2026-12-28)       |
-| Core only                                                                  | 58,870 B (the owner, 2026-12-28)        |
-| Product page                                                               | 142,679 B (the owner, 2026-12-28)       |
-| Column parts, over the product page                                        | 14,626 B                                |
-| Checkbox column, **minified**                                              | 8,106 B                                 |
-| Search / live updates / totals, **minified** (council of 2026-12-23)       | 9,795 / 19,325 / 11,968 B               |
-| Opt-in parts, **minified**: block export, cell copy, open row, keep on top | 10,753 / 13,074 / 3,889 / 4,033 B       |
-| Editing cells / new items / rows of a form                                 | 28,091 / 18,140 / 16,351 B              |
+| What                                                                       | Limit                             |
+| -------------------------------------------------------------------------- | --------------------------------- |
+| Typical grid                                                               | 115,978 B (the owner, 2026-12-28) |
+| Core only                                                                  | 58,870 B (the owner, 2026-12-28)  |
+| Product page                                                               | 142,679 B (the owner, 2026-12-28) |
+| Column parts, over the product page                                        | 14,626 B                          |
+| Checkbox column, **minified**                                              | 8,106 B                           |
+| Search / live updates / totals, **minified** (council of 2026-12-23)       | 9,795 / 19,325 / 11,968 B         |
+| Opt-in parts, **minified**: block export, cell copy, open row, keep on top | 10,753 / 13,074 / 3,889 / 4,033 B |
+| Editing cells / new items / rows of a form                                 | 28,091 / 18,140 / 16,351 B        |
 
 - **A build fails only when a size is more than 1 KB over its limit** (the owner, 2026-12-24). Up to there it is a warning, and nobody hunts for bytes because of it. Only the two tree-shaking canaries are exact.
 - The room under the first two ceilings is for faults that users can see. No feature gets bytes there.
@@ -272,6 +272,8 @@ Found on 2026-12-28 while the plan of [`api-plan.md`](./api-plan.md) was built, 
   so they may stand at the other edge of their button. The export menu and the confirm dialog do it.
 - The confirm dialog does not get the direction of a grid that draws no row.
 - Totals leave out the currency symbol that the cells show, and an app's own `aggregations` on a totals column show the raw text.
+- Column groups: when two parts of a group join while the header of the second has the focus, the focus goes to the first cell of the body.
+- In a shadow root the arrow keys move the focus nowhere, with groups and without: `document.activeElement` is the host, so the grid takes itself for not focused. Behind it, `closest("[dir]")` of the keys does not see a `dir` outside of the root.
 
 Left of them:
 
