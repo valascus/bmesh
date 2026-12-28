@@ -58,7 +58,7 @@ const adapter = createDataSourceLoaderAdapter({
   combinator arrays `[expr, "and"|"or", expr, ...]`, and unary negation
   `["!", expr]`. Operator coverage matches the loadOptions tokens
   (`= <> > >= < <= contains startswith endswith`, plus `isNull`/`isNotNull` →
-  `= null` / `<> null`). Operators outside this set (Between, In, NotIn) surface
+  `= null` / `<> null`). With the stock dialect, operators outside this set (Between, In, NotIn) surface
   as a `validation` `GridError`, and the adapter takes them out of the declared
   `filtering.operators`. So do `id-in`, `false`, `nulls: "first"`, sums by a dimension
   and computed columns: nothing is left out in silence.
@@ -68,6 +68,10 @@ const adapter = createDataSourceLoaderAdapter({
   positional array is re-keyed onto the requested aggregation `as` names (a length
   mismatch is an `adapter` error) and the tree is reconstructed via the kit's
   `buildGroupRows`.
+
+The config also takes `filterDialect` (how your server says a filter) and the other members of `Adapter`, such as
+`exportRows`, `subscribe` and `sourceId`. With `capabilities.pagination: "cursor"` the adapter gives cursors that hold
+the offset. `pinnedTop` and `pinnedBottom` of an answer are kept with `capabilities.pinnedRows`.
 
 ## The store seam
 
