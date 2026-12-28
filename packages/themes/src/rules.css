@@ -154,9 +154,9 @@
 
 /* The parts of `@bmesh/base-ui` around the grid. What opens in `<body>` (menus, filter popover, confirm
    dialog) is in `tokens.css`. */
-:where(
-  [data-bmesh-theme] :is(.bmesh-bulk-toolbar, .bmesh-select-all-banner, .bmesh-filter-chip-bar)
-) {
+:where([data-bmesh-theme] .bmesh-bulk-toolbar),
+:where([data-bmesh-theme] .bmesh-select-all-banner),
+:where([data-bmesh-theme] .bmesh-filter-chip-bar) {
   font-family: var(--bmesh-font-family);
   font-size: var(--bmesh-font-size);
 }
@@ -184,9 +184,8 @@
 
 /* Bar and banner in one room are one line of one colour. The shadow of the bar, which the room clips, is that
    colour in the gap and, without a banner, up to the end. */
-:where(
-  [data-bmesh-theme] .bmesh-selection-room > :is(.bmesh-bulk-toolbar, .bmesh-select-all-banner)
-) {
+:where([data-bmesh-theme] .bmesh-selection-room > .bmesh-bulk-toolbar),
+:where([data-bmesh-theme] .bmesh-selection-room > .bmesh-select-all-banner) {
   box-sizing: border-box;
   flex-wrap: nowrap;
   block-size: 100%;
@@ -227,11 +226,10 @@
 }
 
 /* Their buttons, with the tones and lines of the row actions. The height follows the rows, 24px at least. */
-:where(
-  [data-bmesh-theme] :is(.bmesh-bulk-toolbar, .bmesh-filter-chip-bar) button,
-  [data-bmesh-theme] .bmesh-empty-state > .bmesh-state-action,
-  [data-bmesh-theme] :is([data-bmesh-export-menu-trigger], [data-bmesh-column-filter-trigger])
-) {
+:where([data-bmesh-theme] :is(.bmesh-bulk-toolbar, .bmesh-filter-chip-bar) button),
+:where([data-bmesh-theme] .bmesh-empty-state > .bmesh-state-action),
+:where([data-bmesh-theme] [data-bmesh-export-menu-trigger]),
+:where([data-bmesh-theme] [data-bmesh-column-filter-trigger]) {
   box-sizing: border-box;
   min-block-size: max(24px, var(--bmesh-row-height) - 8px);
   padding-block: 0;
@@ -246,10 +244,11 @@
 :where(
   [data-bmesh-theme]
     :is(.bmesh-bulk-toolbar, .bmesh-filter-chip-bar)
-    button:not([class*="bmesh-cell-tone-"]),
-  [data-bmesh-theme] .bmesh-empty-state > .bmesh-state-action,
-  [data-bmesh-theme] :is([data-bmesh-export-menu-trigger], [data-bmesh-column-filter-trigger])
-) {
+    button:not([class*="bmesh-cell-tone-"])
+),
+:where([data-bmesh-theme] .bmesh-empty-state > .bmesh-state-action),
+:where([data-bmesh-theme] [data-bmesh-export-menu-trigger]),
+:where([data-bmesh-theme] [data-bmesh-column-filter-trigger]) {
   background: var(--bmesh-color-surface);
   color: var(--bmesh-color-text);
 }
@@ -307,30 +306,30 @@
 :where(
   [data-bmesh-theme]
     :is(.bmesh-bulk-toolbar, .bmesh-filter-chip-bar)
-    button:hover:not(:disabled, [aria-disabled="true"]),
-  [data-bmesh-theme] .bmesh-empty-state > .bmesh-state-action:hover,
-  [data-bmesh-theme]
-    :is([data-bmesh-export-menu-trigger], [data-bmesh-column-filter-trigger]):is(
-      :hover,
-      [data-popup-open]
-    )
-) {
+    button:hover:not(:disabled, [aria-disabled="true"])
+),
+:where([data-bmesh-theme] .bmesh-empty-state > .bmesh-state-action:hover),
+:where([data-bmesh-theme] [data-bmesh-export-menu-trigger]:hover),
+:where([data-bmesh-theme] [data-bmesh-export-menu-trigger][data-popup-open]),
+:where([data-bmesh-theme] [data-bmesh-column-filter-trigger]:hover),
+:where([data-bmesh-theme] [data-bmesh-column-filter-trigger][data-popup-open]) {
   background-image: linear-gradient(color-mix(in srgb, currentcolor 8%, transparent) 0 0);
 }
 
 :where(
   [data-bmesh-theme]
     :is(.bmesh-bulk-toolbar, .bmesh-select-all-banner, .bmesh-filter-chip-bar)
-    button:focus-visible,
-  [data-bmesh-theme] .bmesh-empty-state > .bmesh-state-action:focus-visible,
-  [data-bmesh-theme]
-    :is([data-bmesh-export-menu-trigger], [data-bmesh-column-filter-trigger]):focus-visible
-) {
+    button:focus-visible
+),
+:where([data-bmesh-theme] .bmesh-empty-state > .bmesh-state-action:focus-visible),
+:where([data-bmesh-theme] [data-bmesh-export-menu-trigger]:focus-visible),
+:where([data-bmesh-theme] [data-bmesh-column-filter-trigger]:focus-visible) {
   outline: 2px solid var(--bmesh-color-text);
   outline-offset: 1px;
 }
 
-:where([data-bmesh-theme] .bmesh-bulk-toolbar button:is(:disabled, [aria-disabled="true"])) {
+:where([data-bmesh-theme] .bmesh-bulk-toolbar button:disabled),
+:where([data-bmesh-theme] .bmesh-bulk-toolbar button[aria-disabled="true"]) {
   opacity: 0.5;
   cursor: default;
 }

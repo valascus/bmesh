@@ -185,7 +185,8 @@
 }
 
 /* In a row of a height that was set the text stands in the middle, as a checkbox does. */
-:where([data-density] :is(.bmesh-row, .bmesh-pinned-row) :is(.bmesh-cell, .bmesh-tree-content)) {
+:where([data-density] :is(.bmesh-row, .bmesh-pinned-row) .bmesh-cell),
+:where([data-density] :is(.bmesh-row, .bmesh-pinned-row) .bmesh-tree-content) {
   align-content: safe center;
 }
 
@@ -250,7 +251,9 @@
   color: var(--bmesh-color-text);
 }
 
-:where(:is([data-bmesh-column-menu], [data-bmesh-context-menu], [data-bmesh-export-menu])) {
+:where([data-bmesh-column-menu]),
+:where([data-bmesh-context-menu]),
+:where([data-bmesh-export-menu]) {
   background: var(--bmesh-color-surface);
   color: var(--bmesh-color-text);
   border: 1px solid var(--bmesh-color-border);
@@ -299,12 +302,16 @@
   margin-inline: 0;
 }
 
-:where(:is([data-bmesh-column-menu], [data-bmesh-context-menu], [data-bmesh-export-menu]):focus),
+:where([data-bmesh-column-menu]:focus),
+:where([data-bmesh-context-menu]:focus),
+:where([data-bmesh-export-menu]:focus),
 :where([data-bmesh-toolbar-popover]:focus) {
   outline: none;
 }
 
-:where(:is([data-bmesh-column-menu], [data-bmesh-context-menu], [data-bmesh-export-menu])) {
+:where([data-bmesh-column-menu]),
+:where([data-bmesh-context-menu]),
+:where([data-bmesh-export-menu]) {
   max-block-size: var(--available-height);
   overflow-y: auto;
 }
@@ -371,7 +378,11 @@
   font-size: var(--bmesh-font-size);
 }
 
-:where([data-bmesh-toolbar-popover] :is(h2, h3, p, ul, ol)) {
+:where([data-bmesh-toolbar-popover] h2),
+:where([data-bmesh-toolbar-popover] h3),
+:where([data-bmesh-toolbar-popover] p),
+:where([data-bmesh-toolbar-popover] ul),
+:where([data-bmesh-toolbar-popover] ol) {
   margin: 0;
   padding: 0;
 }
@@ -466,10 +477,8 @@
   gap: 8px;
 }
 
-:where(
-  [data-bmesh-toolbar-popover] button[aria-disabled="true"],
-  .bmesh-bulk-toolbar button[aria-disabled="true"]
-) {
+:where([data-bmesh-toolbar-popover] button[aria-disabled="true"]),
+:where(.bmesh-bulk-toolbar button[aria-disabled="true"]) {
   opacity: 0.5;
 }
 
@@ -479,7 +488,8 @@
   overflow-wrap: anywhere;
 }
 
-:where([data-bmesh-toolbar-popover] :is(button, label)) {
+:where([data-bmesh-toolbar-popover] button),
+:where([data-bmesh-toolbar-popover] label) {
   min-block-size: 28px;
 }
 
@@ -539,7 +549,8 @@
   flex-wrap: wrap;
 }
 
-:where([data-bmesh-confirm-dialog] button, [data-bmesh-column-filter-popover] button) {
+:where([data-bmesh-confirm-dialog] button),
+:where([data-bmesh-column-filter-popover] button) {
   box-sizing: border-box;
   min-block-size: 28px;
   padding-block: 2px;
@@ -556,7 +567,8 @@
 }
 
 /* "No" is words only; "yes" has a face: that of the text, or the tone of the action. */
-:where([data-bmesh-confirm-dialog] button:first-child, [data-bmesh-column-filter-popover] button) {
+:where([data-bmesh-confirm-dialog] button:first-child),
+:where([data-bmesh-column-filter-popover] button) {
   background: transparent;
   color: var(--bmesh-color-text);
 }
@@ -600,14 +612,15 @@
   border-color: var(--bmesh-tone-neutral-border);
 }
 
-:where([data-bmesh-confirm-dialog] button:hover, [data-bmesh-column-filter-popover] button:hover) {
+:where([data-bmesh-confirm-dialog] button:hover),
+:where([data-bmesh-column-filter-popover] button:hover) {
   background-image: linear-gradient(color-mix(in srgb, currentcolor 8%, transparent) 0 0);
 }
 
-:where(
-  [data-bmesh-confirm-dialog] button,
-  [data-bmesh-column-filter-popover] :is(button, input, select)
-):where(:focus-visible) {
+:where([data-bmesh-confirm-dialog] button):where(:focus-visible),
+:where([data-bmesh-column-filter-popover] button):where(:focus-visible),
+:where([data-bmesh-column-filter-popover] input):where(:focus-visible),
+:where([data-bmesh-column-filter-popover] select):where(:focus-visible) {
   outline: 2px solid var(--bmesh-color-text);
   outline-offset: 1px;
 }
@@ -655,7 +668,8 @@
   min-block-size: 24px;
 }
 
-:where([data-bmesh-column-filter-popover] :is(input:not([type="checkbox"]), select)) {
+:where([data-bmesh-column-filter-popover] input:not([type="checkbox"])),
+:where([data-bmesh-column-filter-popover] select) {
   box-sizing: border-box;
   inline-size: 100%;
   min-block-size: 28px;
