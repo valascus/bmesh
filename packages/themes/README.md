@@ -22,7 +22,7 @@ Then name the theme (and the density) on an element above the grid; without `dat
 nothing. On `<html>` it also reaches menus and dialogs, which are drawn in `<body>`:
 
 ```html
-<html data-bmesh-theme="light" data-bmesh-density="compact"></html>
+<html data-bmesh-theme="light" data-bmesh-density="compact">
 ```
 
 The tokens are declared in `@layer bmesh`, the rules that paint are outside any layer. The theming page shows

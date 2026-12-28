@@ -78,6 +78,7 @@ export const Payments = () => {
     editing,
     columns: [selectionColumn(), ...columns],
     initialState: { groupBy: [{ field: "status" }] },
+    interaction: { rowClick: "none" }, // the checkboxes select: a click to edit must not
     totals: totals({ columns: ["amount"] }),
   });
   return (
@@ -101,6 +102,8 @@ export const Payments = () => {
   hand passes `requestConfirm`.
 - **A bulk action gets the selection, not the rows.** A ticked group, or "select all", stands for rows that
   may not be loaded: `materialiseSelection` gets exactly those.
+- **Only the checkboxes select** (`rowClick: "none"`). By default a click on a row selects it too, which on a
+  page with editing would hand the row just edited to the next bulk action.
 - **The same actions serve the menu of a row** (right click, or Shift+F10), through `rowActions`.
 - **`api.refresh`** reads the rows again. The saved status stays, because the save put it into `rows`.
 

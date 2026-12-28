@@ -99,11 +99,11 @@ import "@bmesh/themes/tokens.css";
 import "@bmesh/themes/light.css";
 ```
 
-and name the theme on an element above the grid. The simplest is the page itself, in `index.html`, which also
-reaches menus and dialogs, as they are drawn in `<body>`:
+and name the theme on an element above the grid. The simplest is the page itself: give the `<html>` tag of
+`index.html` the attribute. That also reaches menus and dialogs, as they are drawn in `<body>`:
 
 ```html
-<html lang="en" data-bmesh-theme="light"></html>
+<html lang="en" data-bmesh-theme="light">
 ```
 
 Without `data-bmesh-theme` the theme paints nothing. The files are:

@@ -100,6 +100,8 @@ test.describe("everything together", () => {
     await page.getByRole("combobox").selectOption("paid");
     await page.keyboard.press("Enter");
     await expect(group(page, "open")).toContainText("1,250.10");
+    // A double click to edit ticks nothing: only the checkboxes choose what an act gets.
+    await expect(page.locator(".bmesh-toolbar-selection")).toHaveCount(0);
     await expect(group(page, "paid")).toContainText("99.32");
     await expect(footer(page)).toContainText("1,349.42");
 

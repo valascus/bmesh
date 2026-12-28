@@ -130,6 +130,7 @@ export const Payments = () => {
     editing,
     columns: [selectionColumn(), ...columns],
     initialState: { groupBy: [{ field: "status" }] },
+    interaction: { rowClick: "none" }, // the checkboxes select: a click to edit must not
     totals: totals({ columns: ["amount"] }),
   });
   return (
