@@ -34,9 +34,9 @@ const DEFAULT_ACTIONS_DISPLAY_MAX = 2;
 export const actionsOf = <TRow,>(
   column: NormalizedColumn<TRow>,
 ): readonly RowAction<TRow>[] | undefined => {
-  // Of the adapter's columns, or added by the page.
-  const own = column.kind === "schema" ? column.column : column.overlay;
-  return (own as Partial<ActionsColumnDef<TRow>>).actions;
+  // Of the page first: they may read what a component has now, and an adapter keeps those it was made with.
+  const own = column.kind === "schema" ? column.column : undefined;
+  return column.overlay?.actions ?? (own as Partial<ActionsColumnDef<TRow>> | undefined)?.actions;
 };
 
 const subtypeOf = <TRow,>(column: NormalizedColumn<TRow>): string | undefined => {
