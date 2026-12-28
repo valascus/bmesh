@@ -2,7 +2,7 @@ import { isRowLocked } from "@bmesh/react";
 import type { GridApi } from "@bmesh/core";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  createEditSession,
+  createSession,
   type CreateEditSessionOptions,
   type EditSession,
 } from "../cell/cell-session";
@@ -13,16 +13,6 @@ import { createGridEditing, type GridCellEditing } from "./grid-editing";
 export type UseCellEditingOptions<TRow> = Omit<CreateEditSessionOptions<TRow>, "mode">;
 /** For `useGridApi({ editing })`, which connects the adapter. */
 export type CellEditingOptions<TRow> = Omit<UseCellEditingOptions<TRow>, "api" | "channel">;
-
-/** Options that the session reads each time that it needs them. */
-const LIVE = [
-  "readRow",
-  "rowName",
-  "editors",
-  "afterEdit",
-  "saveTimeout",
-  "editTriggers",
-] as const satisfies readonly (keyof CellEditingOptions<unknown>)[];
 
 /**
  * Cell editing for a grid: give what it returns to the grid as `useGridApi({ editing })`, and to
@@ -42,30 +32,29 @@ export function useCellEditing<TRow>(
 ): EditSession<TRow> {
   const { api, channel } = options;
   const latest = useRef(options);
-  /** Of all sessions of this hook: a server that drops an old token must not drop the first save of a new one. */
-  const token = useRef(0);
-  useLayoutEffect(() => {
-    latest.current = options;
-  });
-  const make = (own: GridApi<TRow>, ownChannel: EditChannel<TRow>): EditSession<TRow> => {
-    const live = {} as Pick<CellEditingOptions<TRow>, (typeof LIVE)[number]>;
-    for (const key of LIVE) Object.defineProperty(live, key, { get: () => latest.current[key] });
-    return createEditSession<TRow>(
-      Object.assign(live, {
+  const make = (
+    own: GridApi<TRow>,
+    ownChannel: EditChannel<TRow>,
+    given: () => CellEditingOptions<TRow>,
+  ): EditSession<TRow> =>
+    createSession<TRow>(
+      {
         api: own,
         channel: ownChannel,
-        mode: "cell",
-        onCellEdit: (request) =>
-          latest.current.onCellEdit({ ...request, token: (token.current += 1) }),
-        isEditable: (rowId, columnId) => latest.current.isEditable?.(rowId, columnId) !== false,
-        isRowLocked: (row) => isRowLocked(own, row) || latest.current.isRowLocked?.(row) === true,
-        validateCell: (value, row, columnId) => latest.current.validateCell?.(value, row, columnId),
-      } satisfies CreateEditSessionOptions<TRow>),
+        isRowLocked: (row) => isRowLocked(own, row) || given().isRowLocked?.(row) === true,
+      },
+      given,
     );
-  };
   // State, not a memo: it has what the user typed.
-  const [editing] = useState(() => createGridEditing(make));
-  // `make` reads only refs.
-  const session = useMemo(() => api && make(api, channel!), [api, channel]);
-  return session ?? editing;
+  const [editing] = useState(() => createGridEditing(latest, make));
+  // The session of an `api` of before keeps the options that it had last: they may be about other data.
+  const own = useMemo(() => {
+    const box = { current: options };
+    return api && { box, session: make(api, channel!, () => box.current) };
+  }, [api, channel]);
+  useLayoutEffect(() => {
+    latest.current = options;
+    if (own) own.box.current = options;
+  });
+  return own?.session ?? editing;
 }

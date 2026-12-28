@@ -29,7 +29,7 @@ levels) and `QueryFacet` (the query facets, for `query-changed`).
 
 `FetchDiagnostic` describes one request phase (`queued`, `start`, `end`) with its `FetchOutcome`
 (`ok`, `aborted`, `stale-dropped`, `error`, `cancelled`). `LifecycleDiagnostic` reports `created`,
-`started`, `stopped`, `destroyed` and `adapter-swapped`.
+`started`, `stopped`, `destroyed` and `adapter-swapped` (with `from` and `to`, the `sourceId` of both adapters).
 
 ```ts
 const off = api.diagnostics.subscribe((event) => {

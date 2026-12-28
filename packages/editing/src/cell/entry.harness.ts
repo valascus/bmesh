@@ -6,7 +6,12 @@
  */
 import type { Adapter, GridApi } from "@bmesh/core";
 import { createGridEditing } from "../react/grid-editing";
-import { createEditSession, type CreateEditSessionOptions, type EditSession } from "./cell-session";
+import {
+  createEditSession,
+  createSession,
+  type CreateEditSessionOptions,
+  type EditSession,
+} from "./cell-session";
 import { createEditChannel, type EditChannel } from "./edit-channel";
 
 let entry: "channel" | "editing" = "channel";
@@ -20,7 +25,12 @@ export interface Entry<TRow> {
   readonly channel: EditChannel<TRow>;
   /** An adapter as the app gives it to `api.setAdapter`. */
   connect(adapter: Adapter<TRow>): Adapter<TRow>;
-  /** To be called once. */
+  /**
+   * Another grid, as React makes it for a new `gridKey`: the old one goes and the new one starts in one commit.
+   * Of the "editing" entry only.
+   */
+  renew(adapter: Adapter<TRow>): Pick<Entry<TRow>, "api" | "channel">;
+  /** To be called once for a grid: a second call has the options of a later render. */
   session(
     options: Omit<CreateEditSessionOptions<TRow>, "api" | "channel" | "mode">,
   ): EditSession<TRow>;
@@ -28,38 +38,51 @@ export interface Entry<TRow> {
 
 export const openEntry = <TRow>(
   adapter: Adapter<TRow>,
-  make: (adapter: Adapter<TRow>) => GridApi<TRow>,
+  make: (adapter: Adapter<TRow>, enabled: boolean) => GridApi<TRow>,
 ): Entry<TRow> => {
   if (entry === "channel") {
     const channel = createEditChannel<TRow>();
-    const api = make(channel.connect(adapter));
+    const api = make(channel.connect(adapter), true);
     return {
       api,
       channel,
       connect: (next) => channel.connect(next),
+      renew: () => {
+        throw new Error("An app without `useGridApi` makes its grids and sessions itself.");
+      },
       session: (options) => createEditSession({ ...options, api, channel, mode: "cell" }),
     };
   }
-  let given: Parameters<Entry<TRow>["session"]>[0] | undefined;
-  // The hook reads the newest options too: here they come after the grid.
-  const late = new Proxy({} as Parameters<Entry<TRow>["session"]>[0], {
-    get: (_, key) => Reflect.get(given ?? {}, key),
-  });
-  const editing = createGridEditing<TRow>((api, channel) =>
-    createEditSession(
-      new Proxy({ api, channel, mode: "cell" } as CreateEditSessionOptions<TRow>, {
-        get: (own, key) => Reflect.get(own, key) ?? Reflect.get(late, key),
-      }),
+  // The hook has the options before the grid; here they come after it.
+  const latest = { current: {} as Parameters<Entry<TRow>["session"]>[0] };
+  const editing = createGridEditing<TRow, typeof latest.current>(latest, (api, channel, given) =>
+    createSession(
+      { api, channel, isRowLocked: (row) => given().isRowLocked?.(row) === true },
+      given,
     ),
   );
-  const api = editing.connectGrid(adapter, make);
-  editing.bindGrid(api);
+  let api = editing.connectGrid(adapter, (own) => make(own, true));
+  let unbind = editing.bindGrid(api);
   return {
     api,
     channel: editing._on(api)!.channel,
     connect: (next) => next,
+    renew(next) {
+      const old = api;
+      api = editing.connectGrid(next, (own) => make(own, false));
+      const { session, channel } = editing._on(api)!;
+      // As the effects of `<CellEditing>` and `useGridApi` run: first all that ends, then all that begins.
+      editing._on(old)!.session.attach()();
+      unbind();
+      old.stop();
+      queueMicrotask(() => old.destroy());
+      session.attach();
+      unbind = editing.bindGrid(api);
+      api.start();
+      return { api, channel };
+    },
     session(options) {
-      given = options;
+      latest.current = options;
       return editing;
     },
   };

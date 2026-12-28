@@ -250,9 +250,10 @@ export const mountHeld = async (
   const shown = options.shown ?? 5;
   const server = createServer(options);
   const scheduler = createManualScheduler();
-  const { api, channel, ...entry } = openEntry<Row>(server.adapter, (adapter) =>
+  const { api, channel, ...entry } = openEntry<Row>(server.adapter, (adapter, enabled) =>
     createGrid<Row>({
       adapter,
+      enabled,
       getRowId: ({ id }) => id,
       scheduler,
       locale: "en-GB",

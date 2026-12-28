@@ -57,9 +57,12 @@ export const Payments = ({
   });
   const api = useGridApi({ adapter, getRowId, columns, editing });
   return (
-    <div style={{ height: 400 }}>
-      <BMesh api={api} aria-label="Payments" overlay={<CellEditing session={editing} />} />
-    </div>
+    <BMesh
+      api={api}
+      aria-label="Payments"
+      style={{ height: 400 }}
+      overlay={<CellEditing session={editing} />}
+    />
   );
 };
 ```
@@ -76,13 +79,43 @@ into the grid. The `editing` example runs that against a slow server that someti
 - **The grid** connects its adapter to it before the first read, and each later one: a new `adapter`, alone or with new
   `columns`, and `api.setAdapter`. The option asks for nothing. Like other parts of the grid it is read once per
   `gridKey`, so for a page that some users may only read, leave `<CellEditing>` out or use `isEditable`.
-- **Another grid** under the same hook (a new `gridKey`, a dialog that opens again, a grid that `<Activity>` shows again)
-  starts anew. What was not saved in the last one is listed in its corner, and the answer of a save on its way
-  counts there, as after a change of the adapter. If the component of `useCellEditing` goes too, that is all gone; a save that
-  was sent goes on.
+- **Another grid on the same data** under the same hook (a new `gridKey`, a dialog that opens again, a grid that
+  `<Activity>` shows again) takes over: what was not saved in the last one is listed in its corner, and the answer of a save
+  on its way counts there. The data are the same when the app gives the same adapter object, or another one with the same
+  `sourceId`. If the component of `useCellEditing` goes too, that is all gone; a save that was sent goes on.
+- **Other data are another matter**, see [below](#before-you-change-to-other-data): nothing goes over to them.
 - **One `useCellEditing` for each grid.** Two grids that get the same one stay apart: each edits, saves and marks its own
-  rows. But `beginEdit` and the other methods could mean either, so they do nothing, only `getEditing` and `isDirty` answer for
-  both, nothing goes from one grid to the next, and development says so.
+  rows. While both are there, `beginEdit` and the other methods could mean either, so they do nothing; only `getEditing`
+  and `isDirty` answer for both. Development says so.
+
+### Before you change to other data
+
+The row "r0" of one customer is not the row "r0" of the next. So a page that goes on to another customer gives its grid
+**another adapter, and a new `gridKey` with it**. Then nothing of the first customer is shown over the second one: no mark, no
+text, no value of an answer that comes late. A save that was sent, or that waits for the one before it, still goes to the
+`onCellEdit` that the first grid had last. What was typed and not sent is gone, and development says how many cells that were.
+
+So ask first. `getEditing()` has every cell that is not saved, also those that are listed in the corner:
+
+```tsx
+const change = (next: Customer) => {
+  const open = editing
+    .getEditing()
+    .filter(({ rowId, phase }) => phase !== "saving" && editing.isDirty(rowId));
+  if (open.length > 0 && !confirm(`${open.length} cells are not saved. Leave them?`)) return;
+  setCustomer(next);
+};
+```
+
+- Name the data with `sourceId` of the adapter when the app may make its adapter anew for the same customer, as in
+  `createCallbackAdapter({ sourceId: customer.id, … })`. Without it another object is other data.
+- **One adapter whose `params` choose the customer** is one source to the grid. That is right only when no two customers have
+  a row with the same id. Else put the customer into the row id (`getRowId`), or make an adapter for each.
+- **A new `adapter` without a new `gridKey`**, or `api.setAdapter`, asks the same question of the two adapters. When both have a
+  `sourceId` and they differ, nothing goes over, as above; but here a save that waits for another one, or for its check, is not
+  sent any more. When one of them has none, the grid takes the rows for the same ones, as after a new token for the same data:
+  what was not saved is listed, and a save that is answered then marks its row until it has been read again. So for other data give
+  each adapter a `sourceId`, or change the `gridKey` too. The same holds with a [channel](#the-channel) of your own.
 
 ## Start and end
 
@@ -202,7 +235,8 @@ A save is never cancelled by scrolling, sorting, unmounting or `api.destroy()`. 
 | A live patch changes the cell                                               | Keeps your text and says so.                                 | See above.                                                                                 |
 | A live patch locks the row                                                  | Becomes a draft: "This item can no longer be edited".        | Stays.                                                                                     |
 | A live patch deletes the row                                                | Becomes a draft: "This item was removed".                    | Stays; it shows on the cell if the row comes back.                                         |
-| Another `adapter`, `gridKey` or grid                                        | Kept in the list, never sent.                                | Kept in the list. A save on its way still reports its answer; one that waited is not sent. |
+| Another `adapter`, or another grid on the same data                         | Kept in the list, never sent.                                | Kept in the list. A save on its way still reports its answer; one that waited is not sent. |
+| Another grid on [other data](#before-you-change-to-other-data)              | Gone; ask the user before.                                   | Gone. A request on its way, and one that waits for it, still goes to the server.           |
 | The grid goes: unmount, a hidden `<Activity>`                               | A draft, as long as `useCellEditing` is mounted.             | The request goes on, and the next grid is told of its answer.                              |
 
 What is not saved and cannot be seen on its cell is listed in the corner of the grid, with a button to
@@ -327,7 +361,7 @@ const session = useCellEditing<Payment>({ api, channel, onCellEdit });
 ```
 
 This is the way for a grid of `createGrid`, and for an app that has its `api` before its editing. Another `api` makes a
-new session there, and nothing goes along from the last one.
+new session there, and nothing goes along from the last one. That one keeps the options that it had last for what it still sends.
 
 An editing package of your own can be the option `editing` as well. `@bmesh/react` knows it by its shape only
 (`GridEditing`): `connectGrid(adapter, make)` makes the grid with `make`, over an adapter that it may wrap, and

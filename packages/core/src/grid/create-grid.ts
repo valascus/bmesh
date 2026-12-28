@@ -652,7 +652,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       viewport.toTop();
       haltActivity();
       diagnostics.bumpEpoch();
-      diagnostics.noteAdapterSwap(); // emits the "adapter-swapped" lifecycle event
+      diagnostics.noteAdapterSwap(undefined, adapter.sourceId, next.sourceId); // emits the "adapter-swapped" lifecycle event
       adapter = next;
       capabilities = next.capabilities;
       fetch.swapAdapter(capabilities);

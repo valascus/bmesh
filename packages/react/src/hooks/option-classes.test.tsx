@@ -17,6 +17,7 @@ import {
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cellCopy } from "../interactions/cell-copy";
+import type { GridEditing } from "../types/grid-editing";
 import { makeCountingAdapter, settleReal, testGetRowId, type TestRow } from "./test-adapters";
 import { useGridApi, type UseGridApiOptions } from "./use-grid-api";
 
@@ -29,6 +30,10 @@ type Once<K extends keyof Options> = () => readonly [Options[K], Options[K]];
 type Classes = { [K in keyof Required<Options>]: "key" | "follows" | Once<K> };
 
 const scheduler = createRequestScheduler({ maxConcurrent: 2 });
+const editing = (): GridEditing<TestRow> => ({
+  connectGrid: (adapter, make) => make(adapter),
+  bindGrid: () => () => undefined,
+});
 
 const CLASSES: Classes = {
   gridKey: "key",
@@ -81,10 +86,7 @@ const CLASSES: Classes = {
   viewState: () => [undefined, viewState()],
   live: () => [undefined, deferredLive()],
   totals: () => [undefined, totals()],
-  editing: () => [
-    undefined,
-    { connectGrid: (adapter, make) => make(adapter), bindGrid: () => () => undefined },
-  ],
+  editing: () => [undefined, editing()],
 };
 
 const onceNames = (Object.keys(CLASSES) as (keyof Options)[]).filter(
@@ -131,8 +133,7 @@ describe("a change of an option that is read once", () => {
     const all = (): Partial<Options> =>
       Object.fromEntries(
         onceNames
-          // These are told apart by identity: a scheduler and an edit session have a state, and `getRowId`
-          // is a function.
+          // These are told apart by identity: a scheduler and an editing have a state, `getRowId` is a function.
           .filter((name) => !["requestScheduler", "editing", "getRowId"].includes(name))
           .map((name) => [name, (CLASSES[name] as Once<typeof name>)()[1]]),
       );

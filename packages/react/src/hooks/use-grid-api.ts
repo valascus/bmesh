@@ -27,9 +27,9 @@ import {
  *
  * - **Lifecycle key**: `gridKey`. The only option whose change destroys and recreates the grid.
  * - **Read once per `gridKey`**: `initialState`, the construction scalars (`rowHeight`,
- *   `detailRows`, `prefetchRows`, ...), the parts that a grid is made with (`selection`,
- *   `childRows`, ...) and `editing`. A later change is ignored with a dev warning. A new option gets
- *   its class in `option-classes.test.tsx`.
+ *   `detailRows`, `prefetchRows`, ...) and the parts that a grid is made with (`selection`,
+ *   `childRows`, `editing`, ...). A later change is ignored with a dev warning. A new option gets its class in
+ *   `option-classes.test.tsx`.
  * - **Latest-ref**: `columns` (applied in place through `setColumnOverlays`; identity never
  *   rebuilds or fetches; with a new `adapter` in the same render they are one step) and `getRowId`
  *   (a changed function after start is ignored with a dev warning).
@@ -270,10 +270,10 @@ const readOnceValues = <TRow>(options: UseGridApiOptions<TRow>): ReadonlyMap<str
     ["initialState", stableKey(options.initialState)],
     // By content: an inline `viewState({ initial })` is new on each render.
     ["viewState", viewStateKey(options)],
+    ["editing", options.editing],
     // Of these two, what can change later is left out: the mode, and what is summed.
     ["live", structuralKey(options.live && { ...options.live, mode: undefined })],
     ["totals", !!options.totals],
-    ["editing", options.editing],
     ...READ_ONCE_BY_CONTENT.map((name) => [name, structuralKey(options[name])] as const),
     ...READ_ONCE_OPTIONS.map((name) => [name, readOnceKey(options[name])] as const),
   ]);

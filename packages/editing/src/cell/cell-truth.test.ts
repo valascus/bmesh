@@ -583,7 +583,7 @@ describe("an async check", () => {
     verdicts[0]!();
     await h.settle();
     expect(h.saves).toHaveLength(0);
-    expect(h.session.getEditing()).toEqual([]);
+    expect(h.session.getEditing()).toMatchObject([{ phase: "draft" }]);
     expect(h.session.getView().hidden).toMatchObject([{ text: "first", phase: "draft" }]);
   });
 
