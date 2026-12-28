@@ -56,37 +56,50 @@ That has:
 - one confirm dialog for every action with `requiresConfirm`, from a row button, the menu or the bulk bar;
 - the announcement of a bulk action that was done.
 
-The chips, the bulk bar and the banner take no room while they have nothing to show. A control that the adapter
-cannot honour is not offered. Every word comes from the [messages](../i18n/).
+A control that the adapter cannot honour is not offered. Every word comes from the [messages](../i18n/).
 
 `rowActions` are those of the actions column when you leave them out, so you write them once. Give them for
 a menu that offers something else. Where a row has no action to show, the browser shows its own menu.
 
+Before an action of a row runs, the row is read again: one that has left, or whose action is not visible or is
+disabled by now, does not run, and the grid gives the warning `action-confirm-dismissed`. An action that asks or
+runs does not start again on that row. When `api` becomes another grid, an open menu and an open dialog close,
+and the answer is no.
+
+## The line of a selection
+
+The bulk bar and the banner share one line above the grid. It keeps its height while it is empty, so a tick
+moves no row under the pointer. A grid has that line when it has `bulkActions` or the checkbox column; without
+both it shows neither bar nor banner (`bulkActions={[]}` asks for them). Filter chips are above it and take no
+room while there is none. The variable `--bmesh-selection-room` (default `2.5rem`) sets the height.
+
 ## Props
 
-`DataGrid` takes `api`, `rowActions`, `bulkActions` and every other prop of `<BMesh api>`, such as `footer`,
-`overlay`, `renderEmpty` or `renderDetail`.
+`DataGrid` takes `api`, `rowActions`, `bulkActions`, `requestConfirm` and every other prop of `<BMesh api>`,
+such as `footer`, `overlay`, `renderEmpty` or `renderDetail`, but for `renderColumnHeaderControls` and
+`renderColumnFilterControl`: here they are `headerMenu` and `filterPopover`.
 
 ## Parts
 
 Each part is there when you leave its prop out. `false` takes it away: it is not mounted and listens to
-nothing. An element or a render function takes its place.
+nothing. A function draws another in its place; one that needs nothing of its context ignores it.
 
-| Prop              | The function gets                                          |
-| ----------------- | ---------------------------------------------------------- |
-| `toolbar`         | `GridToolbarContext`, and draws the content of the toolbar |
-| `headerMenu`      | `ColumnHeaderSlotContext`, once for each column header     |
-| `filterPopover`   | `ColumnFilterSlotContext`, once for each filterable column |
-| `selectAllBanner` | `SelectionBannerContext`                                   |
-| `contextMenu`     | `BMeshContextMenuProps`, while a menu is open              |
-| `confirmDialog`   | `ConfirmDialogState`                                       |
-| `liveRegion`      | the latest message, for a live region of your own          |
+| Prop              | In the place of                        | The function gets                  |
+| ----------------- | -------------------------------------- | ---------------------------------- |
+| `toolbar`         | the chips and the bulk bar             | `GridToolbarContext`               |
+| `headerMenu`      | the menu button of each column header  | `ColumnHeaderSlotContext`          |
+| `filterPopover`   | the filter button and popover          | `ColumnFilterSlotContext`          |
+| `selectAllBanner` | the banner                             | `SelectionBannerContext`           |
+| `contextMenu`     | the menu of a row                      | `BMeshContextMenuProps`, when open |
+| `confirmDialog`   | the confirm dialog                     | `ConfirmDialogState`               |
+| `liveRegion`      | the announcement of a done bulk action | the latest message                 |
 
 The type of a part is `DataGridPart`, and that of the props `DataGridProps`.
 
-- An element in the place of `toolbar`, `selectAllBanner` or `contextMenu` does its own wiring, for example with
-  `useSelectionBanner(api)` or `useContextMenuState(api)`. An element toolbar also runs its own bulk actions.
-- The parts stay exported. A `toolbar` function that adds a button of its own keeps the chips and the bar:
+- `toolbar={false}` takes the chips and the bulk bar away; the banner stays.
+- A `confirmDialog` function shows `state.pending` and calls `state.resolve`, or the action never runs.
+- The parts stay exported. A `toolbar` function that adds a button of its own keeps the chips and the bar. Its
+  bar is its own, so it keeps its room with `bmesh-selection-room`:
 
 ```tsx
 import { BMeshBulkToolbar, BMeshExportMenu, DataGrid, DefaultFilterChipBar } from "@bmesh/base-ui";
@@ -99,9 +112,12 @@ const Items = () => (
       <>
         <DefaultFilterChipBar context={context} />
         <BMeshExportMenu api={context.api} fileName="items" />
-        <BMeshBulkToolbar context={context} />
+        <div className="bmesh-selection-room">
+          <BMeshBulkToolbar context={context} />
+        </div>
       </>
     )}
+    selectAllBanner={false}
   />
 );
 ```
@@ -134,3 +150,7 @@ so.
 For another layout, wire the parts yourself: see [Actions and context menu](../actions-context-menu/) and
 [Composition parts](../composition/). `useContextMenuState(api, { offers })` is how `DataGrid` leaves the menu
 of the browser where there is nothing to offer (`ContextMenuStateOptions`).
+
+The parts alone take no room until they have something to show, so the first tick moves the rows. To keep
+their place, put the bar and the banner into one element with the class `bmesh-selection-room` above the grid,
+the bar first; `@bmesh/react/styles.css` gives it one height.

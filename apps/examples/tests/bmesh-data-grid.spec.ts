@@ -28,13 +28,17 @@ const answer = (page: Page, yes: boolean) =>
     .click();
 const tick = (page: Page, rowId: string) => cell(page, rowId, "bmesh:selection").click();
 
-/** The focus guards of Base UI and its popups outside of the landmarks are its own: the same everywhere. */
+/** Excepted: the focus guards of Base UI, and `region` for its menus, which stand outside of the landmarks. */
 const expectNoViolations = async (page: Page) => {
-  const { violations } = await new AxeBuilder({ page })
-    .exclude("[data-base-ui-focus-guard]")
-    .disableRules("region")
-    .analyze();
-  expect(exemptBodyScroller(violations)).toEqual([]);
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  const isExcepted = (id: string, html: string): boolean =>
+    id === "region"
+      ? html.includes('role="menu"')
+      : id === "aria-hidden-focus" && html.includes("data-base-ui-focus-guard");
+  const left = exemptBodyScroller(violations).flatMap(({ id, nodes }) =>
+    nodes.filter(({ html }) => !isExcepted(id, html)).map(({ html }) => [id, html]),
+  );
+  expect(left).toEqual([]);
 };
 
 test("asks before a row button action: no runs nothing, yes runs it", async ({ page }) => {
@@ -197,14 +201,24 @@ test("works right to left", async ({ page }) => {
   await page.keyboard.press("Escape");
   await tick(page, "0");
   await page.getByRole("button", { name: "Archive" }).click();
+  const box = (await dialog(page).boundingBox())!;
+  const { width } = page.viewportSize()!;
+  expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThan(2);
   await answer(page, true);
   await expect.poll(() => ran).toEqual(["Archiving 1 rows"]);
 });
 
-test("has no axe violations as it loads, and the empty chrome takes no room", async ({ page }) => {
-  // Nothing filtered and nothing selected: the grid starts at the top of its box.
+test("has no axe violations as it loads; a filter chip and the first tick find their room", async ({
+  page,
+}) => {
+  const top = async () => (await page.locator("[data-bmesh-root]").boundingBox())!.y;
   const frame = (await page.locator(".examples-grid-frame").boundingBox())!;
-  const grid = (await page.locator("[data-bmesh-root]").boundingBox())!;
-  expect(grid.y - frame.y).toBe(0);
+  // Nothing filtered and nothing selected: only the line of the selection is above the grid.
+  const room = (await page.locator(".bmesh-selection-room").boundingBox())!;
+  expect((await top()) - frame.y).toBe(room.height);
   await expectNoViolations(page);
+  await tick(page, "0");
+  await expect(page.locator(".bmesh-select-all-banner")).toBeVisible();
+  await expect(page.locator(".bmesh-bulk-toolbar")).toBeVisible();
+  expect((await top()) - frame.y).toBe(room.height);
 });

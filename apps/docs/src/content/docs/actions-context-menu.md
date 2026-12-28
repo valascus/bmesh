@@ -87,6 +87,11 @@ const Items = () => {
   and to `BMeshToolbar` for the bulk actions: **without it the action does not run**, and the console names the
   missing prop. `useConfirmDialogState(api)` gives the request, and drops it with the warning
   `action-confirm-dismissed` when its row is removed meanwhile, or when nothing is selected any more.
+- **The row of the act.** `BMeshContextMenu`, the buttons of the grid and `ActionsCell` read the row again
+  before a row action runs, after the answer of a dialog too. One that has left, or whose action is not visible
+  or is disabled by now, does not run: the warning `action-confirm-dismissed` has the reason `target-removed` or
+  `not-allowed`, and a row locked by `unlessRowLocked` shows why. An act on a row that asks or runs does not
+  start again from another button or menu. `runRowActionWithConfirm` does this when you give it the `api`.
 - **Context menu.** A right-click, the ContextMenu key and Shift+F10 emit `cellContextMenu`, `rowContextMenu`,
   `groupContextMenu` or `headerContextMenu` of `api.events`, with the place (`anchor`). `useContextMenuState`
   keeps the one that is open. A listener of your own sets `event.preventDefault = true` to keep the menu of the
@@ -128,7 +133,7 @@ const columns: ReactColumnOverlay<Row>[] = [
 ```
 
 For a button or menu that looks like nothing of the above, `createActionRunner({ api, onPendingChange })` runs
-actions as the grid does. `runRowActionWithConfirm` also asks first.
+actions as the grid does. `runRowActionWithConfirm` also asks first, and with `api` reads the row again.
 
 ```ts
 import type { RowAction } from "@bmesh/core";

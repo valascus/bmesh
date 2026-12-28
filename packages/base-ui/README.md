@@ -14,7 +14,7 @@ npm install @bmesh/base-ui @bmesh/react @bmesh/core @base-ui/react react react-d
 
 `<DataGrid>` is `<BMesh api>` with the parts of this package wired together: toolbar with filter chips and bulk
 bar, header menus, filter popovers, select-all banner, context menu, one confirm dialog and the announcements.
-Each part can be `false` or replaced.
+Each part can be `false` or a function of its context that draws another in its place.
 
 ```tsx
 import { DataGrid } from "@bmesh/base-ui";
