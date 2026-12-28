@@ -1,10 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { GridApi } from "@bmesh/core";
 
-type MeasuredRowHeightApi<TRow> = GridApi<TRow> & {
-  setRenderRowHeight?: (rowId: string, height: number) => unknown;
-};
-
 export interface UseMeasuredRowHeightOptions<TRow> {
   api: GridApi<TRow>;
   rowId: string;
@@ -49,11 +45,7 @@ export const useMeasuredRowHeight = <TRow>({
       const clamped = clampHeight(height, minHeight, maxHeight);
       if (lastReported.current === clamped) return;
       lastReported.current = clamped;
-
-      const setRenderRowHeight = (api as MeasuredRowHeightApi<TRow>).setRenderRowHeight;
-      if (typeof setRenderRowHeight === "function") {
-        setRenderRowHeight.call(api, rowId, clamped);
-      }
+      api.setRenderRowHeight(rowId, clamped);
     },
     [api, maxHeight, minHeight, rowId],
   );
