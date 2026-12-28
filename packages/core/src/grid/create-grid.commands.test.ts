@@ -664,7 +664,7 @@ describe("createGrid state mutators", () => {
     grid.destroy();
   });
 
-  it("clears measured detail heights when the view query changes", async () => {
+  it("keeps measured detail heights when the view query changes: nobody measures a row again that stays drawn", async () => {
     const scheduler = createManualScheduler();
     const grid = createGrid({
       adapter: makeAdapter(),
@@ -688,7 +688,7 @@ describe("createGrid state mutators", () => {
     await drain(scheduler);
 
     expect(grid.getState().expandedDetail).toEqual(["0"]);
-    expect(grid.getSnapshot().renderRowMetrics?.heights.slice(0, 2)).toEqual([32, 96]);
+    expect(grid.getSnapshot().renderRowMetrics?.heights.slice(0, 2)).toEqual([32, 140]);
     grid.destroy();
   });
 

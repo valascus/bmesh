@@ -334,8 +334,8 @@ it("T-VZ-12 a jump up in a grouped list goes where it says, also when rows chang
   expect(scrollTop).toBe(60 * HEIGHT);
 });
 
-// Older than the rule of the flat list, and open: section 5.5 of the plan.
-it.fails("(W07) of T-VZ-12, second review: the first row on screen goes to the top of its group: the view does not follow it", async () => {
+// More of a grouped list: T-VZ-18 in `grouped-anchor.test.ts`.
+it("(W07) of T-VZ-12, second review: the first row on screen goes to the top of its group: the view does not follow it", async () => {
   const { h, land, memory, rows } = await mountGroup();
   h.grid.setViewport({ scrollTop: 60 * HEIGHT });
   await land();

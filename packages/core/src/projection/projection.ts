@@ -31,6 +31,7 @@ import type {
 } from "../grid/internal/seams";
 import type { ChildRows } from "../rows/child-rows-model";
 import { refuses } from "../grid/internal/missing-option";
+import { goneElsewhere } from "./gone-elsewhere";
 import type { RangeRow } from "../selection/range-corners";
 import {
   computeRenderRowMetrics,
@@ -59,7 +60,9 @@ export interface ProjectionDeps<TRow> {
     groupedTotal(): number | undefined;
     matches(): { readonly count: number | undefined };
   };
-  readonly groups: GroupedRows<TRow>;
+  readonly groups: GroupedRows<TRow> & {
+    readonly api: Pick<InternalGridApi<TRow>, "_parentGroupId">;
+  };
   readonly children?: ChildRows<TRow> | undefined;
   /** Measured render-row heights (the viewport controller's `HeightModel`). */
   readonly heights: {
@@ -170,8 +173,11 @@ export const reuseProjection = <TRow>(
     ...next,
     rows: snap.rows,
     rowIdByIndex: snap.rowIdByIndex,
-    ...(snap.renderRowMetrics?.totalHeight === next.renderRowMetrics?.totalHeight &&
-      snap.renderRowMetrics && { renderRowMetrics: snap.renderRowMetrics }),
+    // Each height: one row can grow by what another one lost.
+    ...(snap.renderRowMetrics &&
+      sameItems(snap.renderRowMetrics.heights, next.renderRowMetrics?.heights ?? []) && {
+        renderRowMetrics: snap.renderRowMetrics,
+      }),
   };
   return SHOWN.every((part) => reused[part] === snap[part]) ? snap : reused;
 };
@@ -642,22 +648,46 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     geometry: (snap) => ({ count: scrollExtent(snap), overrides: heightOverrides() }),
     steadyRow(first, last) {
       if (shownKey !== query.rowKey()) return undefined;
-      const { rowIdByIndex, rowsStartIndex } = deps.store.getSnapshot();
+      const { rowIdByIndex, rowsStartIndex, rows: drawn } = deps.store.getSnapshot();
       const rows = rowIdByIndex
         .map((rowId, i) => [rowId, rowsStartIndex + i] as const)
         .filter(([, old]) => old >= first);
       if (query.isGrouped()) {
+        const nowOf = (rowId: string): number | undefined =>
+          ctx.deferred?.anchors(rowId) === false ? undefined : indexOf(rowId);
         // The first one that is still there. After a scroll upwards the published rows can start below the screen.
-        for (const [rowId, old] of rowsStartIndex > last ? [] : rows) {
-          const index = ctx.deferred?.anchors(rowId) === false ? undefined : indexOf(rowId);
-          if (index !== undefined) return [old, index];
-        }
-        return undefined;
+        let now: number | undefined;
+        const found =
+          rowsStartIndex > last
+            ? undefined
+            : rows.find(([rowId]) => (now = nowOf(rowId)) !== undefined);
+        // A frame without a change ends here.
+        if (!found || now === found[1]) return found && [found[1], found[1]];
+        // Or it went elsewhere by itself: then the first one on screen that did not.
+        const gone = goneElsewhere(
+          drawn,
+          (rowId) =>
+            nowOf(rowId) === undefined
+              ? undefined
+              : (deps.groups.renderRow(rowId) as { readonly posInSet?: number }).posInSet,
+          deps.groups.api._parentGroupId,
+        );
+        const [id, was] =
+          rows.find(
+            ([rowId, old]) =>
+              old <= last &&
+              !gone.has(ownerOf(drawn[old - rowsStartIndex]!)) &&
+              nowOf(rowId) !== undefined,
+          ) ?? found;
+        return [was, nowOf(id)!];
       }
       // A row can go elsewhere by itself. The view follows only a shift that more than half of the rows that were
-      // on screen have, those that are gone counted in. A place that was still to load is no row.
-      const seen = rows.filter(([rowId, old]) => old <= last && shown.has(rowId));
-      const was = seen.map(([rowId]) => shown.get(rowId)!);
+      // on screen have, those that are gone counted in, and those that are drawn and in no loaded block, as a held
+      // row can be. A place that was still to load is no row.
+      const seen = rows.filter(
+        ([, old]) => old <= last && drawn[old - rowsStartIndex]!.kind !== "placeholder",
+      );
+      const was = seen.map(([rowId]): Place => shown.get(rowId) ?? [NaN, NaN, rowId]);
       // Detail and child rows go by their row, also when they were closed.
       const now = placesOf(was.map(([, , own]) => own));
       const shifts = was.map(([, place, own]) => (now.get(own)?.[1] ?? NaN) - place);

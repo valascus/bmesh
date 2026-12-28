@@ -2,7 +2,7 @@ import { Sel } from "../selection/sel";
 import { describe, expect, it } from "vitest";
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import { createGridEventChannels } from "../grid/internal/events";
-import type { BlockCacheView, GroupedRows } from "../grid/internal/seams";
+import type { BlockCacheView } from "../grid/internal/seams";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import {
   computeRenderRowMetrics,
@@ -12,7 +12,7 @@ import {
 } from "../grid/render-row";
 import { createBlockCacheCore } from "../fetch/block-cache";
 import { createVirtualizer } from "../virtualizer/virtualizer";
-import { createProjection } from "./projection";
+import { createProjection, reuseProjection, type ProjectionDeps } from "./projection";
 
 interface Row {
   id: string;
@@ -183,7 +183,7 @@ const makeProjection = (ctx: ReturnType<typeof setup>, snapRef: { current: GridS
       groupedTotal: () => undefined,
       matches: () => ({ count: total }),
     },
-    groups: {} as GroupedRows<Row>,
+    groups: {} as ProjectionDeps<Row>["groups"],
     heights: { heightOf: heightOf(measured), version: () => 0, deleteMeasured: () => {} },
     viewport: {
       withLive: (s) => s,
@@ -276,4 +276,23 @@ describe("createProjection (differential vs the pre-extraction projectVisibleRan
     expect(found).toBe(target);
     expect(projection.renderRow(target)?.rowId).toBe(target);
   });
+});
+
+it("T-VZ-18 a row that got as much higher as another one got lower is no unchanged window", () => {
+  const rows = ["a", "b", "c"].map((rowId) => ({ kind: "data", rowId, row: { id: rowId } }));
+  const snapshot = (heights: readonly number[]) =>
+    ({
+      rows,
+      renderRowMetrics: {
+        heights,
+        offsets: [0, heights[0]!, heights[0]! + heights[1]!],
+        totalHeight: 180,
+      },
+    }) as unknown as Parameters<typeof reuseProjection>[0];
+  const before = snapshot([100, 50, 30]);
+  const after = reuseProjection(before, snapshot([50, 100, 30]));
+  expect(after.renderRowMetrics?.offsets).toEqual([0, 50, 150]);
+  expect(reuseProjection(before, snapshot([100, 50, 30])).renderRowMetrics).toBe(
+    before.renderRowMetrics,
+  );
 });

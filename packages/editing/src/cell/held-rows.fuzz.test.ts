@@ -485,6 +485,9 @@ const FIXED: readonly (readonly [seed: number, kind: string, readsAhead?: false]
   [160_100_337, "polled, pages of one block"],
   // The step of a held row came while pages were read as one: one of them was from before it.
   [120_100_690, "live, new ids"],
+  // A held row was drawn and in no loaded page: it was left out, and three of six rows counted as most of them.
+  [77_300_062, "live, about counted"],
+  [77_300_062, "live, about counted, new ids"],
 ];
 
 describe("T-ED-35 a saved row and the rows around it, against a server of its own", () => {

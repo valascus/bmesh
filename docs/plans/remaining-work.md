@@ -78,16 +78,17 @@ Adapt the number of parts to the computer. Measure sizes with the Bun version th
 
 **Random tests.** Run new seeds for what the landing touches; a seed that fails becomes a fixed test.
 
-| Area                      | Command or variable                                                                                                 |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Fetching and live data    | `SOAK_SEEDS=a-b bunx vitest run packages/core/src/fetch/soak.test.ts packages/core/src/live/in-memory-soak.test.ts` |
-| Totals                    | `TOTALS_FROM`, `TOTALS_SEEDS`                                                                                       |
-| Export                    | `BMESH_EXPORT_SEEDS`                                                                                                |
-| New items                 | `BMESH_DRAFT_FROM`, `BMESH_DRAFT_RUNS`, `BMESH_DRAFT_TRACE=1`                                                       |
-| Rows kept on top          | `BMESH_KEEP_FROM`, `BMESH_KEEP_RUNS`                                                                                |
-| Cell editing              | `BMESH_EDIT_SEED`, `BMESH_EDIT_FROM`, `BMESH_EDIT_RUNS`, `BMESH_EDIT_TRACE=r1.amount`                               |
-| The place of a flat list  | `BMESH_PLACE_SEED`, `BMESH_PLACE_FROM`, `BMESH_PLACE_RUNS`                                                          |
-| Held rows (on its branch) | `BMESH_HELD_FROM`, `BMESH_HELD_RUNS`, `BMESH_HELD_KIND`                                                             |
+| Area                        | Command or variable                                                                                                 |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Fetching and live data      | `SOAK_SEEDS=a-b bunx vitest run packages/core/src/fetch/soak.test.ts packages/core/src/live/in-memory-soak.test.ts` |
+| Totals                      | `TOTALS_FROM`, `TOTALS_SEEDS`                                                                                       |
+| Export                      | `BMESH_EXPORT_SEEDS`                                                                                                |
+| New items                   | `BMESH_DRAFT_FROM`, `BMESH_DRAFT_RUNS`, `BMESH_DRAFT_TRACE=1`                                                       |
+| Rows kept on top            | `BMESH_KEEP_FROM`, `BMESH_KEEP_RUNS`                                                                                |
+| Cell editing                | `BMESH_EDIT_SEED`, `BMESH_EDIT_FROM`, `BMESH_EDIT_RUNS`, `BMESH_EDIT_TRACE=r1.amount`                               |
+| The place of a flat list    | `BMESH_PLACE_SEED`, `BMESH_PLACE_FROM`, `BMESH_PLACE_RUNS`                                                          |
+| The place of a grouped list | `BMESH_GROUP_PLACE_SEED`, `BMESH_GROUP_PLACE_FROM`, `BMESH_GROUP_PLACE_RUNS`                                        |
+| Held rows (on its branch)   | `BMESH_HELD_FROM`, `BMESH_HELD_RUNS`, `BMESH_HELD_KIND`                                                             |
 
 **A test that fails under load** is repeated alone and under load before it is called flaky, and its page state is read: it may be a fault of the grid.
 
@@ -97,16 +98,16 @@ Adapt the number of parts to the computer. Measure sizes with the Bun version th
 
 ### Sizes (gzip unless said otherwise)
 
-| What                                                                       | Limit                                   |
-| -------------------------------------------------------------------------- | --------------------------------------- |
-| Typical grid                                                               | 115,978 B (the owner, 2026-12-28)       |
-| Core only                                                                  | 58,870 B (the owner, 2026-12-28)        |
-| Product page                                                               | 142,679 B (the owner, 2026-12-28)       |
-| Column parts, over the product page                                        | 14,626 B                                |
-| Checkbox column, **minified**                                              | 8,106 B                                 |
-| Search / live updates / totals, **minified** (council of 2026-12-23)       | 9,795 / 19,325 / 11,968 B               |
-| Opt-in parts, **minified**: block export, cell copy, open row, keep on top | 10,753 / 13,074 / 3,889 / 4,033 B       |
-| Editing cells / new items / rows of a form                                 | 28,091 / 18,140 / 16,351 B              |
+| What                                                                       | Limit                             |
+| -------------------------------------------------------------------------- | --------------------------------- |
+| Typical grid                                                               | 115,978 B (the owner, 2026-12-28) |
+| Core only                                                                  | 58,870 B (the owner, 2026-12-28)  |
+| Product page                                                               | 142,679 B (the owner, 2026-12-28) |
+| Column parts, over the product page                                        | 14,626 B                          |
+| Checkbox column, **minified**                                              | 8,106 B                           |
+| Search / live updates / totals, **minified** (council of 2026-12-23)       | 9,795 / 19,325 / 11,968 B         |
+| Opt-in parts, **minified**: block export, cell copy, open row, keep on top | 10,753 / 13,074 / 3,889 / 4,033 B |
+| Editing cells / new items / rows of a form                                 | 28,091 / 18,140 / 16,351 B        |
 
 - **A build fails only when a size is more than 1 KB over its limit** (the owner, 2026-12-24). Up to there it is a warning, and nobody hunts for bytes because of it. Only the two tree-shaking canaries are exact.
 - The room under the first two ceilings is for faults that users can see. No feature gets bytes there.
@@ -249,18 +250,20 @@ The owner wants these fixed before the rest of 5.4 (2026-12-23).
 | Grouped, under a select-all: for one frame (16 ms) a count is said to be exact and is one off, when groups that were asked for before a deletion land right after its patch                                                                                                                                                                                                                                                                                                                                                                                                                           | `SOAK_SEEDS=910081-910081`, `selection/selection.soak.test.ts`                                                      |
 | Child rows and a shared scheduler: one place of the list goes on loading at rest. Not looked into; older than 2026-12-28                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `SOAK_SEEDS=730000030-730000030`, `fetch/soak.test.ts`, "flat offset, child rows, shared scheduler"                 |
 | With `deferredLive()`, groups and cursor pages: one place of the list goes on loading at rest. Not looked into; older than 2026-12-28                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `SOAK_SEEDS=730000120-730000120`, `fetch/soak.test.ts`, "deferred: grouped cursor"                                  |
-| A list with an approximate count, live: after a quick scroll the view follows three of the six rows on screen, and the other three have moved the other way. Nothing is lost and no value is wrong. Older than 2026-12-28                                                                                                                                                                                                                                                                                                                                                                             | `BMESH_HELD_SEED=77300062`, `cell/held-rows.fuzz.test.ts`, "live, about counted", with and without new ids          |
 | With `deferredLive()`: a save is answered while the grid is stopped, and a colleague deletes the row and inserts it again with another value while the next query still loads. The insert waits with that value, so the cell shows the one of the list, which is from before the save, without a mark. No entry of the user is lost. The test ends there, so what the answer of the query brings was not followed. Looked at on 2026-12-28: the doubt ends because what was read is what waits (`isLater` in `rowRead`), and that rule is right whenever the list has the save. Older than 2026-12-28 | `BMESH_EDIT_SEED=88300022`, `cell/cell-session.fuzz.test.ts`, "deferred"                                            |
 
 **Decided and done on 2026-12-24:** a cell range ends when a row that was not picked is between its corners, even a single one, when a corner is in another group, when the corners swapped order, and when a live change or the user's own save moved a corner past a picked row. It stays when values change, when picked rows leave, and when rows above or below it change. The same rule live, deferred and polled (T-EX-30 in `cell-range.test.ts`, ADR-0027). Left: when the page of a corner is out of view during a refresh, the range is judged once that page has been read.
 
 Found on 2026-12-23, also open:
 
-- A grouped list goes by the first row that is still there, so the view follows that row when it goes to another place by itself (W07 in `flat-anchor-review-2.test.ts`, marked as failing). The vote of the flat list does not fit as it is: closing a group takes most rows off the screen, and the places are in the group tree.
+- With more groups than one page holds, a new group above pushes the last group of a page to the next one. Until that page is read, its rows are not in the list, and the view goes by other rows. Nothing is lost.
+- A detail row that an app closes and opens again in one task (`setDetailExpansion([])` and then with its id) has the estimated height, and the next rows cover it: core drops the measured height when a detail closes, and the browser draws nothing in between that would be measured.
 - A composition (IME) in a cell can still break in one rare case: a live change sends its row, while it is out of sight, to the other side of the window, and the user then scrolls there step by step.
 - A plain element that has the focus in a detail row loses Enter, Space, Home and the arrows to the grid. `data-bmesh-interactive` on it avoids that. No test yet.
 
 Found while the docs were written, **fixed** on 2026-12-23, with what two reviews found in the fixes: a bulk action with `requiresConfirm` asks; a `date` column shows text; `useUrlState` says the whole of what it writes, for the page of the grid only; no adapter leaves out a part of a query, and errors, timeouts and timers are told apart and ended; the i18next bridge translates the finance texts and keeps those of the app; the context menu follows `contextMenuSelection`; a state opens its groups together with another grouping.
+
+**Done on 2026-12-28:** a grouped list does not follow a row or a group that goes elsewhere by itself (W07, ADR-0019, T-VZ-18).
 
 The same day: a flat list shifted by one row when a colleague inserted a row above, or moved one in (INV-24). The view follows a shift now that more than half of the rows on screen have (ADR-0019, T-VZ-12, T-VZ-14).
 

@@ -83,7 +83,10 @@ export interface ViewportControllerDeps<TRow> {
 }
 
 export interface ViewportController<TRow> {
-  /** Measured heights; `version()` also bumps on a density change (projection memo key). */
+  /**
+   * Measured heights. They belong to a row and not to a query: a detail that stays drawn after a sort is not measured
+   * once more. One is dropped when its detail closes. `version()` also bumps on a density change (projection memo key).
+   */
   readonly heights: HeightModel<TRow>;
   /** The live base row height (density). */
   rowHeight(): number;
@@ -111,8 +114,6 @@ export interface ViewportController<TRow> {
   /** The fetch plan's visible range: index space below the threshold, virtualizer above it. */
   planRange(viewport: ViewportState, totalRows: number, prefetchRows: number): VisibleRange;
   readonly api: Pick<GridApi<TRow>, ViewportApiKeys>;
-  /** Drops measured heights (reset coordinator). */
-  reset(): void;
   /** Cancels the pending scroll emit (stop / destroy / adapter swap). */
   halt(): void;
   dispose(): void;
@@ -195,7 +196,11 @@ export const createViewportController = <TRow>(
     let anchor: Anchor | undefined;
     let movedTo: number | undefined;
     let { scrollTop } = viewport;
-    if (vCount && count) {
+    const isSet = vCount && count;
+    const wasScaled = v.scaled();
+    /** At the very end, and no row on screen that has to stay: as after a jump to rows that are not loaded. */
+    let isEnd = false;
+    if (isSet) {
       v.setScrollTop(scrollTop);
       // In the scaled domain it can be rebased: the same offset once more would be a jump.
       if (v.scaled()) scrollTop = v.scrollTop();
@@ -206,10 +211,12 @@ export const createViewportController = <TRow>(
       if (scrollTop > 0) {
         // The rows that are whole on screen, else the one that its top edge belongs to.
         let first = v.captureAnchor()!.index;
-        let { firstVisibleIndex, lastVisibleIndex: last } = v.window(0);
+        let { firstVisibleIndex, lastVisibleIndex: last, scrollHeight } = v.window(0);
         if (v.captureAnchor(last)!.delta + v.heightOf(last) > viewport.containerHeight) last -= 1;
         if (first > last) first = last = firstVisibleIndex;
-        const [before = 0, now = count] = deps.projection().steadyRow(first, last) ?? [];
+        const steady = deps.projection().steadyRow(first, last);
+        isEnd = !steady && scrollTop >= scrollHeight - viewport.containerHeight;
+        const [before = 0, now = count] = steady ?? [];
         // It says it in pixels: details and child rows above it count too.
         if (now < count && (overridesChange || now !== before)) {
           anchor = v.captureAnchor(before);
@@ -230,7 +237,9 @@ export const createViewportController = <TRow>(
       vOverrides = overrides;
     }
     if (anchor) v.restoreAnchor(anchor, movedTo ?? anchor.index);
-    else v.setScrollTop(scrollTop);
+    // In the scaled domain another height gives the scroller another offset: the one of before would be a jump.
+    // But the end is the end.
+    else if (!isSet || isEnd || !(wasScaled || v.scaled())) v.setScrollTop(scrollTop);
     const top = v.scrollTop();
     const window = v.window(deps.overscanRows);
     if (
@@ -450,7 +459,6 @@ export const createViewportController = <TRow>(
     frame,
     planRange,
     api,
-    reset: () => heights.clear(),
     halt() {
       pendingScrollEmitCancel = undefined;
     },
