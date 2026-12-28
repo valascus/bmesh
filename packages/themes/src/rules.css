@@ -228,8 +228,7 @@
 /* Their buttons, with the tones and lines of the row actions. The height follows the rows, 24px at least. */
 :where([data-bmesh-theme] :is(.bmesh-bulk-toolbar, .bmesh-filter-chip-bar) button),
 :where([data-bmesh-theme] .bmesh-empty-state > .bmesh-state-action),
-:where([data-bmesh-theme] [data-bmesh-export-menu-trigger]),
-:where([data-bmesh-theme] [data-bmesh-column-filter-trigger]) {
+:where([data-bmesh-theme] [data-bmesh-export-menu-trigger]) {
   box-sizing: border-box;
   min-block-size: max(24px, var(--bmesh-row-height) - 8px);
   padding-block: 0;
@@ -247,8 +246,7 @@
     button:not([class*="bmesh-cell-tone-"])
 ),
 :where([data-bmesh-theme] .bmesh-empty-state > .bmesh-state-action),
-:where([data-bmesh-theme] [data-bmesh-export-menu-trigger]),
-:where([data-bmesh-theme] [data-bmesh-column-filter-trigger]) {
+:where([data-bmesh-theme] [data-bmesh-export-menu-trigger]) {
   background: var(--bmesh-color-surface);
   color: var(--bmesh-color-text);
 }
@@ -287,10 +285,121 @@
   margin-inline-start: 8px;
 }
 
-/* No wider and no higher than the button of the browser: the title of the column needs the room. */
+/* The filter button of a column: a funnel in the place of the word, which stays in the page for a page without a
+   theme. A shape and no image: it takes the colour of the text, and no content security policy stops it. The
+   margins: the header keeps the height that the menu button gives it, and the title gets the gaps. */
 :where([data-bmesh-theme] [data-bmesh-column-filter-trigger]) {
-  min-block-size: 21px;
-  padding-inline: 5px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 24px;
+  block-size: 24px;
+  margin-block: -1px;
+  margin-inline: -2px -4px;
+  padding: 0;
+  background: transparent;
+  color: var(--bmesh-color-muted);
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font-size: 0;
+  cursor: pointer;
+}
+
+:where([data-bmesh-theme] [data-bmesh-column-filter-trigger])::before {
+  content: "";
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+  background: currentcolor;
+  clip-path: polygon(
+    evenodd,
+    0px 1px,
+    14px 1px,
+    14px 2.6px,
+    8.7px 8.2px,
+    8.7px 13px,
+    5.3px 11.3px,
+    5.3px 8.2px,
+    0px 2.6px,
+    0px 1px,
+    1.9px 2.3px,
+    12.1px 2.3px,
+    7.4px 7.6px,
+    7.4px 10.9px,
+    6.6px 10.5px,
+    6.6px 7.6px,
+    1.9px 2.3px
+  );
+}
+
+/* A filter is on this column: the funnel is full, on a face of its own. */
+:where([data-bmesh-theme] [data-bmesh-column-filter-trigger][data-bmesh-filtered]) {
+  background: color-mix(in srgb, currentcolor 14%, transparent);
+  color: var(--bmesh-color-accent);
+}
+
+:where([data-bmesh-theme] [data-bmesh-column-filter-trigger][data-bmesh-filtered])::before {
+  clip-path: polygon(
+    0px 1px,
+    14px 1px,
+    14px 2.6px,
+    8.7px 8.2px,
+    8.7px 13px,
+    5.3px 11.3px,
+    5.3px 8.2px,
+    0px 2.6px
+  );
+}
+
+:where([data-bmesh-theme] [data-bmesh-column-filter-trigger]:hover),
+:where([data-bmesh-theme] [data-bmesh-column-filter-trigger]:focus-visible),
+:where([data-bmesh-theme] [data-bmesh-column-filter-trigger][data-popup-open]) {
+  background: color-mix(in srgb, currentcolor 14%, transparent);
+}
+
+:where([data-bmesh-theme] [data-bmesh-column-filter-trigger]:not([data-bmesh-filtered]):hover),
+:where(
+  [data-bmesh-theme] [data-bmesh-column-filter-trigger]:not([data-bmesh-filtered]):focus-visible
+),
+:where(
+  [data-bmesh-theme] [data-bmesh-column-filter-trigger]:not([data-bmesh-filtered])[data-popup-open]
+) {
+  color: var(--bmesh-color-text);
+}
+
+/* Inside of the button: a header cell cuts off what stands out. */
+:where([data-bmesh-theme] [data-bmesh-column-filter-trigger]:focus-visible) {
+  outline: 2px solid var(--bmesh-color-text);
+  outline-offset: -2px;
+}
+
+/* Forced colors take the background of everything, and that is what the funnel is painted with. */
+@media (forced-colors: active) {
+  :where([data-bmesh-theme] [data-bmesh-column-filter-trigger])::before {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+}
+
+/* While the menu button is hidden the title has its place, as in a column without a filter button. */
+@media (hover: hover) {
+  :where([data-bmesh-theme] .bmesh-header-cell:not(:hover, :focus-within))
+    > :where(.bmesh-header-cell-controls:has(+ * > [data-bmesh-column-filter-trigger])) {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: calc(
+      var(--bmesh-cell-padding-inline) + var(--bmesh-column-resize-handle-width, 8px) + 20px
+    );
+  }
+}
+
+/* As large as the other buttons of a header under a finger. */
+@media (hover: none) {
+  :where([data-bmesh-theme] [data-bmesh-column-filter-trigger]) {
+    inline-size: 28px;
+    block-size: 28px;
+  }
 }
 
 :where([data-bmesh-theme] .bmesh-filter-chip button) {
@@ -310,9 +419,7 @@
 ),
 :where([data-bmesh-theme] .bmesh-empty-state > .bmesh-state-action:hover),
 :where([data-bmesh-theme] [data-bmesh-export-menu-trigger]:hover),
-:where([data-bmesh-theme] [data-bmesh-export-menu-trigger][data-popup-open]),
-:where([data-bmesh-theme] [data-bmesh-column-filter-trigger]:hover),
-:where([data-bmesh-theme] [data-bmesh-column-filter-trigger][data-popup-open]) {
+:where([data-bmesh-theme] [data-bmesh-export-menu-trigger][data-popup-open]) {
   background-image: linear-gradient(color-mix(in srgb, currentcolor 8%, transparent) 0 0);
 }
 
@@ -322,8 +429,7 @@
     button:focus-visible
 ),
 :where([data-bmesh-theme] .bmesh-empty-state > .bmesh-state-action:focus-visible),
-:where([data-bmesh-theme] [data-bmesh-export-menu-trigger]:focus-visible),
-:where([data-bmesh-theme] [data-bmesh-column-filter-trigger]:focus-visible) {
+:where([data-bmesh-theme] [data-bmesh-export-menu-trigger]:focus-visible) {
   outline: 2px solid var(--bmesh-color-text);
   outline-offset: 1px;
 }

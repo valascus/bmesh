@@ -1,4 +1,5 @@
 /** The looks that the themes give the parts of `@bmesh/base-ui` around the grid. */
+import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
@@ -251,3 +252,126 @@ test("the export menu opens in the direction of its button", async ({ page }) =>
     })
     .toBeLessThan(2);
 });
+
+const funnel = (page: Page, label = "Account") =>
+  page.getByRole("button", { name: `Filter: ${label}`, exact: true });
+const shapeOf = (button: Locator) =>
+  button.evaluate((element) => {
+    const { clipPath, backgroundColor } = getComputedStyle(element, "::before");
+    return { clipPath, backgroundColor };
+  });
+const setAccountFilter = (page: Page) =>
+  page.evaluate(() => {
+    (
+      window as unknown as { gridApi: { setColumnFilter: (id: string, model: object) => void } }
+    ).gridApi.setColumnFilter("account", { op: "contains", value: "Account" });
+  });
+
+for (const [theme, accent] of [
+  ["light", "rgb(15, 111, 127)"],
+  ["dark", "rgb(67, 179, 165)"],
+] as const) {
+  test(`${theme}: the filter button is a funnel, full and in the accent while a filter is on`, async ({
+    page,
+  }) => {
+    await open(page, theme);
+    const button = funnel(page);
+    const box = (await button.boundingBox())!;
+    expect([box.width, box.height]).toEqual([24, 24]);
+    const rest = await shapeOf(button);
+    expect(rest.clipPath).toContain("evenodd");
+    await setAccountFilter(page);
+    // The same name, another shape and another colour.
+    await expect(button).toHaveCSS("color", accent);
+    const active = await shapeOf(button);
+    expect(active.backgroundColor).toBe(accent);
+    expect(active.clipPath).toMatch(/^polygon/);
+    expect(active.clipPath).not.toContain("evenodd");
+    expect((await shapeOf(funnel(page, "Amount"))).clipPath).toBe(rest.clipPath);
+    await expectNoViolations(page, ".bmesh-header");
+  });
+}
+
+test("the funnel shows on hover, with the focus and in forced colors", async ({ page }) => {
+  await open(page);
+  const button = funnel(page);
+  await expect(button).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await button.hover();
+  await expect(button).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await button.press("Escape");
+  await button.focus();
+  await expect(button).toHaveCSS("outline", "2px solid rgb(24, 32, 42)");
+  await page.emulateMedia({ forcedColors: "active" });
+  const { backgroundColor } = await shapeOf(button);
+  expect(backgroundColor).not.toBe(
+    await button.evaluate((element) => getComputedStyle(element).backgroundColor),
+  );
+});
+
+test("without the attribute of a theme the filter button says the word", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    for (const element of document.querySelectorAll("[data-bmesh-theme]")) {
+      element.removeAttribute("data-bmesh-theme");
+    }
+  });
+  await expect(funnel(page)).toHaveText("Filter");
+  await expect(funnel(page)).not.toHaveCSS("font-size", "0px");
+  expect(
+    await funnel(page).evaluate((element) => getComputedStyle(element, "::before").content),
+  ).toBe("none");
+});
+
+test("the CSS of the theming page brings the word back", async ({ page }) => {
+  await open(page);
+  const docs = readFileSync(
+    new URL("../../docs/src/content/docs/theming.md", import.meta.url),
+    "utf8",
+  );
+  const [content] = /\[data-bmesh-column-filter-trigger\] \{[^`]*/.exec(docs)!;
+  await page.addStyleTag({ content });
+  await expect(funnel(page)).toHaveCSS("font-size", "13px");
+  expect((await funnel(page).boundingBox())!.width).toBeGreaterThan(40);
+  expect(
+    await funnel(page).evaluate((element) => getComputedStyle(element, "::before").display),
+  ).toBe("none");
+});
+
+for (const density of ["normal", "compact", "comfortable"]) {
+  for (const direction of ["ltr", "rtl"]) {
+    test(`no title is cut beside the funnel: ${density}, ${direction}, also with a place among the sorts`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1600, height: 640 });
+      await open(page);
+      await page.getByLabel("Density").selectOption(density);
+      await page.getByLabel("Direction").selectOption(direction);
+      const cut = () =>
+        page
+          .locator(".bmesh-header-cell-label")
+          .evaluateAll((labels) =>
+            labels
+              .filter((label) => label.scrollWidth > label.clientWidth)
+              .map((label) => label.textContent),
+          );
+      expect(await cut()).toEqual([]);
+      await page.evaluate(() => {
+        (
+          window as unknown as { gridApi: { setSort: (sort: readonly object[]) => void } }
+        ).gridApi.setSort([
+          { field: "amount", direction: "asc" },
+          { field: "status", direction: "desc" },
+        ]);
+      });
+      await expect(page.locator(".bmesh-header-sort-index")).toHaveCount(2);
+      expect(await cut()).toEqual([]);
+      // The menu button of the column under the pointer has its place, and none is on another.
+      const header = page.locator('[role="columnheader"][data-bmesh-column-id="amount"]');
+      await header.hover({ position: { x: 12, y: 8 } });
+      const menu = (await header.locator("[data-bmesh-column-menu-trigger]").boundingBox())!;
+      const filter = (await funnel(page, "Amount").boundingBox())!;
+      const [first, second] = menu.x < filter.x ? [menu, filter] : [filter, menu];
+      expect(first.x + first.width).toBeLessThanOrEqual(second.x);
+    });
+  }
+}
