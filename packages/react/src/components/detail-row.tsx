@@ -56,7 +56,17 @@ export const DetailRow = <TRow,>({
   };
 
   return (
-    <div className="bmesh-row-positioner" style={{ height, transform: `translateY(${offset}px)` }}>
+    <div
+      className="bmesh-row-positioner"
+      style={{
+        position: "absolute",
+        insetInlineStart: 0,
+        insetBlockStart: 0,
+        height,
+        width: "100%",
+        transform: `translateY(${offset}px)`,
+      }}
+    >
       <div
         ref={rowRef}
         role="row"
