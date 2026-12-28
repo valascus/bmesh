@@ -308,7 +308,8 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
     const cell = editor && cellOf(editor);
     const area = (grid.querySelector(".bmesh-viewport") ?? grid).getBoundingClientRect();
     if (cell === undefined || area.height === 0) return cell !== undefined; // a page without a layout
-    const head = grid.querySelector('[role="columnheader"]')?.getBoundingClientRect();
+    // All of its rows, and not that of a grid inside of a row: this one may have no header.
+    const head = grid.querySelector(":scope > .bmesh-header")?.getBoundingClientRect();
     const box = cell.getBoundingClientRect();
     return (
       box.bottom > Math.max(area.top, head?.bottom ?? 0) &&
