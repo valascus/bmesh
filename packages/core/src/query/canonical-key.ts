@@ -4,16 +4,12 @@ import type {
   ComputedColumnRequest,
   FilterExpr,
   GroupClause,
+  Predicate,
   Query,
   SearchSpec,
   SortClause,
 } from "../adapter/query";
-import {
-  canonicalRepr,
-  type NormalizedFilter,
-  normalizeFilter,
-  validateSerializableValue,
-} from "../grid/query-key";
+import { canonicalRepr, unserializable } from "../grid/query-key";
 
 /** Which request a canonical key identifies (master plan §2 "Canonical Query Key"). */
 export type CanonicalKeyScope = "rows" | "groups" | "totals";
@@ -37,27 +33,6 @@ const encodeFields = (fields: readonly string[]): string =>
     .join(",");
 
 /**
- * Encodes a normalised filter with order-free `and` / `or` children: each child is encoded, then
- * the encodings are sorted and de-duplicated.
- */
-const encodeFilter = <TRow>(filter: NormalizedFilter<TRow>): string => {
-  if (filter.kind === "not") {
-    return `not(${encodeFilter(filter.child)})`;
-  }
-  if (filter.kind === "and" || filter.kind === "or") {
-    const children = sortedUnique(filter.children.map((child) => encodeFilter(child)));
-    // The same filter twice is that filter once.
-    return children.length === 1 ? children[0]! : `${filter.kind}(${children.join(",")})`;
-  }
-  if (filter.kind === "false") return "false";
-  if (filter.kind === "id-in") return `id-in(${canonicalRepr(filter.ids)})`;
-  const { field, op, value } = filter.predicate;
-  const base = `p:${String(field)}:${op}`;
-  // Only `is-null` and `is-not-null` have no value (`normalizeFilter`).
-  return value === undefined ? base : `${base}:${canonicalRepr(value)}`;
-};
-
-/**
  * The canonical key of one filter: the `f=` segment of {@link canonicalQueryKey}, so "same
  * filter" means the same thing for the query, the selection scope and the export scope checks.
  * `undefined` encodes as `""`. Returns a `"validation"` error for an invalid filter.
@@ -65,19 +40,72 @@ const encodeFilter = <TRow>(filter: NormalizedFilter<TRow>): string => {
 export const canonicalFilterKey = <TRow>(
   filter: FilterExpr<TRow> | undefined,
 ): AdapterResult<string> => {
-  if (filter === undefined) return ok("");
-  const normalized = normalizeFilter(filter);
-  if (!normalized.ok) return normalized;
-  return ok(encodeFilter(normalized.value));
+  /** The first thing that is wrong. Nothing after it is looked at. */
+  let problem: string | undefined;
+  const refuse = (message: string): string => {
+    problem ??= message;
+    return "";
+  };
+
+  /** The parts of an `and` or `or`; one in another of the same kind is a part of that. */
+  const partsOf = (of: FilterExpr<TRow> & { kind: "and" | "or" }): string[] =>
+    of.children.length === 0
+      ? [refuse("and/or must have children")]
+      : of.children.flatMap((child) =>
+          child.kind === of.kind && !problem ? partsOf(child as typeof of) : [encode(child)],
+        );
+
+  const encodePredicate = ({ field, op, value }: Predicate<TRow>): string => {
+    const base = `p:${String(field)}:${op}`;
+    if (op === "isNull" || op === "isNotNull") return base;
+    const isSet = op === "in" || op === "notIn";
+    if ((isSet || op === "between") && !Array.isArray(value)) {
+      return refuse(`${op} predicate requires an array value`);
+    }
+    if (value === undefined) return refuse(`${op} predicate requires a value`);
+    const why = unserializable(value);
+    if (why) return refuse(why);
+    // A set has each value once, in one order.
+    return `${base}:${isSet ? `[${sortedUnique((value as unknown[]).map(canonicalRepr)).join(",")}]` : canonicalRepr(value)}`;
+  };
+
+  const encode = (of: FilterExpr<TRow>): string => {
+    if (problem) return "";
+    switch (of.kind) {
+      case "predicate":
+        return encodePredicate(of.predicate);
+      case "false":
+        return "false";
+      case "id-in":
+        for (const id of of.ids) {
+          if (typeof id !== "string") return refuse("id-in ids must be strings");
+        }
+        return `id-in(${canonicalRepr(sortedUnique(of.ids))})`;
+      case "not":
+        return `not(${encode(of.child)})`;
+      case "and":
+      case "or": {
+        const parts = sortedUnique(partsOf(of));
+        // The same filter twice is that filter once.
+        return parts.length === 1 ? parts[0]! : `${of.kind}(${parts.join(",")})`;
+      }
+      default:
+        // A kind of a later version is refused: without it the query has other rows.
+        return refuse("Unknown kind of filter.");
+    }
+  };
+
+  const key = filter === undefined ? "" : encode(filter);
+  return problem === undefined ? ok(key) : invalid(problem);
 };
 
 // Sort order is semantic (first clause wins), so clauses keep their order. D-23: a missing `nulls`
 // is "last", so `{ nulls: "last" }` and absent produce the same segment.
-export const encodeSort = <TRow>(clauses: readonly SortClause<TRow>[]): string =>
+export const encodeSort = <TRow>(clauses: readonly SortClause<TRow>[] = []): string =>
   clauses.map((c) => `${JSON.stringify(c.field)}:${c.direction}:${c.nulls ?? "last"}`).join(",");
 
 // Group levels are ordered; a missing `direction` is "asc".
-export const encodeGroupBy = <TRow>(clauses: readonly GroupClause<TRow>[]): string =>
+export const encodeGroupBy = <TRow>(clauses: readonly GroupClause<TRow>[] = []): string =>
   clauses.map((c) => `${JSON.stringify(c.field)}:${c.direction ?? "asc"}`).join(",");
 
 // `by` is a string or a list; both normalise to a bracketed list. The order of dimensions inside
@@ -87,18 +115,17 @@ const encodeAggregation = <TRow>(c: AggregationClause<TRow>): string => {
   return `${c.function}:${JSON.stringify(c.field ?? "")}:${JSON.stringify(c.as)}:[${by.map((d) => JSON.stringify(d)).join(",")}]`;
 };
 
-export const encodeAggregations = <TRow>(clauses: readonly AggregationClause<TRow>[]): string =>
-  clauses.map(encodeAggregation).sort(compare).join(",");
+export const encodeAggregations = <TRow>(
+  clauses: readonly AggregationClause<TRow>[] = [],
+): string => clauses.map(encodeAggregation).sort(compare).join(",");
 
-const encodeSearch = (search: SearchSpec): string => {
-  const text = search.text.trim();
-  if (text === "") {
-    return "";
-  }
+const encodeSearch = (search: SearchSpec | undefined): string => {
+  const text = search?.text.trim();
+  if (!search || !text) return "";
   return `${search.mode}:${JSON.stringify(text)}:${encodeFields(search.fields)}`;
 };
 
-const encodeComputedColumns = (columns: readonly ComputedColumnRequest[]): string =>
+const encodeComputedColumns = (columns: readonly ComputedColumnRequest[] = []): string =>
   columns
     .map(
       (c) =>
@@ -118,27 +145,23 @@ export const queryKeyOf = <TRow>(
   }
   const filterRepr = filterKey.value;
 
-  let paramsRepr = "";
-  if (q.params !== undefined) {
-    const valid = validateSerializableValue(q.params);
-    if (!valid.ok) {
-      return invalid(`params: ${valid.error.message}`);
-    }
-    paramsRepr = Object.keys(q.params).length === 0 ? "" : canonicalRepr(q.params);
-  }
+  const { params = {} } = q;
+  const why = unserializable(params);
+  if (why) return invalid(`params: ${why}`);
+  const paramsRepr = Object.keys(params).length === 0 ? "" : canonicalRepr(params);
 
   const segments = [
     `v2`,
     scope,
     `f=${filterRepr}`,
-    `q=${q.search === undefined ? "" : encodeSearch(q.search)}`,
-    `s=${q.sort === undefined ? "" : encodeSort(q.sort)}`,
-    `g=${q.groupBy === undefined ? "" : encodeGroupBy(q.groupBy)}`,
+    `q=${encodeSearch(q.search)}`,
+    `s=${encodeSort(q.sort)}`,
+    `g=${encodeGroupBy(q.groupBy)}`,
     `p=${paramsRepr}`,
-    `c=${q.computedColumns === undefined ? "" : encodeComputedColumns(q.computedColumns)}`,
+    `c=${encodeComputedColumns(q.computedColumns)}`,
   ];
   if (scope !== "rows") {
-    segments.push(`a=${q.aggregations === undefined ? "" : encodeAggregations(q.aggregations)}`);
+    segments.push(`a=${encodeAggregations(q.aggregations)}`);
   }
   return ok(segments.join("|"));
 };

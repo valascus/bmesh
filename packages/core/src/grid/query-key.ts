@@ -1,6 +1,4 @@
 import { invalid, ok, type AdapterResult } from "../adapter/errors";
-import type { FalseFilterExpr, FilterExpr, IdInFilterExpr, Predicate } from "../adapter/query";
-import { Operator } from "../filtering/operators";
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   if (typeof value !== "object" || value === null) {
@@ -10,35 +8,29 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   return prototype === Object.prototype || prototype === null;
 };
 
-export const validateSerializableValue = (value: unknown): AdapterResult<void> => {
-  if (value === null) {
-    return ok(undefined);
-  }
-  if (value === undefined) {
-    return invalid("undefined is not serializable");
-  }
+/** Why a value cannot be in a key or in a saved state; `undefined` when it can. */
+export const unserializable = (value: unknown): string | undefined => {
   const kind = typeof value;
-  if (kind === "number" || kind === "string" || kind === "boolean") {
-    return ok(undefined);
-  }
+  if (kind === "undefined") return "undefined is not serializable";
   if (kind === "function" || kind === "symbol" || kind === "bigint") {
-    return invalid(`${kind}s are not serializable`);
+    return `${kind}s are not serializable`;
   }
+  if (kind !== "object" || value === null) return undefined;
   if (value instanceof Date) {
-    return Number.isNaN(value.getTime())
-      ? invalid("an invalid Date is not serializable")
-      : ok(undefined);
+    return Number.isNaN(+value) ? "an invalid Date is not serializable" : undefined;
   }
-  if (Array.isArray(value) || isPlainObject(value)) {
-    for (const item of Array.isArray(value) ? value : Object.values(value)) {
-      const result = validateSerializableValue(item);
-      if (!result.ok) {
-        return result;
-      }
-    }
-    return ok(undefined);
+  const isList = Array.isArray(value);
+  if (!isList && !isPlainObject(value)) return "value is not serializable";
+  for (const item of isList ? value : Object.values(value)) {
+    const problem = unserializable(item);
+    if (problem) return problem;
   }
-  return invalid("value is not serializable");
+  return undefined;
+};
+
+export const validateSerializableValue = (value: unknown): AdapterResult<void> => {
+  const problem = unserializable(value);
+  return problem ? invalid(problem) : ok(undefined);
 };
 
 export const canonicalRepr = (value: unknown): string => {
@@ -66,101 +58,4 @@ export const canonicalRepr = (value: unknown): string => {
   }
   // null, a text or a boolean; `validateSerializableValue` has refused everything else.
   return JSON.stringify(value);
-};
-
-type NormalizedPredicate<TRow> = Predicate<TRow> & { value?: unknown };
-
-export type NormalizedFilter<TRow> =
-  | { kind: "and"; children: readonly NormalizedFilter<TRow>[] }
-  | { kind: "or"; children: readonly NormalizedFilter<TRow>[] }
-  | { kind: "not"; child: NormalizedFilter<TRow> }
-  | { kind: "predicate"; predicate: NormalizedPredicate<TRow> }
-  | FalseFilterExpr
-  | IdInFilterExpr;
-
-const normalizePredicate = <TRow>(
-  predicate: Predicate<TRow>,
-): AdapterResult<NormalizedPredicate<TRow>> => {
-  const { field, op, value } = predicate;
-
-  if (op === Operator.IsNull || op === Operator.IsNotNull) {
-    return ok({ field, op });
-  }
-
-  const isSet = op === Operator.In || op === Operator.NotIn;
-  if ((isSet || op === Operator.Between) && !Array.isArray(value)) {
-    return invalid(`${op} predicate requires an array value`);
-  }
-  if (value === undefined) {
-    return invalid(`${op} predicate requires a value`);
-  }
-  const valid = validateSerializableValue(value);
-  if (!valid.ok) {
-    return valid;
-  }
-  if (isSet) {
-    // Set semantics: the first of equal values, in canonical order.
-    const byRepr = new Map<string, unknown>();
-    for (const item of value as readonly unknown[]) {
-      const repr = canonicalRepr(item);
-      if (!byRepr.has(repr)) byRepr.set(repr, item);
-    }
-    const deduped = [...byRepr.keys()].sort().map((repr) => byRepr.get(repr));
-    return ok({ field, op, value: deduped } as NormalizedPredicate<TRow>);
-  }
-  return ok({ field, op, value });
-};
-
-export const normalizeFilter = <TRow>(
-  filter: FilterExpr<TRow>,
-): AdapterResult<NormalizedFilter<TRow>> => {
-  if (filter.kind === "predicate") {
-    const normalized = normalizePredicate(filter.predicate);
-    if (!normalized.ok) {
-      return normalized;
-    }
-    return ok({ kind: "predicate", predicate: normalized.value });
-  }
-
-  if (filter.kind === "false") {
-    return ok({ kind: "false" });
-  }
-
-  if (filter.kind === "id-in") {
-    for (const id of filter.ids) {
-      if (typeof id !== "string") {
-        return invalid("id-in ids must be strings");
-      }
-    }
-    return ok({ kind: "id-in", ids: [...new Set(filter.ids)].sort() });
-  }
-
-  if (filter.kind === "not") {
-    const child = normalizeFilter(filter.child);
-    if (!child.ok) {
-      return child;
-    }
-    return ok({ kind: "not", child: child.value });
-  }
-
-  // A kind of a later version is refused: without it the query has other rows.
-  if (filter.kind !== "and" && filter.kind !== "or") {
-    return invalid("Unknown kind of filter.");
-  }
-  if (filter.children.length === 0) {
-    return invalid("and/or must have children");
-  }
-  const normalizedChildren: NormalizedFilter<TRow>[] = [];
-  for (const child of filter.children) {
-    const result = normalizeFilter(child);
-    if (!result.ok) {
-      return result;
-    }
-    normalizedChildren.push(result.value);
-  }
-  // Flatten direct same-kind children (one pass after recursion); each of them has children.
-  const flattened = normalizedChildren.flatMap((child) =>
-    child.kind === filter.kind ? child.children : [child],
-  );
-  return ok({ kind: filter.kind, children: flattened });
 };
