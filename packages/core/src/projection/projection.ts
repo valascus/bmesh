@@ -31,6 +31,7 @@ import type {
 } from "../grid/internal/seams";
 import type { ChildRows } from "../rows/child-rows-model";
 import { refuses } from "../grid/internal/missing-option";
+import { goneElsewhere } from "./gone-elsewhere";
 import type { RangeRow } from "../selection/range-corners";
 import {
   computeRenderRowMetrics,
@@ -59,7 +60,9 @@ export interface ProjectionDeps<TRow> {
     groupedTotal(): number | undefined;
     matches(): { readonly count: number | undefined };
   };
-  readonly groups: GroupedRows<TRow>;
+  readonly groups: GroupedRows<TRow> & {
+    readonly api: Pick<InternalGridApi<TRow>, "_parentGroupId">;
+  };
   readonly children?: ChildRows<TRow> | undefined;
   /** Measured render-row heights (the viewport controller's `HeightModel`). */
   readonly heights: {
@@ -647,10 +650,23 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
         .map((rowId, i) => [rowId, rowsStartIndex + i] as const)
         .filter(([, old]) => old >= first);
       if (query.isGrouped()) {
+        const nowOf = (rowId: string): number | undefined =>
+          ctx.deferred?.anchors(rowId) === false ? undefined : indexOf(rowId);
         // The first one that is still there. After a scroll upwards the published rows can start below the screen.
         for (const [rowId, old] of rowsStartIndex > last ? [] : rows) {
-          const index = ctx.deferred?.anchors(rowId) === false ? undefined : indexOf(rowId);
-          if (index !== undefined) return [old, index];
+          const index = nowOf(rowId);
+          if (index === undefined) continue;
+          // A frame without a change ends here.
+          if (index === old) return [old, index];
+          // Or it went elsewhere by itself: then the first one on screen that did not.
+          const { rows: drawn } = deps.store.getSnapshot();
+          const gone = goneElsewhere(drawn, nowOf, deps.groups.api._parentGroupId);
+          for (const [each, was] of rows) {
+            const row = drawn[was - rowsStartIndex]!;
+            const now = was > last || gone.has(ownerOf(row)) ? undefined : nowOf(each);
+            if (now !== undefined) return [was, now];
+          }
+          return [old, index];
         }
         return undefined;
       }

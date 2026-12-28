@@ -2,7 +2,7 @@ import { Sel } from "../selection/sel";
 import { describe, expect, it } from "vitest";
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import { createGridEventChannels } from "../grid/internal/events";
-import type { BlockCacheView, GroupedRows } from "../grid/internal/seams";
+import type { BlockCacheView } from "../grid/internal/seams";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import {
   computeRenderRowMetrics,
@@ -12,7 +12,7 @@ import {
 } from "../grid/render-row";
 import { createBlockCacheCore } from "../fetch/block-cache";
 import { createVirtualizer } from "../virtualizer/virtualizer";
-import { createProjection } from "./projection";
+import { createProjection, type ProjectionDeps } from "./projection";
 
 interface Row {
   id: string;
@@ -183,7 +183,7 @@ const makeProjection = (ctx: ReturnType<typeof setup>, snapRef: { current: GridS
       groupedTotal: () => undefined,
       matches: () => ({ count: total }),
     },
-    groups: {} as GroupedRows<Row>,
+    groups: {} as ProjectionDeps<Row>["groups"],
     heights: { heightOf: heightOf(measured), version: () => 0, deleteMeasured: () => {} },
     viewport: {
       withLive: (s) => s,
