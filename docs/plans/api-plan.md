@@ -228,23 +228,23 @@ stays in 4.
 
 ## 7. State
 
-| Item                                               | State |
-| -------------------------------------------------- | ----- |
-| 1 Acts are safe                                    | open  |
-| 2 Clean out                                        | open  |
-| 3 Values are right                                 | open  |
-| 4 A group means its rows                           | open  |
-| 5 The way in is checked                            | open  |
-| 6 The way back is checked                          | open  |
-| 7 One list of columns, local rows, a partial start | open  |
-| 8 React basics                                     | open  |
-| 9 One rule for a feature that is off               | open  |
-| 10 Editing without the channel                     | open  |
-| 11 `<DataGrid>`                                    | open  |
-| 12 Samples that run                                | open  |
-| 13 The kit covers the contract                     | open  |
-| 14 The surface                                     | open  |
-| 15 Themes: rules once                              | open  |
+| Item                                               | State                                                                                            |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| 1 Acts are safe                                    | open                                                                                             |
+| 2 Clean out                                        | done (2026-12-28); finance's `formatMoney` stays: it writes the currency symbol, core's does not |
+| 3 Values are right                                 | open                                                                                             |
+| 4 A group means its rows                           | open                                                                                             |
+| 5 The way in is checked                            | open                                                                                             |
+| 6 The way back is checked                          | open                                                                                             |
+| 7 One list of columns, local rows, a partial start | open                                                                                             |
+| 8 React basics                                     | open                                                                                             |
+| 9 One rule for a feature that is off               | open                                                                                             |
+| 10 Editing without the channel                     | open                                                                                             |
+| 11 `<DataGrid>`                                    | open                                                                                             |
+| 12 Samples that run                                | open                                                                                             |
+| 13 The kit covers the contract                     | open                                                                                             |
+| 14 The surface                                     | open                                                                                             |
+| 15 Themes: rules once                              | open                                                                                             |
 
 ## 8. Notes of the council for whoever builds it
 
