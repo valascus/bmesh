@@ -127,12 +127,12 @@ need. Use it for rows of your own that have to line up with the columns.
 
 `UseGridApiOptions` sorts every option into one class:
 
-| Class                   | Options                                                                                             | Rule                                                                                            |
-| ----------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Read once per `gridKey` | All that are not below: `initialState`, `getRowId`, `rowHeight`, `childRows`, `requestScheduler`, … | A later change is ignored with a dev warning, `option-ignored:<name>` or `getRowId-changed`.    |
-| Latest-ref              | `columns`, `announcer`, `getTestId`, `portalContainer`, `clock`, function members of `interaction`  | Read at call time.                                                                              |
-| Controlled by value     | `adapter`, `enabled`, `density`, `look`, `selectionPolicy`, scalar members of `interaction`         | Compared each render; a changed value is applied in place, an equal one does nothing.           |
-| Followed                | `locale`, `messages`, `pinnedTop`, `pinnedBottom`, `rowClassName`, `rowClassRules`, `rowStyle`      | As controlled, without a read; the setters stay open and keep their say until the prop changes. |
+| Class                   | Options                                                                                                                       | Rule                                                                                            |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Read once per `gridKey` | All that are not below: `initialState`, `getRowId`, `rowHeight`, `childRows`, `requestScheduler`, [`editing`](../editing/), … | A later change is ignored with a dev warning, `option-ignored:<name>` or `getRowId-changed`.    |
+| Latest-ref              | `columns`, `announcer`, `getTestId`, `portalContainer`, `clock`, function members of `interaction`                            | Read at call time.                                                                              |
+| Controlled by value     | `adapter`, `enabled`, `density`, `look`, `selectionPolicy`, scalar members of `interaction`                                   | Compared each render; a changed value is applied in place, an equal one does nothing.           |
+| Followed                | `locale`, `messages`, `pinnedTop`, `pinnedBottom`, `rowClassName`, `rowClassRules`, `rowStyle`                                | As controlled, without a read; the setters stay open and keep their say until the prop changes. |
 
 The mode of `live` and what `totals` sums follow their prop too. See
 [Options that change later](../lifecycle/#options-that-change-later).

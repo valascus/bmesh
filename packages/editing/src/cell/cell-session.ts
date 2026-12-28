@@ -56,6 +56,8 @@ import { createRowLedger, valuesOf, type Disputed } from "./row-ledger";
 export interface CellCommitRequest<TRow> {
   readonly rowId: string;
   readonly columnId: string;
+  /** The field of the column; undefined for a column without one. */
+  readonly field: Field<TRow> | undefined;
   /** Parsed and exact: a decimal string for money and numbers, `yyyy-mm-dd` for dates, null for empty. */
   readonly value: unknown;
   /** The value the user saw when the editor opened; the server can compare it to find a conflict. */
@@ -374,6 +376,26 @@ export const MAX_TIMEOUT = 2 ** 31 - 1;
 /** The longest pause between two reads of a row that changes all the time. */
 const MAX_PAUSE = 30_000;
 
+/** For all sessions: what one could not save can go to the next one, see `moveEdits`. */
+let lostId = 0;
+
+/** What the session of one grid needs of that of the grid before. */
+interface Insides<TRow> {
+  /** With the signals of the saves on their way: `destroy` aborts them. */
+  take(entries: Iterable<Lost>, signals: Iterable<AbortController>): void;
+  verify(save: Pick<Lost, "rowId" | "columnId" | "label" | "value">): void;
+  orphaned(entry: Lost, error: { readonly reason: unknown } | undefined, isUnsure: boolean): void;
+  moveTo(next: Insides<TRow>): void;
+}
+const insides = /* @__PURE__ */ new WeakMap<object, Insides<never>>();
+
+/**
+ * The grid of `from` is gone, and `to` belongs to the one that came after it. As when the adapter is
+ * replaced: what was not saved is listed there, and the answer of a save on its way counts there.
+ */
+export const moveEdits = <TRow>(from: EditSession<TRow>, to: EditSession<TRow>): void =>
+  insides.get(from)?.moveTo(insides.get(to)!);
+
 /** A cell without an edit. */
 const NOTHING = {
   draft: undefined,
@@ -444,10 +466,11 @@ export const createEditSession = <TRow>(
   let hiddenKeys = "";
   let token = 0;
   let editorId = 0;
-  let lostId = 0;
   /** Raised when the adapter is replaced: what the old one says means nothing for these rows. */
   let generation = 0;
   let detach: (() => void) | undefined;
+  /** The session of the grid that came after this one. */
+  let heir: Insides<TRow> | undefined;
   /** The locale of the texts in `view`. */
   let viewLocale = "";
 
@@ -1016,6 +1039,7 @@ export const createEditSession = <TRow>(
    * and may have read the row before it had this value.
    */
   const verify = (save: Pick<Lost, "rowId" | "columnId" | "label" | "value">): void => {
+    if (heir !== undefined) return heir.verify(save);
     const { rowId, columnId, label, value } = save;
     if (api.status === "destroyed") return;
     const column = columnOf(columnId);
@@ -1027,6 +1051,25 @@ export const createEditSession = <TRow>(
     cell.quietSince = ledger.tick();
     cell.mine = [...cell.mine, { value }];
     doubt(cell, value);
+  };
+
+  /** The answer of a save whose adapter, or whose grid, was replaced meanwhile. */
+  const orphaned: Insides<TRow>["orphaned"] = (entry, error, isUnsure) => {
+    if (heir !== undefined) return heir.orphaned(entry, error, isUnsure);
+    const isRefused = error !== undefined && isRefusal(error.reason);
+    const isListed = lost.has(entry.id);
+    if (error !== undefined && isListed) {
+      entry.phase = "error";
+      entry.canDiscard = true;
+      entry.message = failureText(error.reason);
+      entry.isUnsure = isUnsure || !isRefused;
+      announce(`${entry.label}: ${entry.message}`);
+      notify();
+      return;
+    }
+    lost.delete(entry.id);
+    if (isListed) notify();
+    if (!isRefused) verify(entry); // also when the user dropped it while it was out
   };
 
   /** The echo that was kept for the answer goes to the grid as a change of the server: it can wait. */
@@ -1173,27 +1216,9 @@ export const createEditSession = <TRow>(
       rowChanged();
     };
 
-    /** The adapter was replaced meanwhile. */
-    const orphaned = (entry: Lost, error: { readonly reason: unknown } | undefined): void => {
-      const isRefused = error !== undefined && isRefusal(error.reason);
-      const isListed = lost.has(entry.id);
-      if (error !== undefined && isListed) {
-        entry.phase = "error";
-        entry.canDiscard = true;
-        entry.message = failureText(error.reason);
-        entry.isUnsure = cell.isUnsure || !isRefused;
-        announce(`${entry.label}: ${entry.message}`);
-        notify();
-        return;
-      }
-      lost.delete(entry.id);
-      if (isListed) notify();
-      if (!isRefused) verify(entry); // also when the user dropped it while it was out
-    };
-
     const settle = (error?: { readonly reason: unknown }, answer?: TRow): void => {
       if (controller.signal.aborted) return; // the session was destroyed
-      if (flight.orphan !== undefined) orphaned(flight.orphan, error);
+      if (flight.orphan !== undefined) orphaned(flight.orphan, error, cell.isUnsure);
       if (from !== generation) {
         // Given up before the adapter was replaced, and perhaps stored after all.
         const { label } = cell;
@@ -1222,6 +1247,7 @@ export const createEditSession = <TRow>(
         options.onCellEdit({
           rowId,
           columnId,
+          field: fieldOf(column) as Field<TRow> | undefined,
           value: commit.value,
           previous: commit.previous,
           row: base,
@@ -2041,5 +2067,21 @@ export const createEditSession = <TRow>(
       view = undefined;
     },
   };
+  insides.set(session, {
+    take(entries, signals) {
+      for (const entry of entries) lost.set(entry.id, entry);
+      for (const each of signals) controllers.add(each);
+      notify();
+    },
+    verify,
+    orphaned,
+    moveTo(next) {
+      detach?.();
+      forgetRows();
+      heir = next;
+      next.take(lost.values(), controllers);
+      lost.clear();
+    },
+  });
   return session;
 };

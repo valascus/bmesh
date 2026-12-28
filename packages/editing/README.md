@@ -11,17 +11,18 @@ npm install @bmesh/editing @bmesh/core
 ## Edit a cell
 
 ```tsx
-import { createEditChannel } from "@bmesh/editing";
 import { CellEditing, useCellEditing } from "@bmesh/editing/react";
+import { BMesh, useGridApi } from "@bmesh/react";
 import "@bmesh/editing/styles.css";
 
-const [channel] = useState(() => createEditChannel<Payment>());
-const adapter = useMemo(() => channel.connect(serverAdapter), [channel]);
-const api = useGridApi({ adapter, getRowId });
-const session = useCellEditing({ api, channel, onCellEdit: savePayment });
+const editing = useCellEditing<Payment>({ onCellEdit: savePayment });
+const api = useGridApi({ adapter, getRowId, editing });
 
-<BMesh api={api} aria-label="Payments" overlay={<CellEditing session={session} />} />;
+<BMesh api={api} aria-label="Payments" overlay={<CellEditing session={editing} />} />;
 ```
+
+`onCellEdit` gets the row id, the column, its `field` and the exact value, and returns the row as the server has it. For a
+grid without `useGridApi`, connect the adapter with `createEditChannel` and make the session with `createEditSession`.
 
 ## Create items
 

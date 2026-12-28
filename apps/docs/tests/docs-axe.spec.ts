@@ -7,6 +7,8 @@ const pages = [
   "/bmesh/faq",
   "/bmesh/headless-vs-batteries",
   "/bmesh/editing",
+  "/bmesh/create-items",
+  "/bmesh/form-rows",
 ];
 
 for (const colorScheme of ["light", "dark"] as const) {

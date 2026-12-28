@@ -325,7 +325,7 @@ const Chooser = ({ api }: { api: GridApi<Row> }) => {
   `defaults` (`ColumnDefaults`) on top. A column whose definition says `hidden` needs no mention; one that only
   the initial state hides does.
 - `alwaysShown` is true for a visible column that cannot be hidden: disable its checkbox. With `shownForItems` the
-  reason is that [new items](../editing/#create-items) need it.
+  reason is that [new items](../create-items/) need it.
 - A refusal (`{ ok: false }`) has the words of the grid's messages, and `announcement` says it.
 - `isLinked` marks the columns that a linked table shares.
 - The types are `ColumnChooserModel` and `ColumnChooserOptions`; the props of the default one are

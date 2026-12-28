@@ -177,7 +177,7 @@ for a workbook that you build with ExcelJS.
 With `cellCopy()` Ctrl+C (Cmd+C) copies the cell range, or the focused cell, as tab-separated text: `copyValue`
 of the column, else what an export has. The text has every column of the range as it is on screen: one without
 a value, such as the actions, is an empty cell. Cells with a tab or a line end are quoted, as sheets do it, and
-[`parsePasteGrid`](../editing/) reads the text back unchanged. Groups and details in the range are left out and
+[`parsePasteGrid`](../create-items/#parse-a-paste) reads the text back unchanged. Groups and details in the range are left out and
 counted (`skippedRows`).
 
 Rows of the range that are not loaded are read first. More than `limit` (`CellCopyOptions`, 5,000) rows are

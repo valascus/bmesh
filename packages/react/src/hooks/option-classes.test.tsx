@@ -81,6 +81,10 @@ const CLASSES: Classes = {
   viewState: () => [undefined, viewState()],
   live: () => [undefined, deferredLive()],
   totals: () => [undefined, totals()],
+  editing: () => [
+    undefined,
+    { connectGrid: (adapter, make) => make(adapter), bindGrid: () => () => undefined },
+  ],
 };
 
 const onceNames = (Object.keys(CLASSES) as (keyof Options)[]).filter(
@@ -127,8 +131,9 @@ describe("a change of an option that is read once", () => {
     const all = (): Partial<Options> =>
       Object.fromEntries(
         onceNames
-          // These two are told apart by identity: a scheduler has a state, and `getRowId` is a function.
-          .filter((name) => name !== "requestScheduler" && name !== "getRowId")
+          // These are told apart by identity: a scheduler and an edit session have a state, and `getRowId`
+          // is a function.
+          .filter((name) => !["requestScheduler", "editing", "getRowId"].includes(name))
           .map((name) => [name, (CLASSES[name] as Once<typeof name>)()[1]]),
       );
     expect(await warnings(all(), all)).toEqual([]);
