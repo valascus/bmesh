@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { editSeamsOf } from "../editing/edit-seams";
 import { open, type Item } from "../fetch/soak.harness";
+import { createGrid } from "../grid/create-grid";
 import type { CreateGridOptions, GridApi } from "../grid/grid-api";
 import type { RowRemovedEvent } from "../interaction/track-open-row";
 import { trackOpenRow } from "../interaction/track-open-row";
@@ -651,6 +652,74 @@ describe("a new id, and what is on its way", () => {
       expect(g.grid.isRowSelected(id), how).toBe(false);
       g.grid.destroy();
     }
+  });
+
+  it("`getRowId` throws for a row that is made up: the push goes on, and the tick is gone only when the id reads the field", async () => {
+    // An id in a nested field, and an app that checks it.
+    const getRowId = ({ meta }: Item & { meta: { id: string } }): string => {
+      if (!/^r\d+$/.test(meta.id)) throw new Error(`no id: ${meta.id}`);
+      return meta.id;
+    };
+    const rows = Array.from({ length: 60 }, (_, i) => ({ meta: { id: `r${i}` } }));
+    const g = await open(
+      rows as Partial<Item>[],
+      { maxPage: 10 },
+      { selection: scopedSelection(), getRowId: getRowId as never },
+    );
+    const said: unknown[] = [];
+    g.grid.events.selectionNarrowed.subscribe(({ ids, reason }) => said.push([ids, reason]));
+    g.grid.selectRows(["r50", "r51", "r52"]);
+    await g.clock.run(1_000);
+    const tell = (rowId: string, field: string, value: unknown, previousValue: unknown) =>
+      ({ kind: "cell-update", rowId, field, value, previousValue }) as never;
+    g.server.emit([
+      tell("r50", "v", 9, 0),
+      tell("r50", "meta", null, null), // both throw, and nothing changed
+      tell("r51", "meta", { id: "real" }, null), // both throw
+      tell("r52", "meta", { id: "r99" }, { id: "r52" }),
+      tell("r3", "v", 7, 0),
+    ]);
+    await g.clock.run(1_000);
+    expect([...g.grid.getSelection().include.keys()]).toEqual(["r50"]);
+    expect(said).toEqual([
+      [["r51"], "new-id"],
+      [["r52"], "new-id"],
+    ]);
+    expect(g.grid.getCellValue("r3", "v")).toBe(7);
+    g.grid.destroy();
+  });
+
+  it("before any row is here such a throw says nothing: the first rows tell", async () => {
+    const g = await open(
+      Array.from({ length: 60 }, (_, i) => ({ meta: { id: `r${i}` } }) as Partial<Item>),
+      { maxPage: 10 },
+    );
+    // Two parts: a value of the one alone gives no id.
+    const getRowId = (row: Item): string =>
+      `${row.region.toLowerCase()}/${(row as Item & { meta: { id: string } }).meta.id}`;
+    const grid = createGrid<Item>({
+      adapter: g.connect(g.server),
+      getRowId,
+      scheduler: g.clock,
+      selection: scopedSelection(),
+      initialViewport: { containerHeight: 384, rowHeight: 32 },
+    });
+    const said: unknown[] = [];
+    grid.events.selectionNarrowed.subscribe(({ ids }) => said.push(ids));
+    grid.selectRows(["r0/r50", "r0/r51"]);
+    await g.clock.run(50); // the first page is on its way
+    expect(grid.getLoadedRowIds()).toEqual([]);
+    const cell = { kind: "cell-update", rowId: "r0/r50" } as const;
+    g.server.emit([
+      { ...cell, field: "v", value: 9, previousValue: 0 },
+      { ...cell, field: "meta", value: { id: "a" }, previousValue: { id: "r50" } } as never,
+      { ...cell, rowId: "r0/r51", field: "v", value: 9, previousValue: 0 },
+    ]);
+    await g.clock.run(1_000);
+    expect([...grid.getSelection().include.keys()]).toEqual(["r0/r51"]);
+    expect(said).toEqual([["r0/r50"]]);
+    grid.destroy();
+    g.grid.destroy();
   });
 
   it("a row that is ticked while its new id waits for its editor leaves no tick behind (INV-7)", async () => {
