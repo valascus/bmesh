@@ -10,6 +10,7 @@
  * threshold and the virtualizer maps physical to virtual with a paged offset (see
  * {@link createVirtualizer}). The module has no DOM, timers or framework dependencies.
  */
+import { Fenwick } from "./fenwick";
 import type { RenderRow } from "../grid/render-row";
 
 /** The rows to mount for the current scroll position. Offsets are PHYSICAL px. */
@@ -131,10 +132,9 @@ export const createVirtualizer = (options: CreateVirtualizerOptions): Virtualize
   let viewport = Math.max(0, options.viewportHeight);
   /** index → absolute override height (only indices < count). */
   let overrides = new Map<number, number>();
-  /** 1-based Fenwick tree of `height - rowHeight`; undefined while every row is uniform. */
-  let tree: Float64Array | undefined;
+  /** `height - rowHeight` of each row; undefined while every row is uniform. */
+  let tree: Fenwick | undefined;
   let deltaSum = 0;
-  let topBit = 0;
 
   /** Virtual and physical scrollTop. */
   let virtualTop = 0;
@@ -144,37 +144,16 @@ export const createVirtualizer = (options: CreateVirtualizerOptions): Virtualize
   /** The offset that was fed last. It can have been rebased: the same one once more is no jump back. */
   let fed: number | undefined;
 
-  const computeTopBit = (): void => {
-    topBit = 1;
-    while (topBit * 2 <= count) topBit *= 2;
-  };
-
   const rebuild = (): void => {
     deltaSum = 0;
-    if (overrides.size === 0) {
-      tree = undefined;
-      return;
-    }
-    const t = new Float64Array(count + 1);
+    tree = undefined;
+    if (overrides.size === 0) return;
+    const deltas = new Float64Array(count);
     for (const [i, px] of overrides) {
-      const d = px - rowHeight;
-      t[i + 1] = (t[i + 1] ?? 0) + d;
-      deltaSum += d;
+      deltas[i] = px - rowHeight;
+      deltaSum += px - rowHeight;
     }
-    for (let i = 1; i <= count; i++) {
-      const j = i + (i & -i);
-      if (j <= count) t[j] = (t[j] ?? 0) + (t[i] ?? 0);
-    }
-    tree = t;
-    computeTopBit();
-  };
-
-  /** Sum of deltas of rows `[0, i)`. */
-  const prefixDelta = (i: number): number => {
-    if (tree === undefined) return 0;
-    let s = 0;
-    for (let k = i; k > 0; k -= k & -k) s += tree[k] ?? 0;
-    return s;
+    tree = new Fenwick(deltas);
   };
 
   const totalHeight = (): number => count * rowHeight + deltaSum;
@@ -190,7 +169,7 @@ export const createVirtualizer = (options: CreateVirtualizerOptions): Virtualize
 
   const offsetOf = (i: number): number => {
     const k = clamp(Math.floor(i), 0, count);
-    return k * rowHeight + prefixDelta(k);
+    return k * rowHeight + (tree?.prefix(k) ?? 0);
   };
 
   const heightOf = (i: number): number => overrides.get(i) ?? rowHeight;
@@ -198,19 +177,8 @@ export const createVirtualizer = (options: CreateVirtualizerOptions): Virtualize
   const indexAt = (px: number): number => {
     if (count === 0) return 0;
     if (tree === undefined) return clamp(Math.floor(px / rowHeight), 0, count - 1);
-    // Fenwick descent: the largest row count c with offsetOf(c) <= px.
-    let pos = 0;
-    let rem = px;
-    for (let step = topBit; step > 0; step >>= 1) {
-      const next = pos + step;
-      if (next > count) continue;
-      const s = step * rowHeight + (tree[next] ?? 0);
-      if (s <= rem) {
-        pos = next;
-        rem -= s;
-      }
-    }
-    return clamp(pos, 0, count - 1);
+    // The largest row count c with offsetOf(c) <= px.
+    return clamp(tree.find(px, rowHeight), 0, count - 1);
   };
 
   /** Physical position for a virtual one: keeps the local offset unless it drifted too far. */

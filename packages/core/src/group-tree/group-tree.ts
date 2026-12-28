@@ -28,6 +28,7 @@ import {
   type GroupPath,
   type PathKey,
 } from "./path-key";
+import { Fenwick } from "../virtualizer/fenwick";
 
 // ─── Contract types (§7.2) ─────────────────────────────────────────────────────
 
@@ -303,52 +304,6 @@ export const isExpandedIn = (state: ExpansionState, pathKey: PathKey, level: num
 /** INV-18 `aria-rowindex` of a data row: `h + d + k + 1 + displayIndex`. */
 export const groupTreeAriaRowIndex = (displayIndex: number, bands: GroupTreeAriaBands): number =>
   bands.h + bands.d + bands.k + 1 + displayIndex;
-
-// ─── Fenwick tree over slot sizes ──────────────────────────────────────────────
-
-class Fenwick {
-  readonly n: number;
-  readonly #tree: Float64Array;
-  readonly #high: number;
-
-  constructor(values: readonly number[]) {
-    this.n = values.length;
-    this.#tree = new Float64Array(this.n + 1);
-    for (let i = 0; i < this.n; i += 1) this.#tree[i + 1] = values[i]!;
-    for (let i = 1; i <= this.n; i += 1) {
-      const j = i + (i & -i);
-      if (j <= this.n) this.#tree[j]! += this.#tree[i]!;
-    }
-    let high = 1;
-    while (high * 2 <= this.n) high *= 2;
-    this.#high = high;
-  }
-
-  add(i: number, delta: number): void {
-    for (let j = i + 1; j <= this.n; j += j & -j) this.#tree[j]! += delta;
-  }
-
-  /** Sum of slots `[0, i)`. */
-  prefix(i: number): number {
-    let sum = 0;
-    for (let j = Math.min(i, this.n); j > 0; j -= j & -j) sum += this.#tree[j]!;
-    return sum;
-  }
-
-  /** The slot containing `target` (largest `i` with `prefix(i) <= target`); zero-size slots are skipped. */
-  find(target: number): number {
-    let pos = 0;
-    let rem = target;
-    for (let step = this.#high; step > 0; step >>= 1) {
-      const next = pos + step;
-      if (next <= this.n && this.#tree[next]! <= rem) {
-        pos = next;
-        rem -= this.#tree[next]!;
-      }
-    }
-    return pos;
-  }
-}
 
 // ─── Implementation ────────────────────────────────────────────────────────────
 
