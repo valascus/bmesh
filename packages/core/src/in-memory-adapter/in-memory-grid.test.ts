@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { Clock, prng, ROW, VISIBLE } from "../fetch/soak.harness";
 import { createGrid } from "../grid/create-grid";
+import type { GridError } from "../adapter/errors";
 import type { CreateGridOptions } from "../grid/grid-api";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 
@@ -74,31 +75,84 @@ describe("T-LV-42 many new rows at once", () => {
   });
 });
 
-/** `getRowId` has to be unique. A grid shows an id once; the other place of it does not load. */
-describe("T-LV-47 duplicate ids", () => {
+/**
+ * Rows need an id of their own. Rows that have none are refused before anything changes, and the next
+ * good ones work. (Before 2026-12-28 an id that was there twice left a row that never loaded.)
+ */
+describe("T-LV-47 local rows without an id of their own", () => {
   const base = make(60);
   const dup = [...base.slice(0, 2), base[1]!, ...base.slice(2)];
-  const cases: [string, R[], R[]][] = [
-    ["a delete behind them", dup, dup.filter((r) => r.id !== "r5")],
-    ["an insert behind them", dup, [...dup.slice(0, 6), { id: "x", n: 0, v: 0 }, ...dup.slice(6)]],
-    ["they appear", base, dup],
-    ["they go", dup, base],
+  const bad: [string, unknown, string][] = [
+    ["one id twice", dup, '"r1"'],
+    ["no id", [...base, { n: 1, v: 1 }], "undefined"],
+    ["an id that is a number", base.map((r, id) => ({ ...r, id })), "text"],
+    ["an empty id", [{ ...base[0]!, id: "" }], 'not ""'],
+    ["a row that is null", [null], "null"],
+    ["no list", undefined, "a list of rows"],
   ];
-  for (const [name, before, after] of cases) {
-    it(name, async () => {
+  const next = [...base.slice(0, 1), { id: "x", n: 0, v: 0 }, ...base.slice(1)];
+
+  for (const [name, rows, says] of bad) {
+    it(`setData refuses ${name}, and nothing changes`, async () => {
       const clock = new Clock();
-      const adapter = adapterOf(before);
+      const adapter = adapterOf(base);
       const grid = gridOn(adapter, clock);
       await clock.run(500);
-      adapter.setData(after);
+      const heard: string[] = [];
+      adapter.subscribe({
+        onPatches: () => void heard.push("patches"),
+        onInvalidate: () => void heard.push("invalidate"),
+      });
+      const before = grid.getSnapshot();
+      let thrown: unknown;
+      try {
+        adapter.setData(rows as R[]);
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(Error);
+      expect((thrown as GridError).kind).toBe("validation");
+      expect((thrown as GridError).message).toContain(says);
       await clock.run(1_000);
-      const once = (rows: readonly string[]) =>
-        rows.map((id, i) => (rows.indexOf(id) === i ? id : "(loading)"));
-      expect(screen(grid)).toEqual(once(top(after)));
-      expect(grid._displayRows().size()).toBe(after.length);
+      expect(heard).toEqual([]);
+      expect(grid.getSnapshot()).toBe(before);
+      expect(screen(grid)).toEqual(top(base));
+      // The next good rows are told as steps from the ones that are there.
+      expect(adapter.setData(next)).toMatchObject([{ kind: "row-insert", rowId: "x", index: 1 }]);
+      await clock.run(1_000);
+      expect(screen(grid)).toEqual(top(next));
       grid.destroy();
     });
+
+    for (const groupBy of [undefined, [{ field: "v" as const }]]) {
+      it(`an adapter made with ${name} answers with the error until good rows come (${groupBy ? "grouped" : "flat"})`, async () => {
+        const clock = new Clock();
+        const adapter = adapterOf(rows as R[]);
+        const grid = gridOn(adapter, clock);
+        if (groupBy) grid.setGroupBy(groupBy);
+        await clock.run(500);
+        const { queryState } = grid.getSnapshot();
+        expect(queryState).toMatchObject({ kind: "error", error: { kind: "validation" } });
+        expect(queryState.kind === "error" && queryState.error.message).toContain(says);
+        adapter.setData(next);
+        await clock.run(1_000);
+        expect(grid.getSnapshot().queryState.kind).toBe("success");
+        expect(screen(grid)).toHaveLength(VISIBLE);
+        if (!groupBy) expect(screen(grid)).toEqual(top(next));
+        grid.destroy();
+      });
+    }
   }
+
+  it("new values for the same rows, a swap of two rows and other rows are all taken", () => {
+    const adapter = adapterOf(base);
+    expect(adapter.setData(base.map((r) => ({ ...r })))).toEqual([]);
+    expect(adapter.setData([base[1]!, base[0]!, ...base.slice(2)])).toHaveLength(1);
+    // The id of a row that goes, on a row that comes.
+    expect(() => adapter.setData([{ ...base[5]! }, ...base.slice(0, 5)])).not.toThrow();
+    // Only values changed, but one of the rows took the id of another.
+    expect(() => adapter.setData([base[5]!, base[0]!, base[0]!])).toThrow(/"r0"/);
+  });
 });
 
 describe("T-LV-44 a change right after an undone sort", () => {

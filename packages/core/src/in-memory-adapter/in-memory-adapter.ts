@@ -10,7 +10,8 @@ import {
   type AdapterCapabilities,
   type PaginationMode,
 } from "../adapter/capabilities";
-import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
+import { listProblem } from "../adapter/check-answer";
+import { err, gridError, invalid, ok, type AdapterResult, type GridError } from "../adapter/errors";
 import type { ExportRequest } from "../adapter/export-request";
 import type { AggregateValue } from "../aggregates/aggregates";
 import type {
@@ -56,8 +57,13 @@ import {
 export type NullSortPolicy = "nulls-last" | "nulls-last-asc" | "nulls-first";
 
 export interface InMemoryAdapterOptions<TRow> {
+  /**
+   * Each row has an id of its own. Rows that do not are not shown: every read answers with a
+   * `validation` error that says what is wrong, until `setData` brings good ones.
+   */
   rows: readonly TRow[];
   columns: readonly ColumnDef<TRow>[];
+  /** A text that is not empty, and another one for each row. */
   getRowId: (row: TRow) => string;
   capabilities?: Partial<AdapterCapabilities>;
   pagination?: PaginationMode;
@@ -125,6 +131,8 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   readonly local = true;
 
   #rows: readonly TRow[];
+  /** What is wrong with the rows it was made with. */
+  #refused: string | undefined;
   readonly #computer: ColumnComputer<TRow> | undefined;
   #lastQuery: Query<TRow> | undefined;
   /** The view of `#lastQuery`, and what came, went and moved in it: a cursor follows these steps. */
@@ -143,9 +151,11 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   readonly #values: ColumnValuesModel<TRow>;
 
   constructor(options: InMemoryAdapterOptions<TRow>) {
-    this.#rows = [...options.rows];
     this.columns = [...options.columns];
     this.#getRowId = options.getRowId;
+    // Adapters are often made while a page renders: a throw would take the whole page down.
+    this.#refused = listProblem(options.rows, options.getRowId);
+    this.#rows = this.#refused ? [] : [...options.rows];
     this.#pinnedTop = [...(options.pinnedTop ?? [])];
     this.#pinnedBottom = [...(options.pinnedBottom ?? [])];
     this.#nullSortPolicy = options.nullSortPolicy ?? "nulls-last";
@@ -300,7 +310,14 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     };
   }
 
+  /**
+   * Replaces the rows and tells every grid what changed. Rows without an id of their own are refused
+   * before anything changes: it throws an `Error` that is a `GridError` too, and the rows of before stay.
+   */
   setData(nextRows: readonly TRow[]): readonly Patch<TRow>[] {
+    const refused = listProblem(nextRows, this.#getRowId);
+    if (refused)
+      throw Object.assign(new Error(refused), { kind: "validation" } satisfies Partial<GridError>);
     const last = this.#lastQuery;
     const isGrouped = !!last?.groupBy?.length;
     // The rows of a grouped view in their order: what its groups are made of.
@@ -309,13 +326,17 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       rowsOf && this.#computer
         ? this.#computer.live(this.#values, rowsOf, this.#observers.size > 1)
         : rowsOf;
-    // A cursor of a list of groups cannot follow a row to another group.
+    // A cursor of a list of groups cannot follow a row to another group. A grid that got an error for its
+    // rows has none that steps could start from.
     const canTell =
-      (!last || query !== undefined) && !(isGrouped && this.capabilities.pagination === "cursor");
+      !this.#refused &&
+      (!last || query !== undefined) &&
+      !(isGrouped && this.capabilities.pagination === "cursor");
     const previous = canTell ? this.#rowsOf(query) : [];
     const previousById = new Map(previous.map((row) => [this.#getRowId(row), row]));
     const before = this.#sourceOf(query).rows;
     this.#rows = [...nextRows];
+    this.#refused = undefined;
     this.#dataVersion++;
     this.#materializeCache = [];
     const next = canTell ? this.#rowsOf(query) : [];
@@ -498,6 +519,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   }
 
   #materialize(query: Query<TRow>): AdapterResult<MaterializedRows<TRow>> {
+    if (this.#refused) return invalid(this.#refused);
     const source = this.#sourceOf(query);
     const validation = this.#validateQuery(query, source);
     if (!validation.ok) {
