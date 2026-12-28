@@ -98,7 +98,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const now = (): number => (options.clock ?? Date).now();
   const refusal = options.initialState && versionError(options.initialState);
   if (refusal) console.warn(`[bmesh] initialState was ignored. ${refusal}`);
-  const initialState = refusal ? undefined : options.initialState;
+  const initialState = definedProps((!refusal && options.initialState) || {});
 
   // ─── Lifecycle state (INV-2) ──────────────────────────────────────────────────
   // `destroyed`/`started` mirror the machine for the hot paths: `started` is true only while running.
@@ -353,7 +353,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     prefetchRows,
     pinnedTop: options.pinnedTop,
     pinnedBottom: options.pinnedBottom,
-    initialExpandedDetail: initialState?.expandedDetail,
+    initialExpandedDetail: initialState.expandedDetail,
     isDestroyed,
   });
   const { republish } = projection;
@@ -405,7 +405,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     scopeError: () => surface?.scopeError(query.desired()),
     isDestroyed,
   });
-  selection.init(initialState?.selection ?? EMPTY_SELECTION_STATE, query.lostFilters());
+  selection.init(initialState.selection ?? EMPTY_SELECTION_STATE, query.lostFilters());
 
   const live: LiveController<TRow> = createLiveController<TRow>({
     ctx,

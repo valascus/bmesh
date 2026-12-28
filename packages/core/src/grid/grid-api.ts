@@ -66,6 +66,7 @@ import type {
   ClearableGridStatePatch,
   ColumnWidth,
   GridState,
+  InitialGridState,
   PersistedGridState,
 } from "./grid-state";
 import type { HighlightOptions, LiveApi, LiveModel } from "../live/live-model";
@@ -94,7 +95,8 @@ export interface CreateGridOptions<TRow> {
    */
   getRowId: (row: TRow) => string;
   columns?: readonly ColumnOverlay<TRow>[];
-  initialState?: PersistedGridState<TRow>;
+  /** A saved state, or a part of one: `{ groupBy: [{ field: "status" }] }`. */
+  initialState?: InitialGridState<TRow>;
   /**
    * Auto-start on construction (default `true`, kept for backward compatibility). Pass `false`
    * for a side-effect-free construction (INV-2): the grid stays `created` until `start()`.

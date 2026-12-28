@@ -4,6 +4,7 @@
  * cache. Nothing here touches the adapter's rows, so column-only changes never cause a fetch
  * (T-FD-01, T-FD-03, T-FD-12).
  */
+import { definedProps } from "../grid/internal/defined-props";
 import { changedFields, sameItems } from "../grid/internal/equality";
 import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
 import { getColumnValue, type ColumnDef } from "../columns/column-def";
@@ -22,7 +23,7 @@ import {
 } from "../grid/default-format-value";
 import type { ColumnsChangeOrigin } from "../grid/events";
 import type { GridSnapshot } from "../grid/grid-snapshot";
-import type { GridState } from "../grid/grid-state";
+import type { GridState, InitialGridState } from "../grid/grid-state";
 import type { ColumnValues, GridContext } from "../grid/internal/seams";
 import type { SubscriptionsStore } from "../grid/subscriptions";
 import type { BMeshMessages } from "../i18n/messages";
@@ -57,8 +58,8 @@ export interface ColumnValuesDeps<TRow> {
   readonly ctx: GridContext<TRow>;
   /** The overlays given at creation (replaced by `setColumnOverlays`). */
   readonly overlays: readonly ColumnOverlay<TRow>[];
-  /** Restored state: only its `columns` slice is read here. */
-  readonly initialState?: Pick<GridState<TRow>, "columns"> | undefined;
+  /** Restored state, or a part of one: only its `columns` slice is read here. */
+  readonly initialState?: Pick<InitialGridState<TRow>, "columns"> | undefined;
   readonly locale: string;
   readonly messages: BMeshMessages;
   /** Epoch ms: the clock of the formats. */
@@ -122,8 +123,14 @@ export const createColumnValues = <TRow>(
   /** O(1) column lookup for the per-cell paths (getCellValue/getFormattedCellValue). */
   let normalizedById = indexColumns(normalized);
 
+  const given = deps.initialState?.columns;
   let columnsState: ColumnsState<TRow> = withHiddenDefaults(
-    deps.initialState?.columns ?? defaultColumnsState(normalized),
+    // What a part of a state does not say is as the columns are defined.
+    {
+      ...defaultColumnsState(normalized),
+      ...(given && { order: [], hidden: [] }),
+      ...definedProps({ ...given }),
+    },
     normalized,
   );
   /** The last state that somebody chose: `columnsState` without what new columns added to it. */

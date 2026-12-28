@@ -275,6 +275,7 @@ export type {
 } from "./grid/grid-api";
 export type {
   ClearableGridStatePatch,
+  InitialGridState,
   GridState,
   GridStateV3,
   PersistedGridState,
