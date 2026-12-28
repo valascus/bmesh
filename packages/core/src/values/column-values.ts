@@ -6,19 +6,14 @@
  */
 import { changedFields, sameItems } from "../grid/internal/equality";
 import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
-import {
-  getColumnValue,
-  type ColumnDef,
-  type CustomColumnDef,
-  type Field,
-} from "../columns/column-def";
+import { getColumnValue, type ColumnDef } from "../columns/column-def";
 import {
   computeColumnLayout,
   defaultColumnsState,
   withHiddenDefaults,
   type ColumnLayoutState,
 } from "../grid/column-layout";
-import { normalizeColumns, type NormalizeColumnsOptions } from "../grid/column-normalization";
+import { normalizeColumns } from "../grid/column-normalization";
 import type { ColumnOverlay, FormatContext, NormalizedColumn } from "../grid/column-overlay";
 import {
   createIntlFormatterCache,
@@ -31,9 +26,9 @@ import type { GridState } from "../grid/grid-state";
 import type { ColumnValues, GridContext } from "../grid/internal/seams";
 import type { SubscriptionsStore } from "../grid/subscriptions";
 import type { BMeshMessages } from "../i18n/messages";
+import { sortFieldOf } from "../query/check-query";
 
 type ColumnsState<TRow> = GridState<TRow>["columns"];
-type StateRefs = NormalizeColumnsOptions<never>["stateRefs"];
 
 const DEFAULT_COLUMN_WIDTH = 120;
 
@@ -63,8 +58,6 @@ export interface ColumnValuesDeps<TRow> {
   readonly overlays: readonly ColumnOverlay<TRow>[];
   /** Restored state: only its `columns` slice is read here. */
   readonly initialState?: Pick<GridState<TRow>, "columns"> | undefined;
-  /** Column ids referenced by the initial state (sort/filter/group/aggregation). */
-  readonly initialStateRefs?: StateRefs;
   readonly locale: string;
   readonly messages: BMeshMessages;
   /** Epoch ms: the clock of the formats. */
@@ -76,8 +69,6 @@ export interface ColumnValuesDeps<TRow> {
     project(snapshot: GridSnapshot<TRow>): GridSnapshot<TRow>;
   };
   readonly isDestroyed: () => boolean;
-  /** Column ids referenced by the current grid state; `setColumnOverlays`/`setAdapter` verify them. */
-  readonly stateRefs: () => StateRefs;
 }
 
 /** What `createColumnValues` adds on top of the §3 `ColumnValues` interface. */
@@ -99,7 +90,6 @@ export interface ColumnValuesModule<TRow> extends ColumnValues<TRow> {
   /** Normalise `schema` against the current overlays without committing anything. */
   normalizeFor(
     schema: readonly ColumnDef<TRow>[],
-    refs?: StateRefs,
   ): AdapterResult<readonly NormalizedColumn<TRow>[]>;
   /** Commit columns produced by `normalizeFor` (adapter swap). */
   commit(next: readonly NormalizedColumn<TRow>[]): void;
@@ -116,7 +106,6 @@ export const createColumnValues = <TRow>(
   const initial = normalizeColumns<TRow>({
     schema: ctx.schema(),
     overlays,
-    stateRefs: deps.initialStateRefs,
   });
   if (!initial.ok) return initial;
   let normalized = initial.value;
@@ -216,14 +205,9 @@ export const createColumnValues = <TRow>(
 
   const normalizeFor = (
     schema: readonly ColumnDef<TRow>[],
-    refs: StateRefs = deps.stateRefs(),
     withOverlays: readonly ColumnOverlay<TRow>[] = overlays,
   ): AdapterResult<readonly NormalizedColumn<TRow>[]> =>
-    normalizeColumns<TRow>({
-      schema,
-      overlays: withOverlays,
-      stateRefs: refs,
-    });
+    normalizeColumns<TRow>({ schema, overlays: withOverlays });
 
   const commit = (next: readonly NormalizedColumn<TRow>[]): void => {
     columnsState = stateFor(next);
@@ -271,7 +255,7 @@ export const createColumnValues = <TRow>(
       setColumnOverlays(newOverlays) {
         const guard = notDestroyed();
         if (guard) return guard;
-        const result = normalizeFor(ctx.schema(), undefined, newOverlays);
+        const result = normalizeFor(ctx.schema(), newOverlays);
         if (!result.ok) return result;
         commit(result.value);
         overlays = newOverlays;
@@ -301,12 +285,8 @@ export const createColumnValues = <TRow>(
       applyColumnState: (patch, opts) => writeColumns(patch, opts?.origin ?? "api"),
       getNormalizedColumns: () => normalized,
       _sortField(columnId) {
-        const { capabilities, local } = ctx.adapter();
         const own = normalizedById.get(columnId);
-        if (own?.kind !== "schema" || !capabilities.sorting.enabled) return undefined;
-        const { id, field, sortValue, serverKey } = own.column as CustomColumnDef<TRow>;
-        // Values in memory are read by the callback, those of a server by the key that it knows.
-        return field ?? ((local ? sortValue && id : serverKey) as Field<TRow> | undefined);
+        return own?.kind === "schema" ? sortFieldOf(own.column, ctx.adapter()) : undefined;
       },
       _setDrafts(drafts) {
         forced = drafts?.forcedVisibleColumns ?? [];

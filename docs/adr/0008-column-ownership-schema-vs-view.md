@@ -23,3 +23,7 @@ We picked hard validation over warn-and-allow because ADR-0002's capability nego
 - Hidden Schema Columns remain queryable: saved sort/filter/group on a hidden column applies.
 - Phase 5 column-mutation UI (`setColumnOrder`, `setColumnWidth`, `setColumnVisibility`, `setColumnPinning`) writes to `GridState.columns`, never to the overlay array.
 - Adapter swap requires reconstruction (per ADR-0002 refinement), so column normalization runs again against the new schema.
+
+## Note, 2026-12-28
+
+A state that names a View-only Column in a sort, filter, group or aggregation is no longer rejected: that clause is left out and named (ADR-0011). A setter that names one still returns `validation`.

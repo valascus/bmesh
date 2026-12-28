@@ -18,7 +18,6 @@ import {
   versionError,
   type SavedGridState,
 } from "../grid/grid-state";
-import { validateGrouping } from "../grid/group-validation";
 import { groupClausesEqual, sameItems } from "../grid/internal/equality";
 import type {
   FetchScheduler,
@@ -35,7 +34,6 @@ import { startQueryState } from "../store/grid-store";
 import type { ColumnValuesModule } from "../values/column-values";
 import { isFilterLost, type GridQueryController } from "./query-controller";
 import type { SurfaceState } from "./query-surface-model";
-import { extractStateRefs, programmaticFilterFieldIds, queryNames } from "./state-refs";
 
 export interface ApplyStateDeps<TRow> {
   readonly ctx: GridContext<TRow>;
@@ -70,29 +68,6 @@ export const createApplyState = <TRow>(
 ): { readonly api: Pick<GridApi<TRow>, ApplyStateKeys> } => {
   const { ctx, columns, query, groupTree, projection, selection, store } = deps;
   const events = ctx.events;
-
-  const validateApplyState = (state: SavedGridState<TRow>): AdapterResult<void> => {
-    const grouping = validateGrouping(state, ctx.schema(), ctx.capabilities());
-    if (!grouping.ok) return grouping;
-    // A select-all restore with a missing capability is NOT rejected here: per design §5 Phase 12
-    // edge c a state/URL restore must be resilient and clears the selection instead
-    // (`selection.change` below). `setSelection` remains a hard validation
-    // reject because it is programmatic misuse.
-    const refs = extractStateRefs(state);
-    const verify = columns.normalizeFor(ctx.schema(), refs);
-    if (!verify.ok) return verify;
-    const names = queryNames(ctx.schema());
-    // ADR-0011 / T0.1: at the applyState/initialState RESTORE ingress, an unknown columnFilter
-    // ref rejects the WHOLE apply — no sub-predicate surgery — under both 'error' and 'drop',
-    // because silently dropping a predicate broadens a financial dataset. (Live/runtime
-    // column-schema drift OUTSIDE applyState still drops-with-warning via processColumnFilters.)
-    const unknown =
-      [...refs.sortIds, ...programmaticFilterFieldIds(state.filter)].find((id) => !names.has(id)) ??
-      Object.keys(state.columnFilters ?? {}).find((id) => !columns.byId(id));
-    return unknown === undefined
-      ? columns.validateVisible(columns.columns(), state.columns)
-      : invalid(`Saved state references unknown column "${unknown}".`);
-  };
 
   const mergePatch = (
     patch: ClearableGridStatePatch<TRow>,
@@ -164,17 +139,10 @@ export const createApplyState = <TRow>(
     if (opts?.partial !== true) {
       effectiveState.columns = withHiddenDefaults(effectiveState.columns, columns.columns());
     }
-    if (opts?.onUnknownRef === "drop") {
-      const names = queryNames(ctx.schema());
-      const known = <T extends { field?: string }>(clauses: readonly T[]): readonly T[] =>
-        clauses.filter(({ field }) => field === undefined || names.has(field));
-      const { sort, groupBy, aggregations } = effectiveState;
-      if (sort) effectiveState.sort = known(sort);
-      if (groupBy) effectiveState.groupBy = known(groupBy);
-      if (aggregations) effectiveState.aggregations = known(aggregations);
-    }
-    const v = validateApplyState(effectiveState);
-    if (!v.ok) return v;
+    // A select-all that the adapter cannot have is not refused here: a restore clears it instead
+    // (`selection.change` below).
+    const visible = columns.validateVisible(columns.columns(), effectiveState.columns);
+    if (!visible.ok) return visible;
     // The slots, search and params are not part of a state: they stay as they are, but for a view.
     const prepared = query.prepare(
       { programmaticFilter: effectiveState.filter, columnFilters: effectiveState.columnFilters },
@@ -185,6 +153,11 @@ export const createApplyState = <TRow>(
       },
     );
     if (!prepared.ok) return prepared;
+    const dropped = prepared.value.warnings;
+    if (opts?.onUnknownRef === "error" && dropped.length > 0) {
+      const names = dropped.map(({ facet, columnId }) => `${facet}:${columnId}`);
+      return invalid(`This grid cannot have all of the state (${names.join(", ")}).`);
+    }
     /** A patch says only what it names; a state says everything. */
     const says = (key: string): boolean => opts?.partial !== true || Object.hasOwn(state, key);
     // A patch without `selection` is a query change like any other: the policy decides.
@@ -221,11 +194,7 @@ export const createApplyState = <TRow>(
     }
     // Of a saved selection that belongs to another query, or whose filter was dropped, only the
     // ticked ids are kept (tagged 'view-change' rather than 'state').
-    const announceSelection = selection.change(
-      commit,
-      saved?.value,
-      isFilterLost(prepared.value.warnings),
-    );
+    const announceSelection = selection.change(commit, saved?.value, isFilterLost(dropped));
     store.update(({ columnFilters: _before, ...s }) => ({
       ...s,
       columnLayout: columns.layout(),
@@ -236,7 +205,7 @@ export const createApplyState = <TRow>(
         pinnedBottom: projection.pinnedBottom(),
       }),
     }));
-    query.emitColumnFilterWarnings(prepared.value.warnings);
+    query.sayDropped(dropped);
     if (stateChangesViewQuery) deps.fetch.demand();
     columns.emitChange(previousColumns, "api");
     query.said.sort(previousSort, "state");

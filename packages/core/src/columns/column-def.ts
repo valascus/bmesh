@@ -39,7 +39,10 @@ export interface ColumnValueModel<TRow> {
   serverKey?: string;
   /** Unit shown on range labels and chips, e.g. "%" (master plan §7.15). */
   filterUnit?: string;
-  /** Column can be grouped by (default: not amount/custom/progress) (master plan §7.15). */
+  /**
+   * Whether the rows can be grouped by this column. Default: true for a column with a `field` that is
+   * no amount (`currency`) and not `custom`. Checked for `setGroupBy`, states, views and the menus.
+   */
   groupable?: boolean;
   /** Ellipsis plus delegated tooltip (master plan §7.15). */
   truncate?: boolean;
@@ -180,6 +183,12 @@ export type ColumnDef<TRow> =
 export const isFieldBackedColumn = <TRow>(
   column: ColumnDef<TRow>,
 ): column is FieldBackedColumnDef<TRow> => "field" in column && typeof column.field === "string";
+
+/** Whether rows can be grouped by a column (`groupable`, and its default): what the grid and its menus allow. */
+export const isGroupable = <TRow>(column: ColumnDef<TRow>): boolean =>
+  isFieldBackedColumn(column) &&
+  !column.system &&
+  (column.groupable ?? !["currency", "custom"].includes(column.type));
 
 export const getColumnValue = <TRow>(column: ColumnDef<TRow>, row: TRow): unknown => {
   if (isFieldBackedColumn(column)) {

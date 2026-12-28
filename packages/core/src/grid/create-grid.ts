@@ -7,7 +7,7 @@
 import type { Adapter } from "../adapter/adapter";
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import type { ColumnDef } from "../columns/column-def";
-import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
+import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import {
   createGroupTreeController,
   type GroupTreeController,
@@ -40,7 +40,6 @@ import {
   type QuerySurface,
   type QuerySurfaceApi,
 } from "../query/query-surface-model";
-import { extractStateRefs, queryNames } from "../query/state-refs";
 import { createColumnValues } from "../values/column-values";
 import { createLiveController } from "../live/live-controller";
 import { noLiveApi } from "../live/live-model";
@@ -53,7 +52,6 @@ import {
   invalidateQueryState,
   startQueryState,
 } from "../store/grid-store";
-import { validateGrouping } from "./group-validation";
 import { computeRenderRowMetrics } from "./render-row";
 import type { ViewportState } from "./viewport";
 import {
@@ -135,8 +133,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     store,
   }));
 
-  valueOrThrow(validateGrouping(initialState, ctx.schema(), capabilities));
-
   const queryTasks = createTaskScope(scheduler);
   const fetchTasks = createTaskScope(scheduler);
   const viewportTasks = createTaskScope(scheduler);
@@ -159,14 +155,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       ctx,
       overlays: options.columns ?? [],
       initialState,
-      initialStateRefs: extractStateRefs(initialState),
       locale: options.locale ?? "en-US",
       messages: options.messages ?? {},
       now,
       store: lateStore,
       projection: () => projection,
       isDestroyed,
-      stateRefs: () => extractStateRefs(api.getState()),
     }),
   );
 
@@ -603,23 +597,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       if (next === adapter) return ok(undefined);
       // An immediate change: a pending debounced facet commits first.
       query.flush();
-      const nextCapabilities = next.capabilities;
       const committed = query.committed();
-      const nextSchema = schemaOf(next);
-      // Validate the current view state against the new schema before touching anything, so an
-      // incompatible adapter leaves the grid exactly as it was (D-4).
-      const grouping = validateGrouping(committed, nextSchema, nextCapabilities);
-      if (!grouping.ok) return grouping;
-      const renormalized = columns.normalizeFor(nextSchema);
+      // First what can fail, before anything is touched: columns that do not fit the new schema leave the
+      // grid exactly as it was (D-4). The query does not fail, it loses the clauses that do not fit.
+      const renormalized = columns.normalizeFor(schemaOf(next));
       if (!renormalized.ok) return renormalized;
       const nextNormalized = renormalized.value;
-      // Every query reference (sort/filter/group/aggregation) must resolve in the new schema.
-      const names = queryNames(nextSchema);
-      const refs = Object.values(extractStateRefs(api.getState())).flat();
-      const missing = refs.find((id) => !names.has(id));
-      if (missing !== undefined) {
-        return invalid(`setAdapter: the new schema has no column "${missing}".`);
-      }
       const visible = columns.validateVisible(nextNormalized);
       if (!visible.ok) return visible;
       const nextQuery = query.prepare(
@@ -635,12 +618,11 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       diagnostics.bumpEpoch();
       diagnostics.noteAdapterSwap(); // emits the "adapter-swapped" lifecycle event
       adapter = next;
-      capabilities = nextCapabilities;
-      fetch.swapAdapter(nextCapabilities);
+      capabilities = next.capabilities;
+      fetch.swapAdapter(capabilities);
       columns.commit(nextNormalized);
       query.assign(nextQuery.value);
       resetData("adapter-swap");
-      query.emitColumnFilterWarnings(nextQuery.value.warnings);
       store.update(({ columnFilters: _, ...s }) => ({
         ...s,
         ...noRows(started),
@@ -652,6 +634,10 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         live.attach();
         fetch.start();
       }
+      query.sayDropped(nextQuery.value.warnings);
+      query.said.sort(committed.sort, "state");
+      query.said.groupBy(committed.groupBy, "state");
+      query.said.aggregations(committed.aggregations, "state");
       return ok(undefined);
     },
     refresh(opts) {
