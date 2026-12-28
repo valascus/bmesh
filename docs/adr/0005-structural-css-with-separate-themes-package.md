@@ -15,3 +15,16 @@
 
 - Discipline required: any visual rule (color, border, font) in `@bmesh/react`'s structural CSS is a bug. Custom themes will fight it.
 - `@bmesh/themes` is a tiny package that may end up co-versioned with `@bmesh/react` to avoid mismatch confusion.
+
+## Amendment (2026-12-28): the cascade layer `bmesh`
+
+Every rule of `@bmesh/themes` is in `@layer bmesh`, so CSS of an app outside a layer wins over it whatever its
+specificity, and Tailwind utilities do when the app orders its layers `theme, base, bmesh, components,
+utilities`. The price: an unlayered reset wins over the theme as well.
+
+The structural styles of `@bmesh/react` and `@bmesh/editing` stay mostly outside a layer, so they win over a
+theme. A structural declaration that a theme has to override goes into `@layer bmesh.structural-fallback`,
+which loses against every rule that is in `bmesh` itself, in any order of the imports. Today: the opaque
+background of grid and rows, and `background: inherit` of the panes (a theme tints the panes of a selected row).
+
+The rules that the light and dark themes share are a file of their own, `rules.css`, which both import.

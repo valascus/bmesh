@@ -10,6 +10,7 @@
 
 - [Getting started](https://valascus.github.io/bmesh/getting-started): Install and render a grid.
 - [Headless vs batteries-included](https://valascus.github.io/bmesh/headless-vs-batteries): What runs without any styling and what each battery adds.
+- [Theming](https://valascus.github.io/bmesh/theming): Themes, a theme of your own, the cascade layer, tokens.
 - [FAQ](https://valascus.github.io/bmesh/faq): Scope, batteries, adapters, accessibility.
 - [Migration](https://valascus.github.io/bmesh/migration): From DevExtreme or a hand-rolled table.
 - [Recipes](https://valascus.github.io/bmesh/recipes): Task-oriented snippets.
