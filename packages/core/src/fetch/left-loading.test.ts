@@ -65,4 +65,30 @@ describe("a place that goes on loading", () => {
       expect(loading(grid)).toEqual([]);
     });
   }
+
+  for (const live of [undefined, deferredLive()]) {
+    it(`the first page of a query, cut short, with a row in both parts, ${live ? "deferred" : "live"}: it is asked for again`, async () => {
+      const { grid, clock, server, net, log } = await open(
+        Array.from({ length: 21 }, () => ({})),
+        { pagination: "cursor", cap: 13 },
+        live ? { live } : {},
+      );
+      const sent = log.length;
+      grid.setSort([{ field: "account", direction: "asc" }]);
+      await clock.run(50);
+      // The last row of the first part stays where it is, but it is behind its own cursor now. There is
+      // nothing to tell of it.
+      server.rows[12]!.pos = 12.5;
+      await clock.run(3_000);
+      expect(grid.getSnapshot().queryState.kind).toBe("success");
+      expect(loading(grid)).toEqual([]);
+      expect(grid.getLoadedRowIds()).toEqual(server.rows.map(({ id }) => id));
+      expect(grid.getSnapshot().live?.stale ?? false).toBe(false);
+      // Both parts twice, and the last block.
+      expect(log.length - sent).toBe(5);
+      net.ms = 10;
+      await clock.run(3_000);
+      expect(log.length - sent).toBe(5);
+    });
+  }
 });

@@ -626,6 +626,11 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       const places = new Map(ids.map((id, i) => [id, offset + i]));
       // The two parts of a page that was cut short: one of the places would load for ever.
       const repeats = places.size < ids.length;
+      if (repeats && reread && !taken) {
+        // The first page of a query: there is no refresh that would read it again (`torn`).
+        if (tries < MAX_TRIES) return again();
+        lose();
+      }
       if (reread) {
         // Pages that differ in the count, or have a row in two places, are of different moments.
         const total = shown === undefined ? undefined : shown + hidden;

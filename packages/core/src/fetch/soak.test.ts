@@ -380,6 +380,8 @@ describe("Soak", () => {
     ["flat offset, late patches, approximate count, too low", 530054],
     // An apply took a loaded row away, and the page with the next one was refused: the end stayed blank.
     ["deferred: flat offset, no count", 80000194],
+    // The first page of a sort had a row in both of its parts: one of the two places loaded for ever.
+    ["deferred: told: flat cursor, capped page, few rows", 820000142],
   ];
   for (const [name, seed] of env.SOAK_SEEDS === undefined ? foundLast : []) {
     it(`${name}: seed ${seed} stays fixed`, async () => {
