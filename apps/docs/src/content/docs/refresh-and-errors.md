@@ -75,7 +75,22 @@ failing block cannot loop; it is retried by `api.retry()` or a `refresh()`.
 `api.retry()` re-requests every errored block of the visible window, with reason `retry`, plus the
 other blocks that failed in the same request (a failed read-ahead needs one retry, not one per block).
 
-An adapter whose `getRows` promise rejects is treated as a failed request with a `network` error.
+### Answers that are none
+
+Each answer is checked when it arrives, before anything else is asked for because of it. What is wrong with it
+is in the `message`, as an error like any other: it settles once, belongs to its blocks, and `api.retry()` asks again.
+
+| The adapter                                                                   | `kind` of the error                        |
+| ----------------------------------------------------------------------------- | ------------------------------------------ |
+| returns nothing, or something else than `{ ok, value }` or `{ ok, error }`    | `adapter`                                  |
+| answers with no `kind`, or groups where rows were asked for                   | `validation`                               |
+| answers without a list of `rows` or `groups`, or with groups of another field | `validation`                               |
+| has a row whose id is no text or is empty, or one id twice in the same list   | `validation`                               |
+| throws, or its promise rejects                                                | `unknown`, with what was thrown as `cause` |
+
+A row that is on two pages, because it moved between the two reads, is not an error. Nor is one id twice among the
+[lines of a row](../group-tree/). The grid cannot tell whether a throw was the network: return
+`err(gridError("network", …))`, or what `mapRequestError` of `@bmesh/adapter-kit` makes of it, when you know.
 
 A server that returns fewer rows per request than the grid asks for should declare
 `capabilities.maxPageSize`. Without it, the grid completes a block that was cut short with one more
