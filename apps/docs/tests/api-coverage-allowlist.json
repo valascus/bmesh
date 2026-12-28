@@ -22,5 +22,6 @@
     "resolveGridMessage",
     "resolverOf",
     "shellMessages"
-  ]
+  ],
+  "@bmesh/react": ["actionsOf"]
 }

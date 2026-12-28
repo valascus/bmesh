@@ -3,19 +3,16 @@
  * word of its own, keeps no state and subscribes to nothing: each part listens for itself, so only that
  * part renders, and a part that is `false` is not mounted.
  */
+import { resolveRowActionState, type BulkAction, type GridApi, type RowAction } from "@bmesh/core";
 import {
-  resolveRowActionState,
-  type ActionsColumnDef,
-  type BulkAction,
-  type GridApi,
-  type RowAction,
-} from "@bmesh/core";
-import {
+  actionsOf,
   BMesh,
   BMeshToolbar,
+  SELECTION_COLUMN_ID,
   useConfirmDialogState,
   useContextMenuState,
   useGridAnnouncer,
+  useGridSelector,
   useSelectionBanner,
   type BMeshProps,
   type ColumnFilterSlotContext,
@@ -27,8 +24,9 @@ import {
   type SelectionBannerContext,
 } from "@bmesh/react";
 import {
-  isValidElement,
+  useEffect,
   useLayoutEffect,
+  useRef,
   useState,
   type ReactElement,
   type ReactNode,
@@ -43,16 +41,19 @@ import { DefaultFilterChipBar } from "./filter-chip-bar";
 import { BMeshSelectAllBanner } from "./select-all-banner";
 
 /**
- * A part of `<DataGrid>`: left out it is the one of this package, `false` takes it away, and an element
- * or a render function takes its place.
+ * A part of `<DataGrid>`: left out it is the one of this package, `false` takes it away, and a function of its
+ * context draws another in its place.
  */
-export type DataGridPart<Context> = false | ReactElement | ((context: Context) => ReactNode);
+export type DataGridPart<Context> = false | ((context: Context) => ReactNode);
 
 export type DataGridProps<TRow> = Omit<
   Extract<BMeshProps<TRow>, { api: GridApi<TRow> }>,
-  "toolbar" | "requestConfirm"
+  "toolbar" | "requestConfirm" | "renderColumnHeaderControls" | "renderColumnFilterControl"
 > & {
-  /** The actions of the context menu. Default: those of the actions column. */
+  /**
+   * The actions of the context menu, when they are to differ from those of the actions column. Default: those
+   * of the column.
+   */
   rowActions?: readonly RowAction<TRow>[];
   /** The actions of the bulk bar, which shows while rows are selected. */
   bulkActions?: readonly BulkAction<TRow>[];
@@ -62,22 +63,26 @@ export type DataGridProps<TRow> = Omit<
    */
   requestConfirm?: RequestBulkConfirm;
   /**
-   * The filter chips and the bulk bar, above the grid. A render function draws the content of the
-   * toolbar; an element takes the place of all of it, and then it is the element that runs bulk actions.
+   * In the place of the filter chips and the bulk bar: the function draws the content of the toolbar.
+   * `false` takes the toolbar away. The select-all banner stays.
    */
   toolbar?: DataGridPart<GridToolbarContext<TRow>>;
-  /** The menu in each column header. Also `renderColumnHeaderControls`. */
+  /** In the place of the menu button of each column header. */
   headerMenu?: DataGridPart<ColumnHeaderSlotContext<TRow>>;
-  /** The filter button and popover in each column header. Also `renderColumnFilterControl`. */
+  /** In the place of the filter button and popover of each column header. */
   filterPopover?: DataGridPart<ColumnFilterSlotContext<TRow>>;
+  /** In the place of the banner that offers to select all matching rows. */
   selectAllBanner?: DataGridPart<SelectionBannerContext>;
-  /** The menu of a right click or Shift+F10 on a row. An element wires its own `useContextMenuState`. */
+  /** In the place of the menu of a right click or Shift+F10 on a row. */
   contextMenu?: DataGridPart<BMeshContextMenuProps<TRow>>;
-  /** Without a dialog (`false` or an element) actions that must ask do not run, unless `requestConfirm`. */
+  /**
+   * In the place of the confirm dialog: the function shows `state.pending` and calls `state.resolve`, or the
+   * action never runs. With `false` actions that must ask do not run, unless there is a `requestConfirm`.
+   */
   confirmDialog?: DataGridPart<ConfirmDialogState>;
   /**
-   * What says that a bulk action was done. Default: the live region of the grid, or the `announcer`
-   * option. A function draws a region of the app's own from the latest message.
+   * In the place of what says that a bulk action was done, which is the live region of the grid or the
+   * `announcer` option: the function draws a region of the app's own from the latest message.
    */
   liveRegion?: DataGridPart<string>;
 };
@@ -91,28 +96,18 @@ const filterControl = <TRow,>(context: ColumnFilterSlotContext<TRow>): ReactNode
 const filterChips = <TRow,>(context: GridToolbarContext<TRow>): ReactNode => (
   <DefaultFilterChipBar context={context} />
 );
-const bulkBar = <TRow,>(context: GridToolbarContext<TRow>): ReactNode => (
-  <BMeshBulkToolbar context={context} />
-);
 
-/** The slot of `<BMesh>` for a part that is drawn in each header cell. */
-const slotOf = <Context,>(
+/** A part that was not taken away: the app's function, or the one of this package. */
+const partOf = <Context,>(
   part: DataGridPart<Context> | undefined,
   fallback: (context: Context) => ReactNode,
-): ((context: Context) => ReactNode) | undefined => {
-  if (part === false) return undefined;
-  if (part === undefined) return fallback;
-  return typeof part === "function" ? part : () => part;
-};
+): ((context: Context) => ReactNode) | undefined =>
+  part === false ? undefined : (part ?? fallback);
 
 const actionsOfColumns = <TRow,>(api: GridApi<TRow>): readonly RowAction<TRow>[] => {
   const byId = new Map<string, RowAction<TRow>>();
   for (const column of api.getNormalizedColumns()) {
-    // Of the adapter's columns, or added by the page.
-    const own = column.kind === "schema" ? column.column : column.overlay;
-    for (const action of (own as Partial<ActionsColumnDef<TRow>>).actions ?? []) {
-      byId.set(action.id, action);
-    }
+    for (const action of actionsOf(column) ?? []) byId.set(action.id, action);
   }
   return [...byId.values()];
 };
@@ -199,10 +194,40 @@ const RegionPart = ({
   bind: RefObject<((message: string) => void) | undefined>;
 }) => {
   const [message, setMessage] = useState("");
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useLayoutEffect(() => {
-    bind.current = setMessage;
+    // Emptied first: the same words again are no change of the region, and a change is what is read out.
+    bind.current = (next) => {
+      setMessage("");
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setMessage(next), 50);
+    };
   });
+  useEffect(() => () => clearTimeout(timer.current), []);
   return render(message);
+};
+
+/**
+ * One line of one height for the bulk bar and the banner, so that a tick moves no row. A grid without bulk
+ * actions and without the checkbox column has neither: there the line would be empty, or move the rows.
+ */
+const SelectionRoom = <TRow,>({
+  api,
+  hasBulkActions,
+  children,
+}: {
+  api: GridApi<TRow>;
+  hasBulkActions: boolean;
+  children: ReactNode;
+}) => {
+  const hasCheckboxes = useGridSelector(api, ({ columns }) =>
+    [columns.visibleStart, columns.visibleMain, columns.visibleEnd].some((zone) =>
+      zone.some((column) => column.id === SELECTION_COLUMN_ID),
+    ),
+  );
+  return hasBulkActions || hasCheckboxes ? (
+    <div className="bmesh-selection-room">{children}</div>
+  ) : null;
 };
 
 const ToolbarPart = <TRow,>({
@@ -210,16 +235,26 @@ const ToolbarPart = <TRow,>({
   bulkActions,
   requestConfirm,
   content,
+  banner,
   announce,
 }: {
   api: GridApi<TRow>;
   bulkActions: readonly BulkAction<TRow>[] | undefined;
   requestConfirm: RequestBulkConfirm | undefined;
   content: ((context: GridToolbarContext<TRow>) => ReactNode) | undefined;
+  banner: ReactElement | null;
   /** `false`: say nothing. Left out: the grid's own live region. */
   announce: false | ((message: string) => void) | undefined;
 }) => {
   const ofGrid = useGridAnnouncer();
+  // A content of the app's own has its own bulk bar, or none: then only the banner needs the room.
+  const room = (context: GridToolbarContext<TRow>): ReactNode =>
+    content && !banner ? null : (
+      <SelectionRoom<TRow> api={api} hasBulkActions={bulkActions !== undefined}>
+        {content ? null : <BMeshBulkToolbar context={context} />}
+        {banner}
+      </SelectionRoom>
+    );
   return (
     <BMeshToolbar<TRow>
       api={api}
@@ -227,18 +262,10 @@ const ToolbarPart = <TRow,>({
       {...(requestConfirm ? { requestConfirm } : {})}
       {...(announce === false ? {} : { onAnnounce: announce ?? ofGrid })}
       renderStart={content ?? filterChips<TRow>}
-      {...(content ? {} : { renderEnd: bulkBar<TRow> })}
+      renderEnd={room}
     />
   );
 };
-
-/** A part that is an element stands for itself; `false` is nothing. */
-const elementOf = <Context,>(part: DataGridPart<Context> | undefined): ReactElement | undefined =>
-  isValidElement(part) ? part : undefined;
-
-const functionOf = <Context,>(
-  part: DataGridPart<Context> | undefined,
-): ((context: Context) => ReactNode) | undefined => (typeof part === "function" ? part : undefined);
 
 /** `<BMesh api>` with the toolbar, menus, banner, confirm dialog and live region of this package. */
 export const DataGrid = <TRow,>({
@@ -253,8 +280,6 @@ export const DataGrid = <TRow,>({
   contextMenu,
   confirmDialog,
   liveRegion,
-  renderColumnHeaderControls,
-  renderColumnFilterControl,
   ...rest
 }: DataGridProps<TRow>): ReactElement => {
   // Refs that the parts fill: a stable function for the rows, and no state up here.
@@ -268,35 +293,31 @@ export const DataGrid = <TRow,>({
         bound.confirm.current?.(request) ?? Promise.resolve(false),
   );
   const [announceApp] = useState(() => (message: string) => bound.announce.current?.(message));
-  const hasDialog = !requestConfirm && confirmDialog !== false && !elementOf(confirmDialog);
+  const hasDialog = !requestConfirm && confirmDialog !== false;
   const ask = requestConfirm ?? (hasDialog ? askDialog : undefined);
 
-  const headerSlot = slotOf(headerMenu ?? renderColumnHeaderControls, headerMenuControls<TRow>);
-  const filterSlot = slotOf(filterPopover ?? renderColumnFilterControl, filterControl<TRow>);
-  const region = functionOf(liveRegion);
-  const bar =
-    toolbar === false
-      ? null
-      : (elementOf(toolbar) ?? (
-          <ToolbarPart<TRow>
-            api={api}
-            bulkActions={bulkActions}
-            requestConfirm={ask}
-            content={functionOf(toolbar)}
-            announce={liveRegion === undefined ? undefined : region ? announceApp : false}
-          />
-        ));
+  const headerSlot = partOf(headerMenu, headerMenuControls<TRow>);
+  const filterSlot = partOf(filterPopover, filterControl<TRow>);
   const banner =
-    selectAllBanner === false
-      ? null
-      : (elementOf(selectAllBanner) ?? (
-          <BannerPart<TRow> api={api} render={functionOf(selectAllBanner)} />
-        ));
-  const live = region ? (
-    <RegionPart render={region} bind={bound.announce} />
-  ) : (
-    elementOf(liveRegion)
-  );
+    selectAllBanner === false ? null : <BannerPart<TRow> api={api} render={selectAllBanner} />;
+  const bar =
+    toolbar === false ? (
+      banner && (
+        <SelectionRoom<TRow> api={api} hasBulkActions={bulkActions !== undefined}>
+          {banner}
+        </SelectionRoom>
+      )
+    ) : (
+      <ToolbarPart<TRow>
+        api={api}
+        bulkActions={bulkActions}
+        requestConfirm={ask}
+        content={toolbar}
+        banner={banner}
+        announce={liveRegion === undefined ? undefined : liveRegion ? announceApp : false}
+      />
+    );
+  const live = liveRegion ? <RegionPart render={liveRegion} bind={bound.announce} /> : null;
 
   return (
     <>
@@ -306,12 +327,11 @@ export const DataGrid = <TRow,>({
         {...(ask ? { requestConfirm: ask } : {})}
         {...(headerSlot ? { renderColumnHeaderControls: headerSlot } : {})}
         {...(filterSlot ? { renderColumnFilterControl: filterSlot } : {})}
-        {...(bar || banner || live
+        {...(bar || live
           ? {
               toolbar: (
                 <>
                   {bar}
-                  {banner}
                   {live}
                 </>
               ),
@@ -319,18 +339,22 @@ export const DataGrid = <TRow,>({
           : {})}
       />
       {hasDialog ? (
-        <ConfirmPart<TRow> api={api} bind={bound.confirm} render={functionOf(confirmDialog)} />
+        <ConfirmPart<TRow>
+          // Another kind of dialog is another one: a question that is open is a no.
+          key={confirmDialog ? "own" : "ours"}
+          api={api}
+          bind={bound.confirm}
+          render={confirmDialog || undefined}
+        />
       ) : null}
-      {contextMenu === false
-        ? null
-        : (elementOf(contextMenu) ?? (
-            <ContextMenuPart<TRow>
-              api={api}
-              rowActions={rowActions}
-              requestConfirm={ask}
-              render={functionOf(contextMenu)}
-            />
-          ))}
+      {contextMenu === false ? null : (
+        <ContextMenuPart<TRow>
+          api={api}
+          rowActions={rowActions}
+          requestConfirm={ask}
+          render={contextMenu}
+        />
+      )}
     </>
   );
 };

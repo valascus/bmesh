@@ -91,6 +91,8 @@ export {
   handleHeaderContextMenu,
   handleRowContextMenu,
 } from "./interactions/context-menu-events";
+/** @internal For `<DataGrid>` of `@bmesh/base-ui`. */
+export { actionsOf } from "./columns/column-facts";
 export { useCellValue } from "./hooks/use-cell-value";
 export { useContextMenuState } from "./hooks/use-context-menu-state";
 export { useConfirmDialogState } from "./hooks/use-confirm-dialog-state";

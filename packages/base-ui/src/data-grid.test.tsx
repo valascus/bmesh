@@ -2,6 +2,7 @@
 import {
   createGrid,
   InMemoryAdapter,
+  scopedSelection,
   Sel,
   shellMessages,
   type Adapter,
@@ -11,7 +12,7 @@ import {
   type GridApi,
   type RowAction,
 } from "@bmesh/core";
-import { selectionColumn, useGridApi } from "@bmesh/react";
+import { selectionColumn, unlessRowLocked, useGridApi, type UseGridApiOptions } from "@bmesh/react";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -110,6 +111,7 @@ interface MountOptions {
   groupBy?: boolean;
   label?: string;
   messages?: Record<string, string>;
+  options?: Partial<UseGridApiOptions<Row>>;
 }
 
 const Page = ({
@@ -118,6 +120,7 @@ const Page = ({
   label,
   props,
   messages,
+  options,
   onApi,
 }: MountOptions & { adapter: Adapter<Row>; onApi: (api: GridApi<Row>) => void }) => {
   const api = useGridApi<Row>({
@@ -125,6 +128,7 @@ const Page = ({
     getRowId,
     columns: [selectionColumn()],
     ...(messages ? { messages } : {}),
+    ...options,
     ...(groupBy ? { initialState: { groupBy: [{ field: "region" }] } as never } : {}),
   });
   onApi(api);
@@ -351,15 +355,15 @@ describe("<DataGrid> parts", () => {
     ]);
   });
 
-  it("takes an element or a render function in the place of a part", async () => {
+  it("takes a function of the app in the place of a part", async () => {
     const { api } = await mount({
       props: {
-        toolbar: <div data-own="toolbar" />,
+        toolbar: () => <div data-own="toolbar" />,
         selectAllBanner: (banner) => (
           <div data-own="banner">{banner.visible ? "visible" : "hidden"}</div>
         ),
         headerMenu: (context) => <i data-own="menu">{context.label}</i>,
-        filterPopover: <i data-own="filter" />,
+        filterPopover: () => <i data-own="filter" />,
         contextMenu: (context) => <div data-own="context">{context.menu.target}</div>,
         confirmDialog: (state) => (
           <div data-own="confirm">
@@ -372,8 +376,8 @@ describe("<DataGrid> parts", () => {
         ),
       },
     });
-    expect($("[data-own=toolbar]")).not.toBeNull();
-    expect($(".bmesh-toolbar")).toBeNull();
+    expect($(".bmesh-toolbar [data-own=toolbar]")).not.toBeNull();
+    expect($(".bmesh-filter-chip-bar, .bmesh-bulk-toolbar")).toBeNull();
     expect($("[data-own=banner]")?.textContent).toBe("hidden");
     expect($$("[data-own=menu]").map((element) => element.textContent)).toContain("Name");
     expect($("[data-own=filter]")).not.toBeNull();
@@ -562,5 +566,63 @@ describe("<DataGrid> renders", () => {
     await press(within(menu()!).getByRole("menuitem", { name: "Review" }));
     await settle();
     expect(grid.renders).toBe(before);
+  });
+});
+
+describe("<DataGrid> an act that is refused, and the room of a selection", () => {
+  const without = (id: string) => rows.filter((row) => row.id !== id);
+
+  it.each([
+    ["target-removed", without("r2")],
+    ["not-allowed", rows.map((row) => (row.id === "r2" ? { ...row, amount: -1 } : row))],
+  ] as const)("says %s as a warning of the grid", async (reason, next) => {
+    const adapter = makeAdapter() as InMemoryAdapter<Row>;
+    const actions: RowAction<Row>[] = [{ ...rowActions[0]!, disabled: (row) => row.amount < 0 }];
+    const { api } = await mount({ adapter, props: { rowActions: actions } });
+    const warnings: unknown[] = [];
+    api.events.warning.subscribe((event) => warnings.push(event));
+    await openMenu(cell("r2", "name"));
+    await act(async () => adapter.setData(next));
+    await settle(80);
+    await press(within(menu()!).getByRole("menuitem", { name: "Review" }));
+    await settle();
+    expect(ran).not.toHaveBeenCalled();
+    expect(warnings).toMatchObject([
+      { kind: "action-confirm-dismissed", actionId: "review", reason },
+    ]);
+  });
+
+  it("shows the reason of a row that was locked behind an open menu", async () => {
+    let isLocked = false;
+    const split = unlessRowLocked<Row>(
+      { id: "split", label: "Split", scope: "row", onClick: (row) => ran("split", row.id) },
+      "This item is closed",
+    );
+    await mount({
+      options: { interaction: { isRowLocked: () => isLocked } },
+      props: { rowActions: [split] },
+    });
+    await openMenu(cell("r2", "name"));
+    isLocked = true;
+    await press(within(menu()!).getByRole("menuitem", { name: "Split" }));
+    await settle(80);
+    expect(ran).not.toHaveBeenCalled();
+    expect($(".bmesh-refusal")?.textContent).toBe("This item is closed");
+  });
+
+  it("has no line for a selection without bulk actions and without checkboxes", async () => {
+    const api = createGrid<Row>({
+      adapter: makeAdapter(),
+      getRowId,
+      selection: scopedSelection(),
+    });
+    grids.push(api);
+    render(<DataGrid api={api} aria-label="Read only" />);
+    await act(async () => api.start());
+    await settle();
+    await select(api, ["r1"]);
+    expect($(".bmesh-selection-room")).toBeNull();
+    expect($(".bmesh-bulk-toolbar")).toBeNull();
+    expect($(".bmesh-select-all-banner")).toBeNull();
   });
 });

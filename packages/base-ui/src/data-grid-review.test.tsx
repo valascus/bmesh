@@ -301,7 +301,7 @@ describe("review: which act, on which row", () => {
 
   it.each([
     ["taken away", { confirmDialog: false }],
-    ["replaced", { confirmDialog: <i /> }],
+    ["replaced", { confirmDialog: () => <i /> }],
     ["asked by the app", { requestConfirm: () => Promise.resolve(true) }],
   ] as [string, Extra][])("an open dialog that is %s is a no", async (_, next) => {
     const adapter = makeAdapter();
