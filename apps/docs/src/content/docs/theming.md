@@ -24,9 +24,10 @@ import "@bmesh/themes/dark.css";
 </div>;
 ```
 
-Menus, the filter popover and the confirm dialog open in `<body>`. Put `data-bmesh-theme` on `<html>` and they take
-the colours of the theme; with the attribute further down they have the system colours. Or give the grid a
-`portalContainer` inside of the themed element, which all of them but the export menu use.
+Menus, popovers and the confirm dialog of `@bmesh/base-ui` open in `<body>`, or in the `portalContainer` of the
+grid. When one opens it takes over the `data-bmesh-theme` and `data-bmesh-density` of the element around its
+grid, so it looks like the grid also when the theme is on a `<div>`. Only the two attributes go with it: see
+[a theme of your own](#a-theme-of-your-own) for where your variables belong.
 
 | File                      | What it holds                                                                                                                           |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
@@ -92,6 +93,9 @@ import "@bmesh/themes/rules.css";
 </div>;
 ```
 
+- Set the variables on `[data-bmesh-theme="app"]`, not on a class of the same `<div>`: what opens in `<body>`
+  takes over the attribute, and no class. With variables on a class, put that class on `<html>`, or give the grid
+  a `portalContainer` inside of the `<div>`.
 - Give `--bmesh-row-hover-bg` and `--bmesh-row-selected-bg` opaque colours when columns are pinned: a pinned
   pane takes the colour of its row, and the other cells scroll under it.
 - Older shadcn themes keep bare numbers in their variables. Write `hsl(var(--background))` there.

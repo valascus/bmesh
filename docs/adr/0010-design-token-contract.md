@@ -77,9 +77,12 @@ Tone token names are specifically reserved for downstream packages such as `@bme
 
 - The parts around the grid (bulk bar, select-all banner, filter chips, the buttons of the export menu and of a
   column filter) are painted in `rules.css`, under `[data-bmesh-theme]`.
-- What opens in `<body>` stands outside of that element. The confirm dialog, the filter popover and the export
-  menu are therefore painted in `tokens.css` without `[data-bmesh-theme]`, as the other menus were: from the
-  theme on `<html>` or in the `portalContainer`, else from the system colours.
+- What opens in `<body>` stands outside of that element. The portal of each popup of base-ui takes over
+  `data-bmesh-theme` and `data-bmesh-density` of the nearest element around its grid when it opens
+  (`themeOfGrid`), but not where it stands in that same element already, whose variables hold there. Variables of
+  a theme therefore belong on `[data-bmesh-theme="…"]`, not on a class.
+- The confirm dialog, the filter popover and the export menu are painted in `tokens.css` without
+  `[data-bmesh-theme]`, as the other menus were: with no theme around the grid they have the system colours.
 - All of these rules have no specificity, so a class of an app wins.
 - Three new tokens: `--bmesh-dialog-backdrop`, `--bmesh-dialog-shadow` and `--bmesh-color-scheme` (`normal`,
   `light` or `dark`, for what the browser draws in the fields of the filter popover).
