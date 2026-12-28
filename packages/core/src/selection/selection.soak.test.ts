@@ -146,6 +146,11 @@ describe("Selection soak", () => {
     const out = await soak(configs["deferred: two levels, follow"]!, 820000155, 40);
     expect(out.failure).toBeUndefined();
   });
+  // The model did not know a last place of the screen for which nothing is drawn: a newer list is read for it.
+  it("the end of the screen is a gap when the list goes on: seed 860001543", async () => {
+    const out = await soak(configs["deferred: flat, narrow"]!, 860001543, 40);
+    expect(out.failure).toBeUndefined();
+  });
   // A soak that never reads a gap says nothing about how gaps are read.
   it("reads rows for at least a third of its Shift-ranges, and some of them are selected", () => {
     console.log(`ranges ${JSON.stringify(total)}`);
