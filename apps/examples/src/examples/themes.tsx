@@ -39,7 +39,7 @@ export const ThemesExample = () => {
       )}
     >
       <GridFrame>
-        <BMesh api={api} />
+        <BMesh aria-label="Accounts" api={api} />
       </GridFrame>
     </ExampleShell>
   );

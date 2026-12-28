@@ -31,7 +31,7 @@ export const DetailExample = () => {
   return (
     <ExampleShell title="bmesh — detail rows">
       <GridFrame>
-        <BMesh requestConfirm={confirmInPage} {...detailSlots} api={api} />
+        <BMesh aria-label="Accounts" requestConfirm={confirmInPage} {...detailSlots} api={api} />
       </GridFrame>
     </ExampleShell>
   );

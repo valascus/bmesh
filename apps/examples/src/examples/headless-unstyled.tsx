@@ -59,7 +59,7 @@ export const HeadlessUnstyledExample = () => {
       style={{ height: "60vh", display: "flex", flexDirection: "column" }}
     >
       <h1 style={{ fontSize: 18, margin: "8px 12px" }}>Headless, unstyled grid</h1>
-      <BMesh api={api} />
+      <BMesh aria-label="Instruments" api={api} />
     </div>
   );
 };

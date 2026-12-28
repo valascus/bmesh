@@ -32,6 +32,7 @@ export const ColumnUiExample = () => {
     <ExampleShell title="bmesh — column UI">
       <GridFrame>
         <BMesh
+          aria-label="Accounts"
           requestConfirm={confirmInPage}
           api={api}
           renderColumnHeaderControls={(context: ColumnHeaderSlotContext<Row>) => (

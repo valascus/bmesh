@@ -29,7 +29,7 @@ export const ConditionalExample = () => {
   return (
     <ExampleShell title="bmesh — conditional formatting">
       <GridFrame>
-        <BMesh requestConfirm={confirmInPage} api={api} />
+        <BMesh aria-label="Accounts" requestConfirm={confirmInPage} api={api} />
       </GridFrame>
     </ExampleShell>
   );
