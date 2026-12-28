@@ -32,6 +32,7 @@ import { attachDelegatedEvents, coalescePerFrame } from "./delegated-events";
 import {
   createFocusController,
   GROUP_TOGGLE,
+  DETAIL,
   ROW_MENU,
   targetOfElement,
   targetsEqual,
@@ -53,8 +54,8 @@ import {
   replaceRowSelection,
   toggleRowSelection,
 } from "./selection-reducer";
-import { getVisibleColumnIds } from "./visible-cell-navigation";
 import { selectLoadedOnly } from "../selection/shown-count";
+import { getVisibleColumnIds } from "./visible-cell-navigation";
 
 export interface UseGridInteractionsOptions {
   hasDetailRows?: boolean;
@@ -636,9 +637,7 @@ export const createGridInteractions = <TRow>(
     event: KeyEventLike,
     element = focus.grid()?.ownerDocument.activeElement ?? null,
   ): void => {
-    if (isInside(element, `${EDITOR},${MENU}`)) return;
-    // What the app draws in a detail row has its own keys, whatever its tag; so has a grid there.
-    if (element && focus.isInDetail(element)) return;
+    if (isInside(element, `${EDITOR},${MENU},${DETAIL}`)) return;
     // A control outside any roving cell (app chrome, a portal) owns its keys.
     if (element && isInside(element, INNER_CONTROL) && !targetOfElement(element)) return;
     const waiting = pendingMove;
@@ -924,6 +923,7 @@ export const createGridInteractions = <TRow>(
       },
       copy(event) {
         const element = asElement(event.target);
+        if (isInside(element, DETAIL)) return; // the text of the app's own
         if (element?.closest(`${EDITOR},input,textarea,[contenteditable="true"]`)) return;
         if (isTextSelected()) return;
         event.preventDefault();

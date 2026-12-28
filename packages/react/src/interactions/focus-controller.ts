@@ -31,7 +31,6 @@ export interface FocusControllerRuntime extends FocusController {
   ensureTabStop(): void;
   /** Whether focus is currently on a part of the grid: not in a detail row, which is the app's. */
   hasFocus(): boolean;
-  isInDetail(element: Element): boolean;
   enterWidget(): boolean;
   exitWidget(): void;
   /** Forces nested controls of newly mounted rows to `tabIndex=-1` (keeps one stop). */
@@ -47,7 +46,7 @@ export const NESTED_FOCUSABLE = `${NESTED}:not([tabindex="-1"])`;
 /** Items that are being created: their fields are tab stops of their own, and keep the focus. */
 const DRAFTS = ".bmesh-drafts";
 /** What an app draws in a detail row. */
-const DETAIL = ".bmesh-detail-content";
+export const DETAIL = ".bmesh-detail-content";
 
 /** The menu of the row actions, which is there only while it is open. */
 export const ROW_MENU = ".bmesh-actions-kebab-menu";
@@ -181,7 +180,7 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
 
   const forceNested = (root: HTMLElement): void => {
     for (const element of root.querySelectorAll<HTMLElement>(NESTED_FOCUSABLE)) {
-      if (element === stop || element.closest(DRAFTS)) continue;
+      if (element === stop || element.closest(DRAFTS) || isInDetail(element)) continue;
       // Roving cells themselves carry -1 already; nested controls are forced to -1.
       if (element.tabIndex !== -1) element.tabIndex = -1;
     }
@@ -215,10 +214,10 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
     }
   };
 
-  /** In a detail row of this grid, and so not the grid's: not one that holds the grid. */
+  /** In a detail row of this grid, and so not the grid's. */
   const isInDetail = (element: Element): boolean => {
     const content = element.closest(DETAIL);
-    return gridElement !== null && content !== null && !content.contains(gridElement);
+    return !!content && !content.contains(gridElement);
   };
 
   const hasFocus = (): boolean => {
@@ -352,7 +351,6 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
     },
     ensureTabStop,
     hasFocus,
-    isInDetail,
     restoreAfterStructureChange() {
       if (gridElement === null) return;
       // The column was hidden: its cell never mounts, so a move that waits for it would wait for ever.
@@ -404,7 +402,12 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
         return;
       }
       for (const root of roots) {
-        if (!(root instanceof HTMLElement) || !gridElement.contains(root) || root.closest(DRAFTS))
+        if (
+          !(root instanceof HTMLElement) ||
+          !gridElement.contains(root) ||
+          root.closest(DRAFTS) ||
+          isInDetail(root)
+        )
           continue;
         if (root !== stop && root.matches(NESTED_FOCUSABLE) && root.tabIndex !== -1) {
           root.tabIndex = -1;

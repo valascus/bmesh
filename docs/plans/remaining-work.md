@@ -338,7 +338,7 @@ The code and tests name these as `INV-n`; `scripts/lint/check-invariants.ts` gua
 | INV-9  | The render limits of section 4 hold: no commit within the same window, at most 2 cells for a focus move, only the editor for a keystroke.                                                        |
 | INV-10 | Money is added as decimal text or whole minor units.                                                                                                                                             |
 | INV-11 | Changes of the view alone never read.                                                                                                                                                            |
-| INV-12 | The grid is one tab stop, and the focus always lands on a defined cell.                                                                                                                          |
+| INV-12 | The grid is one tab stop, and the focus always lands on a defined cell. What an app draws in an open detail row is no part of that stop: Tab reaches it after its row, and leaves it both ways. |
 | INV-13 | After unmount nothing is left: no listener, timer or request. No `window` at module scope.                                                                                                       |
 | INV-14 | An abort is not an error; a timeout is one that can be retried.                                                                                                                                  |
 | INV-15 | An error belongs to its block or group.                                                                                                                                                          |

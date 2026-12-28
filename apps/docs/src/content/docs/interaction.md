@@ -68,12 +68,15 @@ When the function throws, the row counts as locked, and the error is written to 
 
 The Grid element is **one tab stop**. Exactly one element inside it has `tabIndex=0`: the active
 cell, initially the first header cell. Every other cell and every nested control (row-action
-buttons, checkboxes, links) is `tabIndex=-1`. The header row is part of the navigation. One set of
+buttons, checkboxes, links) is `tabIndex=-1`. The controls that `renderDetail` draws are yours and keep their
+own `tabIndex`: Tab goes from a row into its open detail row, and Tab and Shift+Tab leave it again. The controls
+of every open detail row are stops of the page in their order, so Shift+Tab from after the grid comes to the
+last of them first. A grid in a detail row has its own one tab stop. The header row is part of the navigation. One set of
 listeners on the Grid element handles header and body keys.
 
 | Key                               | Header cell                                                   | Data cell                                                                      | Group row                     |
 | --------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------- |
-| Tab / Shift+Tab                   | leave the grid                                                | leave the grid                                                                 | leave the grid                |
+| Tab / Shift+Tab                   | leave the grid                                                | leave the grid, or enter a detail row                                          | leave the grid                |
 | Arrows                            | move (no wrap); Down enters the body                          | move; Up from the first row returns to the header                              | Left collapses, Right expands |
 | Home / End, Ctrl/Cmd+Home/End     | first/last column; first/last cell                            | same                                                                           | same                          |
 | PageUp / PageDown                 | —                                                             | ± `max(1, floor(viewport / rowHeight) − 2)` rows; an off-window row scrolls in | same                          |
@@ -120,8 +123,9 @@ control, Enter enters **widget mode**, and Escape leaves it. An open editor take
 `dir="rtl"` swaps Left and Right.
 
 What `renderDetail` draws is yours. Whatever has the focus in a detail row (a link, a button, a field, an element
-with a `tabindex`, a grid of its own) has its own keys, and the grid does not take the focus back when its rows
-change. The grid's keys act on its own cells and rows. Nothing has to say `data-bmesh-interactive` for this.
+with a `tabindex`, a grid of its own) has its own keys, Ctrl+C among them, and the grid does not take the focus
+back when its rows change. The grid's keys act on its own cells and rows. Nothing has to say
+`data-bmesh-interactive` for this.
 
 ## Open row
 

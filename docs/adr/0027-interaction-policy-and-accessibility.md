@@ -49,3 +49,9 @@ The reference pages use `rowClick: "open"`. The finance pane keeps opening detai
 ## Note, 2026-12-28: a detail row has its own keys
 
 Whatever has the focus in a detail row keeps its keys and the focus: the grid moved its own focused cell for a key of such an element, and pulled the focus back to that cell at its next publication. The focus controller takes the content of a detail row as not the grid's, whatever the tag of the element, and also for the cells of a grid that stands there. `data-bmesh-interactive` still says the same for an element elsewhere.
+
+## Note, 2026-12-28: the controls of a detail row are reached with Tab
+
+"Every nested control is `tabIndex=-1`" holds for the cells and rows of the grid, not for what an app draws in a detail row: those controls could be reached by no key. The grid leaves their `tabIndex` alone. They stand in the order of the page, and a detail row follows its parent row there, so Tab from a row goes into its detail and Tab or Shift+Tab leaves it. The cells of the grid stay one tab stop (INV-12), and a grid in a detail row keeps its own, which the sweep of the outer grid had taken away.
+
+With several detail rows open their controls follow each other in row order, also from a cell of another row. To lead Tab only into the detail of the focused row, the grid would have to write `tabIndex` into elements of the app at each move and remember what it was: rejected.
