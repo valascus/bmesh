@@ -116,8 +116,15 @@ describe("a renderer reads the newest state", () => {
 });
 
 describe("an option written inline makes no circle", () => {
-  /** Renders of a page that writes `options` inline and `use`s the grid, for 200 ms after a render of it. */
-  const rendersOf = async (options: () => Options, use: (api: GridApi<TestRow>) => void) => {
+  /**
+   * Renders of a page that writes `options` inline and `use`s the grid, for 300 ms after a render of it. With
+   * `goal` it waits for more than so many instead: a busy computer draws fewer in the same time.
+   */
+  const rendersOf = async (
+    options: () => Options,
+    use: (api: GridApi<TestRow>) => void,
+    goal?: number,
+  ) => {
     const adapter = makeAdapter();
     let renders = 0;
     let last: Options = {};
@@ -134,7 +141,8 @@ describe("an option written inline makes no circle", () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
     renders = 0;
     flushSync(() => view.rerender(<Page label="b" />));
-    await settleReal(300);
+    if (goal === undefined) await settleReal(300);
+    else await vi.waitFor(() => expect(renders).toBeGreaterThan(goal), { timeout: 4000 });
     vi.unstubAllGlobals();
     return renders;
   };
@@ -158,7 +166,7 @@ describe("an option written inline makes no circle", () => {
   it("a cell renderer, on a page that hears of the grid a moment later: the console says once", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const columns = () => ({ columns: [{ id: "amount", renderCell: () => <b>x</b> }] });
-    expect(await rendersOf(columns, useLater)).toBeGreaterThan(30);
+    expect(await rendersOf(columns, useLater, 30)).toBeGreaterThan(30);
     const said = warn.mock.calls.filter(([text]) => String(text).includes("columns are new"));
     expect(said).toHaveLength(1);
   });
