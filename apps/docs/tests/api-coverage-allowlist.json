@@ -9,6 +9,7 @@
     "ShellMessageKey",
     "computeRenderRowMetrics",
     "deepValueEquals",
+    "differingFacts",
     "enumLabel",
     "formatGridMessage",
     "formatSelectionMessage",

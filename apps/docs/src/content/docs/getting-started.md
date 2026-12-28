@@ -20,8 +20,7 @@ bun add @bmesh/themes @bmesh/base-ui
 ## Render a grid
 
 ```tsx
-import { InMemoryAdapter, type ColumnDef } from "@bmesh/core";
-import { BMesh, useGridApi } from "@bmesh/react";
+import { BMesh, defineColumns, useLocalRows } from "@bmesh/react";
 import "@bmesh/react/styles.css";
 
 interface Row {
@@ -32,25 +31,26 @@ interface Row {
 
 const getRowId = (row: Row): string => row.id;
 
-const columns: ColumnDef<Row>[] = [
-  { id: "account", field: "account", type: "string", header: "Account", width: 240 },
-  {
-    id: "amount",
-    field: "amount",
-    type: "currency",
-    currency: "USD",
-    header: "Amount",
-    width: 140,
-  },
-];
+const columns = defineColumns<Row>([
+  { field: "account", type: "string", header: "Account", width: 240 },
+  { field: "amount", type: "currency", currency: "USD", header: "Amount", width: 140 },
+]);
 
-const adapter = new InMemoryAdapter<Row>({ rows, columns, getRowId });
-
-export const Example = () => {
-  const api = useGridApi<Row>({ adapter, getRowId });
-  return <BMesh api={api} />;
+export const Example = ({ rows }: { rows: readonly Row[] }) => {
+  const adapter = useLocalRows({ rows, columns, getRowId });
+  return (
+    // The grid takes its height from its container.
+    <div style={{ display: "flex", flexDirection: "column", height: 400 }}>
+      <BMesh adapter={adapter} columns={columns} getRowId={getRowId} aria-label="Accounts" />
+    </div>
+  );
 };
 ```
+
+One list of columns serves the adapter, which sorts and filters by it, and the grid, which shows it
+([One list of columns](../columns/#one-list-of-columns)). `useLocalRows` is for rows that the browser holds; for a server,
+make [another adapter](../adapters/) outside of the component. To call the grid from your own code, make its api with
+`useGridApi({ adapter, columns, getRowId })` and pass `<BMesh api={api} />`.
 
 `getRowId` gives the id of a row. **An id has to be unique, and has to stay the same for as long as the row
 exists**: the selection, the open row, details and editing find their row by it. So do not use the index, or a

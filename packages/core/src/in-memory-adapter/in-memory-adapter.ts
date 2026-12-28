@@ -154,7 +154,8 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   #dataVersion = 0;
   /** Most recently used first. */
   #materializeCache: MaterializedCacheEntry<TRow>[] = [];
-  #observers = new Set<PatchObserver<TRow>>();
+  /** @internal The grids that listen. */
+  protected readonly _observers = new Set<PatchObserver<TRow>>();
   readonly #getRowId: (row: TRow) => string;
   readonly #pinnedTop: readonly TRow[];
   readonly #pinnedBottom: readonly TRow[];
@@ -333,9 +334,9 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   }
 
   subscribe(observer: PatchObserver<TRow>): () => void {
-    this.#observers.add(observer);
+    this._observers.add(observer);
     return () => {
-      this.#observers.delete(observer);
+      this._observers.delete(observer);
     };
   }
 
@@ -354,7 +355,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     const rowsOf = last && isGrouped ? { ...last, groupBy: [], aggregations: [] } : last;
     const query =
       rowsOf && this.#computer
-        ? this.#computer.live(this.#values, rowsOf, this.#observers.size > 1)
+        ? this.#computer.live(this.#values, rowsOf, this._observers.size > 1)
         : rowsOf;
     // A cursor of a list of groups cannot follow a row to another group. A grid that got an error for its
     // rows has none that steps could start from.
@@ -375,7 +376,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     // went or moved. Whether new values change its groups is for the grid to say (ADR-0003).
     if (!steps || (isGrouped && steps.length > 0)) {
       this.#newView();
-      for (const observer of this.#observers) observer.onInvalidate?.();
+      for (const observer of this._observers) observer.onInvalidate?.();
       return [];
     }
     // Also so that they fit in the arguments of a call.
@@ -398,7 +399,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
           const was = before[i]!;
           return row === was || (previousById.has(id(row)) && id(row) === id(was));
         }));
-    for (const observer of this.#observers) {
+    for (const observer of this._observers) {
       if (patches.length > 0) observer.onPatches?.(patches, last);
       if (!isTold) observer.onPatches?.([], last);
     }
@@ -729,7 +730,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       if (place === undefined) {
         // Rows would be skipped or come twice: the grid starts again, and nobody waits for this page.
         const restarts = cursor !== undefined && isView;
-        if (restarts) for (const o of this.#observers) o.onInvalidate?.();
+        if (restarts) for (const o of this._observers) o.onInvalidate?.();
         return err(gridError(restarts ? "aborted" : "adapter", "Malformed or outdated cursor."));
       }
       position = place;

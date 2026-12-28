@@ -252,6 +252,12 @@ switched live), and sending the shown zone with each day filter costs 379 B gzip
 
 Deviation 2: item 15 keeps only the tokens in `@layer bmesh`, the rules stay outside. Reason: with the rules in the layer, an app's `* { padding: 0 }`, Tailwind 3's preflight or Tailwind 4 loaded after the themes took the padding and lines of the grid, and no app may lose its looks.
 
+Deviation 3: item 7 does not refuse what an overlay said before and the grid ignored: another `values`, `currency`, `timeZone`,
+`serverKey`, `groupable` or `editable`, and a `valueGetter` beside a `field` or in an overlay of a column of the adapter. The
+definition of the adapter counts, as before, and development warns once per column and fact. Another `field`, `type` or
+`filterOperators` stays refused, and the types of `defineColumns` stay strict. Reason: the owner allows no loss, and a page that
+works with such a column would no longer open.
+
 ## 8. Notes of the council for whoever builds it
 
 They do not change the text above. Lines are of commit c83b4f33.

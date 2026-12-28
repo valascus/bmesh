@@ -71,3 +71,9 @@ export type ClearableGridStatePatch<TRow> = ClearablePatch<
 > & {
   columns?: ClearablePatch<GridState<TRow>["columns"]> | undefined;
 };
+
+/**
+ * What a grid starts with (`initialState`): a saved state, or any part of one, also of its `columns`.
+ * What it does not say, or says as `undefined`, is as in a grid without it.
+ */
+export type InitialGridState<TRow> = ClearableGridStatePatch<TRow> & { version?: 3 };
