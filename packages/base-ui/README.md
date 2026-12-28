@@ -10,7 +10,25 @@ npm install @bmesh/base-ui @bmesh/react @bmesh/core @base-ui/react react react-d
 
 `@base-ui/react` (`^1.4.1`), `react` (`^19.0.0`), and `react-dom` (`^19.0.0`) are peer dependencies.
 
-## Minimal example
+## DataGrid
+
+`<DataGrid>` is `<BMesh api>` with the parts of this package wired together: toolbar with filter chips and bulk
+bar, header menus, filter popovers, select-all banner, context menu, one confirm dialog and the announcements.
+Each part can be `false` or replaced.
+
+```tsx
+import { DataGrid } from "@bmesh/base-ui";
+import { useGridApi } from "@bmesh/react";
+
+const api = useGridApi<Row>({ adapter, getRowId });
+
+<DataGrid api={api} aria-label="Items" bulkActions={bulkActions} />;
+```
+
+`rowActions` of the context menu default to those of the actions column. See the
+[DataGrid guide](https://valascus.github.io/bmesh/data-grid/).
+
+## One part by hand
 
 Mount a BaseUI-backed slot through `@bmesh/react`'s neutral render props:
 

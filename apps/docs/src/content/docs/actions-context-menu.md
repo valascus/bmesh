@@ -8,6 +8,7 @@ order: 11
 A row action is a button or a menu item for one row. A bulk action works on the selection. Both are objects
 with `id`, `label`, `scope` and `onClick`, and optionally `tone`, `requiresConfirm`, `visible` and `disabled`.
 The grid works without `@bmesh/base-ui`; that package has the context menu, the confirm dialog and the bar.
+[`<DataGrid>`](../data-grid/) of that package wires them for you; here they are wired by hand.
 
 ## Row actions, menu and confirm
 
