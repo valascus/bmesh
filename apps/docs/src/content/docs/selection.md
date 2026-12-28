@@ -76,8 +76,8 @@ toggleGroupSelection(grid, groupId);
   pages when the server has a maximum, and prunes ticked ids that no longer exist.
 - **The id of a row has to stay the same for as long as the row exists.** A row that gets another id by a live
   change is a new row for the selection: its tick is gone, and under a select-all it is selected like any other,
-  also when it was left out before. No other row gets its mark. When a ticked row that is not loaded loses its tick
-  this way, `events.selectionNarrowed` names it with `reason: "new-id"`.
+  also when it was left out before. No other row gets its mark. When a row that is not loaded loses its tick
+  this way, or its place outside a select-all, `events.selectionNarrowed` names it with `reason: "new-id"`.
 - `getSelectionSummary` (`SelectionSummaryOptions`) sums ticked rows the grid holds exactly, and
   updates by the changed row on a toggle. Anything else needs the adapter's `summariseSelection`;
   without it the result is an error, never a partial sum.

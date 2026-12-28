@@ -223,7 +223,7 @@ const createSelectionStore = <TRow>(
   const known = new Map<string, Known<TRow>>();
   /** Any row that landed: it tells which fields the id of a row is made of. */
   let sample: TRow | undefined;
-  /** New values of ticked rows that came before one, and that `getRowId` could not read by themselves. */
+  /** New values of marked rows that came before one: it judges them. */
   const unread = new Map<string, Extract<LivePatch<TRow>, { kind: "cell-update" }>>();
   /** Since then the rows may have changed without a word: older copies are not certain. */
   let silentAt = 0;
@@ -321,27 +321,37 @@ const createSelectionStore = <TRow>(
       .locate(id)
       .some(({ block }) => block.state === "ready" && block.key.queryKey === query.rowKey());
   /**
-   * This value gives its row, which nobody has seen, another id: in a row that was seen the id changes with
-   * the field, and it is not the id that the row has. `getRowId` is code of the app, and may throw for a
-   * row that is made up. With a row that was seen under it, it reads this field then, and nobody knows
-   * which id it is: another one, unless the value is the same. Without one that says nothing yet.
+   * This value gives its row, which nobody has seen, another id: in `seen` the id changes with the field,
+   * and it is not the id that the row has. `getRowId` is code of the app, and may throw for a copy. When it
+   * reads one without a change as well, a throw is about this field: nobody knows which id it is then.
+   * Else nothing is known, and the mark stays.
    */
   const isNewId = (
-    patch: Extract<LivePatch<TRow>, { kind: "cell-update" }>,
-  ): boolean | undefined => {
-    const { rowId, field, value, previousValue } = patch;
+    { rowId, field, value, previousValue }: Extract<LivePatch<TRow>, { kind: "cell-update" }>,
+    seen: TRow,
+  ): boolean => {
+    const idWith = (change: object): string =>
+      ctx.getRowId(
+        // With its methods and getters.
+        Object.create(Object.getPrototypeOf(seen), {
+          ...Object.getOwnPropertyDescriptors(seen),
+          ...Object.getOwnPropertyDescriptors(change),
+        }),
+      );
+    let isReadable = false;
     try {
-      const id = ctx.getRowId({ ...sample, [field]: value } as TRow);
-      return id !== rowId && id !== ctx.getRowId({ ...sample, [field]: previousValue } as TRow);
+      isReadable = idWith({}) === ctx.getRowId(seen);
+      const id = idWith({ [field]: value });
+      return isReadable && id !== rowId && id !== idWith({ [field]: previousValue });
     } catch {
-      return sample ? !deepValueEquals(value, previousValue) : undefined;
+      return isReadable && !deepValueEquals(value, previousValue);
     }
   };
-  /** A ticked row has another id: a mark that stayed would be on the next row with this one. */
+  /** A marked row has another id: a mark that stayed would be on the next row with this one. */
   const dropRenamed = (rowId: string): void => {
-    const isUnseen = get().include.has(rowId) && slotOf(rowId) === undefined;
+    const isUnseen = has(rowId) && slotOf(rowId) === undefined;
     self.pruneDeleted(rowId);
-    // No row on screen shows that the tick is gone.
+    // No row on screen shows that the mark is gone. One that was left out of a select-all is in it now.
     if (isUnseen) {
       events.selectionNarrowed.emit({ dropped: ["ids"], ids: [rowId], reason: "new-id" });
     }
@@ -904,7 +914,7 @@ const createSelectionStore = <TRow>(
       if (sample) {
         for (const patch of unread.values()) {
           const own = known.get(patch.rowId);
-          if (own && !own.row && isNewId(patch)) dropRenamed(patch.rowId);
+          if (own && !own.row && isNewId(patch, sample)) dropRenamed(patch.rowId);
         }
         unread.clear();
       }
@@ -968,11 +978,8 @@ const createSelectionStore = <TRow>(
         if (row) {
           if (ctx.getRowId(row) !== rowId) return dropRenamed(rowId);
         } else if (kind === "cell-update") {
-          const isRenamed = isNewId(patch);
-          if (isRenamed) return dropRenamed(rowId);
-          const key = `${rowId}\u0000${patch.field}`;
-          const { previousValue } = unread.get(key) ?? patch;
-          if (isRenamed === undefined) unread.set(key, { ...patch, previousValue });
+          if (!sample) unread.set(`${rowId}\u0000${patch.field}`, patch);
+          else if (isNewId(patch, sample)) return dropRenamed(rowId);
         }
         own.row = row;
         if (kind !== "cell-update") {
