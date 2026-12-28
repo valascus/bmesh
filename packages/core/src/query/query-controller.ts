@@ -304,13 +304,10 @@ export const createQueryController = <TRow>(
   };
 
   const publishColumnFilters = (columnFilters: ColumnFiltersState | undefined): void => {
-    deps.store.update((s) => {
-      if (columnFilters === undefined) {
-        const { columnFilters: _dropped, ...rest } = s;
-        return rest as GridSnapshot<TRow>;
-      }
-      return { ...s, columnFilters };
-    });
+    deps.store.update(({ columnFilters: _before, ...s }) => ({
+      ...s,
+      ...(columnFilters && { columnFilters }),
+    }));
   };
 
   const cancelPending = (): void => {
@@ -466,24 +463,20 @@ export const createQueryController = <TRow>(
     setColumnFilter(columnId, model, o) {
       if (deps.isDestroyed()) return destroyedErr();
       const nextFilters: Record<string, ColumnFilterModel> = { ...desiredState.columnFilters };
-      if (model === null) {
-        delete nextFilters[columnId];
-      } else {
-        const normalizedModel = normalizeColumnFilterModel(model);
-        if (normalizedModel) {
-          const { op } = normalizedModel;
-          if (!columns.byId(columnId)) return invalid(`Column "${columnId}" does not exist.`);
-          if (!operatorsOf(columnId).includes(op)) {
-            const { enabled, operators } = ctx.capabilities().filtering;
-            return invalid(
-              enabled && operators.includes(op)
-                ? `Column filter operator "${op}" is not supported for column "${columnId}".`
-                : undeclared("filtering.operators", op).message,
-            );
-          }
-          nextFilters[columnId] = normalizedModel;
-        } else delete nextFilters[columnId];
-      }
+      const normalizedModel = normalizeColumnFilterModel(model);
+      if (normalizedModel) {
+        const { op } = normalizedModel;
+        if (!columns.byId(columnId)) return invalid(`Column "${columnId}" does not exist.`);
+        if (!operatorsOf(columnId).includes(op)) {
+          const { enabled, operators } = ctx.capabilities().filtering;
+          return invalid(
+            enabled && operators.includes(op)
+              ? `Column filter operator "${op}" is not supported for column "${columnId}".`
+              : undeclared("filtering.operators", op).message,
+          );
+        }
+        nextFilters[columnId] = normalizedModel;
+      } else delete nextFilters[columnId];
       return change(
         { columnFilters: Object.keys(nextFilters).length > 0 ? nextFilters : undefined },
         filterDebounce(o),

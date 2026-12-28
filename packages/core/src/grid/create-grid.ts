@@ -467,6 +467,17 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     return ctx.isLive() ? undefined : lifecycleErr(status, operation);
   };
 
+  const whileRunning =
+    <K extends "refresh" | "retry" | "invalidate">(
+      operation: K,
+      act: (...args: Parameters<GridApi<TRow>[K]>) => void,
+    ) =>
+    (...args: Parameters<GridApi<TRow>[K]>): AdapterResult<void> => {
+      const refused = guard(operation);
+      if (!refused) act(...args);
+      return refused ?? ok(undefined);
+    };
+
   /**
    * Stop every side effect (stop/destroy/setAdapter): pending frames and timers, in-flight row and
    * group requests, the live subscription and queued patches. State and cache are kept; `loading`
@@ -650,9 +661,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       groupTree.emitIfChanged(expansion, "state");
       return ok(undefined);
     },
-    refresh(opts) {
-      const refused = guard("refresh");
-      if (refused) return refused;
+    refresh: whileRunning("refresh", (opts) => {
       const mode = opts?.mode ?? "revalidate";
       // A search that still waits goes along: one request, for the rows that were asked for last.
       query.flush();
@@ -660,21 +669,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       selection.countsStale();
       fetch.refresh(mode);
       if (mode === "reset") viewport.toTop();
-      return ok(undefined);
-    },
-    retry() {
-      const refused = guard("retry");
-      if (refused) return refused;
-      fetch.retry();
-      return ok(undefined);
-    },
-    invalidate(reason) {
-      const refused = guard("invalidate");
-      if (refused) return refused;
+    }),
+    retry: whileRunning("retry", () => fetch.retry()),
+    invalidate: whileRunning("invalidate", (reason) => {
       selection.countsStale();
       fetch.invalidate(reason);
-      return ok(undefined);
-    },
+    }),
     destroy() {
       if (isDestroyed()) return;
       status = "destroyed";
