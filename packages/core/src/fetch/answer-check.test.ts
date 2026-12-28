@@ -111,7 +111,7 @@ const BAD_ROWS: readonly Case[] = [
         g,
         rowsOf(g).map((row, id) => ({ ...row, id })),
       ),
-    "text",
+    "String(id)",
   ],
   ["an empty id", (good) => withRows(good, [{ ...rowsOf(good)[0]!, id: "" }]), 'not ""'],
   ["one id twice", (good) => withRows(good, [rowsOf(good)[1], ...rowsOf(good).slice(1)]), '"0-1"'],

@@ -93,18 +93,20 @@ const groupRowsLevel = <TRow>(
     return [];
   }
 
-  const grouped = new Map<unknown, TRow[]>();
+  const grouped = new Map<unknown, [key: unknown, rows: TRow[]]>();
   for (const row of rows) {
     const key = getColumnValue(column, row);
-    const bucket = grouped.get(key);
+    // Two dates of one moment are two objects and one group. No text is like the id of an object.
+    const id = key && typeof key === "object" ? `\0${encodeGroupKey(key)}` : key;
+    const bucket = grouped.get(id);
     if (bucket) {
-      bucket.push(row);
+      bucket[1].push(row);
     } else {
-      grouped.set(key, [row]);
+      grouped.set(id, [key, [row]]);
     }
   }
 
-  const entries = Array.from(grouped).sort(([a], [b]) =>
+  const entries = Array.from(grouped.values()).sort(([a], [b]) =>
     compareGroupKeys(a, b, groupClause.direction),
   );
   return entries.map(([key, groupRowsForKey]) => {

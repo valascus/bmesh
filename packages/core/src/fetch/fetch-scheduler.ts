@@ -19,7 +19,7 @@ import type { LivePatch } from "../live/patch";
 import { namedBy, type QueryNames } from "../live/names-field";
 import type { GetRowsResponse, GetRowsResult } from "../adapter/adapter";
 import type { AdapterCapabilities } from "../adapter/capabilities";
-import { listProblem } from "../adapter/check-answer";
+import { listProblem, textOf } from "../adapter/check-answer";
 import { err, gridError, invalid, type AdapterResult, type GridError } from "../adapter/errors";
 import type { Query, Range } from "../adapter/query";
 import { trackedRequest } from "../diagnostics/diagnostics";
@@ -492,31 +492,35 @@ export const createFetchScheduler = <TRow>(
     diagnostics.beginRequest(tracked);
     let taskSignal: AbortSignal | undefined;
     const run = (s: AbortSignal) => send((taskSignal = s));
+    const failed = (error: unknown): AdapterResult<never> => {
+      // Dropped while queued (scroll-away, cancelOwner), or an adapter that throws on abort.
+      if (
+        error instanceof SchedulerCancelledError ||
+        signal.aborted ||
+        taskSignal?.aborted === true
+      ) {
+        return err(gridError("aborted", "Request cancelled."));
+      }
+      // An adapter that rejects (or throws) instead of returning an error result: a failed
+      // request like any other, so the blocks fail and can be retried. It may have been the
+      // network or a fault in the code of the adapter: nobody says.
+      const message = error instanceof Error ? error.message : "The adapter request rejected.";
+      return err(gridError("unknown", message, error));
+    };
     const result = requestScheduler
       .schedule(run, { owner, priority: init.priority, signal, label: init.reason.kind })
-      .then(
-        (answer) => {
+      .then((answer) => {
+        // What an odd answer makes throw here is a failed request too, not one that never ends.
+        try {
           if (answer?.ok ? answer.value == null : !answer?.error) {
             return err(gridError("adapter", "Expected { ok, value } or { ok, error }."));
           }
-          return complete ? complete(answer) : answer;
-        },
-        (error: unknown) => {
-          // Dropped while queued (scroll-away, cancelOwner), or an adapter that throws on abort.
-          if (
-            error instanceof SchedulerCancelledError ||
-            signal.aborted ||
-            taskSignal?.aborted === true
-          ) {
-            return err(gridError("aborted", "Request cancelled."));
-          }
-          // An adapter that rejects (or throws) instead of returning an error result: a failed
-          // request like any other, so the blocks fail and can be retried. It may have been the
-          // network or a fault in the code of the adapter: nobody says.
-          const message = error instanceof Error ? error.message : "The adapter request rejected.";
-          return err(gridError("unknown", message, error));
-        },
-      );
+          const whole = complete ? complete(answer) : answer;
+          return whole instanceof Promise ? whole.catch(failed) : whole;
+        } catch (error) {
+          return failed(error);
+        }
+      }, failed);
     return { request: tracked, result };
   };
 
@@ -569,7 +573,7 @@ export const createFetchScheduler = <TRow>(
       const problem =
         kind === wants
           ? listProblem(itemsOf(answer.value), ctx.getRowId, fields, !!opts?.send)
-          : `Expected a "${wants}" answer, not "${kind}".`;
+          : `Expected a "${wants}" answer, not "${textOf(kind)}".`;
       if (problem) return invalid(problem);
       if (blockSize === undefined) return answer;
       const count = exactCount(answer.value, expectedCount);

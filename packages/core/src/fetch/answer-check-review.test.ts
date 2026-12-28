@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { GetRowsResult } from "../adapter/adapter";
 import { createGrid } from "../grid/create-grid";
+import { groupRows } from "../grouping/group-rows";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { makeRows, memory, type Row } from "./group-fetch.harness";
 
@@ -43,6 +44,17 @@ describe("T-BC-52 review: local rows grouped by a value that is an object", () =
     expect(queryState).toMatchObject({ kind: "success" });
     expect(rows.map(({ rowId }) => rowId)).toContain("group:day:date:2026-01-05T00:00:00.000Z");
     grid.destroy();
+  });
+
+  it("a text that reads like the id of a date is a group of its own", async () => {
+    const day = new Date("2026-01-05T00:00:00Z");
+    const groups = groupRows(
+      [day, new Date(day), "date:2026-01-05T00:00:00.000Z"].map((key, i) => ({ id: `${i}`, key })),
+      [{ field: "key" }],
+      [],
+      [{ id: "key", field: "key", type: "custom" }],
+    );
+    expect(groups.map(({ rowCount }) => rowCount).sort()).toEqual([1, 2]);
   });
 
   it("the same below another group: it opens", async () => {
