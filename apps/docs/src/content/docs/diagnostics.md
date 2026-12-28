@@ -1,7 +1,7 @@
 ---
 title: Diagnostics
 summary: FetchReason, fetch and lifecycle events, counters and dev warnings.
-group: reference
+group: internals
 order: 30
 ---
 

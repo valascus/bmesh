@@ -14,33 +14,43 @@ npm install @bmesh/react @bmesh/core react react-dom
 import { BMesh, defineColumns, useLocalRows } from "@bmesh/react";
 import "@bmesh/react/styles.css";
 
-interface Row {
+interface Payment {
   id: string;
-  account: string;
-  amount: number;
+  payee: string;
+  due: string;
+  amount: string; // money as a decimal text: no float on the way
 }
 
-// Outside of the component: one list for the adapter and the grid.
-const columns = defineColumns<Row>([
-  { field: "account", type: "string", header: "Account" },
-  { field: "amount", type: "number", header: "Amount" },
+const rows: readonly Payment[] = [
+  { id: "p1", payee: "Northwind", due: "2027-01-08", amount: "1250.00" },
+  { id: "p2", payee: "Fabrikam", due: "2027-01-15", amount: "80.10" },
+  { id: "p3", payee: "Contoso", due: "2027-02-01", amount: "19.90" },
+];
+const columns = defineColumns<Payment>([
+  { field: "payee", type: "string", header: "Payee", width: 240 },
+  { field: "due", type: "date", header: "Due", width: 140 },
+  { field: "amount", type: "currency", currency: "EUR", header: "Amount", width: 140 },
 ]);
-const getRowId = (row: Row) => row.id;
+const getRowId = (payment: Payment) => payment.id;
 
-export const Accounts = ({ rows }: { rows: readonly Row[] }) => {
+export const Payments = () => {
   const adapter = useLocalRows({ rows, columns, getRowId });
   return (
-    // The grid takes its height from its container.
-    <div style={{ display: "flex", flexDirection: "column", height: 400 }}>
-      <BMesh adapter={adapter} columns={columns} getRowId={getRowId} aria-label="Accounts" />
-    </div>
+    <BMesh
+      adapter={adapter}
+      columns={columns}
+      getRowId={getRowId}
+      aria-label="Payments"
+      style={{ height: 400 }}
+    />
   );
 };
 ```
 
-New `rows` are shown as changes: the selection and the scroll stay. For rows of a server, make an adapter outside of the
-component, for example with `createCallbackAdapter` of `@bmesh/adapter-kit`: the grid takes a new adapter object as a new
-source and reads it again.
+The grid takes its height from `style` or from its container. New `rows` are shown as changes: the selection and
+the scroll stay. For rows of a server, make an adapter outside of the component, for example with
+`createCallbackAdapter` of `@bmesh/adapter-kit`: the grid takes a new adapter object as a new source and reads it
+again.
 
 ## Docs
 

@@ -20,6 +20,11 @@ import { ItemsWorkbenchExample } from "./items-workbench";
 import { LiveExample } from "./live";
 import { MultiGridExample } from "./multi-grid";
 import { NestedGridsExample } from "./nested-grids";
+import { Payments as SampleEditable } from "../samples/editable";
+import { Payments as SampleEverything } from "../samples/everything";
+import { Payments as SampleGrouped } from "../samples/grouped";
+import { Payments as SampleLocalRows } from "../samples/local-rows";
+import { Payments as SampleServer } from "../samples/server";
 import { OutputExample } from "./output";
 import { PerfMemoryExample } from "./perf-memory";
 import { PerfFinanceSplitExample, PerfFinanceSplitGroupedExample } from "./perf-finance-split";
@@ -318,6 +323,42 @@ export const examples: ExampleManifest = [
     summary: "Theme, density, and direction switching across the @bmesh/themes stylesheets.",
     usesBatteries: true,
     component: ThemesExample,
+  },
+  // The samples of the docs and the READMEs: each file is shown there word for word.
+  {
+    id: "sample-local-rows",
+    title: "Sample: rows in the browser",
+    summary: "The smallest complete grid over rows that a component holds.",
+    usesBatteries: false,
+    component: SampleLocalRows,
+  },
+  {
+    id: "sample-server",
+    title: "Sample: a server",
+    summary: "A grid over createCallbackAdapter: each page and each sort is a request.",
+    usesBatteries: false,
+    component: SampleServer,
+  },
+  {
+    id: "sample-grouped",
+    title: "Sample: select, filter, group, total",
+    summary: "<DataGrid> with a checkbox column, groups and a totals footer.",
+    usesBatteries: true,
+    component: SampleGrouped,
+  },
+  {
+    id: "sample-editable",
+    title: "Sample: an editable cell",
+    summary: "Edit a cell and save it into the rows of the app.",
+    usesBatteries: false,
+    component: SampleEditable,
+  },
+  {
+    id: "sample-everything",
+    title: "Sample: everything together",
+    summary: "Select, group, total, edit and delete with a confirmation.",
+    usesBatteries: true,
+    component: SampleEverything,
   },
 ];
 

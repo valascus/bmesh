@@ -461,6 +461,8 @@ describe("<DataGrid> parts", () => {
     await settle();
     expect($(".bmesh-bulk-toolbar")).toBeNull();
     expect($(".bmesh-select-all-banner")).toBeNull();
+    // Nothing can ever be in the line of a selection, so there is none, with bulk actions or without.
+    expect($(".bmesh-selection-room")).toBeNull();
     expect(await openMenu(cell("r1", "name"))).toBe(true);
     await press(within(menu()!).getByRole("menuitem", { name: "Remove" }));
     await press(dialogButton("Confirm"));

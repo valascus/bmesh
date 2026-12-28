@@ -42,7 +42,7 @@ export const noSelection: SelectionModel = {
         isRowSelected: () => false,
         getSelectedRows: () => ({ rows: [], missingIds: [] }),
         setSelection: refused,
-        selectAllMatching: refused,
+        selectAllMatching: Object.assign(() => refused(), { _isOff: true as const }),
         setSelectionPolicy: refused,
         getSelectionPolicy: () => library,
         selectRows: ignored,

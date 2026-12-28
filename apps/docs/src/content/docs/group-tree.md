@@ -1,7 +1,7 @@
 ---
 title: Group tree
 summary: The pure group tree behind grouping — paged group nodes, per-level expansion with O(1) expand-all, group-update patches and the slot index space.
-group: reference
+group: internals
 order: 34
 ---
 

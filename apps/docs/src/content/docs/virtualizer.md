@@ -1,7 +1,7 @@
 ---
 title: Virtualizer
 summary: Row offsets, the scaled scroll domain for millions of rows, and scroll anchoring.
-group: reference
+group: internals
 order: 33
 ---
 

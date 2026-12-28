@@ -498,7 +498,11 @@ export interface GridApi<TRow>
    * Selects every row that matches the active query, loaded or not, in constant time. Commits a
    * pending debounced filter first. Requires `capabilities.selectAllAcrossPages`.
    */
-  selectAllMatching(): AdapterResult<void>;
+  selectAllMatching: {
+    (): AdapterResult<void>;
+    /** @internal No `selection`: nothing can be selected, so a shell keeps no room for it. */
+    readonly _isOff?: true;
+  };
   /** Merges into the current policy; applies from the next query change or gesture. */
   setSelectionPolicy(policy: Partial<SelectionPolicy>): AdapterResult<void>;
   getSelectionPolicy(): SelectionPolicy;

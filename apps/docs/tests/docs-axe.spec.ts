@@ -4,6 +4,11 @@ import { expect, test } from "@playwright/test";
 const pages = [
   "/bmesh/",
   "/bmesh/getting-started",
+  "/bmesh/server-data",
+  "/bmesh/select-and-total",
+  "/bmesh/edit-a-cell",
+  "/bmesh/everything-together",
+  "/bmesh/headless-vs-batteries-note",
   "/bmesh/faq",
   "/bmesh/headless-vs-batteries",
   "/bmesh/editing",

@@ -209,7 +209,8 @@ const RegionPart = ({
 
 /**
  * One line of one height for the bulk bar and the banner, so that a tick moves no row. A grid without bulk
- * actions and without the checkbox column has neither: there the line would be empty, or move the rows.
+ * actions and without the checkbox column has neither, and in a grid that selects nothing they never show:
+ * there the line would be empty, or move the rows.
  */
 const SelectionRoom = <TRow,>({
   api,
@@ -225,7 +226,7 @@ const SelectionRoom = <TRow,>({
       zone.some((column) => column.id === SELECTION_COLUMN_ID),
     ),
   );
-  return hasBulkActions || hasCheckboxes ? (
+  return !api.selectAllMatching._isOff && (hasBulkActions || hasCheckboxes) ? (
     <div className="bmesh-selection-room">{children}</div>
   ) : null;
 };

@@ -12,6 +12,13 @@ const PAGES = [
   "README.md",
   "packages/core/README.md",
   "packages/react/README.md",
+  "packages/adapter-kit/README.md",
+  "packages/base-ui/README.md",
+  `${DOCS}/getting-started.md`,
+  `${DOCS}/server-data.md`,
+  `${DOCS}/select-and-total.md`,
+  `${DOCS}/edit-a-cell.md`,
+  `${DOCS}/everything-together.md`,
   `${DOCS}/actions-context-menu.md`,
   `${DOCS}/adapters.md`,
   `${DOCS}/columns.md`,
@@ -138,6 +145,11 @@ const examples = (): Map<string, string> => {
 
 it("the examples of the docs compile", { timeout: 60_000 }, () => {
   const files = examples();
+  // What the `main.tsx` of Getting started imports: the file of the first grid.
+  files.set(
+    `${root}packages/react/src/components/Payments.tsx`,
+    "export declare const Payments: () => null;\n",
+  );
   const given = `${root}packages/react/src/components/docs-examples.given.d.ts`;
   files.set(given, GIVEN);
   const { config } = ts.readConfigFile(`${root}tsconfig.typecheck.json`, ts.sys.readFile);

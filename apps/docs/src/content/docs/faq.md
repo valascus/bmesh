@@ -2,7 +2,7 @@
 title: FAQ
 summary: Common questions about scope, batteries, adapters, and accessibility.
 group: start
-order: 2
+order: 10
 ---
 
 ## Is bmesh usable without any styling?
@@ -18,7 +18,8 @@ No. `@bmesh/base-ui` is an optional battery. `@bmesh/react` never imports BaseUI
 
 Implement the `Adapter` contract from `@bmesh/core`, or use `@bmesh/adapter-kit` to do the
 plumbing. The shipped `@bmesh/adapter-rest` and `@bmesh/adapter-devextreme-datasource-loader`
-adapters are built on the kit.
+adapters are built on the kit. [Rows from a server](../server-data/) is the shortest
+way in.
 
 ## Is the grid accessible?
 
