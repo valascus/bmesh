@@ -899,9 +899,14 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
    */
   const fillGap = (): void => {
     if (certain || failed || isAsking()) return;
-    const snapshot = store.getSnapshot();
-    const { rows, rowsStartIndex, viewport, renderRowMetrics } = snapshot;
-    const { rowsStartOffset = 0, scrollHeight = 0 } = snapshot;
+    const {
+      rows,
+      rowsStartIndex,
+      viewport,
+      renderRowMetrics,
+      rowsStartOffset = 0,
+      scrollHeight = 0,
+    } = store.getSnapshot();
     const first = Math.floor(viewport.scrollTop / viewport.rowHeight) - rowsStartIndex;
     const last = first + Math.ceil(viewport.containerHeight / viewport.rowHeight);
     const from = Math.max(0, first);
