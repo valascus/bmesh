@@ -158,11 +158,12 @@ const bookkeepingOf = <TRow>(holder: GridHolder<TRow>): Bookkeeping => {
 };
 
 // The development checks below are written out in place: bundlers drop the code of a production build
-// only when they can fold the condition itself, not a call.
+// only when they can fold the condition itself, not a call. Those of the options ask for
+// `process.env.NODE_ENV` inside `try` and not for `process` first: a dev server puts the value in place
+// and defines no `process`. Only they call this.
 const warnOnce = <TRow>(holder: GridHolder<TRow>, code: string, message: string): void => {
   const { warned } = bookkeepingOf(holder);
-  if (typeof process === "undefined" || process.env.NODE_ENV === "production" || warned.has(code))
-    return;
+  if (warned.has(code)) return;
   warned.add(code);
   // NOT routed through api.diagnostics: `DiagnosticsApi` only exposes `subscribeWarnings` (listen);
   // emitting a warning is `DiagnosticsController.warn`, which stays internal to the grid.
@@ -212,16 +213,19 @@ const createHolder = <TRow>(options: UseGridApiOptions<TRow>): GridHolder<TRow> 
   });
   initGridOptions(api, channel);
   attachDensityLook(api); // controlled density/look -> core's density host (P2 stream d)
+  let readOnce: GridHolder<TRow>["readOnce"];
+  try {
+    if (process.env.NODE_ENV !== "production") readOnce = readOnceValues(options);
+  } catch {
+    // Neither a bundler nor Node: no warnings.
+  }
   return {
     gridKey: options.gridKey,
     api,
     getRowId: options.getRowId,
     initial: { adapter: options.adapter, columns: options.columns },
     first: options,
-    readOnce:
-      typeof process !== "undefined" && process.env.NODE_ENV !== "production"
-        ? readOnceValues(options)
-        : undefined,
+    readOnce,
   };
 };
 
@@ -408,6 +412,46 @@ const overlaysEqual = <TRow>(
     a.length === b.length &&
     a.every((overlay, index) => shallowEqual(overlay, b[index]!)));
 
+/** In development: what a change of an option that is read once, or of `getRowId`, gets to hear. */
+const warnOfIgnored = <TRow>(holder: GridHolder<TRow>, options: UseGridApiOptions<TRow>): void => {
+  try {
+    if (process.env.NODE_ENV !== "production") {
+      const { api } = holder;
+      if (options.getRowId !== holder.getRowId && api.status !== "created") {
+        warnOnce(
+          holder,
+          "getRowId-changed",
+          "getRowId changed after start and is ignored. Pass a stable (module-level or memoised) function.",
+        );
+      }
+      const book = bookkeepingOf(holder);
+      if (book.container === null && options.portalContainer) {
+        warnOnce(
+          holder,
+          "portal-container-late",
+          "portalContainer was null at first, so the page renders twice before its first rows. Make the element before the first render: const [container] = useState(() => document.createElement('div')).",
+        );
+      }
+      book.container = options.portalContainer;
+      for (const [name, value] of readOnceValues(options)) {
+        if (!Object.is(value, holder.readOnce?.get(name))) {
+          warnOnce(
+            holder,
+            `option-ignored:${name}`,
+            `${name} is read once per gridKey; the change is ignored. ${
+              name === "viewState"
+                ? "Apply a view that loads later with applyViewState."
+                : "Change gridKey to rebuild."
+            }`,
+          );
+        }
+      }
+    }
+  } catch {
+    // Neither a bundler nor Node: no warnings.
+  }
+};
+
 /**
  * Owns one `GridApi` per `gridKey` (master plan §7.6, INV-2):
  * 1. Referentially stable for a given `gridKey`; no other option rebuilds the grid.
@@ -463,39 +507,7 @@ export const useGridApi = <TRow>(options: UseGridApiOptions<TRow>): GridApi<TRow
   }, [api, holder, enabled]);
 
   // Read-once and latest-ref options: dev warnings only, never a rebuild.
-  useLayoutEffect(() => {
-    if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-      if (options.getRowId !== holder.getRowId && api.status !== "created") {
-        warnOnce(
-          holder,
-          "getRowId-changed",
-          "getRowId changed after start and is ignored. Pass a stable (module-level or memoised) function.",
-        );
-      }
-      const book = bookkeepingOf(holder);
-      if (book.container === null && options.portalContainer) {
-        warnOnce(
-          holder,
-          "portal-container-late",
-          "portalContainer was null at first, so the page renders twice before its first rows. Make the element before the first render: const [container] = useState(() => document.createElement('div')).",
-        );
-      }
-      book.container = options.portalContainer;
-      for (const [name, value] of readOnceValues(options)) {
-        if (!Object.is(value, holder.readOnce?.get(name))) {
-          warnOnce(
-            holder,
-            `option-ignored:${name}`,
-            `${name} is read once per gridKey; the change is ignored. ${
-              name === "viewState"
-                ? "Apply a view that loads later with applyViewState."
-                : "Change gridKey to rebuild."
-            }`,
-          );
-        }
-      }
-    }
-  });
+  useLayoutEffect(() => warnOfIgnored(holder, options));
 
   return api;
 };

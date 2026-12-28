@@ -1,4 +1,4 @@
-import type { ReactNode, UIEvent } from "react";
+import type { ReactNode, RefObject, UIEvent } from "react";
 import {
   useCallback,
   useEffect,
@@ -21,6 +21,40 @@ import { useScrollXController } from "./horizontal-window";
 
 /** The grids that were told of, in development. */
 const saidNoSize = /* @__PURE__ */ new WeakSet<object>();
+
+/**
+ * In development, after a second: says when nothing gives the grid a size, so that no row shows. Returns
+ * what stops the wait.
+ */
+const warnOfNoSize = (
+  api: object,
+  containerRef: RefObject<HTMLDivElement | null>,
+  hasRows: boolean,
+): (() => void) | undefined => {
+  // A dev server may put the value of `process.env.NODE_ENV` in place and define no `process`: asking
+  // for `process` first would keep the warning from a browser. Without either, reading it throws.
+  try {
+    if (process.env.NODE_ENV !== "production") {
+      const timer = setTimeout(() => {
+        const element = containerRef.current;
+        // A hidden grid (`display: none`, a closed dialog) has no box at all: that is no mistake. A
+        // document without a width lays nothing out, as in a DOM for tests.
+        if (element === null || element.getClientRects().length === 0 || saidNoSize.has(api))
+          return;
+        if (element.ownerDocument.documentElement.clientWidth === 0) return;
+        if (element.clientWidth > 0 && (element.clientHeight > 0 || !hasRows)) return;
+        saidNoSize.add(api);
+        console.warn(
+          "[bmesh] no-size: the grid has had no height or width for a second, so no row shows. Give it a height, e.g. <BMesh style={{ height: 400 }}>, or a parent that has one.",
+        );
+      }, 1000);
+      return () => clearTimeout(timer);
+    }
+  } catch {
+    // Neither a bundler nor Node: nothing to say.
+  }
+  return undefined;
+};
 
 export interface ViewportProps<TRow = unknown> {
   interactions: GridInteractionHandlers;
@@ -100,22 +134,7 @@ export const Viewport = <TRow,>({
 
   // In development: a grid whose rows nobody can see, because nothing gives it a size.
   const hasRows = structure.rows.length > 0;
-  useEffect(() => {
-    if (typeof process === "undefined" || process.env.NODE_ENV === "production") return undefined;
-    const timer = setTimeout(() => {
-      const element = containerRef.current;
-      // A hidden grid (`display: none`, a closed dialog) has no box at all: that is no mistake. A
-      // document without a width lays nothing out, as in a DOM for tests.
-      if (element === null || element.getClientRects().length === 0 || saidNoSize.has(api)) return;
-      if (element.ownerDocument.documentElement.clientWidth === 0) return;
-      if (element.clientWidth > 0 && (element.clientHeight > 0 || !hasRows)) return;
-      saidNoSize.add(api);
-      console.warn(
-        "[bmesh] no-size: the grid has had no height or width for a second, so no row shows. Give it a height, e.g. <BMesh style={{ height: 400 }}>, or a parent that has one.",
-      );
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, [api, hasRows]);
+  useEffect(() => warnOfNoSize(api, containerRef, hasRows), [api, hasRows]);
 
   // First rows in the first possible frame. `useSyncExternalStore` subscribes in a passive effect,
   // which React runs after the first paint, so rows that are answered before it would wait for
