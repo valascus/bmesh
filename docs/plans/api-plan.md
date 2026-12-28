@@ -246,6 +246,10 @@ stays in 4.
 | 14 The surface                                     | open                                                                                             |
 | 15 Themes: rules once                              | open                                                                                             |
 
+Deviation 1: item 3 does not refuse an overlay whose `dateFormat.timeZone` differs from the definition; development warns,
+and a day filter keeps the zone of the definition. Reason: no feature may be lost (one adapter shown in two zones, a zone
+switched live), and sending the shown zone with each day filter costs 379 B gzip on a typical grid, over the 120 B set for it.
+
 ## 8. Notes of the council for whoever builds it
 
 They do not change the text above. Lines are of commit c83b4f33.

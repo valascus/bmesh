@@ -59,11 +59,9 @@ export const readDate = (value: unknown): DateReading | undefined => {
   const [, day, date, time, zone] = (isText && DATE_TEXT.exec(value)) || [];
   const at = isText
     ? Date.parse(day && time && !zone ? `${value}Z` : value)
-    : value instanceof Date
-      ? +value
-      : typeof value === "number" || (value && typeof value === "object")
-        ? +new Date(value as number)
-        : Number.NaN;
+    : typeof value === "number" || (value && typeof value === "object")
+      ? +new Date(+(value as number))
+      : Number.NaN;
   // Chrome makes March 3 of February 31.
   return Number.isNaN(at) ||
     (isText && (!day || (+date! > 28 && !new Date(day).toJSON().startsWith(day))))
@@ -106,7 +104,7 @@ export const dayTextOf = (key: unknown): string =>
 const CLOCK_TEXT = /^\d{4}-\d\d-\d\d([T ][\d:.]+)?$/;
 /** Whether what a filter compares with, one value or a list, depends on the time zone of the column. */
 export const isOfClock = (operand: unknown): boolean =>
-  [operand].flat().some((value) => typeof value === "string" && CLOCK_TEXT.test(value));
+  [operand].flat().some((value) => CLOCK_TEXT.test(value as string));
 
 /**
  * A date as one number that has both the day that the cell shows and the order of the moments: the number
@@ -128,11 +126,7 @@ const dateReader = (
     const day = Math.floor((at + ahead) / DAY_MS);
     const ms = at + ahead - day * DAY_MS;
     // What a `Date` has no room for.
-    const rest = isText
-      ? +`0.${/\.\d{3}(\d+)/.exec(value)?.[1] ?? 0}`
-      : typeof value === "number"
-        ? value - at
-        : 0;
+    const rest = isText ? +`0.${/\.\d{3}(\d+)/.exec(value)?.[1] ?? 0}` : +(value as number) - at;
     // The ms before the day began: midnight itself may be there twice.
     const back = isEverywhere || byClock ? 0 : Math.max(0, aheadAt(at - ms - 1) - ahead);
     return day * DAY_KEY + ms + back + rest;

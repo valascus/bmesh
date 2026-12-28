@@ -121,8 +121,9 @@ A `date` column takes a `Date`, a time in ms or ISO text. A cell, a filter, a so
 - Text with one, a `Date` and a time in ms are moments. Their day is the one in the `timeZone` of the column
   definition, or of the system when it has none.
 - A filter with a day, `"2026-03-05"`, is about the day that the cell shows: `eq` finds every time of that day, `lte`
-  includes it and `gt` starts with the next one. A filter with a time is about the moment.
-- Moments sort by the moment, also when the clock changes, to the millisecond. A day without a zone stands at the
+  includes it and `gt` starts with the next one. So is one with an hour and no zone, `"2026-03-05T09:30:00"`, about the clock of the
+  cell. A filter with a zone, or a `Date`, is about the moment.
+- Moments sort by the moment, also when the clock changes, to the microsecond. A day without a zone stands at the
   start of that day.
 - Other text is no date: it is shown as it is, equals only itself and is in no range of dates.
 
@@ -132,8 +133,11 @@ const columns: ColumnDef<Row>[] = [
 ];
 ```
 
-The zone is in the definition because the adapter has to know it. A `dateFormat.timeZone` of an overlay that says
-another one is refused when the grid is made. A server that filters by day needs the same zone on its side.
+The zone is in the definition because the adapter has to know it. A `dateFormat.timeZone` of an overlay may show
+another one, in the cells and files of that grid: one adapter in two zones, or a zone that the user switches with
+`setColumnOverlays`, which reads nothing. A day filter keeps the zone of the definition then, so near midnight it finds
+other rows than the cells say, and development warns of it. To filter by the zone on screen, give the grid an adapter
+whose definition has that zone. A server that filters by day needs the same zone on its side.
 
 ## Dimensioned aggregates
 

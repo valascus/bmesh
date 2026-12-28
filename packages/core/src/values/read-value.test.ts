@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AggregationClause, Predicate, Query } from "../adapter/query";
 import type { ColumnDef } from "../columns/column-def";
 import { createGrid } from "../grid/create-grid";
@@ -270,16 +270,59 @@ describe("T-VM-23 moments sort by the moment, also when the clock changes", () =
 });
 
 describe("T-VM-24 the zone is on the definition", () => {
-  const open = (extra: object, timeZone: string) =>
-    createGrid<Cell>({
+  const warned = (extra: object, overlay: object) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const grid = createGrid<Cell>({
       adapter: adapterOf([new Date(0)], columnOf("date", extra)),
       getRowId: ({ id }) => id,
-      columns: [{ id: "v", dateFormat: { dateStyle: "short", timeZone } }],
+      columns: [{ id: "v", ...overlay }],
     });
-  it("an overlay with another zone is refused, by name", () => {
-    expect(() => open({}, "UTC")).toThrow(/"v" cannot override schema timeZone/);
-    expect(() => open({ timeZone: "Asia/Tokyo" }, "UTC")).toThrow(/timeZone/);
-    open({ timeZone: "UTC" }, "UTC").destroy();
+    grid.setColumnOverlays([{ id: "v", ...overlay }]);
+    const said = warn.mock.calls.map(([text]) => String(text));
+    warn.mockRestore();
+    return { grid, said };
+  };
+  const inZone = (timeZone: string) => ({ dateFormat: { dateStyle: "short", timeZone } as const });
+
+  it("an overlay may show another zone, and development says once what the filter reads", () => {
+    process.env.TZ = "Europe/Lisbon";
+    for (const [extra, own] of [
+      [{}, "Europe/Lisbon"],
+      [{ timeZone: "Asia/Tokyo" }, "Asia/Tokyo"],
+    ] as const) {
+      const { grid, said } = warned(extra, inZone("UTC"));
+      expect(said).toHaveLength(1);
+      expect(said[0]).toMatch(new RegExp(`"v".*"UTC".*"${own}".*timeZone`));
+      grid.destroy();
+    }
+  });
+
+  it("nothing is said of the same zone, that of the system too, or of an own text", () => {
+    process.env.TZ = "Europe/Lisbon";
+    for (const { grid, said } of [
+      warned({}, inZone("Europe/Lisbon")),
+      warned({ timeZone: "UTC" }, inZone("UTC")),
+      warned({}, { ...inZone("UTC"), formatValue: () => "own" }),
+      warned({}, {}),
+    ]) {
+      expect(said).toEqual([]);
+      grid.destroy();
+    }
+  });
+
+  it("a switch of the zone writes the cells anew and reads nothing", async () => {
+    const adapter = adapterOf(["2026-03-05T20:00:00Z"], columnOf("date", { timeZone: "UTC" }));
+    const getRows = vi.spyOn(adapter, "getRows");
+    const grid = createGrid<Cell>({ adapter, getRowId: ({ id }) => id });
+    await expect.poll(() => grid.getFormattedCellValue("0000", "v")).toBe("3/5/2026");
+    const reads = getRows.mock.calls.length;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    grid.setColumnOverlays([{ id: "v", dateFormat: { timeZone: "Asia/Tokyo" } }]);
+    warn.mockRestore();
+    expect(grid.getFormattedCellValue("0000", "v")).toBe("3/6/2026");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(getRows.mock.calls).toHaveLength(reads);
+    grid.destroy();
   });
 
   it("a computed column says it too, and a saved view keeps it", async () => {

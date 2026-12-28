@@ -246,7 +246,7 @@ export interface ExportContentInput<TRow> {
   rawValues: readonly (readonly unknown[])[];
   /** What the values of each column are; `date` is a day, `datetime` a moment. With the `exporter` option. */
   columnTypes?: readonly OutputType[];
-  /** The `timeZone` of each `date` column, for a file that has no time zones. As `columnTypes`. */
+  /** The time zone that each `date` column shows, for a file that has no time zones. As `columnTypes`. */
   timeZones?: readonly (string | undefined)[];
   formattedValues: readonly (readonly string[])[];
 }

@@ -73,12 +73,7 @@ it.each([
     };
   });
   const columns = (["first", "last", "far", "moment", "meeting"] as const).map(
-    (id): ColumnDef<Row> => ({
-      id,
-      field: id,
-      type: "date",
-      ...((id === "far" || id === "meeting") && { timeZone: "Asia/Tokyo" }),
-    }),
+    (id): ColumnDef<Row> => ({ id, field: id, type: "date" }),
   );
   const grid = createGrid<Row>({
     adapter: new InMemoryAdapter({ rows, columns, getRowId: (r) => r.id }),
@@ -86,8 +81,9 @@ it.each([
     selection: scopedSelection(),
     exporter: blockExport(),
     columns: [
+      { id: "far", dateFormat: { timeZone: "Asia/Tokyo" } },
       { id: "moment", dateFormat: { dateStyle: "short", timeStyle: "short" } },
-      { id: "meeting", dateFormat: { hour: "2-digit" } },
+      { id: "meeting", dateFormat: { hour: "2-digit", timeZone: "Asia/Tokyo" } },
     ],
   });
   await new Promise((r) => setTimeout(r, 20));

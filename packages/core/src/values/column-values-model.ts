@@ -187,18 +187,9 @@ export function remoteColumnCapability<TRow>(column: ColumnDef<TRow>): RemoteCol
   };
 }
 
-const typeRank = (key: Exclude<SortKey, null>): number => {
-  switch (typeof key) {
-    case "number":
-    case "bigint":
-    case "object":
-      return 0;
-    case "string":
-      return 1;
-    default:
-      return 2;
-  }
-};
+/** Amounts and dates, then text, then the rest. */
+const typeRank = (key: SortKey): number =>
+  typeof key === "string" ? 1 : typeof key === "boolean" ? 2 : 0;
 
 /**
  * Compares two sort keys (master plan §8.1.4, D-23): nulls last in both directions unless

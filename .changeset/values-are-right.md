@@ -10,4 +10,4 @@ A total, a filter and a sort read a value as its cell shows it.
 - **Dates.** A filter with a day finds every row whose cell shows that day, for a `Date`, a time in ms and text with a time. Moments sort by the moment, whatever their time zone and when the clock changes. Text without a zone is that day everywhere.
 - **`timeZone`** is new on the definition of a date column, and on a computed column: the zone of its moments in cells, filters, sorts and files. Default: the system's.
 
-**Breaking:** a `dateFormat.timeZone` of a column overlay that differs from the definition is refused with a `GridConfigError`. Move it to `timeZone` of the column definition. The `timeZones` that `buildContent` gets come from there too.
+A `dateFormat.timeZone` of a column overlay still decides what the cells and files of one grid show. The adapter does not see it: development warns when it differs from the definition, because a day filter reads the day in the zone of the definition.

@@ -1,5 +1,5 @@
 import type { AdapterCapabilities } from "../adapter/capabilities";
-import { err, ok, type AdapterResult } from "../adapter/errors";
+import { invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { FilterExpr, Predicate } from "../adapter/query";
 import { isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
 import { compareAmounts, dayOf, isAmountType, isOfClock, valueReader } from "../values/read-value";
@@ -36,8 +36,8 @@ const testOf = (
       const cell = dated(value);
       const [left, type] = [typeof cell, typeof own];
       // Text that is still text here is no amount, such as "1,000", and no date.
-      if (cell == null || own == null || (isDate && left !== type)) return Number.NaN;
-      if (isAmount && (left === "string" || type === "string")) return Number.NaN;
+      const isMixed = isDate ? left !== type : isAmount && (left === "string" || type === "string");
+      if (cell == null || own == null || isMixed) return Number.NaN;
       if (left === "object" || type === "object") return compareAmounts(cell, own);
       return cell < own ? -1 : cell > own ? 1 : cell <= own ? 0 : Number.NaN;
     };
@@ -112,34 +112,27 @@ const validatePredicate = <TRow>(
   context: FilterContext<TRow>,
 ): AdapterResult<ColumnDef<TRow>> => {
   if (!context.capabilities.filtering.enabled) {
-    return err({ kind: "validation", message: "Filtering is not supported by this adapter." });
+    return invalid("Filtering is not supported by this adapter.");
   }
 
   const column = findColumn(context.columns, predicate.field);
   if (!column) {
-    return err({ kind: "validation", message: `Unknown filter field "${predicate.field}".` });
+    return invalid(`Unknown filter field "${predicate.field}".`);
   }
 
   const allowedByColumn = column.filterOperators;
   if (allowedByColumn && !allowedByColumn.includes(predicate.op)) {
-    return err({
-      kind: "validation",
-      message: `Operator "${predicate.op}" is not enabled for field "${predicate.field}".`,
-    });
+    return invalid(`Operator "${predicate.op}" is not enabled for field "${predicate.field}".`);
   }
 
   if (!context.capabilities.filtering.operators.includes(predicate.op)) {
-    return err({
-      kind: "validation",
-      message: `Operator "${predicate.op}" is not supported by this adapter.`,
-    });
+    return invalid(`Operator "${predicate.op}" is not supported by this adapter.`);
   }
 
   if (!isOperatorValidForColumnType(column.type, predicate.op)) {
-    return err({
-      kind: "validation",
-      message: `Operator "${predicate.op}" is not valid for ${column.type} column "${predicate.field}".`,
-    });
+    return invalid(
+      `Operator "${predicate.op}" is not valid for ${column.type} column "${predicate.field}".`,
+    );
   }
 
   return ok(column);
@@ -183,13 +176,12 @@ export const rowTest = <TRow>(
   context: Pick<FilterContext<TRow>, "columns" | "getRowId">,
 ): RowTest<TRow> => {
   switch (expression.kind) {
-    case "and": {
-      const tests = expression.children.map((child) => rowTest(child, context));
-      return (row) => tests.every((test) => test(row));
-    }
+    case "and":
     case "or": {
       const tests = expression.children.map((child) => rowTest(child, context));
-      return (row) => tests.some((test) => test(row));
+      // The first test that says so decides.
+      const isAny = expression.kind === "or";
+      return (row) => tests.some((test) => test(row) === isAny) === isAny;
     }
     case "not": {
       const test = rowTest(expression.child, context);
