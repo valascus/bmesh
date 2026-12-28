@@ -139,24 +139,35 @@ const Page = ({
   server,
   seen,
   label = "Items",
+  saveTimeout = 30_000,
   ...options
 }: {
   server: Server;
   seen: Partial<Seen>;
   label?: string;
+  saveTimeout?: number | undefined;
 } & Partial<UseGridApiOptions<Item>> &
   Pick<UseGridApiOptions<Item>, "adapter">): ReactElement => {
-  const editing = useCellEditing<Item>({ onCellEdit: server.onCellEdit, rowName: ({ id }) => id });
+  const editing = useCellEditing<Item>({
+    onCellEdit: server.onCellEdit,
+    rowName: ({ id }) => id,
+    saveTimeout,
+  });
   const api = useGridApi<Item>({ getRowId, deferUntilSized: false, editing, ...options });
   Object.assign(seen, { api, editing });
   return <BMesh api={api} aria-label={label} overlay={<CellEditing<Item> session={editing} />} />;
 };
-const mountPage = async (wrap = (page: ReactElement): ReactElement => page) => {
+const mountPage = async (
+  wrap = (page: ReactElement): ReactElement => page,
+  saveTimeout?: number,
+) => {
   const server = makeServer();
   const seen = {} as Seen;
   const adapter = server.makeAdapter();
   const page = (options: Partial<UseGridApiOptions<Item>> = {}): ReactElement =>
-    wrap(<Page server={server} seen={seen} adapter={adapter} {...options} />);
+    wrap(
+      <Page server={server} seen={seen} adapter={adapter} saveTimeout={saveTimeout} {...options} />,
+    );
   const view = render(page());
   size(seen.api);
   await eventually(() => expect(cell("r0")).not.toBeNull());
@@ -417,6 +428,23 @@ describe("another adapter, another grid", () => {
     await settle();
     expect(notice()).toBeUndefined();
     expect(cell("r0").textContent).toContain("£1.00");
+  });
+
+  it("T-ED-45 a save that was given up before the new gridKey, and is stored after all", async () => {
+    const t = await mountPage(undefined, 30);
+    await save("r0", "5");
+    await eventually(() => expect(t.seen.editing.getEditing()).toMatchObject([{ phase: "error" }]));
+    await t.again({ gridKey: "two" });
+    expect(notice()).toContain("£5.00");
+    // The user drops it: the server does not have it yet, and says so when it is asked.
+    const [entry] = t.seen.editing.getView().hidden;
+    act(() => t.seen.editing.dismiss(entry!.id));
+    await eventually(() => expect(t.seen.editing.getEditing()).toEqual([]));
+    expect(cell("r0").textContent).toContain("£1.00");
+    const [first] = t.server.saves;
+    await first!.answer(first!.store());
+    await eventually(() => expect(cell("r0").textContent).toContain("£5.00"));
+    expect(t.seen.editing.getEditing()).toEqual([]);
   });
 
   it("T-ED-45 two new grids in a row during one save, and `destroy` aborts it", async () => {

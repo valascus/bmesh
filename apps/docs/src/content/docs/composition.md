@@ -128,7 +128,7 @@ need. Use it for rows of your own that have to line up with the columns.
 
 | Class                   | Options                                                                                                        | Rule                                                                                               |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Read once per `gridKey` | `viewState`, `requestScheduler`, `blockCache`, `deferUntilSized`                                               | A later change is ignored with the dev warning `option-ignored`.                                   |
+| Read once per `gridKey` | `viewState`, `requestScheduler`, `blockCache`, `deferUntilSized`, [`editing`](../editing/)                     | A later change is ignored with the dev warning `option-ignored`.                                   |
 | Latest-ref              | `getRowId`, `columns`, `announcer`, `getTestId`, `portalContainer`, `clock`, function members of `interaction` | Read at call time; identity never matters.                                                         |
 | Controlled by value     | `adapter`, `enabled`, `density`, `look`, `live`, `totals`, `selectionPolicy`, scalar members of `interaction`  | Compared structurally each render; a changed value is applied in place, an equal one does nothing. |
 
