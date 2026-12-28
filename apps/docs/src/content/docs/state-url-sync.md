@@ -78,16 +78,16 @@ if (restored.ok) api.applyState(restored.value, { partial: true, onUnknownRef: "
 
 ## Saved states
 
-`api.getState()` returns the current version of the state. `applyState` and `initialState` also take older
-ones: `PersistedGridState` is `GridStateV1`, `GridStateV2` or `GridStateV3`. `migrateGridState(state)` makes
-the current one, if your code stores states and wants to read them. Sums that an older state names are dropped.
+`api.getState()` returns the current version of the state: `GridState`, also named `GridStateV3`,
+`SavedGridState` and, for a stored one, `PersistedGridState`. `applyState`, `initialState` and `deserializeState` read that version only. A state of an older version is
+refused with a reason: `applyState` and `deserializeState` return a `validation` error, and an `initialState` is
+ignored with a console warning.
 
 | Type                      | What it is                                                                                |
 | ------------------------- | ----------------------------------------------------------------------------------------- |
 | `ClearableGridStatePatch` | What `applyState(patch, { partial: true })` takes: any field, or `undefined` to clear it. |
 | `ApplyStateOptions`       | `partial`, and `onUnknownRef`: `"error"` or `"drop"`.                                     |
 | `SerializeStateOptions`   | `include` and `exclude` of `serializeState`.                                              |
-| `GridStateSelection`      | The selection as a saved state holds it.                                                  |
 
 ## Limits
 

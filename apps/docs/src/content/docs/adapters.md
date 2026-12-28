@@ -185,7 +185,6 @@ gives the `LoadOptions`, and `mapResult(result, query)` the response of the grid
 | `aggregations`  | `AggregationCapabilities` | `enabled`, the `functions` (`AggregationFunction`), and more. |
 | `totalCount`    | `TotalCountPrecision`     | `"exact"`, `"approximate"` or `"none"`.                       |
 | `exportFormats` | `ExportFormat` list       | What `exportRows` can make.                                   |
-| `mutations`     | `MutationCapabilities`    | `writeCells`, `insertRows`, `deleteRows`.                     |
 
 `allOperators` of `@bmesh/core` is the list of all filter operators, and `validOperatorsByColumnType` says which
 a column type takes (`isOperatorValidForColumnType(type, operator)`). `defaultInMemoryCapabilities(pagination)`
