@@ -1,6 +1,7 @@
 import type { RangeResult } from "../selection/range-resolver";
 import type { AggregationClause, GroupClause, SortClause } from "../adapter/query";
 import type { ExpansionDefault } from "../group-tree/group-tree";
+import type { QueryClauseFacet, QueryMisfit } from "../query/check-query";
 import type { SelectionDroppedPart, Selection } from "../selection/sel";
 import type { RangeSelection } from "../selection/selection";
 
@@ -187,9 +188,12 @@ export interface HeaderContextMenuEvent {
 
 export type GridWarningEvent =
   | {
+      /** A clause of a state, or of the query when the adapter changed, that the grid cannot have. */
       kind: "column-filter-dropped";
+      facet: QueryClauseFacet;
+      /** The column or field that the clause names, of a slot its name. */
       columnId: string;
-      reason: "missing-column" | "unsupported-operator" | (string & {});
+      reason: QueryMisfit["kind"] | (string & {});
       message: string;
     }
   | {

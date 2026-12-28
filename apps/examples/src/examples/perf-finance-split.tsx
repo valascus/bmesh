@@ -244,6 +244,12 @@ const FlagsCell = ({ row }: CellRendererProps<SplitRow>) => (
   </span>
 );
 
+/** What `filterAndSort` asks for. The rows are made from their index: they come as they are. */
+const ASKED = {
+  sorting: { enabled: true, multi: false },
+  filtering: { enabled: true, operators: ["eq"] as const },
+};
+
 const splitOverlays: readonly ReactColumnOverlay<SplitRow>[] = [
   { id: "select", renderCell: SelectCell },
   { id: "marker", renderCell: MarkerCell },
@@ -257,7 +263,7 @@ export const createSplitAdapter = (salt: number): LatencyAdapter<SplitRow> =>
   createLatencyAdapter(
     createCallbackAdapter<SplitRow>({
       columns: splitColumns,
-      capabilities: { pagination: "offset", totalCount: "exact" },
+      capabilities: { pagination: "offset", totalCount: "exact", ...ASKED },
       getRows: async (query) => {
         const range =
           query.range.kind === "offset" ? query.range : { offset: 0, limit: query.range.limit };
@@ -349,6 +355,7 @@ export const createGroupedSplitAdapter = (
     capabilities: {
       pagination: "offset",
       totalCount: "exact",
+      ...ASKED,
       grouping: { enabled: true, maxDepth: 3 },
       aggregations: { enabled: true, functions: ["sum"] },
     },
@@ -469,7 +476,7 @@ const SplitGrid = ({
             groupBy: GROUPED_BY,
             expandedGroups: [],
             expandedDetail: [],
-            selection: { kind: "explicit" as const, rowIds: [] },
+            selection: Sel.serialize(Sel.empty({}, [])),
           },
         }
       : {}),

@@ -27,8 +27,6 @@ export interface AggregationCapabilities {
   functions: readonly AggregationFunction[];
   /** Per-dimension aggregation (`AggregationClause.by`) supported (master plan §7.10, D-20). */
   byDimension?: boolean;
-  /** "inline": aggregates arrive with getRows block 0; "aux": one separate request per query key (master plan §7.10). */
-  totalsDelivery?: "inline" | "aux";
 }
 
 /** Server-side quick search support (master plan §7.11, D-16). */
@@ -39,12 +37,6 @@ export interface SearchCapabilities {
   readonly ignoresCase?: boolean;
 }
 
-export interface MutationCapabilities {
-  writeCells: boolean;
-  insertRows: boolean;
-  deleteRows: boolean;
-}
-
 export interface AdapterCapabilities {
   pagination: PaginationMode;
   filtering: FilteringCapabilities;
@@ -52,9 +44,6 @@ export interface AdapterCapabilities {
   grouping: GroupingCapabilities;
   aggregations: AggregationCapabilities;
   totalCount: TotalCountPrecision;
-  dottedPaths: boolean;
-  liveUpdates: boolean;
-  mutations: MutationCapabilities;
   pinnedRows: boolean;
   exportFormats: readonly ExportFormat[];
   selectAllAcrossPages: boolean;
@@ -63,16 +52,8 @@ export interface AdapterCapabilities {
    * whole groups is refused instead of exporting other rows.
    */
   exportSelectionFilter?: boolean;
-  /**
-   * Reserved: the adapter takes the search and the params of a query as part of a select-all. Absent means
-   * false. The grid does not read it yet: under a search of the adapter's own, or params, it selects the
-   * loaded rows by their ids.
-   */
-  selectionSearchAndParams?: boolean;
   /** Present when the adapter executes `Query.search` itself; absent = grid lowers search into a filter (master plan §7.11). */
   search?: SearchCapabilities;
-  /** "all": rows carry every field; "visible": `Query.projection` is honoured and keyed (master plan §7.11, D-17). */
-  projection?: "all" | "visible";
   /** Adapter evaluates `Query.computedColumns` (master plan §7.11, D-17). */
   computedColumns?: boolean;
   /**
@@ -107,13 +88,6 @@ export const defaultInMemoryCapabilities = (
     functions: ["count", "sum", "avg", "min", "max"],
   },
   totalCount: "exact",
-  dottedPaths: false,
-  liveUpdates: true,
-  mutations: {
-    writeCells: false,
-    insertRows: false,
-    deleteRows: false,
-  },
   pinnedRows: true,
   exportFormats: ["csv"],
   selectAllAcrossPages: true,

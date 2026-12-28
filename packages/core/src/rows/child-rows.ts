@@ -148,12 +148,11 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
       run: { first: 0, count: 1, priority: "interactive" },
       reason: { kind: "row-children", parentId },
       ...(refreshed ? { planReason: { ...refreshed, source: "api" } } : {}),
-      wants: "flat",
       query: () => ({ range: { kind: "offset", offset: 0, limit: count } }) as Query<TRow>,
       options: {
         async send(signal) {
           const answer = await ctx.adapter().getChildren!(parentId, { signal });
-          return answer.ok ? ok({ kind: "flat", rows: [...answer.value] }) : answer;
+          return answer?.ok ? ok({ kind: "flat", rows: answer.value }) : answer;
         },
       },
       apply: (_flight, answer) => {

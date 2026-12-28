@@ -1,6 +1,8 @@
 import type { AggregationClause } from "../adapter/query";
 import type { DimensionedAggregate } from "../aggregates/aggregates";
 import { getColumnValue, isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
+import { compareSortKeys, sortKeyReader, type SortKey } from "../values/column-values-model";
+import { isAmountType } from "../values/read-value";
 import { aggregateByDimension } from "./aggregate-by-dimension";
 
 export type AggregationValue = number | string | boolean | Date | null;
@@ -9,14 +11,6 @@ export type AggregationValue = number | string | boolean | Date | null;
  * has `by` (master plan §7.10, D-20).
  */
 export type AggregationResult = Record<string, AggregationValue | readonly DimensionedAggregate[]>;
-
-/** What `min` and `max` compare; undefined for a value without an order. */
-const comparable = (value: unknown): number | string | boolean | undefined =>
-  value instanceof Date
-    ? value.getTime()
-    : ["number", "string", "boolean"].includes(typeof value)
-      ? (value as number)
-      : undefined;
 
 export const aggregateRows = <TRow>(
   rows: readonly TRow[],
@@ -30,19 +24,25 @@ export const aggregateRows = <TRow>(
     if (by !== undefined) result[as] = aggregateByDimension(rows, aggregation, columns);
     else if (fn === "count") result[as] = rows.length;
     else if (!column) result[as] = null;
-    else if (fn === "sum" || fn === "avg") {
-      // One amount for all rows; as a list of one when it is not known.
-      const own = aggregateByDimension(rows, { ...aggregation, by: [] }, columns);
-      result[as] = own[0]?.unknown ? own : (own[0]?.value ?? null);
-    } else {
+    else {
+      const isOutermost = fn === "min" || fn === "max";
+      const keyOf = sortKeyReader(column);
       let best: unknown = null;
-      for (const row of rows) {
+      let bestKey: SortKey = null;
+      let isKnown = isOutermost;
+      for (const row of isOutermost ? rows : []) {
         const value = getColumnValue(column, row);
-        const [own, other] = [comparable(value), comparable(best)];
-        if (own === undefined) continue;
-        if (other === undefined || (fn === "min" ? own < other : own > other)) best = value;
+        // Other objects have no order.
+        const key = typeof value === "object" && !(value instanceof Date) ? null : keyOf(value);
+        if (typeof key === "string" && isAmountType(column.type)) isKnown = false;
+        // Empty values are last in both directions.
+        if (compareSortKeys(key, bestKey, fn === "min" ? "asc" : "desc") < 0) {
+          [best, bestKey] = [value, key];
+        }
       }
-      result[as] = best as AggregationValue;
+      // One amount for all rows; as a list of one when it is not known.
+      const [own] = isKnown ? [] : aggregateByDimension(rows, { ...aggregation, by: [] }, columns);
+      result[as] = own?.unknown ? [own] : ((own?.value ?? best) as AggregationValue);
     }
   }
   return result;

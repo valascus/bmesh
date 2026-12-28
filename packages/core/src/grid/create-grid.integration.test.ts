@@ -1,3 +1,4 @@
+import { EMPTY_SELECTION_STATE } from "../selection/sel";
 import { Sel } from "../selection/sel";
 import { describe, expect, it } from "vitest";
 import type { Adapter } from "../adapter/adapter";
@@ -57,7 +58,6 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
       scheduler,
       maxRowsPerRequest: 500,
       filterDebounceMs: 100,
-      sortDebounceMs: 0,
     });
 
     // 1. Initial fetch → success.
@@ -122,7 +122,7 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
       getRowId: (r) => r.id,
       scheduler,
       initialState: {
-        version: 1,
+        version: 3,
         columns: { order: [], widths: {}, hidden: [], pinned: {} },
         sort: [{ field: "amount", direction: "desc" }],
         filter: {
@@ -131,7 +131,7 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
         },
         expandedGroups: [],
         expandedDetail: [],
-        selection: { kind: "explicit", rowIds: [] },
+        selection: EMPTY_SELECTION_STATE,
       },
     });
 
@@ -264,7 +264,7 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
         groupBy: [{ field: "status" }],
         expandedGroups: [],
         expandedDetail: [],
-        selection: { kind: "explicit", rowIds: [] },
+        selection: EMPTY_SELECTION_STATE,
       },
     });
 
@@ -295,7 +295,7 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
         groupBy: [{ field: "status" }],
         expandedGroups: [],
         expandedDetail: [],
-        selection: { kind: "explicit", rowIds: [] },
+        selection: EMPTY_SELECTION_STATE,
       },
     });
 
@@ -397,7 +397,6 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
       maxRowsPerRequest: 2,
       // Two ranges: the pixel-accurate plan around the expanded detail row fetches two ranges
       // at scrollTop 640, which still evicts the parent range of row "0".
-      maxCachedRanges: 2,
       prefetchRows: 0,
       detailRows: true,
       initialViewport: { containerHeight: 2 * 32, rowHeight: 32 },
@@ -449,7 +448,7 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
         groupBy: [{ field: "status" }],
         expandedGroups: [],
         expandedDetail: [],
-        selection: { kind: "explicit", rowIds: [] },
+        selection: EMPTY_SELECTION_STATE,
       },
     });
     await drain(scheduler);
@@ -529,7 +528,7 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
         groupBy: [{ field: "status" }],
         expandedGroups: [],
         expandedDetail: [],
-        selection: { kind: "explicit", rowIds: [] },
+        selection: EMPTY_SELECTION_STATE,
       },
     });
 
@@ -563,7 +562,7 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
         groupBy: [{ field: "status" }],
         expandedGroups: [],
         expandedDetail: [],
-        selection: { kind: "explicit", rowIds: [] },
+        selection: EMPTY_SELECTION_STATE,
       },
     });
     await drain(scheduler);
@@ -621,7 +620,7 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
         groupBy: [{ field: "status" }],
         expandedGroups: [],
         expandedDetail: [],
-        selection: { kind: "explicit", rowIds: [] },
+        selection: EMPTY_SELECTION_STATE,
       },
     });
     await drain(scheduler);
@@ -702,7 +701,7 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
         groupBy: [{ field: "status" }, { field: "amount" }],
         expandedGroups: [parentId, childId],
         expandedDetail: [],
-        selection: { kind: "explicit", rowIds: [] },
+        selection: EMPTY_SELECTION_STATE,
       },
     });
 
@@ -774,7 +773,7 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
         groupBy: [{ field: "status" }, { field: "amount" }],
         expandedGroups: [parentId, missingChildId],
         expandedDetail: [],
-        selection: { kind: "explicit", rowIds: [] },
+        selection: EMPTY_SELECTION_STATE,
       },
     });
 

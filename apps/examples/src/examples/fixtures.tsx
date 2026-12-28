@@ -29,6 +29,10 @@ export interface Row {
 
 export const getRowId = (row: Row): string => row.id;
 
+/** For a page without a dialog of its own: an action with `requiresConfirm` does not run without a confirm. */
+export const confirmInPage = ({ label }: { label: string }): Promise<boolean> =>
+  Promise.resolve(window.confirm(`${label}?`));
+
 /**
  * Deterministic row generator. The seeded values drive several specs (e.g. `status === "hold"`
  * rows get the danger tone, `region`/`segment` cycle for grouping/filtering). Generating on

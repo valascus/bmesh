@@ -252,7 +252,7 @@ const recoveries: Record<string, (g: G) => void> = {
     g.grid.retry();
     void g.grid.applyPending();
   },
-  "a new sort": (g) => void g.grid.setSort([{ field: "pos" as never, direction: "asc" }]),
+  "a new sort": (g) => void g.grid.setSort([{ field: "pos", direction: "asc" }]),
   "stop and start": (g) => {
     g.grid.stop();
     g.grid.start();
@@ -276,7 +276,7 @@ describe("T-LV-48 recovery: the server's list, the mark off, nothing waits", () 
           for (const [how, recover] of Object.entries(recoveries)) {
             const g = await open(
               Array.from({ length: 200 }, () => ({})),
-              config,
+              { ...config, sortsByPlace: true },
               {
                 live: deferredLive(),
                 selection: scopedSelection(),

@@ -43,3 +43,7 @@ Construction is side-effect free when `enabled: false`. `createGrid` keeps auto-
 - A response that arrives after its request was aborted (stop, swap, supersession) is never applied, and it never evicts the in-flight entry of a newer request for the same range.
 - Live patches that arrive while a grid is stopped are lost (the subscription is detached). Revalidation on restart is the `stale-revalidate` work of a later phase.
 - The dev warnings are `console.warn` for now. They move onto the diagnostics stream (`subscribeWarnings`) when P0 stream b lands.
+
+## Note, 2026-12-28: a swap drops what the new adapter cannot have
+
+`setAdapter` no longer refuses an adapter for the query of the grid. A sort, filter, group, aggregation, search or slot of the user (`user`, `quick:*`) that does not fit the new schema or its capabilities is left out of the one request of the swap and named by `events.warning`; `sortChange`, `groupByChange` and `aggregationsChange` follow. It still returns `validation`, and touches nothing, when the columns of the grid do not fit the new schema, when the adapter cannot have its computed columns, and when it cannot have a restriction of the app: `params`, or a slot that is not the user's, such as `scope`. Rows that the app rules out must not appear because a filter was dropped.

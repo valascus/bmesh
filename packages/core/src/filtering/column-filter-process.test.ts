@@ -33,22 +33,14 @@ const viewOnlyColumn: NormalizedColumn<Row> = {
 
 const columns = [amountColumn, statusColumn, viewOnlyColumn] as const;
 
-const expectOk = <T>(result: { ok: true; value: T } | { ok: false; error: unknown }): T => {
-  expect(result.ok).toBe(true);
-  if (!result.ok) throw new Error("expected ok result");
-  return result.value;
-};
-
 describe("processColumnFilters", () => {
   it("processes one column filter to one predicate", () => {
-    const result = expectOk(
-      processColumnFilters<Row>({
-        columnFilters: { amount: { op: "gt", value: 10 } },
-        programmaticFilter: undefined,
-        columns,
-        capabilities: defaultInMemoryCapabilities(),
-      }),
-    );
+    const result = processColumnFilters<Row>({
+      columnFilters: { amount: { op: "gt", value: 10 } },
+      programmaticFilter: undefined,
+      columns,
+      capabilities: defaultInMemoryCapabilities(),
+    });
 
     expect(result.filter).toEqual({
       kind: "predicate",
@@ -59,17 +51,15 @@ describe("processColumnFilters", () => {
   });
 
   it("processes two column filters to an and expression", () => {
-    const result = expectOk(
-      processColumnFilters<Row>({
-        columnFilters: {
-          amount: { op: "between", value: [10, 20] },
-          status: { op: "contains", value: "open" },
-        },
-        programmaticFilter: undefined,
-        columns,
-        capabilities: defaultInMemoryCapabilities(),
-      }),
-    );
+    const result = processColumnFilters<Row>({
+      columnFilters: {
+        amount: { op: "between", value: [10, 20] },
+        status: { op: "contains", value: "open" },
+      },
+      programmaticFilter: undefined,
+      columns,
+      capabilities: defaultInMemoryCapabilities(),
+    });
 
     expect(result.filter).toEqual({
       kind: "and",
@@ -86,14 +76,12 @@ describe("processColumnFilters", () => {
       predicate: { field: "status", op: "eq", value: "open" },
     };
 
-    const result = expectOk(
-      processColumnFilters<Row>({
-        columnFilters: undefined,
-        programmaticFilter,
-        columns,
-        capabilities: defaultInMemoryCapabilities(),
-      }),
-    );
+    const result = processColumnFilters<Row>({
+      columnFilters: undefined,
+      programmaticFilter,
+      columns,
+      capabilities: defaultInMemoryCapabilities(),
+    });
 
     expect(result.filter).toBe(programmaticFilter);
     expect(result.columnFilters).toBeUndefined();
@@ -105,14 +93,12 @@ describe("processColumnFilters", () => {
       predicate: { field: "status", op: "neq", value: "closed" },
     };
 
-    const result = expectOk(
-      processColumnFilters<Row>({
-        columnFilters: { amount: { op: "gte", value: 100 } },
-        programmaticFilter,
-        columns,
-        capabilities: defaultInMemoryCapabilities(),
-      }),
-    );
+    const result = processColumnFilters<Row>({
+      columnFilters: { amount: { op: "gte", value: 100 } },
+      programmaticFilter,
+      columns,
+      capabilities: defaultInMemoryCapabilities(),
+    });
 
     expect(result.filter).toEqual({
       kind: "and",
@@ -123,7 +109,7 @@ describe("processColumnFilters", () => {
     });
   });
 
-  it("rejects an existing view-only column id with a validation error", () => {
+  it("drops an existing view-only column id and returns a warning", () => {
     const result = processColumnFilters<Row>({
       columnFilters: { actions: { op: "eq", value: "x" } },
       programmaticFilter: undefined,
@@ -131,24 +117,26 @@ describe("processColumnFilters", () => {
       capabilities: defaultInMemoryCapabilities(),
     });
 
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.kind).toBe("validation");
+    expect(result.filter).toBeUndefined();
+    expect(result.columnFilters).toBeUndefined();
+    expect(result.warnings).toMatchObject([
+      { facet: "columnFilters", kind: "missing-column", columnId: "actions" },
+    ]);
   });
 
   it("drops a missing column id and returns a warning", () => {
-    const result = expectOk(
-      processColumnFilters<Row>({
-        columnFilters: { missing: { op: "eq", value: "x" } },
-        programmaticFilter: undefined,
-        columns,
-        capabilities: defaultInMemoryCapabilities(),
-      }),
-    );
+    const result = processColumnFilters<Row>({
+      columnFilters: { missing: { op: "eq", value: "x" } },
+      programmaticFilter: undefined,
+      columns,
+      capabilities: defaultInMemoryCapabilities(),
+    });
 
     expect(result.filter).toBeUndefined();
     expect(result.columnFilters).toBeUndefined();
     expect(result.warnings).toEqual([
       {
+        facet: "columnFilters",
         kind: "missing-column",
         columnId: "missing",
         message: 'Column filter for missing column "missing" was dropped.',
@@ -162,19 +150,18 @@ describe("processColumnFilters", () => {
       filtering: { enabled: true, operators: ["eq"] as const },
     };
 
-    const result = expectOk(
-      processColumnFilters<Row>({
-        columnFilters: { status: { op: "contains", value: "open" } },
-        programmaticFilter: undefined,
-        columns,
-        capabilities,
-      }),
-    );
+    const result = processColumnFilters<Row>({
+      columnFilters: { status: { op: "contains", value: "open" } },
+      programmaticFilter: undefined,
+      columns,
+      capabilities,
+    });
 
     expect(result.filter).toBeUndefined();
     expect(result.columnFilters).toBeUndefined();
     expect(result.warnings).toEqual([
       {
+        facet: "columnFilters",
         kind: "unsupported-operator",
         columnId: "status",
         message:

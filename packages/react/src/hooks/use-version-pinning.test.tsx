@@ -28,7 +28,7 @@ const makeSource = () => {
 describe("useVersionPinning", () => {
   it("binds the grid, exposes the pin and stale state, and reloads with unpin + refetch", () => {
     const source = makeSource();
-    const api = { refetch: vi.fn(), subscribe: () => () => {}, getSnapshot: () => ({}) };
+    const api = { refresh: vi.fn(), subscribe: () => () => {}, getSnapshot: () => ({}) };
     let renders = 0;
     const { result } = renderHook(() => {
       renders += 1;
@@ -43,7 +43,7 @@ describe("useVersionPinning", () => {
 
     act(() => result.current.reload());
     expect(source.reset).toHaveBeenCalledTimes(1);
-    expect(api.refetch).toHaveBeenCalledTimes(1);
+    expect(api.refresh).toHaveBeenCalledTimes(1);
     expect(result.current).toMatchObject({ version: undefined, stale: false });
     expect(renders).toBe(rendersBeforeReload + 1);
   });

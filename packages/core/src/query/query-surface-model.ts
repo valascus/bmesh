@@ -19,11 +19,14 @@ import type { GridSnapshot } from "../grid/grid-snapshot";
 import { refuses } from "../grid/internal/missing-option";
 import type { GridContext, QueryController, ViewQuery } from "../grid/internal/seams";
 import type { ColumnValuesModule } from "../values/column-values";
+import type { QueryMisfit } from "./check-query";
 
 /** A computed column given at run time: what the server evaluates, and its header. */
 export interface ComputedColumnDef extends ComputedColumnRequest {
   /** Default: the header of the adapter's column with this id, or else the id. */
   readonly header?: string;
+  /** Whether rows can be grouped by it. An amount and a `custom` column need `true`. */
+  readonly groupable?: boolean;
 }
 
 export type QueryParams = Readonly<Record<string, JsonValue>>;
@@ -86,6 +89,8 @@ export interface SurfaceState<TRow> {
 
 export interface ResolvedQuery<TRow> {
   readonly viewQuery: ViewQuery<TRow>;
+  /** With a surface: the slots, search and params of it that the adapter can have. */
+  readonly surface?: SurfaceState<TRow> | undefined;
   /** With a surface: the filter and the search as facets of their own, also when it was lowered. */
   readonly own?: Pick<ViewQuery<TRow>, "filter" | "search">;
 }
@@ -135,13 +140,16 @@ export interface QuerySurface<TRow> {
   scopeError(query: ViewQuery<TRow>): GridError | undefined;
   /**
    * Adds the slots, search, params and computed columns to a view query. `base` is the committed one:
-   * what does not change it leaves its computed columns alone.
+   * what does not change it leaves its computed columns alone. What `target` cannot have is left out and
+   * goes to `misfits`; an error for what only the app may take away: params, a slot that is not the user's,
+   * computed columns.
    */
   resolve(
     query: ViewQuery<TRow>,
     state: SurfaceState<TRow>,
     base: ViewQuery<TRow> | undefined,
     target: ResolveTarget<TRow>,
+    misfits: QueryMisfit[],
   ): AdapterResult<ResolvedQuery<TRow>>;
   /** Which of the filter, search, params and computed columns differ. */
   changed(prev: ResolvedQuery<TRow>, next: ResolvedQuery<TRow>): QueryFacet[];

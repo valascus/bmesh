@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { BMesh, useGridApi } from "@bmesh/react";
 import "./styles";
-import { columns, getRowId, installDevGlobals, largeRows, makeAdapter, type Row } from "./fixtures";
+import {
+  columns,
+  getRowId,
+  installDevGlobals,
+  largeRows,
+  makeAdapter,
+  type Row,
+  confirmInPage,
+} from "./fixtures";
 import { ExampleShell, GridFrame } from "./example-shell";
 
 /**
@@ -23,7 +31,7 @@ export const InteractionsExample = () => {
   return (
     <ExampleShell title="bmesh — interactions">
       <GridFrame>
-        <BMesh api={api} />
+        <BMesh requestConfirm={confirmInPage} api={api} />
       </GridFrame>
     </ExampleShell>
   );

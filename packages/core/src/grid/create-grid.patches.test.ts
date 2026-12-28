@@ -1,3 +1,4 @@
+import { EMPTY_SELECTION_STATE } from "../selection/sel";
 import { Sel } from "../selection/sel";
 import { describe, expect, it, vi } from "vitest";
 import { Operator } from "../filtering/operators";
@@ -273,12 +274,12 @@ describe("createGrid adapter response shape validation", () => {
       getRowId: (r) => r.id,
       scheduler,
       initialState: {
-        version: 1,
+        version: 3,
         columns: { order: [], widths: {}, hidden: [], pinned: {} },
         sort: undefined,
         expandedGroups: [],
         expandedDetail: [],
-        selection: { kind: "explicit", rowIds: [] },
+        selection: EMPTY_SELECTION_STATE,
       },
     });
     const orig = adapter.getRows.bind(adapter);

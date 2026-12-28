@@ -253,9 +253,10 @@ Found while the docs were written, **fixed** on 2026-12-23, with what two review
 
 The same day: a flat list shifted by one row when a colleague inserted a row above, or moved one in (INV-24). The view follows a shift now that more than half of the rows on screen have (ADR-0019, T-VZ-12, T-VZ-14).
 
+**Done on 2026-12-28 (item 3 of `api-plan.md`):** the in-memory adapter agrees with a date cell that has a time. A day filter is about the day that the cell shows, an order of moments is an order of moments, and the zone is `timeZone` of the column definition.
+
 Left of them:
 
-- **The in-memory adapter does not agree with a date cell that has a time.** A row that shows 3/5 is not found by "equals 3/5" and falls out of "up to 3/5"; texts with different offsets sort as text; a `Date` never matches a day filter. The rule: a day filter is about the day that the cell shows, an order of moments is an order of moments. The smallest form that was found costs a typical grid 118 B gzip (the filter alone 68, the order alone 92), over the 60 B that it had together with the time zone names. It would still not know the `dateFormat.timeZone` of the column, which only the view has. Until then `filterValue` and `sortValue` of the column do it ([value model](../../apps/docs/src/content/docs/value-model-and-money.md)). Two tests marked `it.fails` in `in-memory-adapter.test.ts` show it, and tell when it holds.
 - `InMemoryAdapter` ignores the `params` of a query without a word (INV-5).
 - A saved view has no place for its open groups: a question of its format.
 

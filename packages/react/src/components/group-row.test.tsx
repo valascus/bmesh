@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Sel } from "@bmesh/core";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import {
   createGrid,
@@ -93,7 +94,7 @@ const mountGrid = async (
       groupBy: options.groupBy ?? [{ field: "status" }],
       expandedGroups: [],
       expandedDetail: [],
-      selection: { kind: "explicit", rowIds: [] },
+      selection: Sel.serialize(Sel.empty({}, [])),
     },
   });
   api.setAggregations([{ function: "sum", field: "amount", as: "amount" }]);

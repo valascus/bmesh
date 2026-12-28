@@ -1,108 +1,87 @@
+import { describe, expect, it, vi } from "vitest";
+import type { Adapter } from "../adapter/adapter";
+import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
+import { createManualScheduler } from "../testing/manual-scheduler";
 import { EMPTY_SELECTION_STATE } from "../selection/sel";
-import { describe, expect, it } from "vitest";
-import { Operator } from "../filtering/operators";
-import {
-  migrateGridState,
-  type GridStateV1,
-  type GridStateV2,
-  type GridStateV3,
-} from "./grid-state";
+import { createGrid } from "./create-grid";
+import { type GridStateV3, versionError } from "./grid-state";
+import { deserializeState } from "./state-codec";
 
 interface Row {
   id: string;
   amount: number;
-  status: string;
 }
 
-const baseV1 = (): GridStateV1<Row> => ({
-  version: 1,
-  columns: { order: ["id", "amount"], widths: {}, hidden: [], pinned: {} },
-  sort: undefined,
+const current = (): GridStateV3<Row> => ({
+  version: 3,
+  columns: { order: ["amount"], widths: {}, hidden: [], pinned: {} },
+  sort: [{ field: "amount", direction: "desc" }],
+  aggregations: [{ field: "amount", function: "sum", as: "total" }],
   expandedGroups: [],
   expandedDetail: [],
   selection: EMPTY_SELECTION_STATE,
 });
 
-describe("migrateGridState", () => {
-  it("migrates a v1 state with no filter to version 3", () => {
-    const result = migrateGridState(baseV1());
-
-    expect(result.version).toBe(3);
-    expect(result.filter).toBeUndefined();
-    expect(result.columnFilters).toBeUndefined();
+const adapter = (): Adapter<Row> =>
+  new InMemoryAdapter<Row>({
+    rows: [{ id: "a", amount: 1 }],
+    getRowId: (row) => row.id,
+    columns: [{ id: "amount", field: "amount", type: "number" }],
   });
 
-  it("keeps a scalar programmatic filter from v1", () => {
-    const state = {
-      ...baseV1(),
-      filter: { kind: "predicate", predicate: { field: "amount", op: Operator.Gt, value: 5 } },
-    } satisfies GridStateV1<Row>;
-
-    expect(migrateGridState(state).filter).toEqual(state.filter);
+const grid = (initialState?: GridStateV3<Row>) =>
+  createGrid({
+    adapter: adapter(),
+    getRowId: (row) => row.id,
+    scheduler: createManualScheduler(),
+    enabled: false,
+    ...(initialState && { initialState }),
   });
 
-  it("keeps a complex filter tree from v1", () => {
-    const state = {
-      ...baseV1(),
-      filter: {
-        kind: "and",
-        children: [
-          { kind: "predicate", predicate: { field: "amount", op: Operator.Gt, value: 5 } },
-          {
-            kind: "not",
-            child: {
-              kind: "predicate",
-              predicate: { field: "status", op: Operator.Eq, value: "x" },
-            },
-          },
-        ],
-      },
-    } satisfies GridStateV1<Row>;
+const old = (version: number) => ({ ...current(), version }) as unknown as GridStateV3<Row>;
 
-    expect(migrateGridState(state).filter).toEqual(state.filter);
+describe("the version of a saved state", () => {
+  it("reads the current version and a state without one", () => {
+    expect(versionError(current())).toBeUndefined();
+    expect(versionError({})).toBeUndefined();
   });
 
-  it("migrates a v2 state to v3 without adding aggregations", () => {
-    const state: GridStateV2<Row> = {
-      ...baseV1(),
-      version: 2,
-      columnFilters: { amount: { op: "gte", value: 10 } },
-    };
-
-    const result = migrateGridState(state);
-
-    expect(result).not.toBe(state);
-    expect(result.version).toBe(3);
-    expect(result.columnFilters).toEqual(state.columnFilters);
-    expect(result.aggregations).toBeUndefined();
+  it.each([1, 2, 4])("refuses version %i and says so", (version) => {
+    expect(versionError({ version })).toContain(`version ${version}`);
   });
 
-  it("drops legacy extra aggregations from v2 state during migration", () => {
-    const state = {
-      ...baseV1(),
-      version: 2,
-      aggregations: [{ field: "amount", function: "sum", as: "legacyTotal" }],
-    } as GridStateV2<Row> & { aggregations: unknown };
-
-    expect(migrateGridState(state).aggregations).toBeUndefined();
+  it("applyState loads a current state as before, and leaves the app's object alone", () => {
+    const t = grid();
+    const saved = current();
+    const columns = saved.columns;
+    expect(t.applyState(saved)).toEqual({ ok: true, value: undefined });
+    expect(t.getState().sort).toEqual(saved.sort);
+    expect(t.getState().aggregations).toEqual(saved.aggregations);
+    expect(saved.columns).toBe(columns);
   });
 
-  it("preserves v3 aggregations and returns the same object", () => {
-    const state: GridStateV3<Row> = {
-      ...baseV1(),
-      version: 3,
-      aggregations: [{ field: "amount", function: "sum", as: "totalAmount" }],
-    };
-
-    expect(migrateGridState(state)).toBe(state);
+  it.each([1, 2])("applyState refuses version %i and changes nothing", (version) => {
+    const t = grid();
+    const before = t.getState();
+    const result = t.applyState(old(version));
+    expect(result).toMatchObject({ ok: false, error: { kind: "validation" } });
+    expect(result.ok || result.error.message).toContain(`version ${version}`);
+    expect(t.getState()).toEqual(before);
   });
 
-  it("ignores malformed forward-compatible root extra keys and does not throw", () => {
-    const state = { ...baseV1(), future: { unknown: true } } as GridStateV1<Row> & {
-      future: unknown;
-    };
+  it.each([1, 2])("an initialState of version %i is ignored, with the reason", (version) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const t = grid(old(version));
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(`version ${version}`));
+    expect(t.getState().sort).toBeUndefined();
+    warn.mockRestore();
+  });
 
-    expect(() => migrateGridState(state)).not.toThrow();
-    expect(migrateGridState(state).version).toBe(3);
+  it.each([1, 2])("deserializeState refuses version %i", (version) => {
+    const serialized = btoa(JSON.stringify({ version }));
+    const result = deserializeState<Row>(serialized);
+    expect(result).toMatchObject({ ok: false, error: { kind: "validation" } });
+    // What `useUrlState` reads to report the reason "version".
+    expect(result.ok || result.error.message).toContain("unknown version");
   });
 });

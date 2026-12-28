@@ -69,6 +69,8 @@ export interface ComputedColumnRequest {
   readonly expression: string;
   /** Value type of the expression result (master plan §7.11, D-17). */
   readonly dataType: ColumnType;
+  /** Of a `date` column: the time zone of its moments, see `timeZone` of the column definition. */
+  readonly timeZone?: string;
 }
 
 /** Named filter slots AND-merged into `Query.filter` (master plan §7.11, D-16). */
@@ -108,6 +110,4 @@ export interface Query<TRow> {
   params?: Readonly<Record<string, JsonValue>>;
   /** Visible plus referenced computed columns, sorted by id (master plan §7.11, D-17). */
   computedColumns?: readonly ComputedColumnRequest[];
-  /** Requested field ids; only when `capabilities.projection === "visible"` (master plan §7.11, D-17). */
-  projection?: readonly string[];
 }

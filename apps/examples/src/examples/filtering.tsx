@@ -20,6 +20,7 @@ import {
   makeAdapter,
   sampleRows,
   type Row,
+  confirmInPage,
 } from "./fixtures";
 import { ExampleShell, GridFrame } from "./example-shell";
 
@@ -51,6 +52,7 @@ export const FilteringExample = () => {
       />
       <GridFrame>
         <BMesh
+          requestConfirm={confirmInPage}
           api={api}
           renderColumnHeaderControls={(context: ColumnHeaderSlotContext<Row>) => (
             <BMeshColumnHeaderControls context={context} />

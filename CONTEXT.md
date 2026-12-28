@@ -14,7 +14,7 @@ _Avoid_: datasource, row source, backend, provider.
 Built-in **Adapter** that operates on a pre-fetched array, implementing the same contract as remote adapters (filter/sort/group/agg done locally).
 
 **Capability**:
-A flag advertised by an **Adapter** declaring what it supports — filter operators, random access vs cursor pagination, `totalCount` precision, grouping, aggregations, live updates, mutations, pinned rows, export formats, select-all-across-pages. The grid degrades UX honestly based on capabilities; it never offers a control the adapter cannot honor.
+A flag advertised by an **Adapter** declaring what it supports — filter operators, random access vs cursor pagination, `totalCount` precision, grouping, aggregations, pinned rows, export formats, select-all-across-pages. The grid degrades UX honestly based on capabilities; it never offers a control the adapter cannot honor.
 
 **Query**:
 The single shape of a read request sent from grid to **Adapter**. Composed of: a **Range** (offset/limit or cursor), an optional **Filter Expression**, ordered **Sort Clauses**, **Group Clauses**, and **Aggregations**.
@@ -48,7 +48,7 @@ A view-only configuration applied to a **Schema Column** matched by `id`. Carrie
 _Avoid_: "column override" (implies it can change schema; it cannot).
 
 **View-only Column**:
-A **Column Definition** declared by the grid whose `id` does not match any **Schema Column**. Must be either `type: "actions"` or `type: "custom"` without a `field` — any other shape (including a `field` reference) is rejected at construction. Renders values but is never referenced in a **Query**. Saved **Grid State** that sorts, filters, groups, or aggregates by a View-only Column fails validation and the previous query state is retained. Normalized columns expose derived copyability for downstream copy/export shells: field-backed Schema Columns are copyable, Schema Columns without a `field` are not copyable even when they have a `valueGetter`, View-only custom columns are copyable only when they have a `valueGetter`, and Actions Columns are not copyable.
+A **Column Definition** declared by the grid whose `id` does not match any **Schema Column**. Must be either `type: "actions"` or `type: "custom"` without a `field` — any other shape (including a `field` reference) is rejected at construction. Renders values but is never referenced in a **Query**. Saved **Grid State** that sorts, filters, groups, or aggregates by a View-only Column loses that clause, by name; a setter that names one fails validation and the previous query state is retained. Normalized columns expose derived copyability for downstream copy/export shells: field-backed Schema Columns are copyable, Schema Columns without a `field` are not copyable even when they have a `valueGetter`, View-only custom columns are copyable only when they have a `valueGetter`, and Actions Columns are not copyable.
 
 **Actions Column**:
 A built-in **View-only Column** of type `"actions"` containing a list of **Row Actions**. Renders as inline buttons or a kebab menu.
@@ -61,7 +61,7 @@ _Avoid_: "accessor" (a TanStack term that conflates field with computed value).
 A function `(row) => unknown` for computed or nested column values. **ValueGetter** columns are client-only by default — the adapter doesn't see them in **Queries**. A ValueGetter on a **Column Overlay** is display-only; it does not replace the schema's authoritative value used for query semantics.
 
 **Dotted Path**:
-A string like `"instrument.symbol"` usable as a **Field** only when the **Adapter** advertises `capabilities.dottedPaths: true`.
+A string like `"instrument.symbol"` usable as a **Field** when the **Adapter** understands it.
 
 ### Rows
 
@@ -199,7 +199,7 @@ Terms introduced by the finance workspace master plan (`the master plan`, §2; A
 A fixed-size, aligned slice of the flat display list or of one group's (or parent row's) children: `[i*blockSize, (i+1)*blockSize)`. Keyed by `(canonicalQueryKey, scope, blockIndex)`. The unit of fetching, caching, pinning and eviction.
 
 **Canonical Query Key**:
-Stable string of the Query **without** `range`: filter (all slots AND-merged, normalised), search, sort (incl. nulls policy), groupBy, params, computed-column requests, projection (only when the adapter projects). Structural, order-normalised. The **row-block** key excludes `aggregations`; the totals key and the group-list key include them, so a totals-spec change refetches only totals and group nodes, never leaf blocks. A _duplicate fetch_ is a request for `(queryKey, scope, block)` while that block is in flight at the same epoch, or is resident, not stale and not errored; re-fetching after eviction, abort, error or a stale mark is not a duplicate (counted as `refetchAfterEviction`, not gated) (INV-1).
+Stable string of the Query **without** `range`: filter (all slots AND-merged, normalised), search, sort (incl. nulls policy), groupBy, params, computed-column requests. Structural, order-normalised. The **row-block** key excludes `aggregations`; the totals key and the group-list key include them, so a totals-spec change refetches only totals and group nodes, never leaf blocks. A _duplicate fetch_ is a request for `(queryKey, scope, block)` while that block is in flight at the same epoch, or is resident, not stale and not errored; re-fetching after eviction, abort, error or a stale mark is not a duplicate (counted as `refetchAfterEviction`, not gated) (INV-1).
 
 **FetchReason**:
 The typed cause attached to every adapter request. Closed union (§7.4). A request cannot be constructed without one.
@@ -345,7 +345,7 @@ _Avoid_: "Renderer Mode" (retired; ADR-0004 was superseded by ADR-0019).
 ## Flagged ambiguities
 
 - **"datasource"** was used early to mean both data-fetcher and data-cache. Resolved: **Adapter**. The adapter does more than source data (mutations, live updates, capabilities); the grid maintains its own row cache.
-- **"field"** was overloaded across "key" and "computed value." Resolved: **Field** is `keyof TRow` (server-translatable); computed values use **ValueGetter** (client-only unless `dottedPaths` capability).
+- **"field"** was overloaded across "key" and "computed value." Resolved: **Field** is `keyof TRow` (server-translatable); computed values use **ValueGetter** (client-only).
 - **"page"** was used informally. Resolved: the contract speaks in **Range** (offset/limit or cursor). "Page" is a UI concept that doesn't survive viewports showing fractional rows.
 - **"selected cell"** ambiguous between focused and selected. Resolved: **Focused Cell** = keyboard focus owner; **Range Selection** = visually highlighted area. A focused cell may or may not be selected.
 - **"theme"** vs "design system": **Theme** is a CSS file; "design system" is informal shorthand for the visual conventions encoded by `@bmesh/themes`.

@@ -6,21 +6,13 @@ import type { ColumnOverlay, NormalizedColumn } from "./column-overlay";
 export interface NormalizeColumnsOptions<TRow> {
   schema: readonly ColumnDef<TRow>[];
   overlays: readonly ColumnOverlay<TRow>[];
-  stateRefs?:
-    | {
-        sortIds: readonly string[];
-        filterIds: readonly string[];
-        groupIds: readonly string[];
-        aggIds: readonly string[];
-      }
-    | undefined;
 }
 
 /** @internal For the checks of `columnErrors` in `@bmesh/editing`. */
 export const normalizeColumns = <TRow>(
   options: NormalizeColumnsOptions<TRow>,
 ): AdapterResult<readonly NormalizedColumn<TRow>[]> => {
-  const { schema, overlays, stateRefs } = options;
+  const { schema, overlays } = options;
 
   // 1. Reject duplicate ids in schema.
   const schemaIds = new Set<string>();
@@ -42,7 +34,6 @@ export const normalizeColumns = <TRow>(
 
   const viewOnly: NormalizedColumn<TRow>[] = [];
   const schemaNormalized: NormalizedColumn<TRow>[] = [];
-  const viewOnlyIds = new Set<string>();
 
   // 3. Classify overlays.
   for (const ov of overlays) {
@@ -77,7 +68,6 @@ export const normalizeColumns = <TRow>(
         overlay: ov,
         copyable: ov.type === "custom",
       });
-      viewOnlyIds.add(ov.id);
     }
   }
 
@@ -91,15 +81,6 @@ export const normalizeColumns = <TRow>(
       ...(ov && { overlay: ov }),
       copyable: isFieldBackedColumn(col),
     });
-  }
-
-  // 5. State reference validation: view-only columns cannot be referenced by query semantics.
-  if (stateRefs) {
-    for (const id of Object.values(stateRefs).flat()) {
-      if (viewOnlyIds.has(id)) {
-        return invalid(`Saved state references view-only column "${id}" in a query position.`);
-      }
-    }
   }
 
   return ok([...schemaNormalized, ...viewOnly]);

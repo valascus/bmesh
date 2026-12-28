@@ -45,6 +45,35 @@ Its config (`CallbackAdapterConfig`) takes `columns`, `capabilities`, `getRows` 
 `exportRows` and `subscribe` for live patches. Capabilities that you leave out are off: no filtering, no sorting,
 no grouping, no count, offset pages (`CallbackCapabilitiesInput`, filled in by `resolveCapabilities`).
 
+## Only what is declared is asked for
+
+The grid checks its query before it sends anything: against the columns, against `groupable` and against the
+capabilities. Nothing is guessed from what your function does, so an adapter that sorts, filters, groups or sums has to
+say so.
+
+| What does not fit                                                                                                               | What happens                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A setter: `setSort`, `setFilter`, `setColumnFilter`, `setGroupBy`, `setAggregations`, `setFilterSlot`, `setSearch`, `setParams` | It returns a `validation` error whose message names the capability to declare, or the field. The grid stays as it is, and nothing is requested.                                                                |
+| A state: `initialState`, `applyState`, an entry of the URL                                                                      | Each clause that does not fit is left out, and `events.warning` names it; the rest is asked for. `applyState(state, { onUnknownRef: "error" })` refuses the state instead.                                     |
+| A saved view                                                                                                                    | The same, in `dropped` of the result. See [View state](../view-state/).                                                                                                                                        |
+| The query of a grid that gets another adapter (`setAdapter`)                                                                    | As for a state, but for what the app restricts: `params`, and every slot except `user` and `quick:*`. When one of those does not fit, the swap is refused and nothing changes. See [Lifecycle](../lifecycle/). |
+
+The filter of `setFilter` is one clause, and so is each slot: half a filter would say something else. It is the filter of
+the user: a state or a swap may drop it. **What the app restricts, such as the rows of one tenant, belongs in the slot
+`scope`** ([Filter slots](../query-surface/#filter-slots)), which is never dropped, and on the server. While nobody
+listens to `events.warning`, a clause that is left out is said on the console. The menus and the toolbar offer the same:
+no sort, no operator, no group and no search box that the grid would refuse.
+
+- An adapter that sorts by one column declares `sorting: { enabled: true, multi: false }`. `setSort` refuses a second one;
+  a state keeps its first.
+- A filter names a column: by its `field`, its `id` or its `serverKey`. To filter a server by a field that no column
+  shows, declare a column for it with `hidden: true`. `setFilter` may ask a server for every operator in
+  `filtering.operators`; a slot, a column filter and rows in memory also go by the type of the column and its
+  `filterOperators`.
+- `params` need an adapter that sends them. One that answers from the rows in memory (`InMemoryAdapter`) cannot use them.
+- Rows can be grouped by every column with a `field`, but for amounts (`currency`) and `custom` columns: those need
+  `groupable: true`, also in a `ComputedColumnDef`. `isGroupable(column)` says what holds.
+
 ## REST
 
 ```ts
@@ -185,7 +214,6 @@ gives the `LoadOptions`, and `mapResult(result, query)` the response of the grid
 | `aggregations`  | `AggregationCapabilities` | `enabled`, the `functions` (`AggregationFunction`), and more. |
 | `totalCount`    | `TotalCountPrecision`     | `"exact"`, `"approximate"` or `"none"`.                       |
 | `exportFormats` | `ExportFormat` list       | What `exportRows` can make.                                   |
-| `mutations`     | `MutationCapabilities`    | `writeCells`, `insertRows`, `deleteRows`.                     |
 
 `allOperators` of `@bmesh/core` is the list of all filter operators, and `validOperatorsByColumnType` says which
 a column type takes (`isOperatorValidForColumnType(type, operator)`). `defaultInMemoryCapabilities(pagination)`
@@ -206,6 +234,13 @@ import { err, gridError } from "@bmesh/core";
 
 const refused = err(gridError("forbidden", "You may not read these rows."));
 ```
+
+Each row needs an id of its own: a text that is not empty, and once in the list. For ids that are numbers, give the text:
+`getRowId: (row) => String(row.id)`. `setData(rows)` of `InMemoryAdapter`
+refuses other rows with a throw (an `Error` with the `kind` and `message` of a `GridError`) before anything changes, so
+the rows of before stay. An adapter that is made with such rows does not throw, because that often happens while a page
+renders: the grid shows the error until `setData` brings good rows. What the grid says about the answers of a server is in
+[Answers that are none](../refresh-and-errors/#answers-that-are-none).
 
 `InMemoryAdapter` takes `InMemoryAdapterOptions`: `rows`, `columns`, `getRowId`, and optionally
 `capabilities`, `pagination`, `nullSortPolicy`, `pinnedTop`, `pinnedBottom`, `groupChildren` and

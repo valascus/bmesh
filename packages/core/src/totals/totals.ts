@@ -25,7 +25,8 @@ import type { FetchReason } from "../diagnostics/fetch-reason";
 import { pathKeyOf } from "../group-tree/path-key";
 import type { AggregateValue } from "../aggregates/aggregates";
 import { isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
-import { validateAggregations } from "../grid/group-validation";
+import { zoneOf } from "../query/computed-column-def";
+import { fitClauses, type QueryMisfit } from "../query/check-query";
 import { valueOrThrow } from "../grid/grid-config-error";
 import { definedProps } from "../grid/internal/defined-props";
 import { sameItems } from "../grid/internal/equality";
@@ -171,12 +172,10 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
     return ok(made);
   };
   const supports = (made: readonly AggregationClause<TRow>[]): boolean => {
-    const { aggregations } = ctx.capabilities();
-    return (
-      made.length > 0 &&
-      (aggregations.byDimension === true || made.every(({ by }) => !list(by).length)) &&
-      validateAggregations(made, ctx.schema(), aggregations).ok
-    );
+    const misfits: QueryMisfit[] = [];
+    const { capabilities, local = false } = ctx.adapter();
+    fitClauses({ aggregations: made }, { columns: ctx.schema(), capabilities, local }, misfits);
+    return made.length > 0 && misfits.length === 0;
   };
   /** The computed columns that the sums or the filter read. Showing another one changes no sum. */
   const computedFor = (
@@ -197,10 +196,11 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
             (name) => name && read.has(name),
           ),
       )
-      .map(({ id, type, source }) => ({
-        id,
-        dataType: type,
-        expression: source!.expression,
+      .map((column) => ({
+        id: column.id,
+        dataType: column.type,
+        expression: column.source!.expression,
+        ...zoneOf(column),
       })) as ComputedColumnRequest[];
     return used.length > 0 ? used : undefined;
   };
@@ -218,8 +218,9 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
     const summed = clauses.flatMap(({ field, by }) => [
       String(field),
       ...list(by).map((name) => {
-        const column = ctx.schema().find(({ id }) => id === name);
-        return column && isFieldBackedColumn(column) ? column.field : name;
+        const fields = ctx.schema().filter(isFieldBackedColumn);
+        const isField = fields.some(({ field }) => field === name);
+        return (!isField && fields.find(({ id }) => id === name)?.field) || name;
       }),
     ]);
     const names: QueryNames = new Map([

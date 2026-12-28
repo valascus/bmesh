@@ -147,7 +147,7 @@ describe("P3 review: failed and aborted requests", () => {
     const h = await mountServer(server);
     await goTo(h, 5_000);
     server.failWith = () => gridError("network", "down");
-    h.grid.refetch();
+    h.grid.refresh({ mode: "reset" });
     h.grid.stop();
     h.grid.start();
     await h.settle();
@@ -166,14 +166,14 @@ describe("P3 review: failed and aborted requests", () => {
     });
     afterEach(() => void process.off("unhandledRejection", onUnhandled));
 
-    it("is a network error, and retry recovers", async () => {
+    it("is an error that is not called a network fault, and retry recovers", async () => {
       const server = createTestServer(makeRows(100), { rejectWith: new TypeError("fetch failed") });
       const h = await mountServer(server);
       await h.advance(0);
       const qs = h.grid.getSnapshot().queryState;
       expect(qs).toMatchObject({
         kind: "error",
-        error: { kind: "network", message: "fetch failed" },
+        error: { kind: "unknown", message: "fetch failed", cause: server.rejectWith },
       });
       server.rejectWith = undefined;
       h.grid.retry();

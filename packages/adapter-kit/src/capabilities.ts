@@ -4,7 +4,6 @@ import type {
   ExportFormat,
   FilteringCapabilities,
   GroupingCapabilities,
-  MutationCapabilities,
   PaginationMode,
   SearchCapabilities,
   SortingCapabilities,
@@ -23,9 +22,6 @@ export interface CallbackCapabilitiesInput {
   grouping?: Partial<GroupingCapabilities>;
   aggregations?: Partial<AggregationCapabilities>;
   totalCount?: TotalCountPrecision;
-  dottedPaths?: boolean;
-  liveUpdates?: boolean;
-  mutations?: Partial<MutationCapabilities>;
   pinnedRows?: boolean;
   exportFormats?: readonly ExportFormat[];
   selectAllAcrossPages?: boolean;
@@ -42,9 +38,6 @@ const conservativeDefaults = (): AdapterCapabilities => ({
   grouping: { enabled: false },
   aggregations: { enabled: false, functions: [] },
   totalCount: "none",
-  dottedPaths: false,
-  liveUpdates: false,
-  mutations: { writeCells: false, insertRows: false, deleteRows: false },
   pinnedRows: false,
   exportFormats: [],
   selectAllAcrossPages: false,
@@ -65,7 +58,6 @@ export const resolveCapabilities = (input: CallbackCapabilitiesInput = {}): Adap
     sorting: { ...defaults.sorting, ...input.sorting },
     grouping: { ...defaults.grouping, ...input.grouping },
     aggregations: { ...defaults.aggregations, ...input.aggregations },
-    mutations: { ...defaults.mutations, ...input.mutations },
     exportFormats: input.exportFormats ? [...input.exportFormats] : defaults.exportFormats,
   };
 };

@@ -240,9 +240,13 @@ off();
 
 The kinds of a warning are `column-filter-dropped`, `adapter-pinned-rows-unsupported`, `action-failed`,
 `action-confirm-dismissed` and `state-url-restore-failed`. The context menu events are under
-[Actions and context menu](../actions-context-menu/). `column-filter-dropped` also tells of a sort that is lost, with the
-`reason` `"single-sort"`: the adapter takes one (`sorting.multi`), and a state, a link or `setSort` had more. The first
-one stays.
+[Actions and context menu](../actions-context-menu/). `column-filter-dropped` tells of each clause that a state, a link or
+a new adapter lost, because the grid cannot have it. `facet` says which part of the query it was in: `sort`, `filter`,
+`columnFilters`, `groupBy`, `aggregations`, `filterSlots` or `search`. `columnId` is the column or field that it
+names, or the name of the slot. The `reason` is `"missing-column"`, `"unsupported"` (the adapter does not declare it),
+`"unsupported-operator"`, `"not-groupable"` or `"single-sort"` (the adapter takes one sort, and the first stays). Without a
+filter the user sees more rows than the state had: tell them. See
+[Only what is declared is asked for](../adapters/#only-what-is-declared-is-asked-for).
 
 A focused cell is a `FocusedCell`, a `CellRef` (`rowId`, `columnId`). A cell range is a `RangeSelection` with
 an `anchor` and a `focus` cell. `api.scrollToRow(rowId, options)` takes `ScrollToRowOptions`: `align` is

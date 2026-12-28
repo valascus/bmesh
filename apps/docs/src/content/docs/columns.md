@@ -58,7 +58,7 @@ A column definition of the adapter has an `id` and a `type`. `ColumnDef` is one 
 | ------------------- | ------------ | ------------------------------ |
 | `NumberColumnDef`   | `"number"`   | `field`                        |
 | `StringColumnDef`   | `"string"`   | `field`                        |
-| `DateColumnDef`     | `"date"`     | `field`                        |
+| `DateColumnDef`     | `"date"`     | `field`, `timeZone`            |
 | `CurrencyColumnDef` | `"currency"` | `field`, optional `currency`   |
 | `BooleanColumnDef`  | `"boolean"`  | `field`                        |
 | `EnumColumnDef`     | `"enum"`     | `field`, `values`              |
@@ -322,7 +322,7 @@ const Toolbar = ({ api }: { api: GridApi<Row> }) => {
 | `filters`              | `items`, `columns` (`ToolbarFilter`: label and `clear`), `slots`, `hasUserFilter`, `count`, `isActive` | `clearAll`                        |
 | `sorting`              | `levels` (`ToolbarSortColumn`: label, `direction`, `position`)                                         | `setDirection`, `remove`, `clear` |
 | `grouping`             | `levels` and `available` (`ToolbarGroupColumn`)                                                        | `add`, `remove`, `clear`          |
-| `search`               | `text`, as typed                                                                                       | `set`, `commit`                   |
+| `search`               | `text`, as typed; `isAvailable`: the adapter can search                                                | `set`, `commit`                   |
 | `look`                 | `rowHeight`, `banded`, `lines`, and whether an option of the grid controls them                        | `setRowHeight`, `set`             |
 | `exporting`            | `formats`, `isPending`                                                                                 | `run`                             |
 

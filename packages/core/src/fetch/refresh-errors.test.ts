@@ -171,7 +171,7 @@ describe("refresh and block-scoped errors (P3 stream c)", () => {
 
     await goTo(h, 1_000);
     h.adapter.resetCalls();
-    h.grid.refetch();
+    h.grid.refresh({ mode: "reset" });
     await h.settle();
     expect(h.grid.getSnapshot().viewport.scrollTop).toBe(0);
     expect(describeReason(h.adapter.calls[0]?.reason)).toBe("refresh:reset");

@@ -257,7 +257,6 @@ describe("viewport controller (P1 stream c)", () => {
       adapter: syntheticAdapter(n),
       getRowId: (r) => r.id,
       initialViewport: VIEWPORT,
-      maxCachedRanges: 64,
     });
     await h.settle();
     h.grid.setViewport({ scrollTop: 6_000_000 });
@@ -278,7 +277,6 @@ describe("viewport controller (P1 stream c)", () => {
       getRowId: (r) => r.id,
       detailRows: true,
       initialViewport: VIEWPORT,
-      maxCachedRanges: 64,
     });
     await h.settle();
     h.grid.setViewport({ scrollTop: 7_000_000 });

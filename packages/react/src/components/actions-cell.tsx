@@ -20,7 +20,7 @@ export interface ActionsCellProps<TRow> {
     run: (action: RowAction<TRow>) => void;
     isPending: (actionId: string) => boolean;
   }) => React.ReactNode;
-  /** When supplied, `requiresConfirm` actions await this before running. Returns user's choice. */
+  /** `requiresConfirm` actions await this, and do not run without it. Returns the user's choice. */
   requestConfirm?: RequestConfirm<TRow>;
   /**
    * The row's accessible name (R-PRO-14): inline buttons are labelled "{Label}: {rowName}" and the

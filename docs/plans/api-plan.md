@@ -228,23 +228,27 @@ stays in 4.
 
 ## 7. State
 
-| Item                                               | State |
-| -------------------------------------------------- | ----- |
-| 1 Acts are safe                                    | open  |
-| 2 Clean out                                        | open  |
-| 3 Values are right                                 | open  |
-| 4 A group means its rows                           | open  |
-| 5 The way in is checked                            | open  |
-| 6 The way back is checked                          | open  |
-| 7 One list of columns, local rows, a partial start | open  |
-| 8 React basics                                     | open  |
-| 9 One rule for a feature that is off               | open  |
-| 10 Editing without the channel                     | open  |
-| 11 `<DataGrid>`                                    | open  |
-| 12 Samples that run                                | open  |
-| 13 The kit covers the contract                     | open  |
-| 14 The surface                                     | open  |
-| 15 Themes: rules once                              | open  |
+| Item                                               | State                                                                                                            |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 1 Acts are safe                                    | done (2026-12-28)                                                                                                |
+| 2 Clean out                                        | done (2026-12-28); finance's `formatMoney` stays: it writes the currency symbol, core's does not                 |
+| 3 Values are right                                 | done (2026-12-28), with deviation 1                                                                              |
+| 4 A group means its rows                           | open                                                                                                             |
+| 5 The way in is checked                            | done (2026-12-28); the app's `scope` slot and `params` are never dropped, a swap that they do not fit is refused |
+| 6 The way back is checked                          | done (2026-12-28); one id twice among the lines of a row stays legal (T-TR-21)                                   |
+| 7 One list of columns, local rows, a partial start | open                                                                                                             |
+| 8 React basics                                     | open                                                                                                             |
+| 9 One rule for a feature that is off               | open                                                                                                             |
+| 10 Editing without the channel                     | open                                                                                                             |
+| 11 `<DataGrid>`                                    | open                                                                                                             |
+| 12 Samples that run                                | open                                                                                                             |
+| 13 The kit covers the contract                     | open                                                                                                             |
+| 14 The surface                                     | open                                                                                                             |
+| 15 Themes: rules once                              | open                                                                                                             |
+
+Deviation 1: item 3 does not refuse an overlay whose `dateFormat.timeZone` differs from the definition; development warns,
+and a day filter keeps the zone of the definition. Reason: no feature may be lost (one adapter shown in two zones, a zone
+switched live), and sending the shown zone with each day filter costs 379 B gzip on a typical grid, over the 120 B set for it.
 
 ## 8. Notes of the council for whoever builds it
 

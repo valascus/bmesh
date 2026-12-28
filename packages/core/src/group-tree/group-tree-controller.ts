@@ -9,6 +9,7 @@
  * are the adapter's and stay opaque; the tree is keyed by `PathKey`. An id saved for a group that
  * is not loaded waits in `waiting` and becomes a tree exception when the group arrives.
  */
+import { inlineItems } from "../adapter/check-answer";
 import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { GroupClause } from "../adapter/query";
 import type { BlockSettleOutcome } from "../fetch/block-cache";
@@ -300,9 +301,7 @@ export const createGroupTreeController = <TRow>(
     const level = parent === undefined ? 0 : parent.level + 1;
     let group = item;
     // Inline children of another kind than the next level has are left out, and asked for.
-    const { children: inline } = item;
-    const next = tree.getGroupBy()[level + 1];
-    if (inline?.kind === "groups" ? inline.groups.some((g) => g.field !== next) : inline && next) {
+    if (item.children && !inlineItems(item.children, tree.getGroupBy()[level + 1])) {
       const { children: _other, ...rest } = item;
       group = rest;
     }
@@ -698,8 +697,9 @@ export const createGroupTreeController = <TRow>(
         return;
       }
       if (kind === "adapter-swap") {
-        // The new adapter may page differently, and its nodes are another data set.
-        boundKey = query.rowKey();
+        // The new adapter may page differently, and its nodes are another data set. It may also have lost a
+        // level: what was open below is of other groups.
+        bindQuery();
         tree = createTree({ defaults: tree.getExpansion().defaults, exceptions: new Set() });
         requeue();
         const ids = details;

@@ -60,7 +60,7 @@ export interface TaskScope {
 
 /**
  * Why a data reset happens. `query`: the view query key changed. `invalidate`: an adapter or
- * live invalidation of the current key. `refresh`: `refetch()`. `adapter-swap`: `setAdapter`.
+ * live invalidation of the current key. `refresh`: `refresh()`. `adapter-swap`: `setAdapter`.
  */
 export type ResetKind = "query" | "invalidate" | "refresh" | "adapter-swap";
 
@@ -201,6 +201,8 @@ export interface RequestOptions<TRow> {
   readonly blockSize?: number | undefined;
   /** The number of items the range is part of, for an answer that does not say it. */
   readonly expectedCount?: number | undefined;
+  /** The fields of the group levels from this list on; none for a list of rows. */
+  readonly fields?: readonly string[] | undefined;
   /** Asks the adapter for something else than rows or groups (the children of a row). */
   readonly send?: ((signal: AbortSignal) => Promise<GetRowsResult<TRow>>) | undefined;
 }

@@ -117,14 +117,11 @@ export interface CreateGridOptions<TRow> {
    */
   overscanRows?: number;
   maxRowsPerRequest?: number;
-  /** No effect: `blockCache.maxBlocks` bounds every view. */
-  maxCachedRanges?: number;
   /**
    * Views without a count (cursor pages, `totalCount: "none"`): a lower bound than
    * `blockCache.maxBlocks`, in rows. The blocks around the visible rows are never dropped for it.
    */
   maxLoadedRows?: number;
-  gapPolicy?: "skeleton" | "clamp";
   initialRange?: Range;
   initialViewport?: Partial<ViewportState>;
   /**
@@ -139,13 +136,12 @@ export interface CreateGridOptions<TRow> {
    * API calls without that option commit immediately.
    */
   filterDebounceMs?: number;
-  sortDebounceMs?: number;
   scheduler?: Scheduler;
   /** What `FormatContext.now()` returns, in epoch ms, for formats such as "overdue". Default: `Date`. */
   clock?: { now(): number };
   /**
    * Block cache policy overrides (master plan §7.3, D-7), for every view. `retained` adds app-owned INV-8 rows (keep-on-top) to the focused, open,
-   * editing and draft rows the grid already keeps from eviction.
+   * editing rows the grid already keeps from eviction.
    */
   blockCache?: Partial<BlockCachePolicy> & { readonly retained?: (rowId: string) => boolean };
   /**
@@ -250,7 +246,7 @@ export interface ExportContentInput<TRow> {
   rawValues: readonly (readonly unknown[])[];
   /** What the values of each column are; `date` is a day, `datetime` a moment. With the `exporter` option. */
   columnTypes?: readonly OutputType[];
-  /** The `timeZone` of the `dateFormat` of each column, for a file that has no time zones. As `columnTypes`. */
+  /** The time zone that each `date` column shows, for a file that has no time zones. As `columnTypes`. */
   timeZones?: readonly (string | undefined)[];
   formattedValues: readonly (readonly string[])[];
 }
@@ -277,10 +273,10 @@ export interface FilterChangeOptions {
 export interface ApplyStateOptions {
   partial?: boolean;
   /**
-   * How to treat column/field references the schema does not recognize.
-   * `'error'` (default): hard-reject the whole apply. `'drop'`: drop unknown
-   * `sort`/`groupBy`/`aggregations` refs individually, but still reject the
-   * whole apply on an unknown `filter`/`columnFilter` ref.
+   * What to do with a clause that this grid cannot have: of an unknown field, not declared by the
+   * adapter, or a group by a column that is not `groupable`. `'drop'` (default): the clause is left out,
+   * and `events.warning` names it (the console, while nobody listens); the filter of `setFilter` is one
+   * clause. `'error'`: a `validation` error, and the grid stays as it is.
    */
   onUnknownRef?: "error" | "drop";
   /** @internal The filter slots of a view, applied in the same step. */
@@ -518,8 +514,6 @@ export interface GridApi<TRow>
    * - Live changes that wait (`live` option) are dropped: the refresh reads them. `live.stale` ends.
    */
   refresh(opts?: RefreshOptions): AdapterResult<void>;
-  /** @deprecated Use `refresh({ mode: "reset" })`. Kept as an alias (D-27). */
-  refetch(): AdapterResult<void>;
   /**
    * INV-15: re-requests every errored block of the visible window (reason `retry`). Blocks are
    * never retried automatically (D-P3-4); this is the inline "Try again" of an errored block and

@@ -9,6 +9,7 @@
  * it was asked. Patches are never kept back.
  */
 import {
+  err,
   gridError,
   ok,
   type Adapter,
@@ -98,15 +99,19 @@ export const createEditChannel = <TRow>(): EditChannel<TRow> => {
   const heard = (method: (...args: never[]) => Promise<GetRowsResult<TRow>>) => {
     return (...args: never[]): Promise<GetRowsResult<TRow>> => {
       const tell = activeTap?.reading();
-      const answer = method(...args);
-      if (tell === undefined) return answer;
-      return answer.then(
+      return Promise.resolve(method(...args)).then(
         (result) => {
-          tell(result.ok && result.value.kind === "flat" ? result.value.rows : []);
+          // The grid says what is wrong with an answer. Held rows wait for one, so none is an error already.
+          if (result?.ok ? result.value == null : !result?.error) {
+            tell?.([]);
+            return err(gridError("adapter", "Expected { ok, value } or { ok, error }."));
+          }
+          const rows = result.ok && result.value.kind === "flat" ? result.value.rows : [];
+          tell?.(Array.isArray(rows) ? rows.filter(Boolean) : []);
           return result;
         },
         (error: unknown) => {
-          tell([]);
+          tell?.([]);
           throw error;
         },
       );

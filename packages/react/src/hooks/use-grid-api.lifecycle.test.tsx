@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { Sel } from "@bmesh/core";
 import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { Activity, StrictMode, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -33,12 +34,12 @@ describe("useGridApi lifecycle (INV-2, INV-13)", () => {
             { id: "double", type: "custom", valueGetter: (row: TestRow) => row.amount * n },
           ],
           initialState: {
-            version: 1,
+            version: 3,
             columns: { order: [], widths: {}, hidden: [], pinned: {} },
             sort: [],
             expandedGroups: [],
             expandedDetail: [],
-            selection: { kind: "explicit", rowIds: [] },
+            selection: Sel.serialize(Sel.empty({}, [])),
           },
         }),
       { initialProps: { n: 0 } },
@@ -69,7 +70,7 @@ describe("useGridApi lifecycle (INV-2, INV-13)", () => {
     await Promise.resolve();
     expect(api.status).toBe("destroyed");
     for (const call of [
-      () => api.refetch(),
+      () => api.refresh({ mode: "reset" }),
       () => api.setSort([]),
       () => api.setColumnWidth("amount", 10),
       () => api.start(),

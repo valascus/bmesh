@@ -1,3 +1,4 @@
+import { formatMoney as coreFormatMoney } from "@bmesh/core";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { formatMoney } from "./money";
@@ -79,6 +80,18 @@ describe("MoneyCell and formatMoney", () => {
     expect(formatMoney("5", "ZZZ9")).toBe("5.00 ZZZ9");
     expect(formatMoney("5", null)).toBe("5.00");
     expect(formatMoney("5", "EUR", { locale: "de" }).replace(/\u00a0/g, " ")).toBe("5,00 €");
+  });
+});
+
+// Why this formatter stays beside the `formatMoney` of core.
+describe("formatMoney of finance and of core", () => {
+  it.each([
+    ["1234.5", "EUR", "€1,234.50", "1,234.50"],
+    ["-5", "EUR", "-€5.00", "\u22125.00"],
+    ["1234", "JPY", "¥1,234", "1,234"],
+  ])("%s %s: the cell shows the symbol and core does not", (amount, currency, shown, plain) => {
+    expect(formatMoney(amount, currency)).toBe(shown);
+    expect(coreFormatMoney(amount, { currency })).toBe(plain);
   });
 });
 

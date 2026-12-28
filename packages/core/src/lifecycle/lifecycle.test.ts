@@ -103,7 +103,7 @@ describe("grid lifecycle (INV-2, INV-13)", () => {
     expect(grid.setSort([{ field: "amount", direction: "desc" }]).ok).toBe(true);
     expect(grid.setColumnWidth("amount", 200).ok).toBe(true);
     expect(grid.setSelection(Sel.fromIds(["1"])).ok).toBe(true);
-    expectLifecycleError(grid.refetch());
+    expectLifecycleError(grid.refresh({ mode: "reset" }));
     expectLifecycleError(grid.invalidate());
     expectLifecycleError(await grid.exportData({ format: "csv" }));
     scheduler.tick();
@@ -125,7 +125,7 @@ describe("grid lifecycle (INV-2, INV-13)", () => {
     const rowsBefore = grid.getSnapshot().rows.length;
     expect(rowsBefore).toBeGreaterThan(0);
     expect(grid.setColumnWidth("amount", 150).ok).toBe(true);
-    expectLifecycleError(grid.refetch());
+    expectLifecycleError(grid.refresh({ mode: "reset" }));
     scheduler.tick();
     await flush();
     expect(stats.requests).toBe(1);
@@ -219,7 +219,7 @@ describe("grid lifecycle (INV-2, INV-13)", () => {
       grid.start(),
       grid.stop(),
       grid.setAdapter(other),
-      grid.refetch(),
+      grid.refresh({ mode: "reset" }),
       grid.invalidate(),
       grid.setFilter(undefined),
       grid.setColumnFilter("amount", null),
@@ -327,10 +327,34 @@ describe("grid lifecycle (INV-2, INV-13)", () => {
       grid.destroy();
     });
 
-    it("rejects an incompatible schema with validation and leaves the grid untouched", async () => {
+    it("takes a schema without the sorted column: the sort goes, by name", async () => {
       const scheduler = createManualScheduler();
       const a = makeCountingAdapter();
       const grid = createGrid({ adapter: a.adapter, getRowId, scheduler, enabled: false });
+      const warnings: unknown[] = [];
+      grid.events.warning.subscribe((event) => warnings.push(event));
+      grid.setSort([{ field: "amount", direction: "asc" }]);
+      const b = makeCountingAdapter({ columns: "other" });
+      expect(grid.setAdapter(b.adapter).ok).toBe(true);
+      expect(warnings).toMatchObject([{ facet: "sort", columnId: "amount" }]);
+      grid.start();
+      scheduler.tick();
+      await flush();
+      expect(a.stats.requests).toBe(0);
+      expect(b.queries.map(({ sort }) => sort)).toEqual([[]]);
+      grid.destroy();
+    });
+
+    it("rejects a schema that the columns do not fit with validation and leaves the grid untouched", async () => {
+      const scheduler = createManualScheduler();
+      const a = makeCountingAdapter();
+      const grid = createGrid({
+        adapter: a.adapter,
+        getRowId,
+        scheduler,
+        enabled: false,
+        columns: [{ id: "amount", header: "Amount" }],
+      });
       grid.setSort([{ field: "amount", direction: "asc" }]);
       const b = makeCountingAdapter({ columns: "other" });
       const result = grid.setAdapter(b.adapter);

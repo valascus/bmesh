@@ -115,19 +115,9 @@ describe("canonicalQueryKey: equality table", () => {
         ],
       },
     ],
-    [
-      "projection ignored without visible option",
-      { projection: ["a", "b"] },
-      { projection: ["c"] },
-    ],
   ];
   it.each(equal)("%s", (_name, a, b) => {
     expect(key(a)).toBe(key(b));
-  });
-
-  it("projection is order-free and unique under visible", () => {
-    const o = { projection: "visible" } as const;
-    expect(key({ projection: ["b", "a", "b"] }, o)).toBe(key({ projection: ["a", "b"] }, o));
   });
 
   it("aggregations are order-free and by string equals single-item array (groups key)", () => {
@@ -222,12 +212,6 @@ describe("canonicalQueryKey: difference table", () => {
   ];
   it.each(different)("%s", (_name, a, b) => {
     expect(key(a)).not.toBe(key(b));
-  });
-
-  it("projection differs under visible, and is absent from the key otherwise", () => {
-    const o = { projection: "visible" } as const;
-    expect(key({ projection: ["a"] }, o)).not.toBe(key({ projection: ["a", "b"] }, o));
-    expect(key({ projection: ["a"] }, o)).not.toBe(key({}, o));
   });
 
   it("aggregation facets differ in the groups key", () => {
@@ -352,7 +336,6 @@ describe("property: determinism and order independence", () => {
       { function: "count", as: "n" },
       { function: "max", field: "b", as: "m" },
     ];
-    const proj = fields.filter(() => next() > 0.3);
     const sort: SortClause<Row>[] = [{ field: "a", direction: next() > 0.5 ? "asc" : "desc" }];
     const base: Q = {
       filter: { kind: pick(["and", "or"] as const, next), children: kids },
@@ -362,7 +345,6 @@ describe("property: determinism and order independence", () => {
       aggregations,
       params,
       computedColumns: computed,
-      projection: proj,
     };
     const twin: Q = {
       filter: { kind: (base.filter as { kind: "and" | "or" }).kind, children: shuffle(kids, next) },
@@ -372,7 +354,6 @@ describe("property: determinism and order independence", () => {
       aggregations: shuffle(aggregations, next),
       params: Object.fromEntries(shuffle(Object.entries(params), next)),
       computedColumns: shuffle(computed, next),
-      projection: shuffle(proj, next),
     };
     return [base, twin];
   };
@@ -381,12 +362,9 @@ describe("property: determinism and order independence", () => {
     for (let seed = 1; seed <= 300; seed++) {
       const [base, twin] = randomPair(seed);
       for (const scope of ["rows", "groups", "totals"] as const) {
-        for (const projection of ["all", "visible"] as const) {
-          const o = { for: scope, projection } as const;
-          const k = key(base, o);
-          expect(key(base, o), `seed ${seed} determinism`).toBe(k);
-          expect(key(twin, o), `seed ${seed} ${scope}/${projection} permutation`).toBe(k);
-        }
+        const k = key(base, { for: scope });
+        expect(key(base, { for: scope }), `seed ${seed} determinism`).toBe(k);
+        expect(key(twin, { for: scope }), `seed ${seed} ${scope} permutation`).toBe(k);
       }
     }
   });

@@ -18,15 +18,13 @@ const cellEqual = (left: unknown, right: unknown): boolean =>
  */
 export const changedCells = <TRow>(
   previousById: ReadonlyMap<string, TRow>,
-  nextRows: readonly TRow[],
+  nextById: ReadonlyMap<string, TRow>,
   columns: readonly ColumnDef<TRow>[],
-  getRowId: (row: TRow) => string,
 ): Patch<TRow>[] => {
   const patches: Patch<TRow>[] = [];
   const fieldColumns = columns.filter(isFieldBackedColumn);
   const shown = new Set<string>(fieldColumns.map(({ field }) => field));
-  for (const next of nextRows) {
-    const rowId = getRowId(next);
+  for (const [rowId, next] of nextById) {
     const previous = previousById.get(rowId);
     if (previous === undefined || previous === next) continue;
     for (const column of fieldColumns) {
