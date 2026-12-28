@@ -1,7 +1,7 @@
 ---
 title: Block cache
 summary: The pure block cache behind block-aligned fetching — epochs, pinning, LRU, stale marks and eviction that never drops a row the user is working with.
-group: reference
+group: internals
 order: 32
 ---
 

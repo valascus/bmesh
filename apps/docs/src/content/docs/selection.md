@@ -90,7 +90,7 @@ const api = useGridApi({
   adapter,
   getRowId,
   columns: [selectionColumn()],
-  interaction: { rowName: (row) => row.reference },
+  interaction: { rowName: (row) => row.id },
 });
 ```
 

@@ -1,7 +1,7 @@
 ---
 title: Edit seams
 summary: The render seams editing plugs into, the single canEdit gate and per-cell edit state.
-group: features
+group: internals
 order: 21
 ---
 

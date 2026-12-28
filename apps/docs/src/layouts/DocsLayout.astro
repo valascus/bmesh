@@ -18,6 +18,7 @@ const groups = [
   { id: "concepts", label: "Concepts" },
   { id: "features", label: "Features" },
   { id: "reference", label: "Reference" },
+  { id: "internals", label: "Internals" },
 ] as const;
 const groupHref = (id: string): string => `${base.replace(/\/$/, "")}/${id}`;
 const here = Astro.url.pathname.replace(/\/$/, "");

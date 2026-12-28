@@ -18,6 +18,13 @@ import "@bmesh/themes/light.css";
 import "@bmesh/themes/density-compact.css";
 ```
 
+Then name the theme (and the density) on an element above the grid; without `data-bmesh-theme` a theme paints
+nothing. On `<html>` it also reaches menus and dialogs, which are drawn in `<body>`:
+
+```html
+<html data-bmesh-theme="light" data-bmesh-density="compact"></html>
+```
+
 The tokens are declared in `@layer bmesh`, the rules that paint are outside any layer. The theming page shows
 how to let the utilities of Tailwind 4 win over them.
 

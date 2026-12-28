@@ -1,7 +1,7 @@
 ---
 title: Lifecycle
 summary: Grid status, start, stop, destroy and in-place adapter swaps.
-group: reference
+group: internals
 order: 31
 ---
 

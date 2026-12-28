@@ -1,7 +1,7 @@
 ---
 title: Request scheduler
 summary: One app-owned RequestScheduler shared by every grid on a route, with priorities and per-owner cancellation.
-group: reference
+group: internals
 order: 31
 ---
 
