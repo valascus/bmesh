@@ -123,7 +123,7 @@ export interface CellHarness {
   groupsNow(): Promise<GetRowsResult<Item>>;
   emit: (patches: readonly LivePatch<Item>[]) => void;
   /** Another adapter of the same server, as the app gives it to `api.setAdapter`. */
-  nextAdapter(): Adapter<Item>;
+  nextAdapter(isOtherSource?: boolean): Adapter<Item>;
   /** How many grids there were before this one. */
   grid: number;
   /** A new grid in place of this one (`entry.harness.ts`), on the same adapter or on another one. */
@@ -151,6 +151,8 @@ export interface HarnessOptions extends Partial<
   readonly grid?: Partial<CreateGridOptions<Item>>;
   /** The grid reads and applies views. */
   readonly view?: boolean;
+  /** The adapters have a `sourceId`: the same one, but for those of another source. */
+  readonly isNamed?: boolean;
   /** The field that a column writes, when it is not the one with its name. */
   readonly sources?: Readonly<Record<string, keyof Item>>;
 }
@@ -175,6 +177,7 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     frozen = false,
     deferred = false,
     view = false,
+    isNamed = false,
     grid = {},
     capabilities = {},
     sources = {},
@@ -276,7 +279,9 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     lastGroups = query;
     return harness.failReads ? failure() : memory().getRows(query);
   };
+  let source = 0;
   const makeAdapter = (): Adapter<Item> => ({
+    ...(isNamed ? { sourceId: `source ${source}` } : {}),
     ...itemAdapter(
       (query, ctx) =>
         query.groupBy?.length
@@ -395,12 +400,16 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     listNow: () => select(harness.asked ?? { range: { kind: "offset", offset: 0, limit: 1 } }),
     deliver: () => send(harness.delayed?.shift() ?? []),
     groupsNow: () => memory().getRows(lastGroups!),
-    nextAdapter: () => {
+    nextAdapter: (isOtherSource = false) => {
+      if (isOtherSource) source += 1;
       adapter = makeAdapter();
       return entry.connect(adapter);
     },
     renew(isSameAdapter: boolean) {
-      if (!isSameAdapter) adapter = makeAdapter();
+      if (!isSameAdapter) {
+        source += 1;
+        adapter = makeAdapter();
+      }
       const next = entry.renew(adapter);
       harness.grid += 1;
       entry.session(optionsOf(harness.grid)); // the effect of the hook runs after those of the old grid

@@ -386,6 +386,12 @@ const MAX_PAUSE = 30_000;
 let lostId = 0;
 let token = 0;
 
+/** Saves on their way for data that the grid does not show any more: their answers say nothing here. */
+const elsewhere = /* @__PURE__ */ new WeakSet<AbortController>();
+/** Development only. */
+export const leftBehind = (count: number): string =>
+  `[bmesh] ${count} edited cells were not saved and are gone: the grid that is shown now has another source. Ask the user before you change to other data, see getEditing and isDirty of the editing.`;
+
 /** What the session of a grid that is gone needs of the one that takes over (`moveTo`). */
 interface Inside<TRow> {
   readonly lost: Map<string, Lost>;
@@ -1227,7 +1233,8 @@ export const createSession = <TRow>(
     };
 
     const settle = (error?: { readonly reason: unknown }, answer?: TRow): void => {
-      if (controller.signal.aborted) return; // the session was destroyed
+      // The session was destroyed, or shows other data.
+      if (controller.signal.aborted || elsewhere.has(controller)) return;
       if (flight.orphan !== undefined) orphaned(flight.orphan, error, cell.isUnsure);
       if (from !== generation) {
         // Given up before the adapter was replaced, and perhaps stored after all.
@@ -1573,8 +1580,11 @@ export const createSession = <TRow>(
     for (const set of [held, outside, reading, doubted, tries, leaving, missing, newIds, ledger])
       set.clear();
   };
-  /** The adapter was replaced, or the grid was destroyed: no value here belongs to its rows. */
-  const forgetRows = (): void => {
+  /**
+   * The adapter was replaced, or the grid was destroyed: no value here belongs to its rows. `isOther`:
+   * the new adapter says that it has other data, so nothing goes along, not even into the list.
+   */
+  const forgetRows = (isOther = false): void => {
     const unsent = (cell: Cell<TRow>, layer: Layer): Lost => ({
       ...listedAs(`lost:${(lostId += 1)}`, cell, isSettled(layer) ? "unknown" : layer.phase),
       message: layer.message,
@@ -1605,6 +1615,20 @@ export const createSession = <TRow>(
       changed(cell.rowId, cell.columnId);
     }
     clearRows();
+    if (isOther) {
+      // A dev server puts the value in place and defines no `process`: so not asked for first.
+      try {
+        if (process.env.NODE_ENV !== "production") {
+          const count = [...lost.values()].filter(({ canDiscard }) => canDiscard).length;
+          if (count > 0) console.warn(leftBehind(count));
+        }
+      } catch {
+        // Neither a bundler nor Node: no warnings.
+      }
+      lost.clear();
+      for (const each of controllers) elsewhere.add(each);
+      notify();
+    }
     if (isLoss) announce(say("editing.discarded"));
   };
 
@@ -1938,7 +1962,10 @@ export const createSession = <TRow>(
         } else if (event.kind === "started") {
           leaving.clear(); // the list is read again; nobody told whether the row came back meanwhile
           queueMicrotask(resume);
-        } else if (event.kind === "adapter-swapped" || event.kind === "destroyed") forgetRows();
+        } else if (event.kind === "adapter-swapped") {
+          const { from, to } = event;
+          forgetRows(from !== undefined && to !== undefined && from !== to);
+        } else if (event.kind === "destroyed") forgetRows();
       });
       for (const { rowId, columnId } of cells.values()) sync(rowId, columnId);
       const off = (): void => {

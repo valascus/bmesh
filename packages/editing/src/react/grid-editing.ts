@@ -8,7 +8,12 @@
  */
 import type { GridEditing } from "@bmesh/react";
 import { err, gridError, type Adapter, type GridApi } from "@bmesh/core";
-import type { CellEditView, EditSession, EditSessionEvent } from "../cell/cell-session";
+import {
+  leftBehind,
+  type CellEditView,
+  type EditSession,
+  type EditSessionEvent,
+} from "../cell/cell-session";
 import { createEditChannel, type EditChannel } from "../cell/edit-channel";
 import { createListeners } from "../listeners";
 
@@ -82,9 +87,7 @@ export const createGridEditing = <TRow, TOptions>(
               .getEditing()
               .filter(({ phase }) => phase === "draft" || phase === "error").length;
             if (count > 0) {
-              console.warn(
-                `[bmesh] ${count} edited cells were not saved and are gone with their grid: the one that is shown now has another source. Ask the user before you change to other data, see editing.isDirty and editing.getEditing.`,
-              );
+              console.warn(leftBehind(count));
             }
           }
         } catch {

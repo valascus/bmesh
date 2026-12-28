@@ -18,7 +18,7 @@ import {
   type UseGridApiOptions,
 } from "@bmesh/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { CellCommitRequest } from "../cell/cell-session";
+import type { CellCommitRequest, EditSession } from "../cell/cell-session";
 import { createEditChannel } from "../cell/edit-channel";
 import { itemAdapter, itemColumns, makeItems, type Item } from "../cell/cell.harness";
 import { createDraftStore } from "../draft-store";
@@ -595,6 +595,108 @@ describe("which edits go over to a new grid", () => {
     await t.again({ adapter: t.adapter, gridKey: "three" });
     expect(editing.getEditing()).toEqual([]);
     expect(consoleWarn).toHaveBeenCalledTimes(1);
+  });
+
+  describe.each(["editing", "api and channel"])("in place, with %s", (form) => {
+    /** A page whose grid stays, and gets the adapter of the next render. */
+    const mountInPlace = async (first: string | undefined) => {
+      const servers = { A: makeServer("A"), B: makeServer("B") };
+      servers.B.state.rows = servers.B.state.rows.map((row) => ({ ...row, amount: "200.00" }));
+      const channel = createEditChannel<Item>();
+      const adapterOf = (of: "A" | "B", sourceId: string | undefined): Adapter<Item> => {
+        const adapter = { ...servers[of].makeAdapter(), ...(sourceId ? { sourceId } : {}) };
+        return form === "editing" ? adapter : channel.connect(adapter);
+      };
+      let api!: GridApi<Item>;
+      let session!: EditSession<Item>;
+      const options = { onCellEdit: servers.A.onCellEdit, rowName: ({ id }: Item) => id };
+      const New = ({ adapter }: { adapter: Adapter<Item> }): ReactElement => {
+        const editing = useCellEditing<Item>(options);
+        api = useGridApi<Item>({ adapter, getRowId, deferUntilSized: false, editing });
+        session = editing;
+        return <BMesh api={api} aria-label="Items" overlay={<CellEditing session={editing} />} />;
+      };
+      const Old = ({ adapter }: { adapter: Adapter<Item> }): ReactElement => {
+        api = useGridApi<Item>({ adapter, getRowId, deferUntilSized: false });
+        session = useCellEditing<Item>({ ...options, api, channel });
+        return <BMesh api={api} aria-label="Items" overlay={<CellEditing session={session} />} />;
+      };
+      const App = form === "editing" ? New : Old;
+      const view = render(<App adapter={adapterOf("A", first)} />);
+      size(api);
+      await eventually(() => expect(cell("r0")).not.toBeNull());
+      await save("r0", "5");
+      type("r1", "77");
+      const before = api;
+      return {
+        servers,
+        session: () => session,
+        goTo: async (of: "A" | "B", sourceId: string | undefined) => {
+          view.rerender(<App adapter={adapterOf(of, sourceId)} />);
+          await settle();
+          await eventually(() => expect(cell("r0")).not.toBeNull());
+          expect(api).toBe(before);
+        },
+      };
+    };
+
+    it("T-ED-55 another `sourceId`: nothing goes over, and development says how many stayed", async () => {
+      consoleWarn.mockImplementation(() => undefined);
+      const t = await mountInPlace("customer A");
+      await t.goTo("B", "customer B");
+      const nothing = { editor: undefined, marks: [], hidden: [] };
+      expect(t.session().getView()).toEqual(nothing);
+      expect(t.session().isDirty("r1")).toBe(false);
+      t.servers.B.state.isHanging = true; // a value of A would stand there until this was answered
+      const { length } = t.servers.B.reads;
+      const [sent] = t.servers.A.saves;
+      expect(sent!.request.signal.aborted).toBe(false);
+      await sent!.answer(sent!.store());
+      await settle();
+      expect(t.session().getView()).toEqual(nothing);
+      expect(cell("r0").textContent).toContain("£200.00");
+      expect(t.servers.B.reads).toHaveLength(length);
+      expect(consoleWarn.mock.calls.map(String)).toEqual([
+        expect.stringContaining("1 edited cells were not saved"),
+      ]);
+      // The new rows can be edited, and only the new save counts.
+      await save("r0", "201");
+      expect(t.servers.A.saves[1]!.request).toMatchObject({ previous: "200.00", value: "201" });
+    });
+
+    it.each([
+      ["none", undefined, undefined],
+      ["only the new one", undefined, "ledger"],
+      ["only the old one", "ledger", undefined],
+      ["both the same", "ledger", "ledger"],
+    ])("T-ED-55 a `sourceId` of %s: the edits stay, as ever", async (_, first, second) => {
+      const t = await mountInPlace(first);
+      await t.goTo("A", second);
+      expect(notice()).toContain("77");
+      expect(t.session().getEditing()).toHaveLength(2);
+      const [sent] = t.servers.A.saves;
+      await sent!.answer(sent!.store());
+      await eventually(() => expect(cell("r0").textContent).toContain("£5.00"));
+      expect(t.session().getEditing()).toMatchObject([{ rowId: "r1", phase: "draft" }]);
+      expect(consoleWarn).not.toHaveBeenCalled();
+    });
+  });
+
+  it("T-ED-51 a save that came along from the grid before stays behind with its data too", async () => {
+    consoleWarn.mockImplementation(() => undefined);
+    const t = await mountPage();
+    const named = (sourceId: string) => ({ ...t.server.makeAdapter(), sourceId });
+    const first = named("customer A");
+    await t.again({ adapter: first, gridKey: "one" });
+    await save("r0", "5");
+    await t.again({ adapter: first, gridKey: "two" });
+    expect(notice()).toContain("£5.00");
+    await t.again({ adapter: named("customer B"), gridKey: "two" });
+    expect(notice()).toBeUndefined();
+    t.server.state.isHanging = true;
+    await t.server.saves[0]!.answer();
+    await settle();
+    expect(t.seen.editing.getView()).toEqual({ editor: undefined, marks: [], hidden: [] });
   });
 
   it("T-ED-51 the source is that of the adapter that the grid had last", async () => {

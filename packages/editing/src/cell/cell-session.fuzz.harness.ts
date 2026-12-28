@@ -141,6 +141,8 @@ export const STATES = [
 ] as const;
 /** Grids that took the place of another one: over the same source, and over another one. */
 export const renewed = { same: 0, other: 0 };
+/** Adapters with another `sourceId`, on the same grid. */
+export const swapped = { other: 0 };
 /** `deferred`: live changes wait until the user applies them. */
 type Mode = "polled" | "live" | "deferred";
 export const reached = new Map<string, number>();
@@ -172,11 +174,15 @@ export const run = async (seed: number, mode: Mode, fails = false): Promise<stri
   const frozen = next(8) === 0;
   if (frozen) reach("a frozen adapter");
   const afterEdit = next(2) === 0 ? "hold" : "move";
+  const isNamed = seed % 2 === 1;
+  /** Of numbers of its own: the seeds that were found stay what they were. */
+  const toOther = random(seed + 0x51ed270);
   const h: CellHarness = await mountCells({
     rows: ROWS,
     live,
     frozen,
     deferred: isDeferred,
+    isNamed,
     columns,
     sources: { payable: "amount", alias: "name" },
     editors: { alias: { kind: "text" } },
@@ -228,7 +234,9 @@ export const run = async (seed: number, mode: Mode, fails = false): Promise<stri
   const leftGrids = new Set<number>();
   /** What such a grid had not sent yet, and may send. */
   const leftValues = new Set<string>();
-  const isLeft = (save: PendingSave): boolean => leftGrids.has(save.grid);
+  /** On their way when the same grid got the adapter of another source. */
+  const leftSaves = new Set<PendingSave>();
+  const isLeft = (save: PendingSave): boolean => leftGrids.has(save.grid) || leftSaves.has(save);
   /** Saves that were given up, and what they were for. */
   const lateSaves = new Map<PendingSave, Entered["sent"]>();
   /** What the screen has: `@bmesh/react` writes a row when it changes; not while it is not loaded. */
@@ -907,11 +915,15 @@ export const run = async (seed: number, mode: Mode, fails = false): Promise<stri
 
   const swapAdapter = (): void => {
     const kind = isEditingEntry() ? pick(["swap", "same", "other"] as const) : "swap";
+    const isOtherSource = kind === "swap" && isNamed && !FOUND.includes(seed) && toOther(2) === 0;
+    if (isOtherSource) for (const save of h.saves) leftSaves.add(save);
     if (kind === "other") {
       leftGrids.add(h.grid);
       for (const [key, { checking, sent }] of entered) {
         leftValues.add(`${key}=${checking}`).add(`${key}=${sent?.value}`);
       }
+    }
+    if (kind === "other" || isOtherSource) {
       // Nothing goes along, so nothing has to be anywhere.
       entered.clear();
       orphans.length = 0;
@@ -948,9 +960,13 @@ export const run = async (seed: number, mode: Mode, fails = false): Promise<stri
     if (h.delayed !== null) h.delayed = [];
     for (const read of h.reads) abandoned.add(read);
     if (kind === "swap") {
-      log.push("setAdapter");
-      const swapped = h.api.setAdapter(h.nextAdapter());
-      if (!swapped.ok) problems.push(`setAdapter: ${swapped.error.message}`);
+      log.push(isOtherSource ? "setAdapter, another source" : "setAdapter");
+      const result = h.api.setAdapter(h.nextAdapter(isOtherSource));
+      if (!result.ok) problems.push(`setAdapter: ${result.error.message}`);
+      if (isOtherSource) {
+        swapped.other += 1;
+        if (h.session.getEditing().length > 0) problems.push("edits went over to other data");
+      }
       return;
     }
     log.push(`a new grid, ${kind} source`);

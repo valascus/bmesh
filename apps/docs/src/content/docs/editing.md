@@ -111,8 +111,11 @@ const change = (next: Customer) => {
   `createCallbackAdapter({ sourceId: customer.id, … })`. Without it another object is other data.
 - **One adapter whose `params` choose the customer** is one source to the grid. That is right only when no two customers have
   a row with the same id. Else put the customer into the row id (`getRowId`), or make an adapter for each.
-- A new `adapter` without a new `gridKey` goes to the same grid, which takes it for the same rows from another place: what was not
-  saved is listed, and a save that is answered then marks its row until it has been read again.
+- **A new `adapter` without a new `gridKey`**, or `api.setAdapter`, asks the same question of the two adapters. When both have a
+  `sourceId` and they differ, nothing goes over, as above; but here a save that waits for another one, or for its check, is not
+  sent any more. When one of them has none, the grid takes the rows for the same ones, as after a new token for the same data:
+  what was not saved is listed, and a save that is answered then marks its row until it has been read again. So for other data give
+  each adapter a `sourceId`, or change the `gridKey` too. The same holds with a [channel](#the-channel) of your own.
 
 ## Start and end
 

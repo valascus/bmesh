@@ -1,6 +1,6 @@
 /** The cells of `cell-session.fuzz.harness.ts`: `BMESH_EDIT_SEED`, `BMESH_EDIT_FROM` and `BMESH_EDIT_RUNS` choose the seeds. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FOUND, FROM, ONE, reached, run, RUNS, STATES } from "./cell-session.fuzz.harness";
+import { FOUND, FROM, ONE, reached, run, RUNS, STATES, swapped } from "./cell-session.fuzz.harness";
 
 // `saveTimeout`; promises, frames and `setImmediate` are real.
 beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
@@ -36,5 +36,6 @@ describe("T-ED-13 random edits, answers, patches and views against a model", () 
       `States: ${STATES.map((state) => `${state} ${reached.get(state) ?? 0}`).join(", ")}`,
     );
     expect(STATES.filter((state) => !reached.has(state))).toEqual([]);
+    expect(swapped.other).toBeGreaterThan(20);
   });
 });
