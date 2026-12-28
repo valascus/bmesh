@@ -1,7 +1,7 @@
-import { canSelectAllMatching, type GridApi } from "@bmesh/core";
+import { canSelectAllMatching, type GridApi, type GridSnapshot } from "@bmesh/core";
 import { readMessage } from "../i18n/read-message";
 import { isWholeMatch, shownCount } from "./shown-count";
-import { useGridSnapshot } from "../hooks/use-grid-snapshot";
+import { shallowEqual, useSnapshotSelector } from "../hooks/use-grid-selector";
 
 export interface SelectionBannerCopy {
   /** "Select all 1000" | "Select all ~1000" | "Select all matching rows" */
@@ -29,8 +29,8 @@ export interface SelectionBannerContext extends SelectionBannerCopy {
 const interpolate = (template: string, count: number): string =>
   template.replace(/\{count\}/g, String(count));
 
-export const useSelectionBanner = <TRow>(api: GridApi<TRow>): SelectionBannerContext => {
-  const snapshot = useGridSnapshot(api);
+/** What the banner says of a publication: plain values, so that an equal one renders nothing. */
+const bannerOf = <TRow>(api: GridApi<TRow>, snapshot: GridSnapshot<TRow>) => {
   const capabilities = api.getCapabilities();
   const precision = capabilities.totalCount; // TotalCountPrecision: "exact" | "approximate" | "none"
   const messages = snapshot.messages;
@@ -57,7 +57,6 @@ export const useSelectionBanner = <TRow>(api: GridApi<TRow>): SelectionBannerCon
     (base === "all" || (rules.size + include.size > 0 && hasMoreThanLoaded));
 
   return {
-    api: api as GridApi<unknown>,
     visible,
     isAllMatching,
     canSelectAll: offered.ok,
@@ -65,9 +64,18 @@ export const useSelectionBanner = <TRow>(api: GridApi<TRow>): SelectionBannerCon
     selectAllLabel,
     selectedCount: counted.count,
     selectedCountPrecision: counted.precision,
-    selectAll: () => {
-      api.selectAllMatching();
-    },
-    clear: () => api.clearSelection(),
   };
 };
+
+export const useSelectionBanner = <TRow>(api: GridApi<TRow>): SelectionBannerContext => ({
+  ...useSnapshotSelector(
+    api,
+    (snapshot: GridSnapshot<TRow>) => bannerOf(api, snapshot),
+    shallowEqual,
+  ),
+  api: api as GridApi<unknown>,
+  selectAll: () => {
+    api.selectAllMatching();
+  },
+  clear: () => api.clearSelection(),
+});

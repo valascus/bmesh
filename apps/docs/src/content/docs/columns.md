@@ -242,7 +242,9 @@ normalizeColumnFilterModel({ op: "contains", value: "" }); // null: no filter
 For a filter control of your own, the slot `renderColumnFilterControl` gets a `ColumnFilterSlotContext`:
 `column`, `label`, `model`, `operators` (those the adapter and the column allow) and `setModel(model)`, which
 waits a moment before it asks, as is right for typing. `useColumnFilter(api, column)` gives the same outside of
-a slot. `column` is a `NormalizedColumn` of `api.getSnapshot().columnLayout`.
+a slot. `column` is a `NormalizedColumn` of `api.getSnapshot().columnLayout`. The hook renders when the model,
+the operators or the words change; a component that reads `snapshot` of the result renders with each change of
+the grid.
 
 A control that does not use these can ask for the same list:
 `getColumnFilterOperators({ column, capabilities })` of `@bmesh/core` (`GetColumnFilterOperatorsInput`). The
