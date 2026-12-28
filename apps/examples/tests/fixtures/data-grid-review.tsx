@@ -10,8 +10,13 @@ import {
   type GridApi,
   type RowAction,
 } from "@bmesh/core";
-import { DataGrid } from "@bmesh/base-ui";
-import { selectionColumn, useGridApi } from "@bmesh/react";
+import {
+  BMeshColumnChooser,
+  BMeshColumnHeaderControls,
+  BMeshConfirmDialog,
+  DataGrid,
+} from "@bmesh/base-ui";
+import { selectionColumn, useConfirmDialogState, useGridApi } from "@bmesh/react";
 import "../../src/examples/styles";
 
 interface Row {
@@ -21,6 +26,8 @@ interface Row {
 }
 export interface ReviewPage {
   ran: string[];
+  /** Takes every row of the outer grid away, at the server. */
+  empty: () => void;
   outer: GridApi<Row>;
   inner: GridApi<Row>;
 }
@@ -30,6 +37,27 @@ const page = ((window as unknown as { review: Partial<ReviewPage> }).review = {
 }) as unknown as ReviewPage;
 const getRowId = (row: Row): string => row.id;
 const make = (id: string, childCount = 0): Row => ({ id, name: `Name ${id}`, childCount });
+
+/** `?parts`: a toolbar with a popover, and the "+" at the edge of a header. */
+const parts = new URLSearchParams(location.search).has("parts");
+/** `?ask`: a button of the app's own with its own confirm dialog, outside the grid. */
+const ask = new URLSearchParams(location.search).has("ask");
+
+/** A question of the app's own about a grid: it needs no row. */
+const Ask = ({ api }: { api: GridApi<Row> }) => {
+  const state = useConfirmDialogState(api);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => void state.request({ actionId: "clear", label: "Clear" })}
+      >
+        Clear all
+      </button>
+      <BMeshConfirmDialog state={state} />
+    </>
+  );
+};
 
 const Grid = ({ name }: { name: "outer" | "inner" }) => {
   const [adapter] = useState(() => {
@@ -55,6 +83,7 @@ const Grid = ({ name }: { name: "outer" | "inner" }) => {
     ];
     let rows = Array.from({ length: 60 }, (_, i) => make(`${name}${i}`, i === 2 ? 2 : 0));
     const memory = new InMemoryAdapter<Row>({ rows, columns, getRowId });
+    if (name === "outer") page.empty = () => memory.setData((rows = []));
     return Object.assign(memory, {
       getChildren: async (id: string) => ok([make(`${id}x1`), make(`${id}x2`)]),
     });
@@ -82,10 +111,17 @@ const Grid = ({ name }: { name: "outer" | "inner" }) => {
       data-frame={name}
       style={{ width: 760, height: name === "outer" ? 560 : 260, display: "grid" }}
     >
+      {name === "outer" && ask ? <Ask api={api as never} /> : null}
       <DataGrid<Row>
         api={api as never}
         aria-label={name}
         bulkActions={bulkActions}
+        {...(parts
+          ? {
+              toolbar: () => <BMeshColumnChooser api={api as never} />,
+              headerMenu: (context) => <BMeshColumnHeaderControls context={context} insert />,
+            }
+          : {})}
         {...(name === "outer"
           ? {
               detailRowMaxHeight: 400,

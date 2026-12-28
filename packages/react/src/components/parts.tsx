@@ -28,7 +28,7 @@ import {
 } from "react";
 import { visibleColumnsOf } from "../columns/column-facts";
 import { effectiveLayout } from "../columns/money-floor";
-import { isWholeMatch, shownCount } from "../selection/shown-count";
+import { isWholeMatch, shownCount, takingLoaded } from "../selection/shown-count";
 import {
   geometryOf,
   type FilterSlotName,
@@ -427,6 +427,7 @@ const useAnnouncements = <TRow,>(
           allMatching: isWholeMatch(selection),
           approximate: precision !== "exact",
         });
+        if (takingLoaded.has(api)) selected += `. ${format({ kind: "selectLoadedOnly" })}`;
         debounced.announce(selected);
       }),
       // Together with the number of rows: the announcer says only the last message.

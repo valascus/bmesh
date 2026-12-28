@@ -30,7 +30,7 @@ export interface FocusControllerRuntime extends FocusController {
   adopt(element: Element): FocusTarget | undefined;
   /** Makes sure one element holds `tabIndex=0` and nested controls are `-1`. */
   ensureTabStop(): void;
-  /** Whether focus is currently inside the grid. */
+  /** Whether focus is currently on a part of the grid: not in a detail row, which is the app's. */
   hasFocus(): boolean;
   enterWidget(): boolean;
   exitWidget(): void;
@@ -46,6 +46,8 @@ const NESTED = 'a[href],button,input,select,textarea,[contenteditable="true"],[t
 export const NESTED_FOCUSABLE = `${NESTED}:not([tabindex="-1"])`;
 /** Items that are being created: their fields are tab stops of their own, and keep the focus. */
 const DRAFTS = ".bmesh-drafts";
+/** What an app draws in a detail row. */
+export const DETAIL = ".bmesh-detail-content";
 
 /** The menu of the row actions, which is there only while it is open. */
 export const ROW_MENU = ".bmesh-actions-kebab-menu";
@@ -181,7 +183,7 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
 
   const forceNested = (root: HTMLElement): void => {
     for (const element of root.querySelectorAll<HTMLElement>(NESTED_FOCUSABLE)) {
-      if (element === stop || element.closest(DRAFTS)) continue;
+      if (element === stop || element.closest(DRAFTS) || isInDetail(element)) continue;
       // Roving cells themselves carry -1 already; nested controls are forced to -1.
       if (element.tabIndex !== -1) element.tabIndex = -1;
     }
@@ -216,9 +218,20 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
     }
   };
 
+  /** In a detail row of this grid, and so not the grid's. */
+  const isInDetail = (element: Element): boolean => {
+    const content = element.closest(DETAIL);
+    return !!content && !content.contains(gridElement);
+  };
+
   const hasFocus = (): boolean => {
     const active = gridElement?.ownerDocument.activeElement ?? null;
-    return active !== null && !active.closest(DRAFTS) && gridElement?.contains(active) === true;
+    return (
+      active !== null &&
+      !active.closest(DRAFTS) &&
+      !isInDetail(active) &&
+      gridElement?.contains(active) === true
+    );
   };
 
   const moveTo: FocusController["moveTo"] = (target, options = {}) => {
@@ -321,6 +334,8 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
     elementOf,
     adopt(element) {
       if (element === moving && element === stop) return current;
+      // A grid in a detail row has cells of its own: they are not this one's.
+      if (isInDetail(element)) return undefined;
       const resolved = targetOfElement(element);
       if (resolved === undefined) return undefined;
       let { target } = resolved;
@@ -391,7 +406,12 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
         return;
       }
       for (const root of roots) {
-        if (!(root instanceof HTMLElement) || !gridElement.contains(root) || root.closest(DRAFTS))
+        if (
+          !(root instanceof HTMLElement) ||
+          !gridElement.contains(root) ||
+          root.closest(DRAFTS) ||
+          isInDetail(root)
+        )
           continue;
         if (root !== stop && root.matches(NESTED_FOCUSABLE) && root.tabIndex !== -1) {
           root.tabIndex = -1;

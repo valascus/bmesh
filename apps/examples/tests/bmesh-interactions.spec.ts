@@ -174,3 +174,24 @@ test("row click modifiers and pointer drag update selection", async ({ page }) =
     ]);
   await expect(cell(page, "2", "amount")).toHaveClass(/bmesh-cell-range-selected/);
 });
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true });
+
+  test("T-CP-10 a double tap opens the editor of a cell, one tap does not", async ({ page }) => {
+    await page.goto("/?example=editing");
+    const editor = page.locator(".bmesh-edit-host .bmesh-edit-input");
+    const amount = (payment: string) => cell(page, payment, "amount");
+    await expect(amount("PAY-0002")).toHaveText("£137.31");
+
+    await amount("PAY-0002").tap();
+    await expect(row(page, "PAY-0002")).toHaveAttribute("aria-selected", "true");
+    await expect(editor).toHaveCount(0);
+    // Far from the first tap, so that the two are not one double tap.
+    await amount("PAY-0008").tap();
+    await amount("PAY-0008").tap();
+    await expect(editor).toBeFocused();
+    await expect(editor).toHaveAccessibleName("Amount of PAY-0008");
+    await expect(editor).toHaveValue(/^\d/);
+  });
+});

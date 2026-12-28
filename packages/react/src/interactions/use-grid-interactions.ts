@@ -32,6 +32,7 @@ import { attachDelegatedEvents, coalescePerFrame } from "./delegated-events";
 import {
   createFocusController,
   GROUP_TOGGLE,
+  DETAIL,
   ROW_MENU,
   targetOfElement,
   targetsEqual,
@@ -54,6 +55,7 @@ import {
   toggleRowSelection,
 } from "./selection-reducer";
 import type { ShellColumnGroups } from "../types/column-groups";
+import { selectLoadedOnly } from "../selection/shown-count";
 import { getVisibleColumnIds } from "./visible-cell-navigation";
 
 export interface UseGridInteractionsOptions {
@@ -310,7 +312,9 @@ export const createGridInteractions = <TRow>(
   const selectAllMatching = (): void => {
     if (api.getCapabilities().selectAllAcrossPages && api.selectAllMatching().ok) return;
     const rowIds = api.getLoadedRowIds();
-    api.selectRows(rowIds, { replace: true, anchorId: rowIds[0]! });
+    selectLoadedOnly(api, rowIds.length, () =>
+      api.selectRows(rowIds, { replace: true, anchorId: rowIds[0]! }),
+    );
   };
 
   // ── Focus context ──
@@ -634,7 +638,7 @@ export const createGridInteractions = <TRow>(
     event: KeyEventLike,
     element = focus.grid()?.ownerDocument.activeElement ?? null,
   ): void => {
-    if (isInside(element, `${EDITOR},${MENU}`)) return;
+    if (isInside(element, `${EDITOR},${MENU},${DETAIL}`)) return;
     // A control outside any roving cell (app chrome, a portal) owns its keys.
     if (element && isInside(element, INNER_CONTROL) && !targetOfElement(element)) return;
     const waiting = pendingMove;
@@ -874,6 +878,23 @@ export const createGridInteractions = <TRow>(
     else focus.ensureTabStop();
   });
 
+  /** The last press was a finger's. Not every browser says it on the `click`. */
+  let isTapped = false;
+  /**
+   * A cell that does not hold the tab stop cannot take the focus by itself, and a tap starts no range, as
+   * a press of the mouse does: the browser gives the focus to what stands around the cell. What took it
+   * inside the cell (a button, a box) keeps it.
+   */
+  const focusTapped = (cell: CellRef, pressed: Element | null): void => {
+    if (isInside(pressed, DETAIL)) return;
+    const target: FocusTarget = { kind: "cell", ...cell };
+    const element = focus.elementOf(target);
+    const active = element?.ownerDocument.activeElement;
+    if (element && active && active !== element && active.contains(element)) {
+      focus.moveTo(target, { scroll: false });
+    }
+  };
+
   /** An element of the grid got the DOM focus. */
   const focusArrived = (element: Element): void => {
     const before = focus.active();
@@ -896,8 +917,10 @@ export const createGridInteractions = <TRow>(
     const detachEvents = attachDelegatedEvents(element, {
       keydown: handleKeyDown,
       click(event) {
-        if (event.defaultPrevented) return;
         const cell = cellRefOf(event.target);
+        // Also for a click that another part has taken, as the checkbox column takes those of its cells.
+        if (isTapped && cell) focusTapped(cell, asElement(event.target));
+        if (event.defaultPrevented) return;
         const rowId =
           cell?.rowId ??
           asElement(event.target)
@@ -931,11 +954,13 @@ export const createGridInteractions = <TRow>(
       },
       pointerdown(event) {
         dropMove(); // the click decides where focus goes
+        isTapped = event.pointerType === "touch";
         const cell = cellRefOf(event.target);
         if (cell) pointerDown(cell, event);
       },
       copy(event) {
         const element = asElement(event.target);
+        if (isInside(element, DETAIL)) return; // the text of the app's own
         if (element?.closest(`${EDITOR},input,textarea,[contenteditable="true"]`)) return;
         if (isTextSelected()) return;
         event.preventDefault();

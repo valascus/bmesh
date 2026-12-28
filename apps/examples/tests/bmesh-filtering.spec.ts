@@ -261,3 +261,33 @@ test("filter popover is non-modal and passes axe", async ({ page }) => {
   const results = await new AxeBuilder({ page }).analyze();
   expect(exemptBodyScroller(results.violations)).toEqual([]);
 });
+
+/** Puts a text on the clipboard as a user does, which every browser allows. */
+const copyText = async (page: Page, text: string): Promise<void> => {
+  await page.evaluate((value) => {
+    const area = document.body.appendChild(document.createElement("textarea"));
+    area.id = "copy-source";
+    area.value = value;
+    area.select();
+  }, text);
+  await page.keyboard.press("ControlOrMeta+c");
+  await page.locator("#copy-source").evaluate((element) => element.remove());
+};
+
+for (const [pasted, kept] of [
+  ["\u2212£5.00", /^-5(\.00)?$/],
+  ["\u22121234.5", /^-1234\.5$/],
+  ["-7", /^-7$/],
+] as const) {
+  test(`a pasted ${pasted} keeps its minus in a number filter, in Firefox too`, async ({
+    page,
+  }) => {
+    await waitForGrid(page);
+    await copyText(page, pasted);
+    await filterButton(page, "Amount").click();
+    const field = page.getByRole("spinbutton", { name: "Amount" });
+    await field.focus();
+    await page.keyboard.press("ControlOrMeta+v");
+    await expect(field).toHaveValue(kept);
+  });
+}

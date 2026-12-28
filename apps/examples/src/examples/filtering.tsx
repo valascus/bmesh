@@ -52,6 +52,7 @@ export const FilteringExample = () => {
       />
       <GridFrame>
         <BMesh
+          aria-label="Accounts"
           requestConfirm={confirmInPage}
           api={api}
           renderColumnHeaderControls={(context: ColumnHeaderSlotContext<Row>) => (

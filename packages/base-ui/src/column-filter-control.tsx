@@ -353,6 +353,15 @@ export const BMeshColumnFilterControl = <TRow,>({
           onChange={look}
           onInput={look}
           onKeyUp={look}
+          onPaste={(event) => {
+            // A number field drops a minus that it does not know (U+2212) and keeps the digits, and
+            // Firefox refuses a text with a currency sign: both are read here.
+            const pasted = event.clipboardData.getData("text");
+            if (inputType !== "number" || !pasted.includes("\u2212")) return;
+            event.preventDefault();
+            const read = pasted.replace("\u2212", "-").replace(/[\p{Sc}\s]/gu, "");
+            document.execCommand("insertText", false, read);
+          }}
           onBlur={look}
         />
       );
@@ -408,7 +417,7 @@ export const BMeshColumnFilterControl = <TRow,>({
           >
             <Popover.Trigger {...trigger} />
             <Popover.Portal container={context.portalContainer} {...theme}>
-              <Popover.Positioner side="bottom" align="start">
+              <Popover.Positioner side="bottom" align="start" dir={direction}>
                 <Popover.Popup
                   data-bmesh-column-filter-popover=""
                   dir={direction}

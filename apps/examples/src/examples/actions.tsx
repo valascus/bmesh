@@ -90,7 +90,7 @@ export const ActionsExample = () => {
       />
       <BMeshSelectAllBanner context={selectionBanner} />
       <GridFrame>
-        <BMesh api={api} requestConfirm={confirm.request} />
+        <BMesh aria-label="Accounts" api={api} requestConfirm={confirm.request} />
       </GridFrame>
       {menu ? (
         <BMeshContextMenu

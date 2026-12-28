@@ -66,6 +66,15 @@ describe("BMeshSelectAllBanner", () => {
     expect(screen.getByText("Rows selected")).toBeTruthy();
   });
 
+  it("says why there is no button to select all, during a search of the server", () => {
+    const note = "Rows that are not loaded cannot be selected now";
+    const { rerender } = render(<BMeshSelectAllBanner context={{ ...ctx, canSelectAll: false }} />);
+    expect(screen.getByText(note)).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+    rerender(<BMeshSelectAllBanner context={ctx} />);
+    expect(screen.queryByText(note)).toBeNull();
+  });
+
   it("renders nothing when not visible", () => {
     const { container } = render(<BMeshSelectAllBanner context={{ ...ctx, visible: false }} />);
     expect(container.firstChild).toBeNull();

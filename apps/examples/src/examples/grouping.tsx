@@ -43,6 +43,7 @@ export const GroupingExample = () => {
     <ExampleShell title="bmesh — grouping & aggregation">
       <GridFrame>
         <BMesh
+          aria-label="Accounts"
           requestConfirm={confirmInPage}
           api={api}
           renderColumnHeaderControls={(context: ColumnHeaderSlotContext<Row>) => (

@@ -26,7 +26,7 @@ export const SelectAllExample = () => {
     <ExampleShell title="bmesh — select all across pages">
       <BMeshSelectAllBanner context={selectionBanner} />
       <GridFrame>
-        <BMesh api={api} />
+        <BMesh aria-label="Accounts" api={api} />
       </GridFrame>
     </ExampleShell>
   );

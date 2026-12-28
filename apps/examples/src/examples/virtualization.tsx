@@ -35,7 +35,7 @@ export const VirtualizationExample = () => {
   return (
     <ExampleShell title="bmesh — virtualization">
       <GridFrame>
-        <BMesh requestConfirm={confirmInPage} api={api} />
+        <BMesh aria-label="Accounts" requestConfirm={confirmInPage} api={api} />
       </GridFrame>
     </ExampleShell>
   );

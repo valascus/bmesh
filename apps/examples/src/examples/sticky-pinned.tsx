@@ -39,7 +39,7 @@ export const StickyPinnedExample = () => {
   return (
     <ExampleShell title="bmesh — sticky & pinned">
       <GridFrame>
-        <BMesh requestConfirm={confirmInPage} api={api} />
+        <BMesh aria-label="Accounts" requestConfirm={confirmInPage} api={api} />
       </GridFrame>
     </ExampleShell>
   );

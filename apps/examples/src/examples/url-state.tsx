@@ -36,7 +36,7 @@ export const UrlStateExample = () => {
   return (
     <ExampleShell title="bmesh — URL state">
       <GridFrame>
-        <BMesh requestConfirm={confirmInPage} api={api} />
+        <BMesh aria-label="Accounts" requestConfirm={confirmInPage} api={api} />
       </GridFrame>
     </ExampleShell>
   );

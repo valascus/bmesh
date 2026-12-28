@@ -123,12 +123,12 @@ export const MultiGridExample = () => {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
         <section aria-label="Bank statement">
           <GridFrame>
-            <BMesh api={bankApi} />
+            <BMesh api={bankApi} aria-label="Bank statement" />
           </GridFrame>
         </section>
         <section aria-label="Ledger">
           <GridFrame>
-            <BMesh api={ledgerApi} />
+            <BMesh api={ledgerApi} aria-label="Ledger" />
           </GridFrame>
         </section>
       </div>

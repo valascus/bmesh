@@ -38,8 +38,19 @@ more when the sum has more: no digit is rounded away. `–` means that there was
 the adapter only estimates its count it says "about", and without a count it gives no number.
 `<BMesh.Footer>` does the same for the number of rows.
 
+A column of one currency (`type: "currency"` with a `currency`) has its symbol in the footer and in the group
+rows, as in its cells, and by the `numberFormat` of the column: "€1,269.90" and no "EUR". What of that format
+would round a digit away or hide the minus of a total is left out (`notation`, significant digits,
+`roundingIncrement`, `signDisplay: "never"`). The code stays where a line is of another currency, or only some
+lines name the currency of the column, and where the column has a `formatValue`, which needs a row. The minus
+of a total is U+2212.
+
+An aggregation of your own (`api.setAggregations`) whose `as` is a summed column takes its place in the group
+rows and is written the same way. A `count` stays a plain number.
+
 `renderTotal` of `TotalsFooterProps` replaces the content of a cell. It gets the `columnId`, the `value`
-and the default text as `lines`. `formatTotal(value, options)` makes these lines anywhere else; its
+and the default text as `lines`, without the symbol of the column, so that one of your own is there once.
+`formatTotal(value, options)` makes these lines anywhere else. Its
 `FormatTotalOptions` are the `locale`, the `emptyLabel` for amounts without a currency, the
 `unknownLabel`, and `showCode` for totals that stand next to others. The texts are
 the messages `totals.label`, `totals.labelApproximate`, `totals.labelUncounted` and `totals.failed`

@@ -9,12 +9,10 @@ import {
   formatMoney,
   MatchCell,
   matchCaption,
-  MoneyCell,
   resolveDue,
   signOffCaption,
   SignOffCell,
   StatusCell,
-  VarianceList,
   type MatchCaption,
   type MatchCounts,
   type FinanceClock,
@@ -46,6 +44,20 @@ const signOff = (row: Account, clock: FinanceClock) =>
   signOffCaption({ signOff: row.signOff, due: row.due, clock }, { locale: LOCALE });
 const money = (value: unknown, row: Account): string =>
   formatMoney(typeof value === "string" ? value : null, row.currency, { locale: LOCALE });
+
+/**
+ * An amount on screen, with the minus of the totals (U+2212). `formatValue`, which is what gets copied and
+ * exported, keeps the hyphen: a sheet reads no other minus.
+ */
+const Amount = ({ value, row }: { value: unknown; row: Account }) => (
+  <span
+    className="bmesh-cell-finance-money"
+    data-bmesh-cell-finance-state={typeof value === "string" ? "value" : "empty"}
+    style={{ whiteSpace: "nowrap", flex: "none", fontVariantNumeric: "tabular-nums" }}
+  >
+    {money(value, row).replace("-", "\u2212")}
+  </span>
+);
 
 /**
  * What the adapter has. `clock` answers "today" for the words that depend on it. Only the status and
@@ -156,21 +168,12 @@ export const closeOverlays = (clock: FinanceClock): readonly ReactColumnOverlay<
   {
     id: "balance",
     formatValue: money,
-    renderCell: ({ row }) => (
-      <MoneyCell row={row} value={row.balance} currency={row.currency} locale={LOCALE} />
-    ),
+    renderCell: ({ row }) => <Amount value={row.balance} row={row} />,
   },
   {
     id: "unexplained",
     formatValue: money,
-    renderCell: ({ row }) => (
-      <VarianceList
-        variances={[{ variance: row.unexplained, currencyCode: row.currency }]}
-        // A missing amount is "–" here as in the balance, not the "—" of a mixed group.
-        messages={{ "finance.variance.none": "–" }}
-        locale={LOCALE}
-      />
-    ),
+    renderCell: ({ row }) => <Amount value={row.unexplained} row={row} />,
   },
   {
     id: "status",

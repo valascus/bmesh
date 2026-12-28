@@ -132,6 +132,7 @@ export const LiveExample = () => {
     >
       <GridFrame>
         <BMesh
+          aria-label="Accounts"
           requestConfirm={confirmInPage}
           api={api}
           renderBanner={({ live }) =>

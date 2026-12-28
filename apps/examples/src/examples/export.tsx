@@ -59,7 +59,7 @@ export const ExportExample = () => {
       }
     >
       <GridFrame>
-        <BMesh api={api} />
+        <BMesh aria-label="Accounts" api={api} />
       </GridFrame>
       <pre
         data-testid="export-output"

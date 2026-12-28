@@ -489,7 +489,7 @@ const SplitGrid = ({
   return (
     <section aria-label={label} data-perf-grid={label} style={{ flex: 1, minWidth: 0 }}>
       <GridFrame>
-        <BMesh api={api} />
+        <BMesh api={api} aria-label={label} />
       </GridFrame>
     </section>
   );

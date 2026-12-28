@@ -91,7 +91,7 @@ export const FinanceExample = () => {
   return (
     <ExampleShell title="bmesh — finance cells">
       <GridFrame>
-        <BMesh api={api} />
+        <BMesh aria-label="Accounts" api={api} />
       </GridFrame>
     </ExampleShell>
   );

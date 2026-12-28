@@ -52,6 +52,8 @@ export type LiveAnnouncement<TRow> =
   | { kind: "rangeResolving" }
   | { kind: "rangeCapped"; rowCount: number }
   | { kind: "rangeFailed" }
+  /** "Select all" took the loaded rows only, during a search of the server. */
+  | { kind: "selectLoadedOnly" }
   | { kind: "copiedCells"; cellCount: number; skippedRowCount?: number }
   | { kind: "copyEmpty" }
   | { kind: "copyBlocked" }
@@ -166,6 +168,7 @@ export const formatLiveAnnouncement = <TRow>(
     case "copyBlocked":
     case "rangeResolving":
     case "rangeFailed":
+    case "selectLoadedOnly":
       return message(input, `grid.${announcement.kind}`);
     case "copiedCells":
       return formatCopiedCellsAnnouncement(announcement.cellCount, {

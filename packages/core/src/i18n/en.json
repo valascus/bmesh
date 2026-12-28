@@ -43,6 +43,7 @@
   "grid.selectAllExact": "Select all {count}",
   "grid.selectAllApproximate": "Select all ~{count}",
   "grid.selectAllMatching": "Select all matching rows",
+  "grid.selectLoadedOnly": "Rows that are not loaded cannot be selected now",
   "grid.bulkActionRun": {
     "one": "{label} applied to {rowCount} row",
     "other": "{label} applied to {rowCount} rows"
