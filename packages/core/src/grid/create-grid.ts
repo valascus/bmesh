@@ -43,7 +43,7 @@ import {
 import { createColumnValues } from "../values/column-values";
 import { createLiveController } from "../live/live-controller";
 import { noLiveApi } from "../live/live-model";
-import { namedBy } from "../live/names-field";
+import { changesGroup, namedBy } from "../live/names-field";
 import { changedFields } from "./internal/equality";
 import { createDefaultScheduler } from "./scheduler";
 import {
@@ -120,7 +120,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     events,
     isLive: () => started && !destroyed,
     named: (patch, counts): string | undefined =>
-      namedBy(patch, query.names(), projection.row, counts),
+      namedBy(patch, query.names(), projection.row, counts) ??
+      changesGroup(patch, adapter, query.committed().groupBy, projection.row),
   };
   /** The columns of an adapter, with the computed columns of the query surface. */
   const schemaOf = (from: Adapter<TRow>, loaded?: boolean): readonly ColumnDef<TRow>[] =>

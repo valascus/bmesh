@@ -146,6 +146,7 @@ const dateReader = (
 /** A value of a column of another type, or one that its type cannot read. */
 const plainValue = (value: unknown): unknown => {
   if (value instanceof Date) return +value;
+  if (value === 0) return 0; // and not -0
   return value == null || ["number", "string", "boolean"].includes(typeof value)
     ? value
     : String(value);
@@ -172,3 +173,33 @@ export const valueReader = (
     : column.type === "date"
       ? dateReader(column.timeZone, byClock)
       : plainValue;
+
+/**
+ * The key of the group that a value belongs to: the same one for all values that a filter `eq` with this
+ * key finds, and for no other value. An amount is a number, or decimal text when a number cannot hold it; a
+ * date is the text of the day and the hour that the cell shows. Not of the day alone: a filter reads that as
+ * every hour of it. A key of a key is that key. What the filter cannot tell apart, an object without a text
+ * of its own or a symbol, is its own key, and `pathMisfit` says that no filter finds it.
+ */
+export const groupKeyReader = (
+  column: Parameters<typeof valueReader>[0],
+): ((value: unknown) => unknown) => {
+  const read = valueReader(column, true);
+  return (value) => {
+    if (typeof value === "symbol") return value;
+    const own = read(value);
+    if (typeof own === "number") {
+      if (column.type !== "date" || Number.isNaN(own)) return own + 0; // -0 is 0
+      const day = dayOf(own);
+      const ms = own - day * DAY_KEY;
+      return new Date(day * DAY_MS + ms).toISOString().slice(0, 23) + String(ms % 1).slice(2);
+    }
+    if (own && typeof own === "object") {
+      const { minor, scale, near } = own as ExactAmount;
+      const text = formatDecimal(minor, scale);
+      if (compareAmounts(own, near) === 0) return near;
+      return scale > 0 ? text.replace(/\.?0+$/, "") : text;
+    }
+    return typeof value === "object" && String(own).includes("[object ") ? value : own;
+  };
+};

@@ -20,6 +20,12 @@ export interface SortingCapabilities {
 export interface GroupingCapabilities {
   enabled: boolean;
   maxDepth?: number;
+  /**
+   * `false`: the keys in the path of a group, each sent as an `eq` on its field, do not find the rows of the
+   * group (INV-22). Then no group can be ticked, and one opens only with children that the adapter brings
+   * itself: inline, or by `getGroupChildren`. Default `true`.
+   */
+  pathIsFilter?: boolean;
 }
 
 export interface AggregationCapabilities {

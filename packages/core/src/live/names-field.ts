@@ -1,8 +1,10 @@
+import type { Adapter } from "../adapter/adapter";
 import type { Query } from "../adapter/query";
 import type { ColumnDef, FieldColumnBase } from "../columns/column-def";
 import type { QueryFacet } from "../diagnostics/fetch-reason";
 import { changedFields } from "../grid/internal/equality";
 import { deepValueEquals } from "../grid/state-codec";
+import { encodePathKey, type PathKey } from "../group-tree/path-key";
 import { extractStateRefs } from "../query/state-refs";
 import type { LivePatch } from "./patch";
 
@@ -80,4 +82,47 @@ export const namedBy = <TRow>(
     }
   }
   return undefined;
+};
+
+/** The key that a row has in the group of a field: what the path of its group says. */
+export const groupKeyIn = <TRow>(
+  adapter: Pick<Adapter<TRow>, "normaliseGroupKey">,
+  row: TRow,
+  field: string,
+): unknown => {
+  const value = (row as Record<string, unknown>)[field];
+  return adapter.normaliseGroupKey ? adapter.normaliseGroupKey(field, value, row) : value;
+};
+
+/** The group that a row is in. */
+export const pathOfRowIn = <TRow>(
+  adapter: Pick<Adapter<TRow>, "normaliseGroupKey">,
+  row: TRow,
+  groupBy: readonly { readonly field: unknown }[],
+): PathKey =>
+  encodePathKey(
+    groupBy.map(({ field }) => ({
+      field: String(field),
+      value: groupKeyIn(adapter, row, String(field)),
+    })),
+  );
+
+/**
+ * A new value of a field that no group names can still move the row to another group, where the key reads
+ * other fields too (`normaliseGroupKey`). Told by the row before and after it, when they are known.
+ */
+export const changesGroup = <TRow>(
+  patch: LivePatch<TRow>,
+  adapter: Pick<Adapter<TRow>, "normaliseGroupKey">,
+  groupBy: readonly { readonly field: unknown }[] | undefined,
+  loaded: (rowId: string) => TRow | undefined,
+): string | undefined => {
+  if (!adapter.normaliseGroupKey || !groupBy?.length || !isValuePatch(patch)) return undefined;
+  const before = patch.kind === "row-update" ? patch.previousRow : loaded(patch.rowId);
+  const after = rowAfter(patch, before);
+  const isSame =
+    !before ||
+    !after ||
+    pathOfRowIn(adapter, before, groupBy) === pathOfRowIn(adapter, after, groupBy);
+  return isSame ? undefined : "group key (groupBy)";
 };

@@ -22,13 +22,19 @@ import type {
   SearchSpec,
   SortClause,
 } from "../adapter/query";
-import type { ColumnDef } from "../columns/column-def";
+import type { ColumnDef, FieldBackedColumnDef } from "../columns/column-def";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import { rowTest } from "../filtering/evaluate-filter";
 import type { SelectionFilter, SelectionSummary } from "../adapter/selection-filter";
 import { aggregateRows } from "../grouping/aggregate";
 import { aggregateByDimension } from "../grouping/aggregate-by-dimension";
-import { groupKeyId, groupRows, type GroupChildren, type GroupRow } from "../grouping/group-rows";
+import {
+  groupColumnOf,
+  groupKeyId,
+  groupRows,
+  type GroupChildren,
+  type GroupRow,
+} from "../grouping/group-rows";
 import type { Patch, PatchObserver } from "../live/patch";
 import { decodeCursor, encodeCursor, type CursorPayload } from "./cursor";
 import { structuralSteps } from "../live/structural-steps";
@@ -37,6 +43,8 @@ import { exportCsv } from "./export-csv";
 import { fitClauses, partMisfit, type QueryMisfit } from "../query/check-query";
 import { queryKeyOf } from "../query/canonical-key";
 import type { ColumnComputer, RowSource } from "./compute-columns";
+import { groupKeyReader } from "../values/read-value";
+import { readGroupId } from "./group-id";
 import {
   createColumnValuesModel,
   createSearchPredicate,
@@ -140,6 +148,13 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   readonly #inlineGroupChildren: boolean;
   /** Resolved value roles per column (master plan §7.15, D-24). */
   readonly #values: ColumnValuesModel<TRow>;
+  /** Reads the key of a value, per column. */
+  readonly #keyReaders = new WeakMap<object, (value: unknown) => unknown>();
+  /** Made only to read ids that were saved: see `#keysOf`. */
+  readonly #savedKeys = new Map<
+    string,
+    { readonly version: number; readonly keys: Set<string>; readonly byLabel: Map<string, unknown> }
+  >();
 
   constructor(options: InMemoryAdapterOptions<TRow>) {
     this.#rows = [...options.rows];
@@ -238,7 +253,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
    * large group, or many groups, filters and groups the rows once.
    */
   async getGroupChildren(
-    req: GroupChildrenRequest<TRow>,
+    req: GroupChildrenRequest<TRow, Range>,
   ): Promise<AdapterResult<GetRowsResponse<TRow>>> {
     const { path, range, signal } = req;
     const query: Query<TRow> = { ...req.query, range };
@@ -254,11 +269,13 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       kind: "groups",
       groups: materialized.value.groupedRows,
     };
-    for (const part of path) {
-      const id = groupKeyId(part.key);
+    for (const [level, part] of path.entries()) {
+      const id = groupKeyId(this.normaliseGroupKey(part.field, part.key));
       const group: GroupRow<TRow> | undefined =
         children.kind === "groups"
-          ? children.groups.find((g) => g.field === part.field && groupKeyId(g.key) === id)
+          ? children.groups.find(
+              (g) => g.field === part.field && groupKeyId(g.path[level]!.key) === id,
+            )
           : undefined;
       // The group emptied since the caller saw it: it has no children any more.
       children = group?.children ?? { kind: "rows", rows: [] };
@@ -283,6 +300,47 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       groups: rows.map((group) => this.#groupForResponse(group)),
       ...(counted ? { groupCount } : {}),
     });
+  }
+
+  /**
+   * The key of the group that a row is in: the value that a filter on the field compares, in one form for
+   * all that are equal to it. Without a row, of a value that a filter would compare.
+   */
+  normaliseGroupKey(field: string, value: unknown, row?: TRow): unknown {
+    // Also a computed column, which only a query has.
+    const own = groupColumnOf(this.columns, field);
+    const column = own ?? groupColumnOf(this.#sourceOf(this.#lastQuery).columns, field);
+    if (!column) return value;
+    let read = this.#keyReaders.get(column);
+    if (!read) this.#keyReaders.set(column, (read = groupKeyReader(column)));
+    return read(row !== undefined && column.filterValue ? column.filterValue(row) : value);
+  }
+
+  /** @internal */
+  readGroupId(id: string): string {
+    return readGroupId(id, this.columns, (field, value) => {
+      const key = this.normaliseGroupKey(field, value);
+      const column = groupColumnOf(this.columns, field);
+      if (!column?.filterValue) return key;
+      // The ids of before had the value of the field, and not what the filter compares.
+      const { keys, byLabel } = this.#keysOf(column);
+      return keys.has(groupKeyId(key)) ? key : (byLabel.get(groupKeyId(value)) ?? key);
+    });
+  }
+
+  /** The keys that the rows have now, and the first one for each value of the field: read once. */
+  #keysOf(column: FieldBackedColumnDef<TRow>) {
+    let own = this.#savedKeys.get(column.field);
+    if (own?.version === this.#dataVersion) return own;
+    own = { version: this.#dataVersion, keys: new Set(), byLabel: new Map() };
+    this.#savedKeys.set(column.field, own);
+    for (const row of this.#rows) {
+      const key = this.normaliseGroupKey(column.field, undefined, row);
+      const label = groupKeyId(row[column.field]);
+      own.keys.add(groupKeyId(key));
+      if (!own.byLabel.has(label)) own.byLabel.set(label, key);
+    }
+    return own;
   }
 
   /** Group rows are shared with the cached view: consumers get copies. */
@@ -334,7 +392,12 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     if (this.#view.steps.length + steps.length > MAX_STEPS) this.#newView();
     else this.#view.steps.push(...steps);
     const { columns, rows } = this.#sourceOf(query);
-    const patches = [...changedCells(previousById, next, columns, this.#getRowId), ...steps];
+    const patches = [
+      ...changedCells(previousById, next, columns, this.#getRowId, (field, row) =>
+        groupKeyId(this.normaliseGroupKey(field, undefined, row)),
+      ),
+      ...steps,
+    ];
     const id = this.#getRowId;
     // Rows that changed and that this view does not show, or that have another place in it: an empty
     // push says so, for a grid that shows another view.

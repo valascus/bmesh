@@ -7,6 +7,7 @@ import { err, gridError, invalid, ok, type AdapterResult, type GridError } from 
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { FetchPriority } from "../fetch/request-scheduler";
 import type { GridApi } from "../grid/grid-api";
+import type { GroupPath } from "../group-tree/path-key";
 import { missingOption } from "../grid/internal/missing-option";
 import type { RangeEndpoint } from "./range-resolver";
 import type { Selection, SelectionIdRef } from "./sel";
@@ -86,6 +87,8 @@ export interface SelectionHost<TRow> extends SelectionStoreDeps<TRow> {
   startRange(forGesture: boolean, signal?: AbortSignal): RangeRun<TRow>;
   /** Gives up the range of the last gesture. */
   cancelRange(): void;
+  /** Why no filter finds exactly the rows of this group; undefined when one does. */
+  pathError(path: GroupPath): string | undefined;
   /** Reports the ticked rows of `before` that a wider gesture dropped although the filter hides them. */
   noteHidden(before: Selection<TRow>): Promise<void>;
 }
@@ -118,12 +121,18 @@ export const peekSelectionHost = <TRow>(api: GridApi<TRow>): SelectionHost<TRow>
 
 /**
  * Whether `toggleGroupSelection` and other selections of rows that are not named can be made now; the error
- * says why not: the adapter runs a search of its own or has params, which they cannot carry yet.
+ * says why not: the adapter runs a search of its own or has params, which they cannot carry yet. With the
+ * `path` of a group also whether that one can be ticked: a filter has to find exactly its rows.
  */
-export const canSelectGroups = <TRow>(api: GridApi<TRow>): AdapterResult<void> => {
+export const canSelectGroups = <TRow>(
+  api: GridApi<TRow>,
+  path?: GroupPath,
+): AdapterResult<void> => {
   const host = peekSelectionHost(api);
   const error = host ? host.scopeError() : noSelectionError();
-  return error ? err(error) : ok(undefined);
+  if (error) return err(error);
+  const misfit = path && host!.pathError(path);
+  return misfit ? invalid(misfit) : ok(undefined);
 };
 
 /**

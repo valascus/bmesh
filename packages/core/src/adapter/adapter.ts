@@ -2,7 +2,7 @@ import type { AggregateValue } from "../aggregates/aggregates";
 import type { AdapterCapabilities } from "./capabilities";
 import type { AdapterResult } from "./errors";
 import type { AdapterExportResult, ExportRequest } from "./export-request";
-import type { OffsetRange, Query } from "./query";
+import type { OffsetRange, Query, Range } from "./query";
 import type { ColumnDef } from "../columns/column-def";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { GroupRow, GroupScopePart } from "../grouping/group-rows";
@@ -37,14 +37,17 @@ export type GetRowsResponse<TRow> = FlatGetRowsResponse<TRow> | GroupedGetRowsRe
 
 export type GetRowsResult<TRow> = AdapterResult<GetRowsResponse<TRow>>;
 
-/** One page of a group's children (master plan §7.2, R-SRV-17). */
-export interface GroupChildrenRequest<TRow> {
+/**
+ * One page of a group's children (master plan §7.2, R-SRV-17). `TRange` is the range of the pagination that
+ * the adapter declares: one with cursor pages takes a `GroupChildrenRequest<Row, CursorRange>`.
+ */
+export interface GroupChildrenRequest<TRow, TRange extends Range = OffsetRange> {
   /** The grid's full query (every `groupBy` level); its `range` equals `range`. */
   readonly query: Query<TRow>;
   /** Path of the group whose children are wanted, top level first; `[]` = the top-level groups. */
   readonly path: readonly GroupScopePart<TRow>[];
-  /** Server offsets among the direct children. */
-  readonly range: OffsetRange;
+  /** Server offsets among the direct children, or a cursor of an answer of this method. */
+  readonly range: TRange;
   readonly signal?: AbortSignal;
   readonly reason?: FetchReason;
 }
@@ -69,14 +72,20 @@ export interface Adapter<TRow> extends RowIdResolverCapability<TRow> {
   /**
    * Pages the children of one group: groups (`kind: "grouped"`, with `groupCount`) above the last
    * `groupBy` level, rows (`kind: "flat"`, with `totalCount`) below it. Optional: without it the
-   * grid calls `getRows` with the group's path added to the filter and the remaining `groupBy`.
+   * grid calls `getRows` with the group's path added to the filter and the remaining `groupBy`, and does
+   * not open a group whose path is no filter (`GroupingCapabilities.pathIsFilter`).
    */
   getGroupChildren?(req: GroupChildrenRequest<TRow>): Promise<GetRowsResult<TRow>>;
   /**
-   * The group key of a raw row value, when it differs from the value itself (master plan §8.4.4b,
-   * R-APP-30). The grid uses it to find the group of a selected row after `groupBy` changes.
+   * The group key of a row, when it differs from the value of the field (master plan §8.4.4b, R-APP-30):
+   * what the path of its group has. The grid finds the group of a selected row with it. `row` is the whole
+   * row, for a key that reads other fields too: the grid compares the keys before and after a live change
+   * of a row that it knows, and reads the groups again when they differ. For a row that it does not know
+   * the adapter sends a `row-update` with both versions, or `onInvalidate`. Without a row, `value` is a key.
    */
-  normaliseGroupKey?(field: string, value: unknown): unknown;
+  normaliseGroupKey?(field: string, value: unknown, row?: TRow): unknown;
+  /** @internal The id that the group of a saved id has now: `InMemoryAdapter` wrote other ones before. */
+  readGroupId?(id: string): string;
   /**
    * Names the data behind this adapter: the same after a reload, another for another dataset, tenant
    * or entity. A saved select-all (or whole groups) is restored only over the same source. Without it

@@ -45,7 +45,14 @@ import { countOf, isCutShort } from "./short-page";
 export interface GroupFetchDeps<TRow> {
   readonly ctx: Pick<
     GridContext<TRow>,
-    "adapter" | "capabilities" | "diagnostics" | "events" | "scheduler" | "getRowId" | "deferred"
+    | "adapter"
+    | "capabilities"
+    | "schema"
+    | "diagnostics"
+    | "events"
+    | "scheduler"
+    | "getRowId"
+    | "deferred"
   >;
   readonly query: Pick<QueryController<TRow>, "rowKey" | "toQuery" | "committed">;
   readonly groups: GroupTreeController<TRow>;
@@ -282,14 +289,13 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
   ): void => {
     const tree = groups.tree();
     const wantsRows = isLeafScope(scope);
-    const native = scope !== ROOT_PATH_KEY && ctx.adapter().getGroupChildren !== undefined;
     const range = rangeOf(scope, run);
-    const direct = scope === ROOT_PATH_KEY || (native && range.kind === "offset");
+    const direct = scope === ROOT_PATH_KEY || ctx.adapter().getGroupChildren !== undefined;
     const group = groups.group(scope);
     const scoped = direct
       ? ok(query.toQuery(range))
       : group
-        ? scopedGroupQuery(query, group, range)
+        ? scopedGroupQuery(query, group, range, ctx)
         : invalid("Unknown group scope.");
     if (!scoped.ok) {
       const epoch = diagnostics.epoch();
@@ -394,7 +400,20 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
   const plan: GroupFetch["plan"] = (reason, retry) => {
     const tree = groups.tree();
     if (dropFlights(deps.window())) return "settled";
-    const { w, wanted } = seedInline();
+    const { w, wanted: inWindow } = seedInline();
+    // Children that came inline, are out of date and cannot be asked for: their list is read again.
+    const wanted = [...inWindow];
+    for (const { scope, state } of inWindow) {
+      const pathKey = pathOf(scope);
+      const list = tree.listOf(pathKey);
+      if (list?.state !== "ready" || (state !== "missing" && state !== "stale")) continue;
+      if (groups.inlineChildren(pathKey) !== "outdated" || groups.canAsk(pathKey)) continue;
+      const { scope: of, blockIndex } = list.key;
+      tree.cache.markRangeStale(query.rowKey(), of, blockIndex, blockIndex);
+      if (!wanted.some((b) => b.scope === of && b.blockIndex === blockIndex)) {
+        wanted.push({ scope: of, blockIndex, state: "stale" });
+      }
+    }
     const keys = wanted.map((b) => cacheKey(pathOf(b.scope), b.blockIndex));
     // The lists that hold the groups on display stay with them: their children may have come inline.
     const lists = [...new Set(wanted.map((b) => tree.listOf(pathOf(b.scope))))];
