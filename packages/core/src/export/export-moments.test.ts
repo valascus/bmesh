@@ -387,17 +387,6 @@ describe("T-EX-15 the text of a file", () => {
     expect(table.map((r) => r[1])).toEqual(texts);
   });
 
-  it("a formatted amount has the minus that a sheet reads, not that of the screen", async () => {
-    const rows = itemsOf(1).map((r) => ({ ...r, amount: "-5" }));
-    const columns = itemColumns.map((c) =>
-      c.id === "amount" ? { ...c, currency: "GBP" } : c,
-    ) as ColumnDef<Item>[];
-    const { grid } = await gridOn(exportServer(rows, { columns }));
-    expect(grid.getFormattedCellValue(rows[0]!.id, "amount")).toBe("\u2212£5.00");
-    const { table } = await file(grid, { values: "formatted" });
-    expect(table[0]![2]).toBe("-£5.00");
-  });
-
   it("formatted amounts are never guarded", async () => {
     const rows = itemsOf(2);
     const columns = itemColumns.map((c) =>

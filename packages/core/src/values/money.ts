@@ -183,20 +183,6 @@ export function formatMoney(
   return formatMinor(minor, scale, options.locale);
 }
 
-/**
- * @internal What `Intl` wrote of `amount`, with U+2212 for its minus: the one sign of money. The first hyphen
- * of a negative amount is that sign; the name of a currency may have one of its own.
- */
-export const withMoneyMinus = (text: string, amount: unknown): string =>
-  text.includes("-") && 1 / Number(amount) < 0 ? text.replace("-", MONEY_MINUS) : text;
-
-/**
- * @internal The shown text of an amount, as a file or the clipboard gets it: with a hyphen for U+2212,
- * since a sheet reads no other minus.
- */
-export const withSheetMinus = (text: string, type: string): string =>
-  type === "number" || type === "currency" ? text.replace(MONEY_MINUS, "-") : text;
-
 /** Minor units with the separators of a locale, all `scale` decimals, and U+2212. */
 export const formatMinor = (minor: bigint, scale: number, locale = "en-GB"): string => {
   const negative = minor < 0n;

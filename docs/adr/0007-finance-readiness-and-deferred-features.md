@@ -82,7 +82,3 @@ The package roster is updated by ADR-0013: the adapters become `@bmesh/adapter-k
 ## Amendment (2026-12-28): a confirm that cannot be asked is a no
 
 An action with `requiresConfirm` does not run when there is no `requestConfirm`: not from a row button, the context menu or a bulk action. The console names the prop to pass and the places. Before, it ran at once, so a forgotten prop could delete data. A dialog that throws or rejects is a no too. `runner.runRow` and `runner.runBulk` still never ask.
-
-## Note, 2026-12-28: one minus for money
-
-Negative money is shown with U+2212 everywhere: `formatMoney`, totals, the default text of a `currency` column and the cells of `@bmesh/finance`, which had the hyphen of `Intl`. Where the shown text leaves the page as data (the clipboard without `cellCopy()`, and a file with `values: "formatted"`) it is a hyphen again, since a spreadsheet reads no other minus. Real values were never changed. A `number` column is no money and keeps the sign of its locale.

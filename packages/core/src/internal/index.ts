@@ -99,5 +99,4 @@ export { computeRenderRowMetrics } from "../grid/render-row";
 export type { RenderRowHeightGetter } from "../grid/render-row";
 export { deepValueEquals } from "../grid/state-codec";
 export { formatTotalIn } from "../totals/format-total";
-export { withMoneyMinus, withSheetMinus } from "../values/money";
 export { measureText } from "../values/measure-text";

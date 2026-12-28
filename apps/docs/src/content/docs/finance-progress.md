@@ -70,8 +70,7 @@ is the displayed text, so both "overdue" and "15/12" match. `isoDateInZone` and 
 `MoneyCell` takes the currency from the row, uses the currency's own decimals and formats decimal strings
 without float arithmetic; a missing amount renders "–", never `0.00`. `VarianceList` renders server variances
 (`FinanceVariance`): `(number, code)` uses the currency decimals, `(number, null)` uses 2 decimals, and
-`(null, null)` (multi-currency) renders "—". `formatVariance` is the pure form. A negative amount has the minus
-of money, U+2212, as in the `formatMoney` of core.
+`(null, null)` (multi-currency) renders "—". `formatVariance` is the pure form.
 
 ## Legends and messages
 
