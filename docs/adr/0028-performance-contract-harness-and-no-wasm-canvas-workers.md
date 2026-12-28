@@ -102,3 +102,8 @@ After [`api-plan.md`](../plans/api-plan.md) the owner raised four limits to the 
 page 142,679 B, and cell editing over (a) 28,091 B (73,875 B minified). Most of the growth is the correction of wrong rows, sums and dates; a hunt
 had taken 7 KB minified out of core before. What is left would cost an API (grouping as an import of its own) or the texts that help a developer. The 1 KB
 of slack, the 2% over the recorded baseline and all other limits stay.
+
+**Later on the same day** the owner said that a few more bytes are fine where they are worth it. (a) is 117,722 B now, (b) 59,962 B and the product page 144,879 B: the
+sizes with the faults that a user can see (the view stays in grouped lists, places that loaded for ever, ticks and counts, focus, right to left, the symbol
+of totals). Column groups are an import of their own; a grid without them pays about 0.2 KB. A second hunt found 0.2 KB that was double. The other limits stay, and
+six of them are over by less than the 1 KB of slack: search, totals, column parts, new items, and the minified sizes of cell editing and new items.

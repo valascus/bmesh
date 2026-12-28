@@ -67,14 +67,15 @@ export const BUNDLE_CAPS = {
   bCoreOnlyGzipBytes: 60 * 1024,
   /**
    * (a) typical: core + `<BMesh>` / `useGridApi`. The size on 2026-12-28: the owner took it with the fixes of
-   * `docs/plans/api-plan.md`, as those of (b), of the product page and of cell editing.
+   * `docs/plans/api-plan.md`, as those of (b), of the product page and of cell editing; and once more on that day
+   * with the faults that a user can see (ADR-0028).
    */
-  aTypicalGzipBytes: 115_978,
+  aTypicalGzipBytes: 117_722,
   /**
    * A product page with every part that the council named (`p-product-page`; r5 V1, r8 Z3;
    * final since r9, Y3; raised by the owner on 2026-12-28).
    */
-  productPageGzipBytes: 142_679,
+  productPageGzipBytes: 144_879,
   /**
    * Every part of P8-d (`s-product-columns`), over the product page of the same tree: measured 14,200 plus 3%
    * (council r9, Y3).
@@ -455,7 +456,7 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     id: "PF-BUNDLE",
     metric: "Consumer-bundle gzip sizes per R-NFR-07 (perf/consumer-bundle.ts)",
     budget:
-      "(b) core-only <= 58,870 B; (a) typical <= 115,978 B (the owner, 2026-12-28); each PR <= baseline + 2% (phase-landing PRs within their allowance)",
+      "(b) core-only <= 59,962 B; (a) typical <= 117,722 B (the owner, 2026-12-28); each PR <= baseline + 2% (phase-landing PRs within their allowance)",
     unit: "bytes",
     limits: {
       bCoreOnlyGzipBytes: BUNDLE_CAPS.bCoreOnlyGzipBytes,
@@ -475,7 +476,7 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     id: "PF-BUNDLE-PAGE",
     metric: "Gzip size of a product page: core and react with all parts a product uses",
     budget:
-      "<= 142,679 B (the owner, 2026-12-28); search, live updates, totals and the checkbox column grow by at most 3% of their minified size (council of 2026-12-23), and their gzip size stays within 180 B of the ceiling before it",
+      "<= 144,879 B (the owner, 2026-12-28); search, live updates, totals and the checkbox column grow by at most 3% of their minified size (council of 2026-12-23), and their gzip size stays within 180 B of the ceiling before it",
     unit: "bytes",
     limits: {
       productPageGzipBytes: BUNDLE_CAPS.productPageGzipBytes,

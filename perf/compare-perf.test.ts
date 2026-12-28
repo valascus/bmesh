@@ -115,7 +115,7 @@ describe("budgets data", () => {
     expect(bundle.gating).toBe(true);
     expect(bundle.limits).toEqual({
       bCoreOnlyGzipBytes: 60 * 1024,
-      aTypicalGzipBytes: 115_978,
+      aTypicalGzipBytes: 117_722,
     });
     expect(bundle.relativeLimits).toEqual({ bCoreOnlyGzipBytes: 0.02, aTypicalGzipBytes: 0.02 });
     const canary = budgetById("PF-BUNDLE-CANARY")!;
