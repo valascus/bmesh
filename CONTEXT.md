@@ -58,7 +58,7 @@ A top-level key into the row (`keyof TRow`). Server-translatable.
 _Avoid_: "accessor" (a TanStack term that conflates field with computed value).
 
 **ValueGetter**:
-A function `(row) => unknown` for computed or nested column values. **ValueGetter** columns are client-only by default — the adapter doesn't see them in **Queries**. A ValueGetter that nobody would call (beside a `field`, or on a **Column Overlay** of a column that the adapter reads itself) is a `validation` **GridError**.
+A function `(row) => unknown` for computed or nested column values. **ValueGetter** columns are client-only by default — the adapter doesn't see them in **Queries**. A ValueGetter beside a `field`, or on a **Column Overlay** of a column that the adapter reads itself, is never called; development warns.
 
 **Dotted Path**:
 A string like `"instrument.symbol"` usable as a **Field** when the **Adapter** understands it.

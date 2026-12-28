@@ -73,14 +73,17 @@ What it takes is a `ColumnInput`; what it gives back is a plain list of `DataCol
 
 Two lists still work: definitions for the adapter, and for the grid overlays that name a column by its `id`.
 
-**The adapter decides what a column is.** An overlay may repeat its `field`, `type`, `filterOperators`, `values`,
-`currency`, `timeZone`, `serverKey`, `groupable` and `editable`. When one of them says something else, the grid refuses
-the columns and names the column and the fact. Functions are not compared, because a component makes them anew on each
-render: `filterValue`, `sortValue`, `editable` and the others that the adapter was made with count. Row `actions` are
-those of the overlay, when it has them.
+**The adapter decides what a column is.** An overlay may repeat what the definition says. When it says something else:
 
-A `valueGetter` that nobody would call is refused too: beside a `field`, which wins, or in an overlay for a column that the
-adapter reads itself. To show another value, use `formatValue` or `renderCell`.
+| In the overlay                                                                 | What happens                                                             |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| another `field`, `type` or `filterOperators`                                   | the grid refuses the columns, and names the column and the fact          |
+| another `values`, `currency`, `timeZone`, `serverKey`, `groupable`, `editable` | the definition counts; development warns once, by column and fact        |
+| a `valueGetter` for a column that the adapter reads itself                     | it is not called, nor is one beside a `field`; development warns as well |
+| functions such as `filterValue` or `sortValue`                                 | those of the adapter count; they are not compared                        |
+| `actions` of a column of type `actions`                                        | those of the overlay count, unless the list is empty                     |
+
+To show another value, use `formatValue` or `renderCell`.
 
 ## What a column says
 

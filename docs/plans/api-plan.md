@@ -250,6 +250,12 @@ Deviation 1: item 3 does not refuse an overlay whose `dateFormat.timeZone` diffe
 and a day filter keeps the zone of the definition. Reason: no feature may be lost (one adapter shown in two zones, a zone
 switched live), and sending the shown zone with each day filter costs 379 B gzip on a typical grid, over the 120 B set for it.
 
+Deviation 3: item 7 does not refuse what an overlay said before and the grid ignored: another `values`, `currency`, `timeZone`,
+`serverKey`, `groupable` or `editable`, and a `valueGetter` beside a `field` or in an overlay of a column of the adapter. The
+definition of the adapter counts, as before, and development warns once per column and fact. Another `field`, `type` or
+`filterOperators` stays refused, and the types of `defineColumns` stay strict. Reason: the owner allows no loss, and a page that
+works with such a column would no longer open.
+
 ## 8. Notes of the council for whoever builds it
 
 They do not change the text above. Lines are of commit c83b4f33.

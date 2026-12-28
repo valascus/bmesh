@@ -41,12 +41,14 @@ search, or slot of the user (`user`, `quick:*`) that the new adapter cannot have
 `events.warning` names it; `sortChange`, `groupByChange` and `aggregationsChange` tell of what is gone, with the `source`
 `"state"`. `params` and the other slots, such as `scope`, are restrictions of the app: when the new adapter cannot have
 one, `setAdapter` returns a `validation` error and the grid stays as it was. So it does for columns that do not fit the new
-schema and for computed columns that the adapter cannot have. Do not create the adapter during render: the `adapter-churn`
+schema and for computed columns that the adapter cannot have. When the user hid every column that is left, the first one shows. Do not create the adapter during render: the `adapter-churn`
 dev warning (see [Diagnostics](/bmesh/diagnostics/)) fires on repeated swaps.
 
 An adapter with another schema often needs other columns: neither list fits the other adapter. `setAdapter(adapter,
 columns)` takes both in one step, and changes neither when they do not fit. `useGridApi` does this when `adapter` and
-`columns` change in the same render.
+`columns` change in the same render. There the new adapter comes in also when its columns do not fit, so that the rows of
+the old one never stay: the grid keeps the columns that it had, or takes those of the adapter alone when they do not fit
+either, and the console says in development what was left out.
 
 ## Options of a grid
 
