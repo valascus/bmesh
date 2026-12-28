@@ -63,7 +63,7 @@ import { noTotalsApi } from "../totals/totals-model";
 import { noViewStateApi } from "../view-state/view-state-model";
 import { noCopyCells, warnsMissing } from "./internal/missing-option";
 import { noKeepOnTopApi } from "../rows/keep-on-top-model";
-import { createLifecycleMachine, lifecycleErr } from "../lifecycle/lifecycle";
+import { lifecycleErr, type GridLifecycleStatus } from "../lifecycle/lifecycle";
 import { valueOrThrow } from "./grid-config-error";
 
 export { GridConfigError } from "./grid-config-error";
@@ -104,11 +104,10 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const initialState = definedProps((!refusal && options.initialState) || {});
 
   // ─── Lifecycle state (INV-2) ──────────────────────────────────────────────────
-  // `destroyed`/`started` mirror the machine for the hot paths: `started` is true only while running.
-  const lifecycle = createLifecycleMachine();
-  let destroyed = false;
-  let started = false;
-  const isDestroyed = (): boolean => destroyed;
+  // The rules of `createLifecycleMachine`. It changes before any side effect, so that a call from one of
+  // those finds the new status.
+  let status: GridLifecycleStatus = "created";
+  const isDestroyed = (): boolean => status === "destroyed";
 
   // ─── Context ──────────────────────────────────────────────────────────────────
   const events = createGridEventChannels<TRow>();
@@ -121,7 +120,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     scheduler,
     diagnostics,
     events,
-    isLive: () => started && !destroyed,
+    isLive: () => status === "running",
     named: (patch, counts): string | undefined =>
       namedBy(patch, query.names(), projection.row, counts),
   };
@@ -427,7 +426,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     updateGroup: groupTree.update,
     rowPatched: childRows?.patched,
     invalidate(reason, source, paced) {
-      if (destroyed) return;
+      if (isDestroyed()) return;
       // A patch of a grouped view: the rows kept for the selection have heard it.
       selection.countsStale(source === "grouped-row-move");
       fetch.invalidate(reason, source, paced);
@@ -465,8 +464,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
   /** Adapter-bound methods (INV-2): only a `running` grid may talk to the adapter. */
   const guard = (operation: string): AdapterResult<void> | undefined => {
-    if (destroyed) return destroyedErr();
-    return lifecycle.isRunning() ? undefined : lifecycleErr(lifecycle.status, operation);
+    if (isDestroyed()) return destroyedErr();
+    return ctx.isLive() ? undefined : lifecycleErr(status, operation);
   };
 
   /**
@@ -476,7 +475,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
    * debounced query change is committed first (no fetch while not running), never lost.
    */
   const haltActivity = (): void => {
-    if (!destroyed) query.flush();
+    if (!isDestroyed()) query.flush();
     // Aborted requests may be re-issued by a later start(): a new epoch, not a duplicate (D-3).
     diagnostics.bumpEpoch();
     queryTasks.cancelAll();
@@ -573,13 +572,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     _now: now,
     ...selection.api,
     get status() {
-      return lifecycle.status;
+      return status;
     },
     start() {
-      if (lifecycle.isDestroyed()) return lifecycleErr(lifecycle.status, "start");
-      // The machine flips to `running` before any side effect, so a re-entrant start() is a no-op.
-      if (!lifecycle.start()) return ok(undefined);
-      started = true;
+      if (isDestroyed()) return lifecycleErr(status, "start");
+      if (ctx.isLive()) return ok(undefined);
+      status = "running";
       diagnostics.emitLifecycle({ kind: "started", gridId: diagnostics.gridId });
       query.emitInitialWarnings();
       if (store.getSnapshot().queryState.kind === "idle") {
@@ -591,15 +589,15 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       return ok(undefined);
     },
     stop() {
-      if (lifecycle.isDestroyed()) return lifecycleErr(lifecycle.status, "stop");
-      if (!lifecycle.stop()) return ok(undefined);
-      started = false;
+      if (isDestroyed()) return lifecycleErr(status, "stop");
+      if (!ctx.isLive()) return ok(undefined);
+      status = "stopped";
       diagnostics.emitLifecycle({ kind: "stopped", gridId: diagnostics.gridId });
       haltActivity();
       return ok(undefined);
     },
     setAdapter(next, overlays) {
-      if (lifecycle.isDestroyed()) return lifecycleErr(lifecycle.status, "setAdapter");
+      if (isDestroyed()) return lifecycleErr(status, "setAdapter");
       if (next === adapter) return overlays ? api.setColumnOverlays(overlays) : ok(undefined);
       // As it was asked for: what waits for a debounce goes along.
       const before = query.desired();
@@ -639,12 +637,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       resetData("adapter-swap");
       store.update(({ columnFilters: _, ...s }) => ({
         ...s,
-        ...noRows(started),
+        ...noRows(ctx.isLive()),
         columnLayout: columns.layout(),
       }));
       // Selection belongs to the old dataset (D-4): clear it (emits selectionChange when non-empty).
       if (options.selection) api.clearSelection();
-      if (started) {
+      if (ctx.isLive()) {
         live.attach();
         fetch.start();
       }
@@ -679,8 +677,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       return ok(undefined);
     },
     destroy() {
-      if (!lifecycle.destroy()) return;
-      destroyed = true;
+      if (isDestroyed()) return;
+      status = "destroyed";
       diagnostics.emitLifecycle({ kind: "destroyed", gridId: diagnostics.gridId });
       // Aborts row-range AND group-children requests (INV-13).
       haltActivity();
