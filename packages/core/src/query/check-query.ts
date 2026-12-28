@@ -14,6 +14,7 @@ import {
 } from "../columns/column-def";
 import { operatorsOfColumn } from "../filtering/column-filter-model";
 import { canonicalFilterKey } from "./canonical-key";
+import { leavesOf } from "./state-refs";
 
 /** The part of a query that a clause belongs to. */
 export type QueryClauseFacet =
@@ -77,14 +78,6 @@ export const sortFieldOf = <TRow>(
     | Field<TRow>
     | undefined;
 };
-
-/** The parts of a filter that are no `and`, `or` or `not`. */
-const leavesOf = <TRow>(filter: FilterExpr<TRow>): readonly FilterExpr<TRow>[] =>
-  filter.kind === "and" || filter.kind === "or"
-    ? filter.children.flatMap(leavesOf)
-    : filter.kind === "not"
-      ? leavesOf(filter.child)
-      : [filter];
 
 /**
  * The first part of a filter that these columns and this adapter cannot have. `isTyped`: the type of a
