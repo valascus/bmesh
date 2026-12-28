@@ -324,10 +324,10 @@ Not every group can be said that way: the key is an object, `eq` is not an opera
 ```ts
 import { groupContract } from "@bmesh/core/testing";
 
-groupContract("orders by price", {
-  createAdapter: () => createOrdersAdapter(),
-  getRowId: (row) => row.id,
-  groupBy: ["price"],
+groupContract("orders by status", {
+  createAdapter: () => nextAdapter, // your adapter, over these rows
+  getRowId,
+  groupBy: ["status"],
   // The ids in each group. Take values that look alike: 1.0 and 1.00, "A" and "a", null and "".
   expected: [["1", "2"], ["3"]],
 });
