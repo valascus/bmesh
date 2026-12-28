@@ -6,6 +6,7 @@
 import type { Adapter } from "../adapter/adapter";
 import type { AggregationClause, FilterExpr, GroupClause, SortClause } from "../adapter/query";
 import {
+  columnOfField,
   isFieldBackedColumn,
   isGroupable,
   type ColumnDef,
@@ -63,7 +64,7 @@ const columnOf = <TRow>(
   { columns, local }: Target<TRow>,
   name: string,
 ): ColumnDef<TRow> | undefined =>
-  columns.find((column) => isFieldBackedColumn(column) && column.field === name) ??
+  columnOfField(columns, name) ??
   columns.find(({ id, serverKey }) => id === name || (!local && serverKey === name));
 
 /** What a sort by this column says to the adapter; undefined when it cannot sort by it. */
@@ -215,7 +216,8 @@ export const fitClauses = <TRow>(
       if (!sums.enabled) return undeclared("aggregations.enabled");
       if (!sums.functions.includes(fn)) return undeclared("aggregations.functions", fn);
       // Rows can be counted without a field.
-      const isKnown = fn === "count" ? !field || columnOf(target, field) : ofField(field)[0];
+      const isKnown =
+        fn === "count" ? !field || columnOf(target, field) : columnOfField(columns, field);
       if (!isKnown) return unknown("aggregation", field);
       if (by !== undefined && !sums.byDimension) {
         return undeclared("aggregations.byDimension");

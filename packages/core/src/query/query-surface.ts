@@ -10,7 +10,12 @@ import type { Adapter } from "../adapter/adapter";
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import { destroyedErr, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { FilterExpr, SearchSpec } from "../adapter/query";
-import { isFieldBackedColumn, type ColumnDef, type Field } from "../columns/column-def";
+import {
+  columnOfField,
+  isFieldBackedColumn,
+  type ColumnDef,
+  type Field,
+} from "../columns/column-def";
 import type { QueryFacet } from "../diagnostics/fetch-reason";
 import { getColumnFilterOperators } from "../filtering/column-filter-model";
 import { validOperatorsByColumnType } from "../filtering/operators";
@@ -103,8 +108,7 @@ const typedFilter = <TRow>(
     case "predicate": {
       const { field, value } = filter.predicate;
       const column =
-        columns.find((c) => isFieldBackedColumn(c) && c.field === field) ??
-        columns.find((c) => namesOf(c).includes(field));
+        columnOfField(columns, field) ?? columns.find((c) => namesOf(c).includes(field));
       if (!column || value === undefined) return filter;
       const typed = typedOperand(column, value);
       return typed === undefined

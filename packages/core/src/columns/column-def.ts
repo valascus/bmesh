@@ -197,14 +197,16 @@ export const isGroupable = <TRow>(column: ColumnDef<TRow>): boolean =>
   !column.system &&
   (column.groupable ?? !["currency", "custom"].includes(column.type));
 
+/** The column that a filter, a sort, a group or a sum of this field means: the first one that has it. */
+export const columnOfField = <TRow>(
+  columns: readonly ColumnDef<TRow>[],
+  field: string | undefined,
+): FieldBackedColumnDef<TRow> | undefined =>
+  columns.find(
+    (column): column is FieldBackedColumnDef<TRow> =>
+      isFieldBackedColumn(column) && column.field === field,
+  );
+
 export const getColumnValue = <TRow>(column: ColumnDef<TRow>, row: TRow): unknown => {
-  if (isFieldBackedColumn(column)) {
-    return row[column.field];
-  }
-
-  if (column.valueGetter) {
-    return column.valueGetter(row);
-  }
-
-  return undefined;
+  return isFieldBackedColumn(column) ? row[column.field] : column.valueGetter?.(row);
 };

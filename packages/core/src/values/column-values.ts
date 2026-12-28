@@ -36,9 +36,7 @@ type ColumnsState<TRow> = GridState<TRow>["columns"];
 const DEFAULT_COLUMN_WIDTH = 120;
 
 export const readColumnValue = <TRow>(col: NormalizedColumn<TRow>, row: TRow): unknown => {
-  if (col.kind === "schema") return getColumnValue(col.column, row);
-  const valueGetter = col.overlay.valueGetter;
-  return valueGetter ? valueGetter(row) : undefined;
+  return col.kind === "schema" ? getColumnValue(col.column, row) : col.overlay.valueGetter?.(row);
 };
 
 const indexColumns = <TRow>(columns: readonly NormalizedColumn<TRow>[]) =>

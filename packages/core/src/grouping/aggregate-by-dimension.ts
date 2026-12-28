@@ -1,6 +1,11 @@
 import type { AggregationClause } from "../adapter/query";
 import type { DecimalString, DimensionedAggregate } from "../aggregates/aggregates";
-import { getColumnValue, isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
+import {
+  columnOfField,
+  getColumnValue,
+  isFieldBackedColumn,
+  type ColumnDef,
+} from "../columns/column-def";
 import {
   compareDimensions,
   DecimalAccumulator,
@@ -17,7 +22,7 @@ import { difference } from "../values/read-value";
  */
 const accessor = <TRow>(columns: readonly ColumnDef<TRow>[], key: string, byId = false) => {
   const column =
-    columns.find((own) => isFieldBackedColumn(own) && own.field === key) ??
+    columnOfField(columns, key) ??
     columns.find((own) => own.id === key && (byId || !isFieldBackedColumn(own)));
   return (row: TRow): unknown =>
     column ? getColumnValue(column, row) : (row as Record<string, unknown>)[key];

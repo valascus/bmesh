@@ -1,6 +1,6 @@
 import type { AggregationClause, GroupClause } from "../adapter/query";
 import {
-  isFieldBackedColumn,
+  columnOfField,
   type ColumnDef,
   type Field,
   type FieldBackedColumnDef,
@@ -64,16 +64,6 @@ export const groupKeyId: GroupKeyEncoder = createGroupKeyEncoder();
 const encodeGroupPart = (field: string, key: unknown, encodeGroupKey: GroupKeyEncoder) =>
   `${field}:${encodeGroupKey(key)}`;
 
-/** The column that the rows are grouped by: the one that a filter on this field compares. */
-export const groupColumnOf = <TRow>(
-  columns: readonly ColumnDef<TRow>[],
-  field: string,
-): FieldBackedColumnDef<TRow> | undefined =>
-  columns.find(
-    (column): column is FieldBackedColumnDef<TRow> =>
-      isFieldBackedColumn(column) && column.field === field,
-  );
-
 interface Bucket<TRow> {
   readonly key: unknown;
   /** The value of its first row: what the user sees. */
@@ -124,7 +114,7 @@ const groupRowsLevel = <TRow>(
 ): readonly GroupRow<TRow>[] => {
   const clause = groupBy[level];
   // Without its column a level has no groups, and neither has one below it.
-  const column = clause && groupColumnOf(columns, clause.field);
+  const column = clause && columnOfField(columns, clause.field);
   if (!column) return [];
   const { field, direction } = clause;
   const buckets = bucketsOf(rows, column, encodeGroupKey).sort((a, b) =>

@@ -1,7 +1,7 @@
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import { invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { FilterExpr, Predicate } from "../adapter/query";
-import { isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
+import { columnOfField, isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
 import { compareAmounts, dayOf, isAmountType, isOfClock, valueReader } from "../values/read-value";
 import { isOperatorValidForColumnType } from "./operators";
 
@@ -96,7 +96,7 @@ const findColumn = <TRow>(
   columns: readonly ColumnDef<TRow>[],
   field: string,
 ): ColumnDef<TRow> | undefined =>
-  columns.find((column) => isFieldBackedColumn(column) && column.field === field) ??
+  columnOfField(columns, field) ??
   columns.find(
     (column) => !isFieldBackedColumn(column) && column.id === field && !!column.filterValue,
   );

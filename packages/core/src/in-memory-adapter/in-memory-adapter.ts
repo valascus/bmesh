@@ -27,6 +27,7 @@ import type {
   SortClause,
 } from "../adapter/query";
 import {
+  columnOfField,
   isFieldBackedColumn,
   type ColumnDef,
   type FieldBackedColumnDef,
@@ -36,13 +37,7 @@ import { rowTest } from "../filtering/evaluate-filter";
 import type { SelectionFilter, SelectionSummary } from "../adapter/selection-filter";
 import { aggregateRows } from "../grouping/aggregate";
 import { aggregateByDimension } from "../grouping/aggregate-by-dimension";
-import {
-  groupColumnOf,
-  groupKeyId,
-  groupRows,
-  type GroupChildren,
-  type GroupRow,
-} from "../grouping/group-rows";
+import { groupKeyId, groupRows, type GroupChildren, type GroupRow } from "../grouping/group-rows";
 import type { Patch, PatchObserver } from "../live/patch";
 import { decodeCursor, encodeCursor, type CursorPayload } from "./cursor";
 import { structuralSteps } from "../live/structural-steps";
@@ -312,7 +307,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
    * all that are equal to it. Without a row, of a value that a filter would compare.
    */
   normaliseGroupKey(field: string, value: unknown, row?: TRow): unknown {
-    const column = this.#computed.get(field) ?? groupColumnOf(this.columns, field);
+    const column = this.#computed.get(field) ?? columnOfField(this.columns, field);
     if (!column) return value;
     return groupKeyReader(column)(
       row !== undefined && column.filterValue ? column.filterValue(row) : value,
