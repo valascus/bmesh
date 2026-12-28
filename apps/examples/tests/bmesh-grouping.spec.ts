@@ -54,8 +54,13 @@ test("group rows span the columns, line up aggregates and keep the label in view
   await viewport.evaluate((element) => (element.scrollLeft = 10_000));
   expect(await viewport.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
   await expect.poll(async () => (await label.boundingBox())!.x).toBeCloseTo(before.x, 0);
-  const scrolledHeader = await columnBox(page, ".bmesh-header", "amount");
-  expect(Math.abs(scrolledHeader.x - (await cells.nth(1).boundingBox())!.x)).toBeLessThanOrEqual(1);
+  // The header follows with the scroll event, one frame later.
+  await expect
+    .poll(async () => {
+      const scrolledHeader = await columnBox(page, ".bmesh-header", "amount");
+      return Math.abs(scrolledHeader.x - (await cells.nth(1).boundingBox())!.x);
+    })
+    .toBeLessThanOrEqual(1);
 });
 
 test("group rows by keyboard: any column, toggle, one tab stop", async ({ page }) => {
