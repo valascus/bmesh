@@ -4,6 +4,7 @@
  */
 import type { Adapter, GetRowsResult } from "@bmesh/core";
 import { describe, expect, it } from "vitest";
+import { createEditChannel } from "./edit-channel";
 import { mountHeld, type Row } from "./held-rows.harness";
 
 const cases: readonly (readonly [string, () => unknown, string])[] = [
@@ -18,6 +19,17 @@ const cases: readonly (readonly [string, () => unknown, string])[] = [
     "unknown",
   ],
 ];
+
+it("T-BC-52 a channel without a session makes no result an error too", async () => {
+  const h = await mountHeld();
+  h.api.destroy();
+  const adapter = createEditChannel<Row>().connect<Adapter<Row>>({
+    ...h.server.adapter,
+    getRows: async () => undefined as unknown as GetRowsResult<Row>,
+  });
+  const range = { kind: "offset", offset: 0, limit: 1 } as const;
+  expect(await adapter.getRows({ range })).toMatchObject({ ok: false, error: { kind: "adapter" } });
+});
 
 for (const isHeld of [false, true]) {
   describe(`T-BC-52 review: a bad answer with an edit session${isHeld ? ", while a saved row is held" : ""}`, () => {
