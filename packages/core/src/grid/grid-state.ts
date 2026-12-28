@@ -39,7 +39,7 @@ export type GridStateV3<TRow> = GridStateBase<TRow> & {
 };
 
 export type GridState<TRow> = GridStateV3<TRow>;
-/** A state as an app stored it. Only the current version is read, see {@link versionError}. */
+/** A state as an app stored it. Only the current version is read. */
 export type PersistedGridState<TRow> = GridStateV3<TRow>;
 export type SavedGridState<TRow> = GridStateV3<TRow>;
 
