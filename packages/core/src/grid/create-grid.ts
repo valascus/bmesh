@@ -460,7 +460,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     diagnostics.bumpEpoch();
     projection.reset(kind); // first: it holds the rows on screen
     fetch.reset(kind);
-    viewport.reset();
+    // The same rows are read again: those that stay drawn have their size, and nobody measures them once more.
+    if (kind === "query" || kind === "adapter-swap") viewport.reset();
     if (kind === "query") live.queryChanged();
     // applyState keeps the live ledger (behaviour kept from before the extraction).
     if (!opts.fromApplyState) live.reset(kind);
