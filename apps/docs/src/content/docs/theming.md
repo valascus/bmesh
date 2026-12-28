@@ -114,6 +114,20 @@ The tokens of the themes are declared in `@layer bmesh`. The rules that paint ar
 - A token that you set outside a layer, on the element with `data-bmesh-theme` or below it, wins over the value
   of the theme.
 
+The filter button of a column is a funnel with a theme, and the word "Filter" without one. The word stays in the
+page, so this brings it back:
+
+```css
+[data-bmesh-column-filter-trigger] {
+  inline-size: auto;
+  padding-inline: 6px;
+  font-size: var(--bmesh-font-size);
+}
+[data-bmesh-column-filter-trigger]::before {
+  display: none;
+}
+```
+
 ### Tailwind 4: let utilities win
 
 The utilities of Tailwind 4 are in a cascade layer, so they lose against the rules of a theme. To turn that
