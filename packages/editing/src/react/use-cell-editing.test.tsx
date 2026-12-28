@@ -62,10 +62,16 @@ interface Save {
   store(): Item;
   answer(row?: Item): Promise<void>;
   refuse(): Promise<void>;
+  /** The connection broke: the server may have the value or not. */
+  lose(): Promise<void>;
 }
 /** A server without live patches. Rows are answered at once, saves by hand. */
 const makeServer = (names = "Item") => {
-  const state = { rows: makeItems(4).map((row): Item => ({ ...row, name: `${names} ${row.id}` })) };
+  const state = {
+    /** Nobody answers a read of one row. */
+    isHanging: false,
+    rows: makeItems(4).map((row): Item => ({ ...row, name: `${names} ${row.id}` })),
+  };
   const reads: Query<Item>[] = [];
   let observers = 0;
   const saves: Save[] = [];
@@ -73,6 +79,7 @@ const makeServer = (names = "Item") => {
     const adapter = itemAdapter(
       (query) => {
         reads.push(query);
+        if (state.isHanging && query.filter?.kind === "id-in") return new Promise(() => {});
         const found = state.rows.filter((row) =>
           evaluateFilter(query.filter, row, {
             columns: itemColumns,
@@ -102,6 +109,7 @@ const makeServer = (names = "Item") => {
           return state.rows.find(({ id }) => id === rowId)!;
         },
         answer: (row) => act(async () => resolve(row)),
+        lose: () => act(async () => reject(new Error("offline"))),
         refuse: () => act(async () => reject(gridError("validation", "The period is closed"))),
       });
     });
@@ -648,6 +656,45 @@ describe("which edits go over to a new grid", () => {
     await eventually(() => expect(cell("r1").textContent).toContain("£6.00"));
     expect(editing.getEditing()).toEqual([]);
     expect(consoleError).toHaveBeenCalledTimes(1);
+  });
+
+  it("T-ED-52 a doubt of the first of two grids is looked after by the one that stays", async () => {
+    consoleError.mockImplementation(() => undefined);
+    const server = makeServer();
+    const adapter = server.makeAdapter();
+    const seen = {} as Seen;
+    const Grid = ({ name, editing }: { name: string; editing: GridCellEditing<Item> }) => {
+      const api = useGridApi<Item>({ adapter, getRowId, deferUntilSized: false, editing });
+      Object.assign(seen, { api, editing });
+      return <BMesh api={api} aria-label={name} overlay={<CellEditing session={editing} />} />;
+    };
+    const App = ({ names }: { names: readonly string[] }): ReactElement => {
+      const editing = useCellEditing<Item>({ onCellEdit: server.onCellEdit });
+      return (
+        <>
+          {names.map((name) => (
+            <Grid key={name} name={name} editing={editing} />
+          ))}
+        </>
+      );
+    };
+    const view = render(<App names={["a"]} />);
+    size(seen.api);
+    await eventually(() => expect(cell("r0", "amount", byLabel("a"))).not.toBeNull());
+    await save("r0", "5", byLabel("a"));
+    view.rerender(<App names={["a", "b"]} />);
+    size(seen.api);
+    await eventually(() => expect(cell("r0", "amount", byLabel("b"))).not.toBeNull());
+    // Stored after the second grid read its rows, and the answer is lost.
+    server.state.isHanging = true;
+    server.saves[0]!.store();
+    await server.saves[0]!.lose();
+    fireEvent.keyDown(cell("r0", "amount", byLabel("a")), { key: "Escape" });
+    expect(cell("r0", "amount", byLabel("b")).textContent).toContain("£1.00");
+    server.state.isHanging = false;
+    view.rerender(<App names={["b"]} />);
+    await eventually(() => expect(cell("r0").textContent).toContain("£5.00"));
+    expect(seen.editing.getEditing()).toEqual([]);
   });
 
   it("T-ED-53 the rows were deleted meanwhile: nothing stays marked, what was typed is listed", async () => {
