@@ -62,7 +62,6 @@ export const invalidateQueryState = <TRow>(
 
 export const createGridStore = <TRow>(options: CreateGridStoreOptions<TRow>): GridStore<TRow> => {
   const inner = createSubscriptionsStore<GridSnapshot<TRow>>(options.initial);
-  let destroyed = false;
   const gridListeners = createListeners();
   // Renderers may hear about a state later than `subscribe` listeners (see `updateOwed`).
   const renderListeners = createListeners();
@@ -89,14 +88,8 @@ export const createGridStore = <TRow>(options: CreateGridStoreOptions<TRow>): Gr
 
   const store: GridStore<TRow> = {
     ...inner,
-    subscribe(listener) {
-      if (destroyed) return () => {};
-      return gridListeners.add(listener);
-    },
-    subscribeRender(listener) {
-      if (destroyed) return () => {};
-      return renderListeners.add(listener);
-    },
+    subscribe: gridListeners.add,
+    subscribeRender: renderListeners.add,
     updateOwed(updater) {
       holdRender = true;
       try {
@@ -106,7 +99,7 @@ export const createGridStore = <TRow>(options: CreateGridStoreOptions<TRow>): Gr
       }
     },
     flushOwed() {
-      if (renderOwed && !destroyed) notifyRender();
+      if (renderOwed) notifyRender();
     },
     batch(run) {
       if (batched !== undefined) return run();
@@ -130,10 +123,9 @@ export const createGridStore = <TRow>(options: CreateGridStoreOptions<TRow>): Gr
     },
     nextIntentId: () => nextIntent++,
     destroy() {
-      destroyed = true;
       inner.destroy();
-      gridListeners.clear();
-      renderListeners.clear();
+      gridListeners.close();
+      renderListeners.close();
     },
   };
   return store;
