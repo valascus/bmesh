@@ -219,16 +219,18 @@
   block-size: 100%;
 }
 
-/* Body horizontal scroll is the viewport's NATIVE scroll (amended D-5): no script writes a style
-   on a body row, strip or cell while scrolling. Pinned panes stay sticky inside the Body and take
-   the row's background so main cells scroll under them. */
-.bmesh-pane {
-  background: inherit;
-}
+/* Unthemed fallback so pinned panes and the grid are opaque. A layer inside `bmesh`, the layer of the themes:
+   every theme rule and every rule outside a layer (stripes, hover, selection, the app's own) wins over it,
+   whatever its specificity and in any order of the imports. */
+@layer bmesh.structural-fallback {
+  /* Body horizontal scroll is the viewport's NATIVE scroll (amended D-5): no script writes a style
+     on a body row, strip or cell while scrolling. Pinned panes stay sticky inside the Body and take
+     the row's background so main cells scroll under them. Here, and not outside the layer: the themes tint
+     the panes of a selected row, and this shorthand would take the tint off again. */
+  .bmesh-pane {
+    background: inherit;
+  }
 
-/* Unthemed fallback so pinned panes and the grid are opaque: layered, so ANY unlayered theme row background
-   (stripes, hover, selection) wins regardless of specificity or load order. */
-@layer bmesh-structural-fallback {
   .bmesh,
   .bmesh-row,
   .bmesh-group-row,
