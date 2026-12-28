@@ -89,12 +89,13 @@ export interface ColumnValuesModule<TRow> extends ColumnValues<TRow> {
   ): AdapterResult<void>;
   /** The columns state as somebody chose it last; other columns can add to it what they hide. */
   chosenState(): ColumnsState<TRow>;
-  /** Normalise `schema` against the current overlays without committing anything. */
+  /** Normalise `schema` against the current overlays, or these, without committing anything. */
   normalizeFor(
     schema: readonly ColumnDef<TRow>[],
+    overlays?: readonly ColumnOverlay<TRow>[],
   ): AdapterResult<readonly NormalizedColumn<TRow>[]>;
-  /** Commit columns produced by `normalizeFor` (adapter swap). */
-  commit(next: readonly NormalizedColumn<TRow>[]): void;
+  /** Commit columns produced by `normalizeFor`, with the overlays that it got (adapter swap). */
+  commit(next: readonly NormalizedColumn<TRow>[], overlays?: readonly ColumnOverlay<TRow>[]): void;
 }
 
 declare const process: { readonly env: Record<string, string | undefined> };
@@ -226,7 +227,11 @@ export const createColumnValues = <TRow>(
   ): AdapterResult<readonly NormalizedColumn<TRow>[]> =>
     normalizeColumns<TRow>({ schema, overlays: withOverlays });
 
-  const commit = (next: readonly NormalizedColumn<TRow>[]): void => {
+  const commit = (
+    next: readonly NormalizedColumn<TRow>[],
+    withOverlays: readonly ColumnOverlay<TRow>[] = overlays,
+  ): void => {
+    overlays = withOverlays;
     columnsState = stateFor(next);
     normalized = next;
     normalizedById = indexColumns(next);
@@ -275,8 +280,7 @@ export const createColumnValues = <TRow>(
         if (guard) return guard;
         const result = normalizeFor(ctx.schema(), newOverlays);
         if (!result.ok) return result;
-        commit(result.value);
-        overlays = newOverlays;
+        commit(result.value, newOverlays);
         rerenderColumnLayout();
         return ok(undefined);
       },

@@ -592,16 +592,16 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       haltActivity();
       return ok(undefined);
     },
-    setAdapter(next) {
+    setAdapter(next, overlays) {
       if (lifecycle.isDestroyed()) return lifecycleErr(lifecycle.status, "setAdapter");
-      if (next === adapter) return ok(undefined);
+      if (next === adapter) return overlays ? api.setColumnOverlays(overlays) : ok(undefined);
       // As it was asked for: what waits for a debounce goes along.
       const before = query.desired();
       const expansion = groupTree.expansion();
       // First what can fail, before anything is touched: columns that do not fit the new schema leave the
       // grid exactly as it was (D-4), and so does a restriction of the app. Other clauses that do not fit
       // are left out.
-      const renormalized = columns.normalizeFor(schemaOf(next));
+      const renormalized = columns.normalizeFor(schemaOf(next), overlays);
       if (!renormalized.ok) return renormalized;
       const nextNormalized = renormalized.value;
       const visible = columns.validateVisible(nextNormalized);
@@ -621,7 +621,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       adapter = next;
       capabilities = next.capabilities;
       fetch.swapAdapter(capabilities);
-      columns.commit(nextNormalized);
+      columns.commit(nextNormalized, overlays);
       query.assign(nextQuery.value);
       resetData("adapter-swap");
       store.update(({ columnFilters: _, ...s }) => ({

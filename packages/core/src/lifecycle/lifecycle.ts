@@ -1,5 +1,6 @@
 import type { Adapter } from "../adapter/adapter";
 import { err, gridError, type AdapterResult, type GridError } from "../adapter/errors";
+import type { ColumnOverlay } from "../grid/column-overlay";
 
 /**
  * Grid lifecycle status (master plan §7.6, INV-2).
@@ -23,8 +24,11 @@ export interface LifecycleApi<TRow> {
    * In-place adapter swap (D-4): aborts in flight, clears cache and selection, keeps column/view
    * state and expansion, scrolls to the top and issues one fetch (when running). Columns are
    * re-normalised against the new schema; an incompatible schema returns `validation`.
+   *
+   * `columns`: overlays that take the place of the present ones in the same step, for a schema that those
+   * do not fit. What is refused changes neither.
    */
-  setAdapter(adapter: Adapter<TRow>): AdapterResult<void>;
+  setAdapter(adapter: Adapter<TRow>, columns?: readonly ColumnOverlay<TRow>[]): AdapterResult<void>;
   readonly status: GridLifecycleStatus;
 }
 
