@@ -21,6 +21,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -82,7 +83,8 @@ import { Viewport } from "./viewport";
 /** No ARIA role: context, stacking context, flex column, density and look data attributes. */
 export interface BMeshRootProps<TRow> {
   readonly api: GridApi<TRow>;
-  readonly className?: string;
+  readonly className?: string | undefined;
+  readonly style?: CSSProperties | undefined;
   readonly children: ReactNode;
 }
 
@@ -185,7 +187,7 @@ const devErrorOnce = (api: object, code: string, message: string): void => {
 
 const EDGES = ["top", "right", "bottom", "left"] as const;
 
-const Root = <TRow,>({ api, className, children }: BMeshRootProps<TRow>): ReactElement => {
+const Root = <TRow,>({ api, className, style, children }: BMeshRootProps<TRow>): ReactElement => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [rowMap] = useState<RowElementMap>(() => new Map());
   const [scrollX] = useState(createScrollXController);
@@ -286,6 +288,7 @@ const Root = <TRow,>({ api, className, children }: BMeshRootProps<TRow>): ReactE
               className={className ? `bmesh-root ${className}` : "bmesh-root"}
               data-bmesh-part="root"
               data-testid={rootTestId}
+              style={style}
               {...densityLookAttributes}
             >
               {children}

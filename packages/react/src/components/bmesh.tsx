@@ -27,6 +27,8 @@ const BMeshComposed = <TRow,>({
     renderColumnFilterControl,
     onRowClick,
     onSelectionChange,
+    className,
+    style,
     ...body
   } = props;
   useGridEvent(api, "rowClick", onRowClick);
@@ -34,7 +36,7 @@ const BMeshComposed = <TRow,>({
   const gridAria = { "aria-label": ariaLabel, "aria-labelledby": ariaLabelledBy };
   const header = { renderColumnHeaderControls, renderColumnFilterControl };
   return (
-    <BMeshParts.Root api={api}>
+    <BMeshParts.Root api={api} className={className} style={style}>
       {toolbar}
       <BMeshParts.Grid {...(gridAria as Omit<BMeshGridProps, "children">)}>
         <BMeshParts.Header<TRow> {...(header as BMeshHeaderProps<TRow>)} />
