@@ -6,7 +6,8 @@
  *
  * The random test knows which rows went by themselves, because it moved them. The grid has to find out. The screen
  * is judged when all answers have landed. `BMESH_GROUP_PLACE_SEED` repeats one sequence, `BMESH_GROUP_PLACE_FROM`
- * and `BMESH_GROUP_PLACE_RUNS` choose others.
+ * and `BMESH_GROUP_PLACE_RUNS` choose others. While L01 below is open, about one of 600 new sequences finds it in
+ * several steps (910112 polled, 910125 with two levels): both pass once L01 is mended.
  */
 import { describe, expect, it, vi } from "vitest";
 import type { Adapter } from "../adapter/adapter";
@@ -298,7 +299,7 @@ it("T-VZ-18 a scroll, and a change below the screen, do not look for rows that w
 });
 
 // Older than T-VZ-18, in a flat list too, and open: section 5.5 of the plan.
-it.fails("T-VZ-18 in a list that is too long for the browser a group closes below the screen: the view stays", async () => {
+it.fails("(L01) of T-VZ-18: in a list that is too long for the browser a group closes below the screen: the view stays", async () => {
   const m = await mount([200, 5, 200], { rowHeight: 40_000, shown: 6 });
   m.grid.expandAllGroups();
   await m.land();
