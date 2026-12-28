@@ -759,11 +759,18 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
     [...layouts].flatMap(([pk, layout]): EmptyPlace[] => {
       if (layout.kind === "leaf" || layout.gen !== gen || !showsChildren(nodes.get(pk))) return [];
       const from = first - (pk === ROOT ? 0 : displayIndexOfGroup(pk)! + 1);
+      let settled = -1;
       for (const offset of layout.hidden) {
-        const at = layout.fw.prefix(offset) - from;
         const blockIndex = Math.floor(offset / blockSize);
+        // There can be thousands of them, and this runs for each frame of a scroll.
+        if (blockIndex === settled) continue;
         const state = blockState(pk, blockIndex);
-        if (at < 0 || at > last - first + 1 || state === "ready" || state === "error") continue;
+        if (state === "ready" || state === "error") {
+          settled = blockIndex;
+          continue;
+        }
+        const at = layout.fw.prefix(offset) - from;
+        if (at < 0 || at > last - first + 1) continue;
         let rows = 0;
         for (const [i, child] of childIndex.get(pk)!) {
           if (i < layout.n) rows += nodes.get(child)!.rowCount ?? NaN;
