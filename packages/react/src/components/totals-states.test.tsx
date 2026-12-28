@@ -123,7 +123,8 @@ describe("T-AG-17 grouped view", () => {
       (cell) => cell.textContent,
     );
     expect(cells).toHaveLength(2);
-    expect(cells[0]).toMatch(/GBP/);
+    // The column is one of pounds: the symbol says it, as in its cells.
+    expect(cells[0]).toBe("£2.00");
     expect(cells[1]).toMatch(/EUR/);
   });
 });

@@ -44,3 +44,7 @@ An amount that cannot be read makes the total of its dimension `unknown`: no num
 ## Note, 2026-12-28
 
 The capability `totalsDelivery` is removed: nothing read it.
+
+## Note, 2026-12-28: the symbol of the column
+
+A total of the one currency of its column is written as the cells write it, with the symbol of the locale, and its code is left out. The digits reach `Intl` as decimal text (INV-10). Nothing changes where lines differ in currency, so that a code or a symbol is said once. A column with `formatValue` is left as it was: that function needs a row. `formatTotal` knows no column and writes no symbol. An app's own aggregation on a summed column is written the same way in the group rows, except a count.

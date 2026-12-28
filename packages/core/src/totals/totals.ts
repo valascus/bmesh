@@ -539,12 +539,13 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
       return result;
     },
     _totalText(columnId, value) {
-      // The app's own aggregation of the column has its place in the group rows.
-      const others = query.committed().aggregations ?? [];
       const isOwn = ({ as }: AggregationClause<TRow>): boolean => as === columnId;
-      if (!clauses.some(isOwn) || others.some(isOwn)) return undefined;
+      // The app's own aggregation of the column has its place in the group rows. A count is no amount.
+      const theirs = (query.committed().aggregations ?? []).find(isOwn);
+      if (!clauses.some(isOwn) || theirs?.function === "count") return undefined;
       const { locale, messages } = store.getSnapshot();
-      return formatTotalIn(messages, value, locale, true).join(", ");
+      const column = api.getNormalizedColumns().find(({ id }) => id === columnId);
+      return formatTotalIn(messages, value, locale, true, column).join(", ");
     },
   } satisfies Partial<TotalsDeps<TRow>["api"]>);
 

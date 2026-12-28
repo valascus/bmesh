@@ -119,7 +119,7 @@ const TotalsRow = <TRow,>({ renderTotal }: TotalsFooterProps): ReactElement | nu
     const { id } = column;
     if (!isSummed(column)) return null;
     const value = values[id]!;
-    const lines = formatTotalIn(messages, value, locale);
+    const lines = formatTotalIn(messages, value, locale, false, column);
     return (
       <div
         key={id}
