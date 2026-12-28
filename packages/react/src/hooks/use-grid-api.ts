@@ -309,8 +309,12 @@ const syncChannelOptions = <TRow>(
   if (options.live) api.setLiveMode(options.live.mode, true);
   if (options.totals) {
     const result = api.setTotals(options.totals.spec, true);
-    if (!result.ok && typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-      warnOnce(holder, "totals", result.error.message);
+    try {
+      if (process.env.NODE_ENV !== "production" && !result.ok) {
+        warnOnce(holder, "totals", result.error.message);
+      }
+    } catch {
+      // Neither a bundler nor Node: nothing to say.
     }
   }
 };
@@ -342,12 +346,16 @@ const syncSource = <TRow>(holder: GridHolder<TRow>, source: GridSource<TRow>): v
       ));
   entry.source = source as unknown as GridSource<never>;
   entry.isRefused = !result.ok;
-  if (!result.ok && typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-    console.error(
-      isIn
-        ? `[bmesh] The columns do not fit the new adapter and were left out: ${result.error.message}`
-        : `[bmesh] ${isSwap ? "setAdapter" : "setColumnOverlays"} refused, the grid stays as it was: ${result.error.message}`,
-    );
+  try {
+    if (process.env.NODE_ENV !== "production" && !result.ok) {
+      console.error(
+        isIn
+          ? `[bmesh] The columns do not fit the new adapter and were left out: ${result.error.message}`
+          : `[bmesh] ${isSwap ? "setAdapter" : "setColumnOverlays"} refused, the grid stays as it was: ${result.error.message}`,
+      );
+    }
+  } catch {
+    // Neither a bundler nor Node: nothing to say.
   }
 };
 

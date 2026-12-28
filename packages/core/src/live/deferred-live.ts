@@ -1034,13 +1034,17 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   };
   /** Takes what the adapter pushed. */
   const takeIn = (list: readonly LivePatch<TRow>[]): void => {
-    if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-      // Where the server has a loaded row by the log; -1 when that does not tell.
-      reportContradictions(deps, list, (rowId, place, block) =>
-        taken || !isOwn(block) || waiting.log.some(({ patch }) => patch.rowId === rowId)
-          ? -1
-          : toServer(waiting.log, place, place + 1).from,
-      );
+    try {
+      if (process.env.NODE_ENV !== "production") {
+        // Where the server has a loaded row by the log; -1 when that does not tell.
+        reportContradictions(deps, list, (rowId, place, block) =>
+          taken || !isOwn(block) || waiting.log.some(({ patch }) => patch.rowId === rowId)
+            ? -1
+            : toServer(waiting.log, place, place + 1).from,
+        );
+      }
+    } catch {
+      // Neither a bundler nor Node: nothing to say.
     }
     for (const patch of list) {
       selection.announced(patch, true);

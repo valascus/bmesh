@@ -374,14 +374,17 @@ export const createQueryController = <TRow>(
 
     const columnFiltersChanged = !columnFiltersEqual(next.columnFilters, base.columnFilters);
     const facetsChanged = fullKey(next.viewQuery) !== fullKey(base.viewQuery);
-    if (
-      typeof process !== "undefined" &&
-      process.env.NODE_ENV !== "production" &&
-      touchesFacet(input, base) &&
-      !facetsChanged &&
-      !columnFiltersChanged
-    ) {
-      ctx.diagnostics.warn({ kind: "no-op-query-change", queryKey: next.key });
+    try {
+      if (
+        process.env.NODE_ENV !== "production" &&
+        touchesFacet(input, base) &&
+        !facetsChanged &&
+        !columnFiltersChanged
+      ) {
+        ctx.diagnostics.warn({ kind: "no-op-query-change", queryKey: next.key });
+      }
+    } catch {
+      // Neither a bundler nor Node: nothing to say.
     }
     desiredState = next;
     sayDropped(next.warnings);

@@ -501,32 +501,37 @@ const Grid = <TRow,>({
   }, [announce, chrome.queryState.kind, chrome.hasRows, chrome.messages, chrome.locale]);
 
   // Written out in place: a bundler drops this from a production build only when it can fold the
-  // condition itself, not a call.
-  if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-    if (!ariaLabel && !ariaLabelledBy) {
-      devErrorOnce(
-        api,
-        "missing-accessible-name",
-        "<BMesh.Grid> needs aria-label or aria-labelledby (R-NFR-02).",
-      );
-    }
-    Children.forEach(children, (child) => {
-      if (child === null || child === undefined || typeof child === "boolean") return;
-      if (
-        isValidElement(child) &&
-        (child.type === Header ||
-          child.type === Body ||
-          child.type === Footer ||
-          (child.type as { readonly isFooter?: true }).isFooter)
-      ) {
-        return;
+  // condition itself, not a call. `try`, and `process` not asked for first: a dev server may put the
+  // value of `process.env.NODE_ENV` in place and define no `process`.
+  try {
+    if (process.env.NODE_ENV !== "production") {
+      if (!ariaLabel && !ariaLabelledBy) {
+        devErrorOnce(
+          api,
+          "missing-accessible-name",
+          "<BMesh.Grid> needs aria-label or aria-labelledby (R-NFR-02).",
+        );
       }
-      devErrorOnce(
-        api,
-        "grid-children",
-        "<BMesh.Grid> children must be <BMesh.Header>, <BMesh.Body> and <BMesh.Footer>; app chrome belongs inside <BMesh.Root>, outside the Grid.",
-      );
-    });
+      Children.forEach(children, (child) => {
+        if (child === null || child === undefined || typeof child === "boolean") return;
+        if (
+          isValidElement(child) &&
+          (child.type === Header ||
+            child.type === Body ||
+            child.type === Footer ||
+            (child.type as { readonly isFooter?: true }).isFooter)
+        ) {
+          return;
+        }
+        devErrorOnce(
+          api,
+          "grid-children",
+          "<BMesh.Grid> children must be <BMesh.Header>, <BMesh.Body> and <BMesh.Footer>; app chrome belongs inside <BMesh.Root>, outside the Grid.",
+        );
+      });
+    }
+  } catch {
+    // Neither a bundler nor Node: nothing to say.
   }
 
   const ariaRows = useAriaRows(api);

@@ -121,6 +121,46 @@ interface UrlSync<TRow> {
   entry: string | undefined;
 }
 
+/**
+ * In development, once: a filter on a column marked `sensitive` goes into the URL. No hook: the React
+ * Compiler takes no `try` in one.
+ */
+const warnOfSensitive = <TRow>(
+  api: GridApi<TRow>,
+  state: GridState<TRow>,
+  sensitiveWarnedRef: { current: boolean },
+): void => {
+  try {
+    if (process.env.NODE_ENV !== "production" && !sensitiveWarnedRef.current) {
+      const sensitiveIds = new Set(
+        api
+          .getNormalizedColumns()
+          .filter((c) => c.kind === "schema" && c.column.sensitive === true)
+          .map((c) => c.id),
+      );
+      if (sensitiveIds.size > 0) {
+        const referenced = new Set<string>();
+        collectFilterFieldIds(state.filter, referenced);
+        for (const columnId of Object.keys(state.columnFilters ?? {})) {
+          referenced.add(columnId);
+        }
+        const leaked = [...referenced].filter((id) => sensitiveIds.has(id));
+        if (leaked.length > 0) {
+          sensitiveWarnedRef.current = true;
+          // eslint-disable-next-line no-console
+          console.warn(
+            `[bmesh] useUrlState is serializing a filter value for sensitive column(s): ${leaked.join(
+              ", ",
+            )}. The value is written to the URL without redaction.`,
+          );
+        }
+      }
+    }
+  } catch {
+    // Neither a bundler nor Node: nothing to say.
+  }
+};
+
 /** Runs `apply` with the flag up. Outside the hook: the React Compiler cannot read `try/finally`. */
 const whileFlagged = <T>(flag: { current: boolean }, apply: () => T): T => {
   flag.current = true;
@@ -163,35 +203,7 @@ export const useUrlState = <TRow>(api: GridApi<TRow>, opts?: UseUrlStateOptions)
       // The change was made on a page that the user left meanwhile.
       if (page !== pageOf()) return;
       const state = api.getState();
-      if (
-        typeof process !== "undefined" &&
-        process.env.NODE_ENV !== "production" &&
-        !sensitiveWarnedRef.current
-      ) {
-        const sensitiveIds = new Set(
-          api
-            .getNormalizedColumns()
-            .filter((c) => c.kind === "schema" && c.column.sensitive === true)
-            .map((c) => c.id),
-        );
-        if (sensitiveIds.size > 0) {
-          const referenced = new Set<string>();
-          collectFilterFieldIds(state.filter, referenced);
-          for (const columnId of Object.keys(state.columnFilters ?? {})) {
-            referenced.add(columnId);
-          }
-          const leaked = [...referenced].filter((id) => sensitiveIds.has(id));
-          if (leaked.length > 0) {
-            sensitiveWarnedRef.current = true;
-            // eslint-disable-next-line no-console
-            console.warn(
-              `[bmesh] useUrlState is serializing a filter value for sensitive column(s): ${leaked.join(
-                ", ",
-              )}. The value is written to the URL without redaction.`,
-            );
-          }
-        }
-      }
+      warnOfSensitive(api, state, sensitiveWarnedRef);
       const serialized = serializeState(state, {
         ...(includeRef.current ? { include: includeRef.current } : {}),
         ...(excludeRef.current ? { exclude: excludeRef.current } : {}),

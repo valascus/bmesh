@@ -222,9 +222,10 @@ export const createLiveController = <TRow>(
       // ledger before applying so getLastChange only ever reflects this flush's patches
       // and never a delta spanning earlier flush windows. (Per-(rowId,field) coalescing
       // that preserves the earliest previousValue lives in the patch queue, not here.)
-      if (typeof process !== "undefined") {
-        // An `if` of its own: a bundler drops the check with it.
+      try {
         if (process.env.NODE_ENV !== "production") reportContradictions(deps, patches);
+      } catch {
+        // Neither a bundler nor Node: nothing to say.
       }
       lastChanges.clear();
       patches.forEach(applyPatchToCache);
