@@ -671,9 +671,13 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
         return undefined;
       }
       // A row can go elsewhere by itself. The view follows only a shift that more than half of the rows that were
-      // on screen have, those that are gone counted in. A place that was still to load is no row.
-      const seen = rows.filter(([rowId, old]) => old <= last && shown.has(rowId));
-      const was = seen.map(([rowId]) => shown.get(rowId)!);
+      // on screen have, those that are gone counted in, and those that are drawn and in no loaded block, as a held
+      // row can be. A place that was still to load is no row.
+      const { rows: drawn } = deps.store.getSnapshot();
+      const seen = rows.filter(
+        ([, old]) => old <= last && drawn[old - rowsStartIndex]!.kind !== "placeholder",
+      );
+      const was = seen.map(([rowId]): Place => shown.get(rowId) ?? [NaN, NaN, rowId]);
       // Detail and child rows go by their row, also when they were closed.
       const now = placesOf(was.map(([, , own]) => own));
       const shifts = was.map(([, place, own]) => (now.get(own)?.[1] ?? NaN) - place);
