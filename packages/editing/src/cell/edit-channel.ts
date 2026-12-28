@@ -99,7 +99,7 @@ export const createEditChannel = <TRow>(): EditChannel<TRow> => {
   const heard = (method: (...args: never[]) => Promise<GetRowsResult<TRow>>) => {
     return (...args: never[]): Promise<GetRowsResult<TRow>> => {
       const tell = activeTap?.reading();
-      return method(...args).then(
+      return Promise.resolve(method(...args)).then(
         (result) => {
           // The grid says what is wrong with an answer. Held rows wait for one, so none is an error already.
           if (result?.ok ? result.value == null : !result?.error) {

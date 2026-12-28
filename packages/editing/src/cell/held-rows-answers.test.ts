@@ -23,12 +23,13 @@ const cases: readonly (readonly [string, () => unknown, string])[] = [
 it("T-BC-52 a channel without a session makes no result an error too", async () => {
   const h = await mountHeld();
   h.api.destroy();
-  const adapter = createEditChannel<Row>().connect<Adapter<Row>>({
-    ...h.server.adapter,
-    getRows: async () => undefined as unknown as GetRowsResult<Row>,
-  });
+  const none: (() => unknown)[] = [async () => undefined, () => undefined];
   const range = { kind: "offset", offset: 0, limit: 1 } as const;
-  expect(await adapter.getRows({ range })).toMatchObject({ ok: false, error: { kind: "adapter" } });
+  for (const getRows of none) {
+    const own = { ...h.server.adapter, getRows: getRows as Adapter<Row>["getRows"] };
+    const answer = await createEditChannel<Row>().connect<Adapter<Row>>(own).getRows({ range });
+    expect(answer).toMatchObject({ ok: false, error: { kind: "adapter" } });
+  }
 });
 
 for (const isHeld of [false, true]) {
