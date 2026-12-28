@@ -27,6 +27,7 @@ import type { ColumnValues, GridContext } from "../grid/internal/seams";
 import type { SubscriptionsStore } from "../grid/subscriptions";
 import type { BMeshMessages } from "../i18n/messages";
 import { sortFieldOf } from "../query/check-query";
+import { warnOtherZone } from "./warn-other-zone";
 
 type ColumnsState<TRow> = GridState<TRow>["columns"];
 
@@ -95,6 +96,8 @@ export interface ColumnValuesModule<TRow> extends ColumnValues<TRow> {
   commit(next: readonly NormalizedColumn<TRow>[]): void;
 }
 
+declare const process: { readonly env: Record<string, string | undefined> };
+
 export const createColumnValues = <TRow>(
   deps: ColumnValuesDeps<TRow>,
 ): AdapterResult<ColumnValuesModule<TRow>> => {
@@ -109,6 +112,13 @@ export const createColumnValues = <TRow>(
   });
   if (!initial.ok) return initial;
   let normalized = initial.value;
+  const saidZones = new Set<string>();
+  const checkZones = (): void => {
+    if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
+      warnOtherZone(normalized, saidZones);
+    }
+  };
+  checkZones();
   /** O(1) column lookup for the per-cell paths (getCellValue/getFormattedCellValue). */
   let normalizedById = indexColumns(normalized);
 
@@ -213,6 +223,7 @@ export const createColumnValues = <TRow>(
     columnsState = stateFor(next);
     normalized = next;
     normalizedById = indexColumns(next);
+    checkZones();
   };
 
   const value = (row: TRow, columnId: string): unknown => {

@@ -58,7 +58,7 @@ A column definition of the adapter has an `id` and a `type`. `ColumnDef` is one 
 | ------------------- | ------------ | ------------------------------ |
 | `NumberColumnDef`   | `"number"`   | `field`                        |
 | `StringColumnDef`   | `"string"`   | `field`                        |
-| `DateColumnDef`     | `"date"`     | `field`                        |
+| `DateColumnDef`     | `"date"`     | `field`, `timeZone`            |
 | `CurrencyColumnDef` | `"currency"` | `field`, optional `currency`   |
 | `BooleanColumnDef`  | `"boolean"`  | `field`                        |
 | `EnumColumnDef`     | `"enum"`     | `field`, `values`              |

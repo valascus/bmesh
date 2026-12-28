@@ -38,6 +38,10 @@ const matches = (own: string | number | boolean, { op, value, values }: Operand)
       : Number(operand === "false" ? 0 : operand === "true" ? 1 : operand);
   const self = typeof own === "string" ? own : Number(own);
   const list = ((values ?? value) as unknown[]) ?? [];
+  // Text that is no date, such as "Name 1", is in no range of dates.
+  const isDay = (one: unknown): boolean => /^\d{4}-\d\d-\d\d$/.test(String(one));
+  const bounds = op === "between" ? list : [value];
+  if (/^(gt|lt|between)/.test(op) && isDay(own) && !bounds.every(isDay)) return false;
   if (op === "isNull") return false;
   if (op === "isNotNull") return true;
   if (op === "eq") return self === as(value);

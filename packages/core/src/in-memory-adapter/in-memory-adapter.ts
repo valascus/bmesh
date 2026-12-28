@@ -24,7 +24,7 @@ import type {
 } from "../adapter/query";
 import type { ColumnDef } from "../columns/column-def";
 import type { FetchReason } from "../diagnostics/fetch-reason";
-import { evaluateFilter } from "../filtering/evaluate-filter";
+import { rowTest } from "../filtering/evaluate-filter";
 import type { SelectionFilter, SelectionSummary } from "../adapter/selection-filter";
 import { aggregateRows } from "../grouping/aggregate";
 import { aggregateByDimension } from "../grouping/aggregate-by-dimension";
@@ -516,13 +516,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     let rows: readonly TRow[] =
       query.filter === undefined
         ? source.rows
-        : source.rows.filter((row) =>
-            evaluateFilter(query.filter, row, {
-              columns,
-              capabilities: this.capabilities,
-              getRowId: this.#getRowId,
-            }),
-          );
+        : source.rows.filter(rowTest(query.filter, { columns, getRowId: this.#getRowId }));
     const search = this.#searchPredicate(query.search, source);
     if (search) rows = rows.filter(search);
     rows = query.sort?.length ? this.#sortRows(rows, query.sort, source) : rows;

@@ -74,9 +74,12 @@ export const computeColumns = <TRow>(
       asked.set(own.values, seen);
       const defs = new Map<string, ReturnType<typeof computedColumnDef<TRow>>>();
       const requests = all.filter((request) => {
-        const { id, expression, dataType } = request;
+        const { id, expression, dataType, timeZone } = request;
         const before = seen.get(id);
-        const same = before?.expression === expression && before.dataType === dataType;
+        const same =
+          before?.expression === expression &&
+          before.dataType === dataType &&
+          before.timeZone === timeZone;
         seen.set(id, before === undefined || same ? request : null);
         const column = own.values.get(id)?.column;
         if (column?.valueGetter && column.source?.expression === expression) return false;

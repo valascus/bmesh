@@ -44,3 +44,15 @@ The first grid had one filter. A quick filter of the page, the filter of a colum
 ## Note, 2026-12-28
 
 Slots, a search and `params` that a new adapter cannot have are left out at the swap and named, where the swap was refused before. `setParams` is refused for an adapter that answers from memory. Slots and `params` in the options of the grid still throw when they do not fit: they are the app's own, and may say which rows a user sees.
+
+## Amendment 2026-12-28: one reading of a value
+
+`values/read-value.ts` reads a value by the type of its column. The filter, the sort, `min` and `max` of the in-memory adapter use it, and a cell reads a date with the same function.
+
+- **An amount** is a JS number where that is exact (at most 15 digits), and else minor units with a scale. Two amounts are told apart by their closest numbers first and by all digits only when those are the same, so plain numbers cost nothing more.
+- **A date** is one number: the day that the cell shows, and the ms that have passed in that day. A day filter compares the first part, a sort all of it. When the clock goes back, the second 01:30 comes after the first; text without a zone never depends on a clock.
+- **The time zone** of a date column is `timeZone` of the column definition, default the system's. The adapter has to know it, so it is a schema fact (ADR-0008): an overlay whose `dateFormat.timeZone` says another one changes the cells and the files, not the filter, and development warns. A computed column says it in its request.
+- **A filter with an hour and no zone** is about the clock of the cell, as one with a day is: 09:30 is 09:30 also on the day of a clock change.
+- Text that its column cannot read equals only itself and is in no range.
+
+Rejected: `filterValue` and `sortValue` on each date column (every app had to know of the fault first); refusing an overlay with another zone (an app may show one adapter in two); sending the zone of the overlay with each day filter (379 B gzip on a typical grid, where 120 B was the limit); all amounts as BigInt (much slower for plain numbers).

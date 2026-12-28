@@ -9,6 +9,7 @@ import {
   rowClassRules,
   sampleRows,
   type Row,
+  confirmInPage,
 } from "./fixtures";
 import { ExampleShell, GridFrame } from "./example-shell";
 
@@ -28,7 +29,7 @@ export const ConditionalExample = () => {
   return (
     <ExampleShell title="bmesh — conditional formatting">
       <GridFrame>
-        <BMesh api={api} />
+        <BMesh requestConfirm={confirmInPage} api={api} />
       </GridFrame>
     </ExampleShell>
   );

@@ -10,6 +10,7 @@ import {
   pinnedBottomRows,
   pinnedTopRows,
   type Row,
+  confirmInPage,
 } from "./fixtures";
 import { ExampleShell, GridFrame } from "./example-shell";
 
@@ -38,7 +39,7 @@ export const StickyPinnedExample = () => {
   return (
     <ExampleShell title="bmesh — sticky & pinned">
       <GridFrame>
-        <BMesh api={api} />
+        <BMesh requestConfirm={confirmInPage} api={api} />
       </GridFrame>
     </ExampleShell>
   );

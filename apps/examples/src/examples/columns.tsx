@@ -26,6 +26,7 @@ import {
   installDevGlobals,
   sampleRows,
   type Row,
+  confirmInPage,
 } from "./fixtures";
 import { ExampleShell, GridFrame } from "./example-shell";
 
@@ -98,7 +99,12 @@ export const ColumnsExample = () => {
   const page = (
     <ExampleShell title="bmesh — managing columns" toolbarExtras={<Toolbar api={api} />}>
       <GridFrame>
-        <BMesh api={api} aria-label="Accounts" renderColumnHeaderControls={controls} />
+        <BMesh
+          requestConfirm={confirmInPage}
+          api={api}
+          aria-label="Accounts"
+          renderColumnHeaderControls={controls}
+        />
       </GridFrame>
     </ExampleShell>
   );

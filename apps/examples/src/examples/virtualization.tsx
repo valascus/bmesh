@@ -9,6 +9,7 @@ import {
   makeAdapter,
   makeWindowedAdapter,
   type Row,
+  confirmInPage,
 } from "./fixtures";
 import { ExampleShell, GridFrame } from "./example-shell";
 
@@ -34,7 +35,7 @@ export const VirtualizationExample = () => {
   return (
     <ExampleShell title="bmesh — virtualization">
       <GridFrame>
-        <BMesh api={api} />
+        <BMesh requestConfirm={confirmInPage} api={api} />
       </GridFrame>
     </ExampleShell>
   );
