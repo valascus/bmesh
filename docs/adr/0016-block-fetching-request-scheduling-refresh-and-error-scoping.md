@@ -50,3 +50,5 @@ Finance queued "hundreds of loads": exact-gap ranges issued a small request almo
 ## Note, 2026-12-28
 
 The deprecated `refetch()` alias is removed. The draft source of the edit seams is removed too: new items live outside the grid’s blocks, and an app keeps rows of its own from eviction with `blockCache.retained`.
+
+Open detail and child rows of a page that lands above the window move the window to other rows of the list. When no row on screen keeps its place, because none was loaded, the landing plans once more. That asks only for blocks that are missing (reason `window`).

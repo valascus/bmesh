@@ -30,7 +30,11 @@ export type FetchReason =
   | { readonly kind: "refresh"; readonly mode: "revalidate" | "reset"; readonly source: "api" }
   | {
       readonly kind: "invalidate";
-      /** `grouped-row-move`: a live patch of a grouped view; `detail` names the field and its part. */
+      /**
+       * `grouped-row-move`: a live patch of a grouped view; `detail` names the field and its part. With
+       * `deferredLive()` the detail `newer-list` says that a place on screen has no row in the list of
+       * before, and `torn` that the pages of one refresh were of different moments.
+       */
       readonly source: "patch-backpressure" | "grouped-row-move" | "adapter" | "row";
       readonly detail?: string;
     }

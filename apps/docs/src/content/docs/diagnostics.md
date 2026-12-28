@@ -25,6 +25,15 @@ levels) and `QueryFacet` (the query facets, for `query-changed`).
 | `refresh`, `invalidate`, `stale-revalidate`, `apply-pending`, `retry`, `adapter-swap` | explicit or recovery refetches                  |
 | `aux`                                                                                 | totals, matches, export and other side requests |
 
+An `invalidate` has a `source`, and often a `detail` that says why:
+
+| `detail`        | when                                                                                                                                                                                                                                                                                                                                        |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `newer-list`    | With `deferredLive()`, the answers do not fit the list on screen any more, and a place on screen has no row: the user scrolled past the loaded rows, or an apply took a row away at the end of the screen. The rows on screen are read again as one newer list, once until the user does something, and it stays marked until it is applied |
+| `torn`          | With `deferredLive()`, the pages of one refresh were from before and after a change: they are read again, at most four times                                                                                                                                                                                                                |
+| `row id`        | A live value gave a loaded row another id                                                                                                                                                                                                                                                                                                   |
+| a field, a kind | The live change that made it necessary, such as `status (filter)` or `row-insert`; or the text that the app or the adapter gave to `invalidate`                                                                                                                                                                                             |
+
 ## Events
 
 `FetchDiagnostic` describes one request phase (`queued`, `start`, `end`) with its `FetchOutcome`

@@ -131,6 +131,26 @@ describe("Selection soak", () => {
     const out = await soak(configs["deferred: flat, narrow"]!, 920315, 40);
     expect(out.failure).toBeUndefined();
   });
+  // Groups that were asked for before a deletion landed between its patch and the frame that applies it.
+  it("a count that a patch has just made wrong is not said to be exact: seed 910081", async () => {
+    const out = await soak(configs["two levels, groups not counted"]!, 910081, 40);
+    expect(out.failure).toBeUndefined();
+  });
+  // The model sent an invalidate past an older patch that was on its way: what comes last is the newest.
+  it("a server that keeps the order of its messages leaves no old value in a ticked row: seed 830000265", async () => {
+    const out = await soak(configs["deferred: flat, narrow"]!, 830000265, 40);
+    expect(out.failure).toBeUndefined();
+  });
+  // Another mode shows what waits, and the rows are read again: a range that is being read cannot be judged.
+  it("a range ends with an error when the app shows what waits meanwhile: seed 820000155", async () => {
+    const out = await soak(configs["deferred: two levels, follow"]!, 820000155, 40);
+    expect(out.failure).toBeUndefined();
+  });
+  // The model did not know a last place of the screen for which nothing is drawn: a newer list is read for it.
+  it("the end of the screen is a gap when the list goes on: seed 860001543", async () => {
+    const out = await soak(configs["deferred: flat, narrow"]!, 860001543, 40);
+    expect(out.failure).toBeUndefined();
+  });
   // A soak that never reads a gap says nothing about how gaps are read.
   it("reads rows for at least a third of its Shift-ranges, and some of them are selected", () => {
     console.log(`ranges ${JSON.stringify(total)}`);

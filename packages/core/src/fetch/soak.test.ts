@@ -372,6 +372,22 @@ describe("Soak", () => {
     // A row was in both parts of a page that the server had cut short.
     ["flat cursor, capped page, no count", 30000049],
     ["flat cursor, capped page, few rows", 70000020],
+    // Rows with open lines landed above the window, and pushed rows into it that nobody asked for.
+    ["flat offset, child rows, shared scheduler", 730000030],
+    // The count of a group had a row that none of its cursor pages has: its place loaded for ever.
+    ["deferred: grouped cursor", 730000120],
+    // The estimate left out a row that a refresh had kept right behind it.
+    ["flat offset, late patches, approximate count, too low", 530054],
+    // An apply took a loaded row away, and the page with the next one was refused: the end stayed blank.
+    ["deferred: flat offset, no count", 80000194],
+    // The first page of a sort had a row in both of its parts: one of the two places loaded for ever.
+    ["deferred: told: flat cursor, capped page, few rows", 820000142],
+    // Each subgroup of an open group had become empty: a refresh did not read the ones that came since.
+    ["extended: three levels, inline children", 820000104],
+    // What came inline was not noted as seen: a page that was read later cut the list at a low estimate.
+    ["two levels, inline children, approximate count, too low", 850000296],
+    // A change while a request waited in the shared scheduler: its answer was taken for miscounted.
+    ["extended: flat offset, child rows, shared scheduler", 850000253],
   ];
   for (const [name, seed] of env.SOAK_SEEDS === undefined ? foundLast : []) {
     it(`${name}: seed ${seed} stays fixed`, async () => {

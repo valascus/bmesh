@@ -55,3 +55,9 @@ A group said 1 and opened with 2 rows, or was ticked and acted on others: the bu
 - **A count is not exact** while a ticked row has a path that fits no group that the adapter sent, beside a ticked group: an adapter that forwards only `getRows` has other keys than the values of its rows.
 
 Rejected: to group a date by its day alone (moments of one day that a column shows with their hour would be one group); to count each transformed key as "may read every field" (each new value of any field would read the groups again); a filter other than `eq` for the path (servers know `eq`); to compare the keys of a row in every grid at each patch (150 B for what one adapter knows); to read group ids and rules of before this change (nothing was published).
+
+## Note, 2026-12-28
+
+A group whose children come in cursor pages ends where its last page ends, whatever its count says, as a flat list with cursors does (ADR-0016). The count can have a row that came above the pages that were read, and none of them has it: its place would load for ever. The group row goes on showing the count of the server.
+
+A group that a push has emptied takes no place, so no row names the block it is in. After a refresh or an invalidate its block is looked at only when its list has been read again and counts more rows than its groups on display have; without counts, always. A server may keep a thousand such entries, so there are at most four of these looks between two causes (a scroll, an expansion, a refresh), one after another, each one request long. Rejected: to read every such block (100 requests for 990 emptied groups), and to read the first one and then the next (as many, one by one, when the server keeps the entries).

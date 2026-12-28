@@ -1,9 +1,10 @@
 /** Sums and counts of a selection while changes wait: what is exact is what an action gets. */
 import { describe, expect, it } from "vitest";
-import { Clock, ROW, VISIBLE } from "../fetch/soak.harness";
+import { Clock, open, ROW, VISIBLE } from "../fetch/soak.harness";
 import { createGrid } from "../grid/create-grid";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { materialiseSelection } from "../selection/materialise";
+import { selectRange, type RangeResult } from "../selection/range-resolver";
 import { scopedSelection } from "../selection/selection-store";
 import { getSelectionSummary } from "../selection/selection-summary";
 import { deferredLive } from "./deferred-live";
@@ -144,5 +145,38 @@ describe("T-LV-49 rules that have a test of their own", () => {
     expect(g.grid.getSelectedRows().rows).toEqual([{ id: "r1", amount: 5_000 }]);
     expect(await g.sum()).toBe("5000 exact");
     g.grid.destroy();
+  });
+
+  it("a Shift-range whose rows are being read when the app shows what waits: it says so, ticks nothing, and can be made again", async () => {
+    const g = await open(
+      Array.from({ length: 200 }, () => ({})),
+      { maxPage: 20 },
+      { live: deferredLive(), selection: scopedSelection() },
+    );
+    const { grid, clock } = g;
+    const said: RangeResult["status"][] = [];
+    grid.events.rangeSelect.subscribe(({ result }) => said.push(result.status));
+    grid.selectRows(["r2"]);
+    await g.scroll(150);
+    grid.markStale();
+    let result: RangeResult | undefined;
+    void selectRange(grid, "r155").then((answer) => (result = answer));
+    expect(grid.getSnapshot().rangeResolving).toBe(true);
+    await clock.run(50);
+    grid.setLiveMode("apply");
+    await clock.run(3_000);
+    expect(result).toMatchObject({
+      status: "error",
+      error: { kind: "adapter", message: "The rows changed meanwhile." },
+    });
+    expect(said).toEqual(["error"]);
+    expect([...grid.getSelection().include.keys()]).toEqual(["r2"]);
+    expect(grid.getSnapshot()).toMatchObject({ selectionAnchorId: "r2" });
+    expect(grid.getSnapshot().rangeResolving).toBeUndefined();
+    void selectRange(grid, "r155").then((answer) => (result = answer));
+    await clock.run(3_000);
+    expect(result).toMatchObject({ status: "ok", count: 154, capped: false });
+    expect(grid.getSelectionCount()).toEqual({ value: 154, precision: "exact" });
+    grid.destroy();
   });
 });

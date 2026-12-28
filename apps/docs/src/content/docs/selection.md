@@ -39,7 +39,7 @@ grid.getSelectionCount(); // { value: 1199, precision: "exact" }
 | `setSelectionPolicy(p)` / `getSelectionPolicy()`      | Merges into the policy; the default is `defaultSelectionPolicy`.                                                                                                                         |
 | `setCellRanges(ranges)`                               | Cell ranges are separate from the row selection (`snapshot.cellRanges`, event `cellRangesChange` with a `CellRangesChangeEvent`).                                                        |
 | `events.selectionChange`                              | The selected rows changed.                                                                                                                                                               |
-| `events.selectionNarrowed` (`SelectionNarrowedEvent`) | A query change dropped a part of the selection (`dropped`).                                                                                                                              |
+| `events.selectionNarrowed` (`SelectionNarrowedEvent`) | A part of the selection was dropped (`dropped`): by a query change, or `reason`.                                                                                                         |
 | `events.selectionPruned` (`SelectionPrunedEvent`)     | Ticked `ids` that no longer exist.                                                                                                                                                       |
 
 A toggle of a loaded row publishes one snapshot and sends no request. In a grouped view, ids that are not
@@ -76,7 +76,8 @@ toggleGroupSelection(grid, groupId);
   pages when the server has a maximum, and prunes ticked ids that no longer exist.
 - **The id of a row has to stay the same for as long as the row exists.** A row that gets another id by a live
   change is a new row for the selection: its tick is gone, and under a select-all it is selected like any other,
-  also when it was left out before. No other row gets its mark.
+  also when it was left out before. No other row gets its mark. When a row that is not loaded loses its tick
+  this way, or its place outside a select-all, `events.selectionNarrowed` names it with `reason: "new-id"`.
 - `getSelectionSummary` (`SelectionSummaryOptions`) sums ticked rows the grid holds exactly, and
   updates by the changed row on a toggle. Anything else needs the adapter's `summariseSelection`;
   without it the result is an error, never a partial sum.

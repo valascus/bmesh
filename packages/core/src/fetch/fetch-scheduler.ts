@@ -355,6 +355,8 @@ export const createFetchScheduler = <TRow>(
   let cancelSecond: (() => void) | undefined;
   // The total the last plan went by (undefined: it knew none), to notice that an answer moved it.
   let plannedTotal: number | undefined;
+  /** The same with the detail and child rows of the loaded rows. */
+  let plannedRows = 0;
   // Fling (D-7): velocity in rows/s from scroll deltas between plans; one settle timer per grid.
   let velocity = 0;
   let lastScrollAt: number | undefined;
@@ -735,11 +737,15 @@ export const createFetchScheduler = <TRow>(
     const total = knownTotal(viewKey);
     // The total moved: the window may cover rows it did not before. Plans fetch missing blocks only.
     const moved = plannedTotal !== undefined && plannedTotal !== total;
+    // Rows that landed above the window can have others under them, and those they took the place of too:
+    // with nothing on screen that keeps its place, the window is over other rows than the plan was for.
+    const shifted =
+      plannedTotal !== undefined && plannedRows !== projection.scrollExtent(store.getSnapshot());
     if (isRestart(reason) && (moved || grows())) noteReason(reason);
     // A view that grows may need the next page, or a cursor walk its next step. That goes out before
     // a refresh that waits for this one.
     if (grows()) planAndFetch();
-    else if (moved) schedulePlan();
+    else if (moved || shifted) schedulePlan();
     runQueuedRestart();
   };
 
@@ -1039,6 +1045,7 @@ export const createFetchScheduler = <TRow>(
     const blockCount = total && Math.ceil(knownEnd(view)! / bs);
     // Before a new random-access view has a count: enough rows for the first visible request.
     const totalRows = projection.scrollExtent(snap, { provisional: true });
+    plannedRows = totalRows;
     // Without a count there is nowhere to jump to yet: a view that grows starts at its top.
     const fresh = grows() && view.reached === 0;
     const at = fresh ? { ...snap.viewport, scrollTop: 0 } : snap.viewport;
@@ -1198,6 +1205,7 @@ export const createFetchScheduler = <TRow>(
         views.clear();
       },
       beforeLanding: rememberPainted,
+      isOld: ({ issued }) => issued < heard,
       landed(flight) {
         retryAttempt = 0;
         if (flights.all.size === 0) deps.groups().sweep();
@@ -1264,6 +1272,8 @@ export const createFetchScheduler = <TRow>(
     else cancelGroupedPublish ??= tasks.frame(publishGrouped);
   };
 
+  /** Issue number of the last thing the adapter said that may change which rows a grouped view has. */
+  let heard = 0;
   let restartReason: FetchReason = { kind: "invalidate", source: "adapter" };
   const planGrouped = (
     snap: GridSnapshot<TRow>,
@@ -1307,6 +1317,7 @@ export const createFetchScheduler = <TRow>(
   /** The user moved on: a block found out of date before may be found so again. */
   const recheck = (): void => {
     flights.renew();
+    groupFetch?.renew();
     (query.isGrouped() ? deps.groups().tree().cache : blockCache).recheck();
   };
 
@@ -1555,14 +1566,21 @@ export const createFetchScheduler = <TRow>(
       schedulePlan();
     },
     announced(patch) {
-      const viewKey = query.rowKey();
-      const view = views.get(viewKey);
-      if (view && (!patch || ctx.named(patch, true))) view.doubt = flights.stamp();
+      if (patch && !ctx.named(patch, true)) return;
+      heard = flights.stamp();
+      const view = views.get(query.rowKey());
+      if (view) view.doubt = heard;
     },
     groupedTotal: () => groupFetch?.totalCount(),
     matches() {
       const view = viewOf(query.rowKey());
-      return { count: knownEnd(view), sure: view.doubt === undefined };
+      let count = knownEnd(view);
+      // An estimate is never less than what is loaded: a refresh keeps an older row right behind it.
+      if (count !== undefined && ctx.capabilities().totalCount === "approximate") {
+        const last = cache.blocks().at(-1);
+        if (last) count = Math.max(count, last.start + last.rows.length);
+      }
+      return { count, sure: view.doubt === undefined };
     },
     isOutdated: () => queuedRestart !== undefined,
     expansionChanged(kind) {

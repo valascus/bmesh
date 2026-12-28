@@ -965,11 +965,15 @@ export const soak = async (
     readonly top: number;
     /** Rows in the viewport by display index, with their values. */
     readonly rows: Map<number, { readonly id: string; readonly text: string }>;
+    /** The list goes on, and nothing is drawn for its next place. */
+    readonly endsEarly: boolean;
   }
   const screen = (): Screen => {
     const { rows, rowsStartIndex, viewport } = grid.getSnapshot();
     const first = Math.floor(viewport.scrollTop / ROW);
-    const out: Screen = { top: first, rows: new Map() };
+    const bottom = Math.min(first + VISIBLE, size());
+    const endsEarly = !isGrouped() && rowsStartIndex + rows.length < bottom;
+    const out: Screen = { top: first, rows: new Map(), endsEarly };
     rows.forEach((row, i) => {
       const at = rowsStartIndex + i;
       if (at < first || at >= first + VISIBLE) return;
@@ -1023,7 +1027,9 @@ export const soak = async (
     if (!shown || grid.getScroll().top !== grid.getSnapshot().viewport.scrollTop) return;
     if (newerList) {
       // Without a scroll only because a refresh had read a row twice: one place of it was loading.
-      const gaps = [...shown.rows.values()].some(({ text }) => text === "loading");
+      // An apply can take a loaded row away as well, and the page with the next one is refused.
+      const gaps =
+        shown.endsEarly || [...shown.rows.values()].some(({ text }) => text === "loading");
       // Or because an apply took every row away, and the grid knows of one that it has not loaded:
       // that place would load for ever, and nothing is on screen that could jump.
       const isEmpty = shown.rows.size === 0;
@@ -1955,7 +1961,9 @@ export const soak = async (
     liveMode() {
       // A gap that a change nobody told of left in `apply` mode needs a refresh, like a failed page.
       failed ||= [...screen().rows.values()].some(({ text }) => text === "loading");
-      grid.setLiveMode(grid.getSnapshot().live?.mode === "defer" ? "apply" : "defer");
+      const isDeferred = grid.getSnapshot().live?.mode === "defer";
+      if (isDeferred) news += 1; // `apply` shows what waits, and may read the rows again
+      grid.setLiveMode(isDeferred ? "apply" : "defer");
     },
     /** Another apply soon after one, with a change and a scroll between them. */
     async twoApplies() {
@@ -2009,8 +2017,21 @@ export const soak = async (
       );
       loose = true;
       frozen = undefined;
-      for (const o of server.observers) o.onInvalidate?.("changed");
-      if (!heard()) silent = true;
+      const from = server;
+      const say = (): void => {
+        for (const o of from.observers) o.onInvalidate?.("changed");
+        if (from === server && !heard()) silent = true;
+      };
+      // Not before a patch that is on its way: the channel keeps the order, and no grid could tell that a
+      // value which comes last is the older one.
+      if (onTheWay === 0) return say();
+      blurred = true;
+      onTheWay += 1;
+      clock.scheduleAfter(lastArrival - clock.t, () => {
+        onTheWay -= 1;
+        news += 1;
+        say();
+      });
     },
     markStale: () => void grid.markStale("soak"),
     /** A patch waits for a row whose value changes again before the user scrolls to it. */

@@ -221,6 +221,10 @@ const createSelectionStore = <TRow>(
   let clock = 0;
   /** What is known of the include and exclude ids. */
   const known = new Map<string, Known<TRow>>();
+  /** Any row that landed: it tells which fields the id of a row is made of. */
+  let sample: TRow | undefined;
+  /** New values of marked rows that came before one: it judges them. */
+  const unread = new Map<string, Extract<LivePatch<TRow>, { kind: "cell-update" }>>();
   /** Since then the rows may have changed without a word: older copies are not certain. */
   let silentAt = 0;
   /** Since then the rows may be elsewhere: ids that the view did not show again are not certain. */
@@ -316,6 +320,42 @@ const createSelectionStore = <TRow>(
     (query.isGrouped() ? groupTree.tree().cache : fetch.cache)
       .locate(id)
       .some(({ block }) => block.state === "ready" && block.key.queryKey === query.rowKey());
+  /**
+   * This value gives its row, which nobody has seen, another id: in `seen` the id changes with the field,
+   * and it is not the id that the row has. `getRowId` is code of the app, and may throw for a copy. When it
+   * reads one without a change as well, a throw is about this field: nobody knows which id it is then.
+   * Else nothing is known, and the mark stays.
+   */
+  const isNewId = (
+    { rowId, field, value, previousValue }: Extract<LivePatch<TRow>, { kind: "cell-update" }>,
+    seen: TRow,
+  ): boolean => {
+    const idWith = (change: object): string =>
+      ctx.getRowId(
+        // With its methods and getters.
+        Object.create(Object.getPrototypeOf(seen), {
+          ...Object.getOwnPropertyDescriptors(seen),
+          ...Object.getOwnPropertyDescriptors(change),
+        }),
+      );
+    let isReadable = false;
+    try {
+      isReadable = idWith({}) === ctx.getRowId(seen);
+      const id = idWith({ [field]: value });
+      return isReadable && id !== rowId && id !== idWith({ [field]: previousValue });
+    } catch {
+      return isReadable && !deepValueEquals(value, previousValue);
+    }
+  };
+  /** A marked row has another id: a mark that stayed would be on the next row with this one. */
+  const dropRenamed = (rowId: string): void => {
+    const isUnseen = has(rowId) && slotOf(rowId) === undefined;
+    self.pruneDeleted(rowId);
+    // No row on screen shows that the mark is gone. One that was left out of a select-all is in it now.
+    if (isUnseen) {
+      events.selectionNarrowed.emit({ dropped: ["ids"], ids: [rowId], reason: "new-id" });
+    }
+  };
   /** A patch may have taken it out of the query, or the server says so. */
   const isDoubted = (id: string): boolean => told.has(id) && !told.get(id);
   /** It is known to match the query of a select-all. */
@@ -870,6 +910,14 @@ const createSelectionStore = <TRow>(
     },
     noteRows(landed, scope) {
       landedAt = clock += 1;
+      sample ??= landed[0];
+      if (sample) {
+        for (const patch of unread.values()) {
+          const own = known.get(patch.rowId);
+          if (own && !own.row && isNewId(patch, sample)) dropRenamed(patch.rowId);
+        }
+        unread.clear();
+      }
       const found: (readonly [string, PathKey])[] = [];
       for (const row of landed) {
         const id = ctx.getRowId(row);
@@ -927,8 +975,12 @@ const createSelectionStore = <TRow>(
           kind !== "cell-update"
             ? patch.row
             : own.row && { ...own.row, [patch.field]: patch.value };
-        // A row with another id is another row: a mark that stayed would be on the next one with this id.
-        if (row && ctx.getRowId(row) !== rowId) return self.pruneDeleted(rowId);
+        if (row) {
+          if (ctx.getRowId(row) !== rowId) return dropRenamed(rowId);
+        } else if (kind === "cell-update") {
+          if (!sample) unread.set(`${rowId}\u0000${patch.field}`, patch);
+          else if (isNewId(patch, sample)) return dropRenamed(rowId);
+        }
         own.row = row;
         if (kind !== "cell-update") {
           Object.assign(own, { wholeAt: clock, pathAt: clock });

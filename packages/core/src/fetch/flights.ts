@@ -298,6 +298,7 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>, maxAsks = MAX_ASKS)
         plan.landing.add(flight);
       }
       const { at } = plan;
+      const query = plan.query(flight);
       const { request, result } = deps.request(
         {
           reason,
@@ -307,12 +308,14 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>, maxAsks = MAX_ASKS)
           priority: run.priority,
           dedupeKey: `${viewKey}|${scope}|${at ?? flight.first * deps.blockSize()}`,
         },
-        plan.query(flight),
+        query,
         flight.controller.signal,
         {
           onStart() {
             flight.started = true;
             flight.issued = issued += 1;
+            // The answer has what came while it waited in the queue. A cursor of before that does not.
+            if (query.range.kind === "offset") delete flight.dirty;
           },
           ...plan.options,
         },

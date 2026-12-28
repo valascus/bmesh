@@ -431,8 +431,8 @@ const useAnnouncements = <TRow,>(
         debounced.announce(selected);
       }),
       // Together with the number of rows: the announcer says only the last message.
-      events.selectionNarrowed.subscribe(({ ids }) => {
-        if (ids === undefined) return;
+      events.selectionNarrowed.subscribe(({ ids, reason }) => {
+        if (ids === undefined || reason === "new-id") return; // no filter hides those
         const hidden = format({ kind: "hiddenRowsDeselected", rowCount: ids.length });
         debounced.announce(selected ? `${selected}. ${hidden}` : hidden);
       }),
