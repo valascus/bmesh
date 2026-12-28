@@ -6,8 +6,10 @@
  *
  * The random test knows which rows went by themselves, because it moved them. The grid has to find out. The screen
  * is judged when all answers have landed. `BMESH_GROUP_PLACE_SEED` repeats one sequence, `BMESH_GROUP_PLACE_FROM`
- * and `BMESH_GROUP_PLACE_RUNS` choose others. With many rows at once 2 of 600 sequences fail (71 and 364): three such
- * changes in one step can leave few of the rows that stayed.
+ * and `BMESH_GROUP_PLACE_RUNS` choose others. With many rows at once about one of 300 sequences fails (71, 910271,
+ * 500254): three such changes in one step can leave no row that shows what moved. And a row that goes elsewhere can
+ * have the same place in the whole list as before, when as many rows came in above it (500251): the frame ends at
+ * once then, as it does in a scroll.
  */
 import { describe, expect, it, vi } from "vitest";
 import type { Adapter } from "../adapter/adapter";
@@ -545,6 +547,10 @@ const FIXED: readonly (readonly [seed: number, kind: string])[] = [
   [269, "polled, two levels"],
   // One detail got as much higher as another one got lower, and the rows between them were drawn where they were.
   [5_046, "live"],
+  // A new group above moved all by one, and one that went up by one looked as if it had stayed.
+  [910_033, "polled"],
+  // 23 rows went up by 36 places, and 14 of those that they passed were drawn.
+  [910_207, "polled, many rows at once"],
   // A list that is too long for the browser, in several steps.
   [910_112, "polled"],
   [910_125, "polled, two levels"],

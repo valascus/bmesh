@@ -1,8 +1,8 @@
 /** Which of the rows that were drawn in a grouped list went elsewhere by themselves (INV-24). */
 import type { RenderRow } from "../grid/render-row";
 
-/** A row, its place in its group now, and how much it counts: the less, the further it went. */
-type Place = readonly [rowId: string, place: number, weight: number];
+/** A row, its place in its group now, and how far it went; then how much it counts: the less, the further. */
+type Place = readonly [rowId: string, place: number, by: number];
 
 /** For each row, what those count that can be in rising order up to it, itself counted in. */
 const runs = (list: readonly Place[]): number[] => {
@@ -45,14 +45,23 @@ export const goneElsewhere = <TRow>(
     else if (place) {
       const list = lists.get(parent) ?? [];
       lists.set(parent, list);
-      list.push([rowId, place, 1 / (1 + Math.abs(place - row.posInSet!))]);
+      list.push([rowId, place, place - row.posInSet!]);
     }
   }
   // A group is in a list that comes before its own.
-  for (const [parent, list] of lists) {
+  for (const [parent, own] of lists) {
+    // What came or left above all of them moves each by as much, as it does the last one that passed no other.
+    const [, , common] = own
+      .filter(([, place], i) => own.every(([, other], j) => i === j || other < place === j < i))
+      .at(-1) ?? ["", 0, 0];
+    const list = own.map(([id, place, by]): Place => [
+      id,
+      place,
+      (1 + Math.abs(by - common)) ** -2,
+    ]);
     const below = runs(list.map(([id, place, by]): Place => [id, -place, by]).reverse()).reverse();
     const sums = runs(list).map((sum, i) => sum + below[i]! - list[i]![2]);
-    const most = Math.max(...sums) - 1e-9;
+    const most = Math.max(...sums) * (1 - 1e-9);
     list.forEach(([rowId], i) => {
       if (gone.has(parent!) || sums[i]! < most) gone.add(rowId);
     });
