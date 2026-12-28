@@ -17,6 +17,7 @@
  * the scaled domain.
  */
 import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
+import { missingOption } from "../grid/internal/missing-option";
 import type { GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import type { GridEventChannels } from "../grid/internal/events";
@@ -346,7 +347,7 @@ export const createViewportController = <TRow>(
       const guard = destroyedErr();
       if (guard) return guard;
       if (!deps.detailRowsEnabled) {
-        return invalid("Detail rows are not enabled for this grid.");
+        return err(missingOption("detailRows", "true"));
       }
       if (!Number.isFinite(height) || height <= 0) {
         return invalid("setRenderRowHeight: height must be finite and > 0.");

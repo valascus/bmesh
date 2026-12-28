@@ -442,7 +442,7 @@ describe("T-CP-33 what holds with views, links and 60 columns", () => {
     return { api, requests };
   };
   const changed = (api: GridApi<Row>) =>
-    diffViewState(api.getDefaultViewState(), api.getViewState());
+    diffViewState(api.getDefaultViewState()!, api.getViewState()!);
 
   it("each act is one publication and no request, in linked tables too; and a view gets clean again", async () => {
     const a = await makeViewGrid();

@@ -30,6 +30,7 @@ import type {
   VirtualWindow,
 } from "../grid/internal/seams";
 import type { ChildRows } from "../rows/child-rows-model";
+import { refuses } from "../grid/internal/missing-option";
 import type { RangeRow } from "../selection/range-corners";
 import {
   computeRenderRowMetrics,
@@ -562,8 +563,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
   };
   const destroyedErr = () =>
     deps.isDestroyed() ? err(gridError("lifecycle", "Grid has been destroyed.")) : undefined;
-  const detailDisabledErr = () =>
-    err(gridError("validation", "Detail rows are not enabled for this grid."));
+  const detailDisabledErr = refuses("detailRows", "true");
 
   const loadedFlatIds = (): string[] => uniqueStrings(cache.blocks().flatMap((b) => b.ids));
 

@@ -3,7 +3,7 @@ import { refuses, warnsMissing } from "../grid/internal/missing-option";
 import { EMPTY_SELECTION_STATE, library, nothingSelected } from "./sel";
 import type { SelectionModel } from "./selection-store";
 
-const refused = /* @__PURE__ */ refuses("selection", "scopedSelection");
+const refused = /* @__PURE__ */ refuses("selection", "scopedSelection()");
 const nothing = (): void => {};
 
 /**
@@ -13,7 +13,7 @@ const nothing = (): void => {};
  */
 export const noSelection: SelectionModel = {
   create({ ctx }) {
-    const ignored = warnsMissing(ctx, "selection", "scopedSelection");
+    const ignored = warnsMissing(ctx, "selection", "scopedSelection()");
     /** A saved selection that selects something is not dropped in silence. */
     const selects = (saved: unknown): boolean => {
       const { base, rules, include } = (saved ?? {}) as Record<string, unknown>;

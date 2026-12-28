@@ -8,6 +8,8 @@ import type { GridInteractionHandlers } from "../interactions/use-grid-interacti
 import { RowElementMapProvider } from "../intent/row-element-map";
 import { Viewport } from "./viewport";
 
+const NO_IDS: readonly string[] = [];
+
 interface Row {
   id: string;
 }
@@ -51,6 +53,7 @@ describe("<Viewport>", () => {
   it("projects scroll offsets back into the GridApi viewport", () => {
     const setViewport = vi.fn();
     const api = {
+      getKeepOnTopIds: () => NO_IDS,
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
       getSelectionCount: () => ({ value: 0, precision: "exact" }),
@@ -81,6 +84,7 @@ describe("<Viewport>", () => {
       viewport: { ...snapshot.viewport, scrollTop: 320 },
     };
     const api = {
+      getKeepOnTopIds: () => NO_IDS,
       subscribe: () => () => {},
       getSnapshot: () => programmaticSnapshot,
       getSelectionCount: () => ({ value: 0, precision: "exact" }),
@@ -103,6 +107,7 @@ describe("<Viewport>", () => {
 
   it("sizes the spacer from total rows, row height, and total column width", () => {
     const api = {
+      getKeepOnTopIds: () => NO_IDS,
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
       getSelectionCount: () => ({ value: 0, precision: "exact" }),
@@ -145,6 +150,7 @@ describe("<Viewport>", () => {
       },
     } satisfies GridSnapshot<Row>;
     const api = {
+      getKeepOnTopIds: () => NO_IDS,
       subscribe: () => () => {},
       getSnapshot: () => snapshotWithDetail,
       getSelectionCount: () => ({ value: 0, precision: "exact" }),
@@ -189,6 +195,7 @@ describe("<Viewport>", () => {
       },
     } satisfies GridSnapshot<Row>;
     const api = {
+      getKeepOnTopIds: () => NO_IDS,
       subscribe: () => () => {},
       getSnapshot: () => snapshotWithDetail,
       getSelectionCount: () => ({ value: 0, precision: "exact" }),

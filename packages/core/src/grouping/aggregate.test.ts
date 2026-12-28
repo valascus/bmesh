@@ -241,8 +241,9 @@ describe("groupRows", () => {
 
     const groups = groupRows(keyRows, [{ field: "key" }], [], keyColumns);
 
+    // Since 2026-12-28 a bigint is its text, as for the filter: 1n and "1" are one group.
     expect(groups.map((group) => group.id)).toEqual([
-      "group:key:bigint:1",
+      'group:key:string:"1"',
       "group:key:symbol:desk#1",
       "group:key:symbol:desk#2",
     ]);

@@ -14,12 +14,14 @@ const cellEqual = (left: unknown, right: unknown): boolean =>
 
 /**
  * The cells of the rows in both versions that changed, and the whole row where a field without a
- * column did: `childCount`, or a flag that only the app reads.
+ * column did: `childCount`, or a flag that only the app reads. Last, the value of a field that
+ * did not change, where another one did that its `filterValue` reads: the row has another group.
  */
 export const changedCells = <TRow>(
   previousById: ReadonlyMap<string, TRow>,
   nextById: ReadonlyMap<string, TRow>,
   columns: readonly ColumnDef<TRow>[],
+  groupKeyOf: (field: string, row: TRow) => string,
 ): Patch<TRow>[] => {
   const patches: Patch<TRow>[] = [];
   const fieldColumns = columns.filter(isFieldBackedColumn);
@@ -39,6 +41,12 @@ export const changedCells = <TRow>(
       if (shown.has(field) || cellEqual(before![field], after![field])) continue;
       patches.push({ kind: "row-update", rowId, row: next, previousRow: previous });
       break;
+    }
+    for (const { field, filterValue } of fieldColumns) {
+      const value = after![field];
+      if (!filterValue || !cellEqual(before![field], value)) continue;
+      if (groupKeyOf(field, previous) === groupKeyOf(field, next)) continue;
+      patches.push({ kind: "cell-update", rowId, field, value, previousValue: value });
     }
   }
   return patches;

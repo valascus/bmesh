@@ -121,6 +121,11 @@ describe("Selection soak", () => {
       expect(failures.join("\n")).toBe("");
     }, 580_000);
   }
+  // The word of a row that came between its ends was still on its way when the user made the range.
+  it("a range leaves out a row that the grid hears of later: seed 7162", async () => {
+    const out = await soak(configs["deferred: flat, replace-layer, small pages"]!, 7162, 40);
+    expect(out.failure).toBeUndefined();
+  });
   // A soak that never reads a gap says nothing about how gaps are read.
   it("reads rows for at least a third of its Shift-ranges, and some of them are selected", () => {
     console.log(`ranges ${JSON.stringify(total)}`);

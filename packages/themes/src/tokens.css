@@ -1,60 +1,68 @@
-:where(:root) {
-  --bmesh-color-surface: Canvas;
-  --bmesh-color-surface-raised: Canvas;
-  --bmesh-color-border: CanvasText;
-  --bmesh-color-text: CanvasText;
-  --bmesh-color-muted: GrayText;
-  --bmesh-color-accent: Highlight;
-  --bmesh-tone-danger-bg: Canvas;
-  --bmesh-tone-danger-fg: CanvasText;
-  --bmesh-tone-danger-border: CanvasText;
-  --bmesh-tone-success-bg: Canvas;
-  --bmesh-tone-success-fg: CanvasText;
-  --bmesh-tone-success-border: CanvasText;
-  --bmesh-tone-warning-bg: Canvas;
-  --bmesh-tone-warning-fg: CanvasText;
-  --bmesh-tone-warning-border: CanvasText;
-  --bmesh-tone-info-bg: Canvas;
-  --bmesh-tone-info-fg: CanvasText;
-  --bmesh-tone-info-border: CanvasText;
-  --bmesh-tone-neutral-bg: Canvas;
-  --bmesh-tone-neutral-fg: CanvasText;
-  --bmesh-tone-neutral-border: CanvasText;
-  --bmesh-row-height: 32px;
-  --bmesh-row-padding-block: 4px;
-  --bmesh-row-hover-bg: transparent;
-  --bmesh-row-selected-bg: transparent;
-  --bmesh-row-border-color: transparent;
-  --bmesh-row-stripe-bg: transparent;
-  --bmesh-column-divider-color: transparent;
-  --bmesh-cell-padding-inline: 8px;
-  --bmesh-cell-focus-outline-color: Highlight;
-  --bmesh-cell-focus-outline-width: 2px;
-  --bmesh-cell-focus-outline-offset: -2px;
-  --bmesh-header-bg: Canvas;
-  --bmesh-header-fg: CanvasText;
-  --bmesh-header-border-block-end: CanvasText;
-  --bmesh-header-resize-handle-color: CanvasText;
-  --bmesh-font-family: system-ui, sans-serif;
-  --bmesh-font-size: 13px;
-  --bmesh-font-size-compact: 12px;
-  --bmesh-font-size-comfortable: 14px;
-  --bmesh-numeric-font-variant: tabular-nums;
-  --bmesh-cell-flash-duration: 600ms;
-  /* P2 stream (d) tokens. `auto` keeps the header sized by its content until a density is set. */
-  --bmesh-header-height: auto;
-  --bmesh-row-changed-accent: Highlight;
-  --bmesh-editing-pending-color: GrayText;
-  --bmesh-editing-error-color: CanvasText;
-  --bmesh-draft-band-bg: Canvas;
-}
-
-/* GrayText is #808080 on a Mac, 3.9:1 on white, under the 4.5:1 of WCAG AA for text. Mixing in the
-   text colour keeps it above that. Forced colors keep the user's own GrayText. */
-@media (forced-colors: none) {
+@layer bmesh {
   :where(:root) {
-    --bmesh-color-muted: color-mix(in srgb, GrayText 85%, CanvasText);
-    --bmesh-editing-pending-color: color-mix(in srgb, GrayText 85%, CanvasText);
+    --bmesh-color-surface: Canvas;
+    --bmesh-color-surface-raised: Canvas;
+    --bmesh-color-border: CanvasText;
+    --bmesh-color-text: CanvasText;
+    --bmesh-color-muted: GrayText;
+    --bmesh-color-accent: Highlight;
+    --bmesh-tone-danger-bg: Canvas;
+    --bmesh-tone-danger-fg: CanvasText;
+    --bmesh-tone-danger-border: CanvasText;
+    --bmesh-tone-success-bg: Canvas;
+    --bmesh-tone-success-fg: CanvasText;
+    --bmesh-tone-success-border: CanvasText;
+    --bmesh-tone-warning-bg: Canvas;
+    --bmesh-tone-warning-fg: CanvasText;
+    --bmesh-tone-warning-border: CanvasText;
+    --bmesh-tone-info-bg: Canvas;
+    --bmesh-tone-info-fg: CanvasText;
+    --bmesh-tone-info-border: CanvasText;
+    --bmesh-tone-neutral-bg: Canvas;
+    --bmesh-tone-neutral-fg: CanvasText;
+    --bmesh-tone-neutral-border: CanvasText;
+    --bmesh-row-height: 32px;
+    --bmesh-row-padding-block: 4px;
+    --bmesh-row-hover-bg: transparent;
+    --bmesh-row-selected-bg: transparent;
+    --bmesh-row-border-color: transparent;
+    --bmesh-row-stripe-bg: transparent;
+    --bmesh-column-divider-color: transparent;
+    --bmesh-cell-padding-inline: 8px;
+    --bmesh-cell-focus-outline-color: Highlight;
+    --bmesh-cell-focus-outline-width: 2px;
+    --bmesh-cell-focus-outline-offset: -2px;
+    --bmesh-header-bg: Canvas;
+    --bmesh-header-fg: CanvasText;
+    --bmesh-header-border-block-end: CanvasText;
+    --bmesh-header-resize-handle-color: CanvasText;
+    --bmesh-font-family: system-ui, sans-serif;
+    --bmesh-font-size: 13px;
+    --bmesh-font-size-compact: 12px;
+    --bmesh-font-size-comfortable: 14px;
+    --bmesh-numeric-font-variant: tabular-nums;
+    --bmesh-cell-flash-duration: 600ms;
+    /* P2 stream (d) tokens. `auto` keeps the header sized by its content until a density is set. */
+    --bmesh-header-height: auto;
+    --bmesh-row-changed-accent: Highlight;
+    --bmesh-editing-pending-color: GrayText;
+    --bmesh-editing-error-color: CanvasText;
+    --bmesh-draft-band-bg: Canvas;
+    /* The shares of a colour that light and dark do not have in common. */
+    --bmesh-row-selected-tint: 13%;
+    --bmesh-cell-range-selected-tint: 18%;
+    --bmesh-cell-range-selected-on-row-tint: 5.75%;
+    --bmesh-loading-skeleton-tint: 14%;
+    --bmesh-select-all-banner-tint: 12%;
+  }
+
+  /* GrayText is #808080 on a Mac, 3.9:1 on white, under the 4.5:1 of WCAG AA for text. Mixing in the
+     text colour keeps it above that. Forced colors keep the user's own GrayText. */
+  @media (forced-colors: none) {
+    :where(:root) {
+      --bmesh-color-muted: color-mix(in srgb, GrayText 85%, CanvasText);
+      --bmesh-editing-pending-color: color-mix(in srgb, GrayText 85%, CanvasText);
+    }
   }
 }
 

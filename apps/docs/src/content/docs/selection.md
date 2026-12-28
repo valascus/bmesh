@@ -9,8 +9,9 @@ order: 33
 
 `useGridApi` grids select rows out of the box; its `selectionPolicy` option sets the policy. For
 `createGrid`, selection is a model you pass in. A grid without it bundles no selection code and selects
-nothing: `setSelection` and `selectAllMatching` return an error, and `selectRows`, `deselectRows` and
-`clearSelection` emit one development warning (`option-missing`, see `diagnostics.subscribeWarnings`):
+nothing: `setSelection`, `selectAllMatching`, `selectRows`, `deselectRows` and `clearSelection` return
+an error. The last three also say it once on the console (`option-missing`, see
+`diagnostics.subscribeWarnings`):
 
 ```ts
 import { createGrid, scopedSelection } from "@bmesh/core";
@@ -114,8 +115,9 @@ header of the grid: `<BMesh>`, or `<BMesh.Header>` among the parts.
   grid holds, also those that are not on screen. Ctrl+A takes the same ones.
 - **Groups.** Group rows get a checkbox for all their rows, loaded or not. A click on a partial one follows
   `SelectionPolicy.groupToggleFromPartial`. It is `aria-disabled`, with the reason as its title, while the
-  groups of ticked rows are read and while `canSelectGroups(api)` is an error: a search that the adapter
-  runs cannot be part of a selection of whole groups.
+  groups of ticked rows are read and while `canSelectGroups(api, path)` is an error: a search that the adapter
+  runs cannot be part of a selection of whole groups, and neither can a group that
+  [no filter finds](../adapters/#a-group-means-its-rows).
 - **Rules of the app.** `interaction.isRowSelectable` is asked at each click and key, and the boxes follow
   when you pass another function, `rowName` too.
 - **Test ids.** `getTestId` is asked for `select-all` and `row-<index>-checkbox`.
@@ -126,14 +128,14 @@ header of the grid: `<BMesh>`, or `<BMesh.Header>` among the parts.
 
 All members are optional. `InMemoryAdapter` implements them all.
 
-| Adapter member                       | Used for                                                                                                    | Without it                                                                  |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `countSelection`                     | One exact count when the view cannot tell it, for example after a filter change, a refresh or a live insert | The count stays `approximate`                                               |
-| `summariseSelection`                 | Summaries of select-all, groups and rows that are not loaded                                                | `getSelectionSummary` returns an error for those                            |
-| `matches`                            | `hiddenCount`                                                                                               | `hiddenCount` is `undefined`                                                |
-| `getRowIds`                          | Ids of rows that are not loaded, for a Shift-range                                                          | The rows themselves are read; a cursor view ends the range at the first gap |
-| `normaliseGroupKey`                  | The group of a selected row, when group keys differ from values                                             | The raw row value is the key                                                |
-| `capabilities.exportSelectionFilter` | Exporting a selection with whole groups                                                                     | That export is refused; other selections still export                       |
+| Adapter member                         | Used for                                                                                                    | Without it                                                                  |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `countSelection`                       | One exact count when the view cannot tell it, for example after a filter change, a refresh or a live insert | The count stays `approximate`                                               |
+| `summariseSelection`                   | Summaries of select-all, groups and rows that are not loaded                                                | `getSelectionSummary` returns an error for those                            |
+| `matches`                              | `hiddenCount`                                                                                               | `hiddenCount` is `undefined`                                                |
+| `getRowIds`                            | Ids of rows that are not loaded, for a Shift-range                                                          | The rows themselves are read; a cursor view ends the range at the first gap |
+| `normaliseGroupKey(field, value, row)` | The group of a selected row, when group keys differ from values. It may read other fields of the row        | The raw row value is the key                                                |
+| `capabilities.exportSelectionFilter`   | Exporting a selection with whole groups                                                                     | That export is refused; other selections still export                       |
 
 ### Rows for an action
 

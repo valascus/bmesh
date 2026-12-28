@@ -20,7 +20,6 @@ import {
   type ColumnFilterModel,
 } from "../filtering/column-filter-model";
 import { typedOperand } from "../filtering/typed-operand";
-import { createChannel } from "../grid/events";
 import type { ApplyStateOptions, GridApi } from "../grid/grid-api";
 import type { ClearableGridStatePatch } from "../grid/grid-state";
 import { defaultColumnsState, withHiddenDefaults } from "../grid/column-layout";
@@ -93,8 +92,7 @@ const createViewStateController = <TRow>(
   own: ViewDefaults | undefined,
 ): ViewStateApi<TRow> => {
   const { columns, ctx, groupTree, query, store, surface } = deps;
-  const viewApplied = createChannel<AppliedView>();
-  ctx.events.viewApplied = viewApplied;
+  const { viewApplied } = ctx.events;
 
   // ─── Columns ──────────────────────────────────────────────────────────────────
   const defOf = (id: string): ColumnDef<TRow> | undefined => {

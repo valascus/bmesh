@@ -150,6 +150,8 @@ export interface CreateGroupTreeOptions<TRow> {
   readonly queryKey?: string;
   /** Initial expansion; default `{ defaults: ["collapsed"], exceptions: ∅ }`. */
   readonly expansion?: ExpansionState;
+  /** Groups that stay closed whatever the expansion says: nothing can bring their children. */
+  readonly locked?: Pick<ReadonlyMap<PathKey, string>, "has">;
 }
 
 /** The pure group tree (master plan §7.2). */
@@ -455,8 +457,10 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
   const root = (): NodeRec => nodes.get(ROOT) as NodeRec;
 
   const isLeafLevel = (rec: NodeRec): boolean => rec.level === groupBy.length - 1;
+  const isOpen = (pathKey: PathKey, level: number): boolean =>
+    isExpandedIn(expansion, pathKey, level) && !options.locked?.has(pathKey);
   const expandedRec = (rec: NodeRec): boolean =>
-    rec.pathKey === ROOT || isExpandedIn(expansion, rec.pathKey, rec.level);
+    rec.pathKey === ROOT || isOpen(rec.pathKey, rec.level);
   const keyOf = (scope: PathKey, blockIndex: number): BlockKey => ({
     queryKey,
     scope: scopeOf(scope),
@@ -850,7 +854,7 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
     setExpansion: setExpansionInternal,
     isExpanded(pathKey) {
       if (pathKey === ROOT) return true;
-      return isExpandedIn(expansion, pathKey, levelOfKey(pathKey));
+      return isOpen(pathKey, levelOfKey(pathKey));
     },
     toggle(pathKey, expanded) {
       if (pathKey === ROOT) return;

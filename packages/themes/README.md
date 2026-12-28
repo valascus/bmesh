@@ -18,6 +18,15 @@ import "@bmesh/themes/light.css";
 import "@bmesh/themes/density-compact.css";
 ```
 
+The tokens are declared in `@layer bmesh`, the rules that paint are outside any layer. The theming page shows
+how to let the utilities of Tailwind 4 win over them.
+
+## A theme of your own
+
+Import `tokens.css` and `rules.css`, then set the custom properties under `[data-bmesh-theme="your-name"]`.
+You write no rule for the grid. The [theming page](https://valascus.github.io/bmesh/theming/) has every token
+and an example for shadcn/ui and Tailwind.
+
 ## Scoped Themes
 
 Apply themes to specific container elements using `data-bmesh-theme` and `data-bmesh-density` attributes:
@@ -31,6 +40,7 @@ Apply themes to specific container elements using `data-bmesh-theme` and `data-b
 ## Available Exports
 
 - `./tokens.css` - CSS custom properties for theme tokens
+- `./rules.css` - The painting of the grid, which reads the tokens (the two schemes import it)
 - `./light.css` - Light color scheme
 - `./dark.css` - Dark color scheme
 - `./density-compact.css` - Compact density settings

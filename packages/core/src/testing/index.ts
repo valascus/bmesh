@@ -5,6 +5,8 @@ export {
   untoldGroupChange,
 } from "./adapter-contract";
 export type { AdapterContractOptions, ContractRow } from "./adapter-contract";
+export { groupContract, groupProblems } from "./group-contract";
+export type { GroupContract } from "./group-contract";
 export { createContractServer } from "./contract-server";
 export type {
   ContractServer,

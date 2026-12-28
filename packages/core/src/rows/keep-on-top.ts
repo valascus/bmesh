@@ -122,6 +122,7 @@ const createKeepOnTop = <TRow>(
     },
     releaseKeepOnTop() {
       if (release()) publish();
+      return ok(undefined);
     },
     getKeepOnTopIds: () => ids,
     _awaitRows() {

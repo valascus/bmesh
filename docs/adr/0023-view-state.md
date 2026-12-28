@@ -14,7 +14,7 @@ A _view_ is what a user saves, names and shares: how a grid is laid out, and whi
 ### Views are opt-in
 
 - `viewState: viewState({ initial, autoWidth })`, for `createGrid` and `useGridApi`. A grid without it does not bundle the code.
-- Without it `applyViewState` and `resetViewState` return a `validation` error. `getViewState`, `getDefaultViewState`, `subscribeViewState` and `useViewState` throw a `GridConfigError`, in production too: they cannot return an error, and an empty view could be saved over a real one.
+- Without it `applyViewState` and `resetViewState` return a `validation` error. `getViewState` and `getDefaultViewState` give `undefined` and are typed so, `subscribeViewState` never calls, and the console says once which option is missing. Not an empty view: it could be saved over a real one. (Amended 2026-12-28; before, the readers threw a `GridConfigError`.)
 - `initial` is a view, its JSON, or a function that reads it. Core applies it before `start()`, so it is in the first request; a view that is read later would cost a second one. It is read once for each grid (`gridKey`).
 - An `initial` that is refused, or names columns that are gone, is reported with `console.error` in every build. Nobody can listen to the grid at that moment, and the user sees other rows than they saved.
 
@@ -73,3 +73,4 @@ A _view_ is what a user saves, names and shares: how a grid is laid out, and whi
 - 2026-12-21, performance thread: a first, strict subset (columns, sort, groups, column filters), in every grid, with `initialViewState`.
 - 2026-12-22: opt-in; `initialViewState` became `viewState({ initial })`.
 - 2026-12-23: all facets, one step, `applied` and `ignored`, the token, storage. Then the review: whatever a view loses is reported, a query is checked before anything is written, and only what the user made is stored.
+- 2026-12-28: a feature that is off has one rule (ADR-0015): the readers give `undefined` and do not throw.

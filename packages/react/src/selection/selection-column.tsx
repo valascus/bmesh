@@ -141,12 +141,14 @@ const attachCheckboxes = <TRow,>(
     const box = boxIn(slot);
     if (row?.kind !== "group" || !box || (!isChanged && slots.get(slot) === row)) return;
     slots.set(slot, row);
-    const { path, rowCount } = row.group;
-    const key = encodePathKey(path.map((p) => ({ field: String(p.field), value: p.key })));
-    show(box, triState(api.getSelection(), key));
+    const { rowCount } = row.group;
+    const path = row.group.path.map((p) => ({ field: String(p.field), value: p.key }));
+    show(box, triState(api.getSelection(), encodePathKey(path)));
     // Not `disabled`: it says why (§8.4.4b). A click does nothing then: `toggleGroupSelection` refuses it.
-    setAttr(box, "aria-disabled", reason && "true");
-    setAttr(box, "title", reason);
+    const why =
+      reason ?? (canSelectGroups(api, path).ok ? undefined : text("bmesh.selection.noGroup"));
+    setAttr(box, "aria-disabled", why && "true");
+    setAttr(box, "title", why);
     const label = slot.getAttribute(SLOT)!;
     const count = rowCount as number | null;
     box.setAttribute(

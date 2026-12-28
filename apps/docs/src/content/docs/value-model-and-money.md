@@ -66,7 +66,7 @@ up by id or field (`ColumnValuesModel`).
 | Role   | Declared      | Default                                                                                                        |
 | ------ | ------------- | -------------------------------------------------------------------------------------------------------------- |
 | sort   | `sortValue`   | field value; amounts sort as exact decimals, dates by the moment; a derived column without one is not sortable |
-| filter | `filterValue` | field value; a derived column without one is not filterable                                                    |
+| filter | `filterValue` | field value; a derived column without one is not filterable. Rows in memory are grouped by it too              |
 | search | `searchText`  | display string; `false` = not searchable                                                                       |
 | export | `exportValue` | raw value                                                                                                      |
 | copy   | `copyValue`   | export value                                                                                                   |

@@ -195,7 +195,8 @@ refused, never cut. All rows of one copy are of one moment: after a refresh, the
 `api.copyCells({ signal, onProgress, announce })` (`CopyCellsOptions`) does the same from a button. Text that is
 selected on the page, and what is typed in an editor, stays with the browser.
 
-Without the option Ctrl+C copies the text on screen, as before, and only of loaded rows. That text is **rounded
+Without the option `api.copyCells()` does nothing: its `outcome` is `failed` and `error` names the option.
+Ctrl+C copies the text on screen, as before, and only of loaded rows. That text is **rounded
 as the screen is**: a cell that shows £1,235.57 for 1235.567 is copied as £1,235.57.
 
 ### Without React

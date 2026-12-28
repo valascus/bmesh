@@ -114,3 +114,21 @@ test("print media theme screenshot", async ({ page }) => {
   await expect(actionsHeader).toBeHidden();
   await expect(page.locator("[data-bmesh-root]")).toHaveScreenshot(["visual", "print-media.png"]);
 });
+
+// The themes are in `@layer bmesh` and the structural styles of the grid mostly are not, so a rule of those
+// would win over the theme whatever its specificity. The pictures above show no selected row.
+for (const theme of ["light", "dark"] as const) {
+  test(`${theme} tints every pane of a selected row over the structural styles`, async ({
+    page,
+  }) => {
+    await waitForGrid(page);
+    await selectTheme(page, { theme, density: "normal", direction: "ltr" });
+    const row = page.locator('[data-bmesh-row-id="0"]');
+    await row.evaluate((element) => {
+      element.classList.add("bmesh-row-selected");
+    });
+    for (const pane of [".bmesh-pane-start", ".bmesh-pane-end"]) {
+      await expect(row.locator(pane)).toHaveCSS("background-image", /linear-gradient/);
+    }
+  });
+}

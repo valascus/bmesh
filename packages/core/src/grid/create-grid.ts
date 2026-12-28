@@ -61,6 +61,8 @@ import {
 } from "../virtualizer/viewport-controller";
 import { noTotalsApi } from "../totals/totals-model";
 import { noViewStateApi } from "../view-state/view-state-model";
+import { noCopyCells, warnsMissing } from "./internal/missing-option";
+import { noKeepOnTopApi } from "../rows/keep-on-top-model";
 import { createLifecycleMachine, lifecycleErr } from "../lifecycle/lifecycle";
 import { valueOrThrow } from "./grid-config-error";
 
@@ -531,6 +533,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       projection.hasRow(rowId) || (projection.renderRow(rowId)?.kind ?? "detail") !== "detail",
     columnLayout: () => columns.layout(),
     rangeSet: corners.set,
+    ttlRefused: warnsMissing(ctx, "live", "deferredLive()"),
   });
 
   ctx.deferred = options.live?.create<TRow>({
@@ -561,9 +564,11 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     ...query.api,
     ...(surface?.api ?? (noQuerySurfaceApi as QuerySurfaceApi<TRow>)),
     ...groupTree.api,
+    ...noKeepOnTopApi,
     ...(childRows?.api ?? noChildRowsApi(ctx)),
     ...applyState.api,
-    ...(viewStateApi ?? noViewStateApi),
+    ...(viewStateApi ?? noViewStateApi(ctx)),
+    copyCells: noCopyCells,
     ...noTotalsApi,
     _now: now,
     ...selection.api,
