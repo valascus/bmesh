@@ -212,8 +212,7 @@ export const createDebouncedAnnouncer = (
   let cancelTimer: (() => void) | undefined;
   let pending = "";
   const clear = () => {
-    if (cancelTimer === undefined) return;
-    cancelTimer();
+    cancelTimer?.();
     cancelTimer = undefined;
   };
   return {
