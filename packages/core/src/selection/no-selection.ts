@@ -16,11 +16,9 @@ export const noSelection: SelectionModel = {
     const ignored = warnsMissing(ctx, "selection", "scopedSelection");
     /** A saved selection that selects something is not dropped in silence. */
     const selects = (saved: unknown): boolean => {
-      const { base, kind, rules, include, rowIds } = (saved ?? {}) as Record<string, unknown>;
+      const { base, rules, include } = (saved ?? {}) as Record<string, unknown>;
       return (
-        base === "all" ||
-        kind === "all-matching" ||
-        [rules, include, rowIds].some((list) => Array.isArray(list) && list.length > 0)
+        base === "all" || [rules, include].some((list) => Array.isArray(list) && list.length > 0)
       );
     };
     return {

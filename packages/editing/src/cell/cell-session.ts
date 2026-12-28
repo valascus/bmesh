@@ -119,7 +119,7 @@ export interface CreateEditSessionOptions<TRow> {
    * after the same time. Default 30,000; 0 or `Infinity` waits forever.
    */
   readonly saveTimeout?: number;
-  /** Extra ways to start: typing on a cell, and Delete to empty it. Default: none. */
+  /** Extra ways to start: typing on a cell, and Delete, which opens the editor empty. Default: none. */
   readonly editTriggers?: readonly ("type" | "delete")[];
 }
 
@@ -1484,13 +1484,8 @@ export const createEditSession = <TRow>(
       // One editor at a time; it always closes. The app does not commit for the user.
       if (trigger === "api") park();
       else void commit("blur");
-      if (!openEditor(rowId, columnId, trigger, trigger === "delete" ? "" : seed)) return false;
-      if (trigger === "delete") {
-        const editor = open;
-        void commit("blur");
-        if (editor) focusCell(editor);
-      }
-      return true;
+      // Delete opens the editor empty. Like typed text, it is sent by Enter, Tab or a press elsewhere.
+      return openEditor(rowId, columnId, trigger, trigger === "delete" ? "" : seed);
     },
   };
 

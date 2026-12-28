@@ -1120,7 +1120,6 @@ describe("InMemoryAdapter", () => {
       expect(adapter.capabilities.sorting.nulls).toBe("last");
       expect(adapter.capabilities.search).toEqual({ fields: "any", ignoresCase: true });
       expect(adapter.capabilities.aggregations.byDimension).toBe(true);
-      expect(adapter.capabilities.aggregations.totalsDelivery).toBe("inline");
       // The legacy policy cannot keep the always-last promise, so it says so (INV-23).
       expect(itemAdapter({ nullSortPolicy: "nulls-last-asc" }).capabilities.sorting.nulls).toBe(
         "db-default",
@@ -1346,8 +1345,7 @@ describe("a date column whose values are text with a time", () => {
     return answer.value.rows.map(({ id }) => id);
   };
 
-  // Known and open: section 5.5 of docs/plans/remaining-work.md has the price. `fails` tells when it holds.
-  it.fails("finds a row by the day that its cell shows", async () => {
+  it("finds a row by the day that its cell shows", async () => {
     // The cells say 3/4, 3/5 and 3/6; the date field of the filter sends a day.
     const texts = ["2026-03-04T09:30:00", "2026-03-05T09:30:00", "2026-03-06T09:30:00"];
     const by = (predicate: Predicate<Dated>) =>
@@ -1359,7 +1357,7 @@ describe("a date column whose values are text with a time", () => {
     }).toEqual({ eq: ["1"], lte: ["0", "1"], between: ["0", "1"] });
   });
 
-  it.fails("sorts moments of different time zones by the moment", async () => {
+  it("sorts moments of different time zones by the moment", async () => {
     // 04:30 and 23:00 of the day before in UTC.
     const texts = ["2026-03-05T23:30:00-05:00", "2026-03-06T01:00:00+02:00"];
     expect(await idsOf(texts, { sort: [{ field: "on", direction: "asc" }] })).toEqual(["1", "0"]);

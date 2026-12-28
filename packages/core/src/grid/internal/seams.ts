@@ -60,7 +60,7 @@ export interface TaskScope {
 
 /**
  * Why a data reset happens. `query`: the view query key changed. `invalidate`: an adapter or
- * live invalidation of the current key. `refresh`: `refetch()`. `adapter-swap`: `setAdapter`.
+ * live invalidation of the current key. `refresh`: `refresh()`. `adapter-swap`: `setAdapter`.
  */
 export type ResetKind = "query" | "invalidate" | "refresh" | "adapter-swap";
 

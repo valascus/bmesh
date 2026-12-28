@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Sel } from "@bmesh/core";
 import { act, cleanup, render } from "@testing-library/react";
 import {
   InMemoryAdapter,
@@ -60,7 +61,7 @@ const setup = (columns: readonly ColumnOverlay<Row>[] = []) => {
       groupBy: [{ field: "region" }],
       expandedGroups: [],
       expandedDetail: [],
-      selection: { kind: "explicit", rowIds: [] },
+      selection: Sel.serialize(Sel.empty({}, [])),
     },
   });
   const setRows = (rows: readonly Row[]): void => {

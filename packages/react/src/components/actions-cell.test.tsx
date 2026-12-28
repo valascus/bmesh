@@ -125,6 +125,42 @@ describe("ActionsCell", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  it("does not run a requiresConfirm action without requestConfirm, and names the prop", async () => {
+    const onClick = vi.fn();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    render(
+      <ActionsCell
+        api={api}
+        row={{ id: "a" }}
+        rowId="a"
+        actions={[action("delete", { requiresConfirm: true, onClick })]}
+        displayMax={3}
+      />,
+    );
+    await act(async () => screen.getByRole("button", { name: "delete" }).click());
+    expect(onClick).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("requestConfirm"));
+    error.mockRestore();
+  });
+
+  it("takes a confirm that throws for a no", async () => {
+    const onClick = vi.fn();
+    render(
+      <ActionsCell
+        api={api}
+        row={{ id: "a" }}
+        rowId="a"
+        actions={[action("delete", { requiresConfirm: true, onClick })]}
+        displayMax={3}
+        requestConfirm={() => {
+          throw new Error("no dialog");
+        }}
+      />,
+    );
+    await act(async () => screen.getByRole("button", { name: "delete" }).click());
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
   it("does not open a second confirm dialog when clicked again while the first is open", async () => {
     let resolveConfirm!: (value: boolean) => void;
     const confirm = vi.fn(

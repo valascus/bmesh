@@ -171,8 +171,10 @@ export const deserializeState = <TRow>(
   } catch (cause) {
     return err(gridError("validation", "Serialized state has a malformed value envelope.", cause));
   }
-  if (revived.version !== 1 && revived.version !== 2 && revived.version !== 3) {
-    return invalid("Serialized state has an unknown version.");
+  if (revived.version !== 3) {
+    return invalid(
+      `Serialized state has an unknown version (${String(revived.version)}): only version 3 is read.`,
+    );
   }
   return ok(revived as PersistedGridState<TRow>);
 };

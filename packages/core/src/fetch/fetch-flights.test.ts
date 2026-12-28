@@ -147,7 +147,7 @@ describe("P3 review: failed and aborted requests", () => {
     const h = await mountServer(server);
     await goTo(h, 5_000);
     server.failWith = () => gridError("network", "down");
-    h.grid.refetch();
+    h.grid.refresh({ mode: "reset" });
     h.grid.stop();
     h.grid.start();
     await h.settle();

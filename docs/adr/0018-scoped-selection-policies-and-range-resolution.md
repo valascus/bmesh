@@ -71,3 +71,7 @@ A range is fixed **when the gesture is made**: the rows on display between its e
 - Headless callers of `createGrid` that select rows have to add the option.
 - An adapter whose group keys differ from the row values has to implement `normaliseGroupKey`, or ids move to the wrong group when the grouping changes.
 - After a live insert or delete under a select-all the count says "about" for a moment, and costs one request when the adapter can count.
+
+## Note, 2026-12-28
+
+The reserved capability `selectionSearchAndParams` is removed: nothing read it. It can come back with the code that sends a search or params.

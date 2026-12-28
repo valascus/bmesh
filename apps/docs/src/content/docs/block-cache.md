@@ -76,7 +76,7 @@ an LRU tick.
   marks blocks as recently projected.
 - **Eviction.** Call `evict()` after inserts. It removes least-recently-touched blocks until at most
   `maxBlocks` are resident, and never removes a pinned block, a loading block, or a block holding a
-  row for which `retained(rowId)` is true: the focused row, the open row, editing rows, drafts and
+  row for which `retained(rowId)` is true: the focused row, the open row, editing rows and
   keep-on-top rows.
 - **lastGood.** When the query key changes (`setQueryKey`, or a request for a new key),
   `displayKey()` keeps returning the previous key, shown dimmed, until the first block of the new key

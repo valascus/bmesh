@@ -38,3 +38,7 @@ These are recorded together because they are one coherent state/selection surfac
 - `applyState` gains the overload + derived patch type; `useUrlState` (Phase 14) can express both "clear the filter" and "leave sort alone".
 - The selection model becomes correct under live structural patches and stale shared URLs — a data-integrity requirement for bulk actions in a finance product.
 - Phases 12/13/14 reference these helpers and rules rather than re-deriving them per call site.
+
+## Note, 2026-12-28
+
+Only version 3 of `GridState` is read. `GridStateV1`, `GridStateV2`, `migrateGridState` and the selection forms from before the scoped model (`kind: "explicit" | "all-matching"`) are removed; a state of another version is refused with a reason. A state without a version is read as version 3.

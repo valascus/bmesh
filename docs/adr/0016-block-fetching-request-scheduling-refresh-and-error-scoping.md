@@ -46,3 +46,7 @@ Finance queued "hundreds of loads": exact-gap ranges issued a small request almo
 - Measured at P3 exit on the §10.1 finance-split fixture (two grids, 200k rows, 30 columns, 120 ± 40 ms latency): PF-JUMP 4 requests per grid for a 0 → 90% jump plus fling (budget 6); PF-FETCH-REFRESH 2 per grid (budget 10; 3 in the T-BC-13 unit test); PF-MEM 2.6–4.5 MB heap per grid at the cache cap (budget 40 MB); PF-LEAK 0.08 MB, 0 listeners, 0 timers over 200 StrictMode cycles. PF-JUMP, PF-FETCH-REFRESH and PF-LEAK gate. **D-P3-8**: PF-MEM does not gate yet, because the cache-cap session leaves +3 DOM listeners at the same scroll position and that is not yet explained.
 - `queryState` gains `blockError` on `success` and `refreshing`; consumers that switch on `kind` keep working.
 - Apps that called `refetch()` to reload in place now scroll to the top (it is `reset`); `refresh()` is the in-place reload.
+
+## Note, 2026-12-28
+
+The deprecated `refetch()` alias is removed. The draft source of the edit seams is removed too: new items live outside the grid’s blocks, and an app keeps rows of its own from eviction with `blockCache.retained`.

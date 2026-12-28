@@ -1,3 +1,4 @@
+import { EMPTY_SELECTION_STATE } from "../selection/sel";
 import { Sel } from "../selection/sel";
 import { describe, expect, it, vi } from "vitest";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
@@ -156,12 +157,12 @@ describe("semantic grid events", () => {
     grid.events.selectionChange.subscribe((event) => events.push(event));
 
     const r = grid.applyState({
-      version: 1,
+      version: 3,
       columns: { order: ["amount", "name"], widths: {}, hidden: [], pinned: {} },
       sort: undefined,
       expandedGroups: [],
       expandedDetail: [],
-      selection: { kind: "explicit", rowIds: ["1"], rowAnchorId: "1" },
+      selection: Sel.serialize(Sel.fromIds(["1"])),
     });
 
     expect(r.ok).toBe(true);
@@ -239,12 +240,12 @@ describe("semantic grid events", () => {
     grid.events.sortChange.subscribe((event) => events.push(event));
 
     const r = grid.applyState({
-      version: 1,
+      version: 3,
       columns: { order: ["amount", "name"], widths: {}, hidden: [], pinned: {} },
       sort: [{ field: "name", direction: "desc" }],
       expandedGroups: [],
       expandedDetail: [],
-      selection: { kind: "explicit", rowIds: [] },
+      selection: EMPTY_SELECTION_STATE,
     });
 
     expect(r.ok).toBe(true);

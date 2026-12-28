@@ -320,7 +320,7 @@ export const createLiveController = <TRow>(
       positionsLost = false;
     },
     reset(kind) {
-      // `refetch()` keeps the ledger: the rows are re-fetched, not replaced by a new view.
+      // A reset refresh keeps the ledger: the rows are re-fetched, not replaced by a new view.
       if (kind === "refresh") return;
       lastChanges.clear();
     },

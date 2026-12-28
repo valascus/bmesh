@@ -12,10 +12,10 @@ import type { ColumnFiltersState } from "../filtering/column-filter-model";
 import type { ApplyStateOptions, GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import {
-  migrateGridState,
   type ClearableGridStatePatch,
   type GridState,
   type PersistedGridState,
+  versionError,
   type SavedGridState,
 } from "../grid/grid-state";
 import { validateGrouping } from "../grid/group-validation";
@@ -154,10 +154,13 @@ export const createApplyState = <TRow>(
     opts?: ApplyStateOptions,
   ): AdapterResult<void> => {
     if (deps.isDestroyed()) return err(gridError("lifecycle", "Grid has been destroyed."));
+    const refusal = versionError(state);
+    if (refusal) return invalid(refusal);
+    // A copy: the clauses below are replaced, and the state belongs to the app.
     const effectiveState: SavedGridState<TRow> =
       opts?.partial === true
         ? mergePatch(state as ClearableGridStatePatch<TRow>, getState())
-        : migrateGridState(state as PersistedGridState<TRow>);
+        : { ...(state as PersistedGridState<TRow>) };
     if (opts?.partial !== true) {
       effectiveState.columns = withHiddenDefaults(effectiveState.columns, columns.columns());
     }

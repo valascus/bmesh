@@ -8,7 +8,7 @@ interface Row {
 
 const makeApi = (warn: (e: GridWarningEvent) => void) =>
   ({
-    refetch: vi.fn(),
+    refresh: vi.fn(),
     events: { warning: { subscribe: () => () => {} } },
     _emitWarning: warn,
   }) as unknown as GridApi<Row>;

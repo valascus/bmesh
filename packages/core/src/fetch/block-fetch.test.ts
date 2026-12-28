@@ -401,11 +401,11 @@ describe("block-aligned fetch policy (P3 stream a2)", () => {
     h.destroy();
   });
 
-  it("INV-8: eviction never drops focused, open, editing, draft or keep-on-top rows", async () => {
+  it("INV-8: eviction never drops focused, open, editing or app-retained rows", async () => {
     const h = await mount(
       100_000,
       { latencyMs: 10, capabilities: { maxPageSize: 50 } },
-      { blockCache: { maxBlocks: 4, retained: (id) => id === "r260" } },
+      { blockCache: { maxBlocks: 4, retained: (id) => id === "r160" || id === "r260" } },
     );
     // Retain one row per kind before the cap (4 blocks) starts evicting.
     h.grid.focusCell("r10", "n");
@@ -419,15 +419,6 @@ describe("block-aligned fetch policy (P3 stream a2)", () => {
     ).toBe(true);
     edit.setCellEditState("r110", "n", { mode: "editing" } as never);
     expect(attachedEditSeamsOf(h.grid)?.getRetainedRowIds().has("r110")).toBe(true);
-    edit.attachDraftSource({
-      getRowIds: () => ["r160"],
-      getRow: () => ({ id: "r160", n: 160 }),
-      setField: () => {},
-      validateRow: () => true,
-      getErrors: () => ({}),
-      subscribe: () => () => {},
-      restoreRow: () => {},
-    });
     // Load blocks 0..5 (rows 0..299) by scrolling through them.
     for (const row of [0, 60, 120, 180, 240]) {
       h.scheduler.advance(200);

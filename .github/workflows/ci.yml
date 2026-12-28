@@ -5,10 +5,10 @@ name: CI
 # minutes for each. The bundle gates (PF-BUNDLE*), the @perf specs and the timings are in perf.yml.
 # T-DOC-01 (every export has a page) is a unit test, so it runs in one of the unit parts.
 
+# Pull requests run it by themselves; a push to main runs it from release.yml, which releases only when all of it is
+# green.
 on:
-  push:
-    branches:
-      - main
+  workflow_call:
   pull_request:
 
 permissions:

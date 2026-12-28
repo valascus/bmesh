@@ -11,6 +11,7 @@ import {
   pinnedTopRows,
   sampleRows,
   type Row,
+  confirmInPage,
 } from "./fixtures";
 import { ExampleShell, GridFrame } from "./example-shell";
 
@@ -42,6 +43,7 @@ export const GroupingExample = () => {
     <ExampleShell title="bmesh — grouping & aggregation">
       <GridFrame>
         <BMesh
+          requestConfirm={confirmInPage}
           api={api}
           renderColumnHeaderControls={(context: ColumnHeaderSlotContext<Row>) => (
             <BMeshColumnHeaderControls context={context} />

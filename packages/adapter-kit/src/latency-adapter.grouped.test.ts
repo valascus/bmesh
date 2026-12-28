@@ -1,3 +1,4 @@
+import { Sel } from "@bmesh/core";
 import { InMemoryAdapter, createGrid, type GridApi } from "@bmesh/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLatencyAdapter } from "./latency-adapter";
@@ -66,7 +67,7 @@ describe("createLatencyAdapter with groups", () => {
         groupBy: [{ field: "region" }],
         expandedGroups: ['group:region:string:"A"'],
         expandedDetail: [],
-        selection: { kind: "explicit", rowIds: [] },
+        selection: Sel.serialize(Sel.empty({}, [])),
       },
     });
     await vi.advanceTimersByTimeAsync(400);

@@ -62,11 +62,8 @@ const READ_ONCE_SCALARS = [
   "detailRowEstimatedHeight",
   "prefetchRows",
   "maxRowsPerRequest",
-  "maxCachedRanges",
   "maxLoadedRows",
-  "gapPolicy",
   "filterDebounceMs",
-  "sortDebounceMs",
 ] as const satisfies readonly (keyof UseGridApiOptions<unknown>)[];
 
 /**

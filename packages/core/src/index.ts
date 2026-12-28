@@ -14,7 +14,6 @@ export type {
   ExportFormat,
   FilteringCapabilities,
   GroupingCapabilities,
-  MutationCapabilities,
   PaginationMode,
   SearchCapabilities,
   SortingCapabilities,
@@ -277,14 +276,10 @@ export type {
 export type {
   ClearableGridStatePatch,
   GridState,
-  GridStateV1,
-  GridStateV2,
   GridStateV3,
   PersistedGridState,
   SavedGridState,
-  WithSavedSelection,
 } from "./grid/grid-state";
-export { migrateGridState } from "./grid/grid-state";
 export type {
   DraftsState,
   GridSnapshot,
@@ -383,13 +378,7 @@ export type {
   PatchObserver,
   PatchOrigin,
 } from "./live/patch";
-export type {
-  CellRef,
-  FocusedCell,
-  GridStateSelection,
-  LegacyGridStateSelection,
-  RangeSelection,
-} from "./selection/selection";
+export type { CellRef, FocusedCell, RangeSelection } from "./selection/selection";
 export { Sel, triState, unionSelections } from "./selection/sel";
 export { toggleGroupSelection } from "./selection/group-selection";
 export { canSelectAllMatching, canSelectGroups } from "./selection/selection-host";
@@ -439,12 +428,7 @@ export {
   pathKeyDepth,
   ROOT_PATH_KEY,
 } from "./group-tree/path-key";
-export type {
-  GroupKey,
-  GroupPath,
-  /** @deprecated Use `PathKey`. Kept for one release (master plan §7 naming table). */
-  PathKey as GroupPathKey,
-} from "./group-tree/path-key";
+export type { GroupKey, GroupPath } from "./group-tree/path-key";
 /**
  * Pure group tree (master plan §7.2, D-9): paged group nodes keyed by path key, per-level
  * expansion with O(1) expand-all, `group-update` patches, count-0 removal (INV-16) and the slot
@@ -555,7 +539,6 @@ export type {
 export { attachedEditSeamsOf, createEditSeams, editSeamsOf } from "./editing/edit-seams";
 export type {
   CellEditState,
-  DraftSource,
   EditController,
   EditPhase,
   EditRejectReason,

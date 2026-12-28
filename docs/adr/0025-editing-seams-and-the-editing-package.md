@@ -81,3 +81,7 @@ The loaded blocks are always the server's list, asked for in whole blocks. What 
 - The server's own patch about a created row counts as a waiting change with `deferredLive()` (ADR-0024).
 - `getRows` gets whole blocks only, also while rows are held. A Shift range or a copy across a held row may ask for a few rows more than the range.
 - A read of a row must reach the server. An answer from a cache in between can settle a doubt with an old value.
+
+## Amendment (2026-12-28): Delete opens the editor empty
+
+With the trigger `delete`, the Delete key opens the editor with nothing in it and sends nothing by itself. The empty value is sent like typed text, by Enter, Tab or a press elsewhere; Escape keeps the old value. Before, the key saved the empty value at once, against the rule that only those acts and a picked option send a value.

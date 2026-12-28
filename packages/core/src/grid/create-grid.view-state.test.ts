@@ -61,7 +61,6 @@ const setup = async (opts?: { detailRows?: boolean }) => {
     getRowId,
     scheduler,
     filterDebounceMs: 0,
-    sortDebounceMs: 0,
     viewState: viewState(),
     ...(opts?.detailRows ? { detailRows: true } : {}),
   });
@@ -316,7 +315,7 @@ describe("createGrid view state", () => {
     t.api.setViewport({ scrollTop: 40 });
     t.api.setSelection(Sel.fromIds(["1"]));
     t.api.focusCell("1", "amount");
-    t.api.refetch();
+    t.api.refresh({ mode: "reset" });
     await t.drain();
     expect(calls).toEqual([]);
 

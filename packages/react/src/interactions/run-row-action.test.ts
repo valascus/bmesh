@@ -40,16 +40,19 @@ describe("runRowActionWithConfirm", () => {
     );
   });
 
-  it("runs immediately when requiresConfirm is set but no requestConfirm is provided", () => {
+  it("does not run when requiresConfirm is set and there is no requestConfirm, and says so", async () => {
     const runner = makeRunner();
-    runRowActionWithConfirm({
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await runRowActionWithConfirm({
       runner,
       action: action({ requiresConfirm: true }),
       row: { id: "a" },
       rowId: "a",
       closeMenu: () => {},
     });
-    expect(runner.runRow).toHaveBeenCalledTimes(1);
+    expect(runner.runRow).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("requestConfirm"));
+    error.mockRestore();
   });
 
   it("takes a dialog that rejects for a no, and can be asked again", async () => {
