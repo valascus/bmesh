@@ -40,24 +40,23 @@ export const scopeOf = <TScope extends string>(path: TScope): TScope | "root" =>
 const escapePart = (text: string): string => text.replace(/[\\/=]/g, (ch) => `\\${ch}`);
 
 const encodeValue = (value: unknown): string => {
-  if (value === null) return "n";
-  if (value === undefined) return "u";
   switch (typeof value) {
+    case "undefined":
+      return "u";
     case "string":
       return `s${escapePart(value)}`;
     case "number":
-      return `d${Object.is(value, -0) ? "-0" : String(value)}`;
+      return `d${Object.is(value, -0) ? "-0" : value}`;
     case "boolean":
       return value ? "t" : "f";
     case "bigint":
-      return `i${value.toString()}`;
+      return `i${value}`;
     default:
-      break;
+      if (value === null) return "n";
+      return value instanceof Date
+        ? `D${Number.isNaN(+value) ? "NaN" : value.toISOString()}`
+        : `j${escapePart(JSON.stringify(value) ?? "null")}`;
   }
-  if (value instanceof Date) {
-    return `D${Number.isNaN(value.getTime()) ? "NaN" : value.toISOString()}`;
-  }
-  return `j${escapePart(JSON.stringify(value) ?? "null")}`;
 };
 
 const decodeValue = (tagged: string): unknown => {

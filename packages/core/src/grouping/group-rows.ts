@@ -41,31 +41,18 @@ const createGroupKeyEncoder = () => {
   const symbolIds = new Map<symbol, number>();
 
   return (key: unknown): string => {
-    if (key === undefined) {
-      return "undefined";
-    }
-    if (typeof key === "number" && Number.isNaN(key)) {
-      return "number:NaN";
-    }
-    if (typeof key === "bigint") {
-      return `bigint:${key.toString()}`;
-    }
     if (typeof key === "symbol") {
       const globalKey = Symbol.keyFor(key);
-      if (globalKey !== undefined) {
-        return `symbol:global:${globalKey}`;
-      }
-      let id = symbolIds.get(key);
-      if (id === undefined) {
-        id = symbolIds.size + 1;
-        symbolIds.set(key, id);
-      }
+      if (globalKey !== undefined) return `symbol:global:${globalKey}`;
+      const id = symbolIds.get(key) ?? symbolIds.size + 1;
+      symbolIds.set(key, id);
       return `symbol:${key.description ?? ""}#${id}`;
     }
-    if (key instanceof Date) {
-      return `date:${key.toISOString()}`;
-    }
-    return `${typeof key}:${JSON.stringify(key)}`;
+    if (key === undefined) return "undefined";
+    if (key instanceof Date) return `date:${key.toISOString()}`;
+    // What JSON has no text for, or another one.
+    const isPlain = typeof key === "bigint" || Number.isNaN(key);
+    return `${typeof key}:${isPlain ? String(key) : JSON.stringify(key)}`;
   };
 };
 

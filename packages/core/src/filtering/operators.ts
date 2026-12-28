@@ -19,7 +19,23 @@ export const Operator = {
 
 export type Operator = (typeof Operator)[keyof typeof Operator];
 
-export const allOperators = Object.values(Operator);
+/** Every {@link Operator}, written out: a bundle that needs only the list has not the object too. */
+export const allOperators: Operator[] = [
+  "eq",
+  "neq",
+  "gt",
+  "gte",
+  "lt",
+  "lte",
+  "between",
+  "in",
+  "notIn",
+  "contains",
+  "startsWith",
+  "endsWith",
+  "isNull",
+  "isNotNull",
+];
 
 const equality = ["eq", "neq", "in", "notIn", "isNull", "isNotNull"] as const;
 const comparable = [...equality, "gt", "gte", "lt", "lte", "between"] as const;

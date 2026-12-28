@@ -13,7 +13,7 @@ import type { FilterExpr, SearchSpec } from "../adapter/query";
 import { isFieldBackedColumn, type ColumnDef, type Field } from "../columns/column-def";
 import type { QueryFacet } from "../diagnostics/fetch-reason";
 import { getColumnFilterOperators } from "../filtering/column-filter-model";
-import { Operator, validOperatorsByColumnType } from "../filtering/operators";
+import { validOperatorsByColumnType } from "../filtering/operators";
 import { isFilterExpr } from "../filtering/is-filter-expr";
 import { MAX_FILTER_VALUES, typedOperand } from "../filtering/typed-operand";
 import { valueOrThrow } from "../grid/grid-config-error";
@@ -288,12 +288,12 @@ const createQuerySurface = <TRow>(
             column: { kind: "schema", id, column, copyable: false },
             capabilities,
           });
-          return operators.includes(Operator.Contains) ? [serverKey ?? id] : [];
+          return operators.includes("contains") ? [serverKey ?? id] : [];
         });
         if (fields.length === 0) {
           const { enabled, operators } = capabilities.filtering;
           return invalid(
-            searching || (enabled && operators.includes(Operator.Contains))
+            searching || (enabled && operators.includes("contains"))
               ? "No column of this grid can be searched."
               : undeclared("search").message,
           );
@@ -304,7 +304,7 @@ const createQuerySurface = <TRow>(
         if (!searching) {
           const children = fields.map((field): FilterExpr<TRow> => ({
             kind: "predicate",
-            predicate: { field: field as Field<TRow>, op: Operator.Contains, value: state.text },
+            predicate: { field: field as Field<TRow>, op: "contains", value: state.text },
           }));
           lowered = children.length > 1 ? { kind: "or", children } : children[0];
         }
