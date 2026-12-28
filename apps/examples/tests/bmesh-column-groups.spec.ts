@@ -5,6 +5,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { exemptBodyScroller } from "./axe-exemption";
+import type { GroupsPage } from "./fixtures/column-groups";
 
 test.use({ viewport: { width: 1100, height: 900 } });
 
@@ -403,4 +404,175 @@ test("the sample of the docs", async ({ page }) => {
   );
   await expect(page.getByRole("columnheader", { name: "Ledger" })).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "Amount" })).toBeVisible();
+});
+
+// ─── A page of its own: groups that come later, a header that sticks to the page, a shadow root ───
+
+type FixtureWindow = { groupsPage: GroupsPage };
+const openFixture = async (page: Page, query = "") => {
+  await page.setViewportSize({ width: 1000, height: 600 });
+  await page.goto(`/tests/fixtures/column-groups.html${query}`);
+  await expect(page.locator('[data-bmesh-row-id="r0"]')).toBeVisible();
+};
+const cell = (page: Page, row: string, id: string) =>
+  page.locator(`[data-bmesh-row-id="${row}"] [data-bmesh-column-id="${id}"]`);
+const bringGroups = async (page: Page) => {
+  await page.evaluate(() => {
+    const { groupsPage } = window as unknown as FixtureWindow;
+    groupsPage.setGroups(groupsPage.allGroups);
+  });
+  await expect(page.locator(".bmesh-header-group").first()).toBeVisible();
+};
+const resizeLine = (page: Page) =>
+  page.locator(".bmesh-root").evaluate((root) => root.style.getPropertyValue("--bmesh-resize-x"));
+
+for (const [name, query] of [
+  ["without groups", "&groups=off"],
+  ["with groups", ""],
+] as const) {
+  test(`${name}: an editor that is behind the sticky header is not sent by a click elsewhere`, async ({
+    page,
+  }) => {
+    await openFixture(page, `?auto${query}`);
+    await cell(page, "r5", "c2").dblclick();
+    await page.locator(".bmesh-edit-input").fill("typed");
+    // The page scrolls until the cell ends 3 px above the end of the header.
+    const box = (selector: string) =>
+      page.locator(selector).evaluate((element) => element.getBoundingClientRect().toJSON());
+    const cellBox = '[data-bmesh-row-id="r5"] [data-bmesh-column-id="c2"]';
+    const by = (await box(cellBox)).bottom - (await box(".bmesh-header")).height + 3;
+    await page.evaluate((y) => window.scrollBy(0, y), by);
+    await expect(async () => {
+      expect((await box(cellBox)).bottom).toBeLessThan((await box(".bmesh-header")).bottom);
+    }).toPass();
+    await cell(page, "r12", "c4").click();
+    await page.waitForTimeout(300); // nothing tells that nothing is sent
+    expect(await page.evaluate(() => (window as unknown as FixtureWindow).groupsPage.sent)).toEqual(
+      [],
+    );
+  });
+}
+
+for (const [name, query] of [
+  ["without groups", "&groups=off"],
+  ["with groups", ""],
+] as const) {
+  test(`${name}: in a shadow root the header follows the \`dir\` of the page, and the nearest one`, async ({
+    page,
+  }) => {
+    await openFixture(page, `?shadow${query}`);
+    const inLine = async (left: number) => {
+      await page
+        .locator(".bmesh-viewport")
+        .evaluate((element, x) => void (element.scrollLeft = x), left);
+      await expect
+        .poll(async () => {
+          const [head, body] = [column(page, "c4"), cell(page, "r0", "c4")];
+          return Math.abs((await head.boundingBox())!.x - (await body.boundingBox())!.x);
+        })
+        .toBeLessThan(1.5);
+    };
+    const inside = page.locator("section");
+    await page.evaluate(() => (document.documentElement.dir = "rtl"));
+    await inLine(-200);
+    await inside.evaluate((element) => element.setAttribute("dir", "ltr"));
+    await inLine(200);
+    await inside.evaluate((element) => element.removeAttribute("dir"));
+    await inLine(-100);
+    await page.evaluate(() => (document.documentElement.dir = "ltr"));
+    await inLine(100);
+    await inside.evaluate((element) => element.setAttribute("dir", "rtl"));
+    await inLine(-200);
+  });
+}
+
+for (const [keys, sorts] of [
+  [["End", "ArrowUp"], 0],
+  [["End", "Enter", "ArrowUp"], 1],
+] as const) {
+  test(`${keys.join(", ")} before the last column is drawn: no key is lost`, async ({ page }) => {
+    await openFixture(page, "?columns=200");
+    await expect(column(page, "c199")).toHaveCount(0);
+    await column(page, "c1").focus();
+    // All keys in one task, as a page that is busy gets them.
+    await page.evaluate((all) => {
+      for (const key of all) {
+        document.activeElement!.dispatchEvent(
+          new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+        );
+      }
+    }, keys);
+    await expect(column(page, "c199")).toHaveCount(1);
+    await page.waitForTimeout(300); // the move that waited has settled
+    await expect(column(page, "bmesh:group:g66:0")).toBeFocused();
+    await expect(page.locator('[aria-sort="ascending"]')).toHaveCount(sorts);
+  });
+}
+
+test("groups that come later, into `columnGroups([])`: an open menu, the focus and a resize stay", async ({
+  page,
+}) => {
+  await openFixture(page, "?groups=late");
+  await expect(page.locator(".bmesh-header-groups")).toHaveCount(0);
+  await expect(cell(page, "r0", "c1").locator("xpath=ancestor::*[@role='row']")).toHaveAttribute(
+    "aria-rowindex",
+    "2",
+  );
+  const late = async (act: () => Promise<void>) => {
+    await page.reload();
+    await expect(page.locator('[data-bmesh-row-id="r0"]')).toBeVisible();
+    await act();
+    await bringGroups(page);
+    await page.waitForTimeout(300); // nothing tells that nothing closes
+  };
+  await late(() =>
+    column(page, "c4").locator(".bmesh-header-cell-controls button").first().click(),
+  );
+  await expect(page.getByRole("menu")).toHaveCount(1);
+
+  await late(() => column(page, "c4").focus());
+  await expect(column(page, "c4")).toBeFocused();
+
+  const width = async () => (await column(page, "c5").boundingBox())!.width;
+  await late(async () => {
+    const handle = (await column(page, "c5").locator("[data-bmesh-resize-handle]").boundingBox())!;
+    await page.mouse.move(handle.x + 2, handle.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + 42, handle.y + 10, { steps: 4 });
+  });
+  expect(await resizeLine(page)).not.toBe("");
+  await page.mouse.up();
+  await expect.poll(width).toBe(160);
+  expect(await resizeLine(page)).toBe("");
+});
+
+test("groups that come to a grid without the option during a resize leave no line over the rows", async ({
+  page,
+}) => {
+  await openFixture(page, "?groups=off");
+  const handle = (await column(page, "c5").locator("[data-bmesh-resize-handle]").boundingBox())!;
+  await page.mouse.move(handle.x + 2, handle.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 40, handle.y + 10, { steps: 4 });
+  expect(await resizeLine(page)).not.toBe("");
+  await bringGroups(page);
+  await page.mouse.up();
+  await expect.poll(() => resizeLine(page)).toBe("");
+});
+
+test("a density sets the height of both header rows, and the variable that of the upper one", async ({
+  page,
+}) => {
+  await openFixture(page, "?density");
+  const heights = () =>
+    page.evaluate(() =>
+      [".bmesh-header-groups", ".bmesh-header-row", ".bmesh-header-group"].map((selector) =>
+        Math.round(document.querySelector(selector)!.getBoundingClientRect().height),
+      ),
+    );
+  expect(await heights()).toEqual([40, 40, 40]);
+  await page.locator(".bmesh-root").evaluate((root) => {
+    root.style.setProperty("--bmesh-header-group-height", "24px");
+  });
+  expect(await heights()).toEqual([24, 40, 24]);
 });

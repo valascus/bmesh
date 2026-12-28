@@ -156,3 +156,58 @@ test("the menu of a row stands at the edge of its button that the text starts fr
     await expect(menu).toHaveCount(0);
   }
 });
+
+for (const [name, query] of [
+  ["without groups", "column-groups&groups=off"],
+  ["with groups", "column-groups"],
+] as const) {
+  test(`right to left from outside of a shadow root, ${name}`, async ({ page }) => {
+    await open(page, query);
+    // The page as it is, with its built styles, moves into a shadow root.
+    await page.evaluate(async () => {
+      const host = document.createElement("div");
+      document.body.append(host);
+      const root = host.attachShadow({ mode: "open" });
+      const css = await Promise.all(
+        [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].map(
+          async (link) => (await fetch(link.href)).text(),
+        ),
+      );
+      if (css.length === 0) throw new Error("no built styles");
+      const style = document.createElement("style");
+      style.textContent = css.join("\n");
+      root.append(style, document.getElementById("app")!);
+      for (const link of document.querySelectorAll('link[rel="stylesheet"]')) link.remove();
+      root.querySelector(".examples-shell")!.removeAttribute("dir");
+      document.documentElement.dir = "rtl";
+    });
+    const apart = () =>
+      page.locator(".bmesh-root").evaluate((grid) => {
+        const [header, cell] = [".bmesh-header", '[data-bmesh-row-id="IT-0"]'].map((row) =>
+          grid.querySelector(`${row} [data-bmesh-column-id="account"]`)!.getBoundingClientRect(),
+        );
+        return Math.abs(header!.left - cell!.left);
+      });
+    await expect(page.locator(".bmesh-viewport")).toHaveCSS("direction", "rtl");
+    await scrollTo(page, -200);
+    await expect.poll(apart).toBeLessThan(1.5);
+    // The nearest one counts.
+    await page.locator(".examples-shell").evaluate((shell) => shell.setAttribute("dir", "ltr"));
+    await scrollTo(page, 200);
+    await expect.poll(apart).toBeLessThan(1.5);
+  });
+}
+
+test("forced colours keep the lines of the groups", async ({ page }) => {
+  await open(page, "column-groups");
+  await page.emulateMedia({ forcedColors: "active" });
+  const line = await page
+    .locator(".bmesh-header-group")
+    .first()
+    .evaluate((cell) => {
+      const { borderBottomStyle, borderBottomWidth, borderBottomColor } = getComputedStyle(cell);
+      const { backgroundColor } = getComputedStyle(cell.closest(".bmesh")!);
+      return [borderBottomStyle, borderBottomWidth, borderBottomColor !== backgroundColor];
+    });
+  expect(line).toEqual(["solid", "1px", true]);
+});

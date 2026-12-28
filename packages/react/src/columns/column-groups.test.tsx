@@ -2,12 +2,20 @@
 
 // Column groups (ADR-0029): which headers there are, what they say to a screen reader, how the option
 // follows its prop, and the keys between the two header rows.
-import { createGrid, InMemoryAdapter, type ColumnDef, type GridApi } from "@bmesh/core";
+import {
+  createGrid,
+  InMemoryAdapter,
+  encodeViewToken,
+  viewState,
+  type ColumnDef,
+  type GridApi,
+} from "@bmesh/core";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { Profiler, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BMesh } from "../components/bmesh";
 import { TotalsFooter } from "../components/totals-footer";
+import { useColumnLayout } from "../hooks/use-column-layout";
 import { useGridApi, type UseGridApiOptions } from "../hooks/use-grid-api";
 import { settleReal } from "../hooks/test-adapters";
 import { columnGroups, type ReactColumnGroup } from "./column-groups";
@@ -314,6 +322,55 @@ describe("the option follows its prop", () => {
   it("no state and no view holds the groups", async () => {
     await mount();
     expect(JSON.stringify(api.getState())).not.toContain("bank");
+  });
+});
+
+describe("what does not know the groups", () => {
+  it("a state, a view and its token are those of a grid without them, and go back and forth", async () => {
+    const read = () => ({
+      state: api.getState(),
+      view: api.getViewState(),
+      token: encodeViewToken(api.getViewState()!),
+    });
+    const act1 = () => {
+      act(() => void api.setColumnOrder(["item", "amount", "account", "ref"]));
+      act(() => void api.setColumnPinning("date", "start"));
+      act(() => void api.setColumnVisibility("note", false));
+    };
+    await mount({ columnGroups: undefined, viewState: viewState() });
+    act1();
+    const without = read();
+    cleanup();
+    await mount({ viewState: viewState() });
+    act1();
+    expect(read()).toEqual(without);
+    const moved = headers();
+    act(() => void api.resetViewState());
+    expect(headers()).toEqual(["Bank 2+3", "Ledger 5+2"]);
+    act(() => void api.applyViewState(without.view!));
+    expect(headers()).toEqual(moved);
+    act(() => void api.setColumnOrder(IDS));
+    act(() => void api.applyState(without.state));
+    expect(headers()).toEqual(moved);
+  });
+
+  it("`useColumnLayout` gives the same layout, and does not render for them", async () => {
+    let renders = 0;
+    let layout: unknown;
+    const Reader = () => {
+      renders += 1;
+      layout = useColumnLayout(api);
+      return null;
+    };
+    const { again } = await mount({ columnGroups: undefined });
+    render(<Reader />);
+    const before = { renders, layout };
+    await again({ columnGroups: columnGroups([BANK]) });
+    expect(headers()).toEqual(["Bank 2+3"]);
+    expect(renders).toBe(before.renders);
+    expect(layout).toBe(before.layout);
+    act(() => void api.setColumnWidth("ref", 170));
+    expect(renders).toBe(before.renders + 1);
   });
 });
 
