@@ -574,6 +574,17 @@ export interface GridApi<TRow>
   /** @internal The id of the group a loaded group or row sits in. */
   _parentGroupId(rowId: string): string | undefined;
   /** @internal What `FormatContext.now()` returns. */ _now(): number;
+  /**
+   * @internal Takes over the pinned rows and the row formats of new options. No read. It publishes, and
+   * what `setLocale` and `setMessages` wrote is heard with it; with `isQuiet` only the rows hear of it.
+   */
+  _setShown(
+    next: Pick<
+      CreateGridOptions<TRow>,
+      "pinnedTop" | "pinnedBottom" | "rowClassName" | "rowClassRules" | "rowStyle"
+    >,
+    isQuiet: boolean,
+  ): void;
   /** @internal What a sort by this column names; undefined when the adapter cannot sort by it. */
   _sortField(columnId: string): Field<TRow> | undefined;
   /** @internal With the `totals` option: the subtotal of a column it sums, as text. */

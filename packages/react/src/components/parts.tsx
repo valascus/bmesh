@@ -19,8 +19,10 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
+  type CSSProperties,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -82,7 +84,8 @@ import { Viewport } from "./viewport";
 /** No ARIA role: context, stacking context, flex column, density and look data attributes. */
 export interface BMeshRootProps<TRow> {
   readonly api: GridApi<TRow>;
-  readonly className?: string;
+  readonly className?: string | undefined;
+  readonly style?: CSSProperties | undefined;
   readonly children: ReactNode;
 }
 
@@ -185,7 +188,7 @@ const devErrorOnce = (api: object, code: string, message: string): void => {
 
 const EDGES = ["top", "right", "bottom", "left"] as const;
 
-const Root = <TRow,>({ api, className, children }: BMeshRootProps<TRow>): ReactElement => {
+const Root = <TRow,>({ api, className, style, children }: BMeshRootProps<TRow>): ReactElement => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [rowMap] = useState<RowElementMap>(() => new Map());
   const [scrollX] = useState(createScrollXController);
@@ -286,6 +289,7 @@ const Root = <TRow,>({ api, className, children }: BMeshRootProps<TRow>): ReactE
               className={className ? `bmesh-root ${className}` : "bmesh-root"}
               data-bmesh-part="root"
               data-testid={rootTestId}
+              style={style}
               {...densityLookAttributes}
             >
               {children}
@@ -498,32 +502,37 @@ const Grid = <TRow,>({
   }, [announce, chrome.queryState.kind, chrome.hasRows, chrome.messages, chrome.locale]);
 
   // Written out in place: a bundler drops this from a production build only when it can fold the
-  // condition itself, not a call.
-  if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-    if (!ariaLabel && !ariaLabelledBy) {
-      devErrorOnce(
-        api,
-        "missing-accessible-name",
-        "<BMesh.Grid> needs aria-label or aria-labelledby (R-NFR-02).",
-      );
-    }
-    Children.forEach(children, (child) => {
-      if (child === null || child === undefined || typeof child === "boolean") return;
-      if (
-        isValidElement(child) &&
-        (child.type === Header ||
-          child.type === Body ||
-          child.type === Footer ||
-          (child.type as { readonly isFooter?: true }).isFooter)
-      ) {
-        return;
+  // condition itself, not a call. `try`, and `process` not asked for first: a dev server may put the
+  // value of `process.env.NODE_ENV` in place and define no `process`.
+  try {
+    if (process.env.NODE_ENV !== "production") {
+      if (!ariaLabel && !ariaLabelledBy) {
+        devErrorOnce(
+          api,
+          "missing-accessible-name",
+          "<BMesh.Grid> needs aria-label or aria-labelledby (R-NFR-02).",
+        );
       }
-      devErrorOnce(
-        api,
-        "grid-children",
-        "<BMesh.Grid> children must be <BMesh.Header>, <BMesh.Body> and <BMesh.Footer>; app chrome belongs inside <BMesh.Root>, outside the Grid.",
-      );
-    });
+      Children.forEach(children, (child) => {
+        if (child === null || child === undefined || typeof child === "boolean") return;
+        if (
+          isValidElement(child) &&
+          (child.type === Header ||
+            child.type === Body ||
+            child.type === Footer ||
+            (child.type as { readonly isFooter?: true }).isFooter)
+        ) {
+          return;
+        }
+        devErrorOnce(
+          api,
+          "grid-children",
+          "<BMesh.Grid> children must be <BMesh.Header>, <BMesh.Body> and <BMesh.Footer>; app chrome belongs inside <BMesh.Root>, outside the Grid.",
+        );
+      });
+    }
+  } catch {
+    // Neither a bundler nor Node: nothing to say.
   }
 
   const ariaRows = useAriaRows(api);
@@ -594,17 +603,19 @@ const ConnectedPinnedRowPanel = <TRow,>({
   position: "top" | "bottom";
   prefetchColumns: number;
 }) => {
-  const select = useCallback(
-    (snapshot: GridSnapshot<TRow>) => selectPinnedView(snapshot, api),
-    [api],
-  );
-  const view = useGridSelector(api, select, shallowEqual);
+  // What is new in functions only comes without a publication: the rows hear of it, and so does this.
+  // Compiled, the selector would be the one of before, and keep its answer.
+  "use no memo";
+  const [, hear] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => api.subscribeRow("", hear), [api]);
+  const view = useGridSelector(api, (s) => selectPinnedView(s, api), shallowEqual);
   return (
     <PinnedRowPanel
       api={api}
       position={position}
       rows={position === "top" ? view.pinnedTop : view.pinnedBottom}
-      view={view}
+      // A copy each time: the rules of a quiet change are in the object of before.
+      view={{ ...view, rowFormat: view.rowFormat && { ...view.rowFormat } }}
       getRowId={(row) => api.getRowId(row)}
       prefetchColumns={prefetchColumns}
     />

@@ -50,7 +50,8 @@ const api = useGridApi({ adapter, getRowId, density: { rowHeight: 32 } });
   becomes scroll padding on the Body, so the focused cell is never hidden behind it (WCAG 2.4.11).
 
 The one-piece `<BMesh>` accepts the same slots plus `toolbar`, `footer` and `overlay`
-(`BMeshChromeProps`).
+(`BMeshChromeProps`), and `className` and `style` for its root: the element that needs the height, as in
+`<BMesh style={{ height: 400 }} />`. `BMesh.Root` takes the same two.
 
 ## Your own cells and rows
 
@@ -126,11 +127,15 @@ need. Use it for rows of your own that have to line up with the columns.
 
 `UseGridApiOptions` sorts every option into one class:
 
-| Class                   | Options                                                                                                        | Rule                                                                                               |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Read once per `gridKey` | `viewState`, `requestScheduler`, `blockCache`, `deferUntilSized`                                               | A later change is ignored with the dev warning `option-ignored`.                                   |
-| Latest-ref              | `getRowId`, `columns`, `announcer`, `getTestId`, `portalContainer`, `clock`, function members of `interaction` | Read at call time; identity never matters.                                                         |
-| Controlled by value     | `adapter`, `enabled`, `density`, `look`, `live`, `totals`, `selectionPolicy`, scalar members of `interaction`  | Compared structurally each render; a changed value is applied in place, an equal one does nothing. |
+| Class                   | Options                                                                                             | Rule                                                                                            |
+| ----------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Read once per `gridKey` | All that are not below: `initialState`, `getRowId`, `rowHeight`, `childRows`, `requestScheduler`, … | A later change is ignored with a dev warning, `option-ignored:<name>` or `getRowId-changed`.    |
+| Latest-ref              | `columns`, `announcer`, `getTestId`, `portalContainer`, `clock`, function members of `interaction`  | Read at call time.                                                                              |
+| Controlled by value     | `adapter`, `enabled`, `density`, `look`, `selectionPolicy`, scalar members of `interaction`         | Compared each render; a changed value is applied in place, an equal one does nothing.           |
+| Followed                | `locale`, `messages`, `pinnedTop`, `pinnedBottom`, `rowClassName`, `rowClassRules`, `rowStyle`      | As controlled, without a read; the setters stay open and keep their say until the prop changes. |
+
+The mode of `live` and what `totals` sums follow their prop too. See
+[Options that change later](../lifecycle/#options-that-change-later).
 
 While a controlled option is supplied, the prop is the only writer: the matching setter returns
 `validation` with code `controlled-option`. Leave the option `undefined` to drive it from the API.

@@ -280,6 +280,7 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
         column={column}
         ariaColIndex={ariaColIndex}
         label={label}
+        content={overlayOf(column)?.renderHeaderLabel?.({ api, column, label })}
         sortDirection={slotContext.sortDirection}
         sortIndex={sort?.[1] && slotContext.sortIndex}
         width={width}

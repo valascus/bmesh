@@ -115,9 +115,13 @@ export const createColumnValues = <TRow>(
   let normalized = initial.value;
   const said = new Set<string>();
   const checkColumns = (): void => {
-    if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-      warnOtherZone(normalized, said);
-      warnIgnored(normalized, said);
+    try {
+      if (process.env.NODE_ENV !== "production") {
+        warnOtherZone(normalized, said);
+        warnIgnored(normalized, said);
+      }
+    } catch {
+      // Neither a bundler nor Node: nothing to say.
     }
   };
   checkColumns();

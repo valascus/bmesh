@@ -81,10 +81,22 @@ export const OPTIONAL_PEER = {
   others: ["@bmesh/editing", "@bmesh/editing/react", "@bmesh/editing/testing"],
 } as const;
 
-const runtimeCheck = ({ modules, styles }: Entries): string => `
+/** The entries of client components: their first line says so to a server that renders them. */
+export const CLIENT_ENTRIES: readonly string[] = [
+  "@bmesh/base-ui",
+  "@bmesh/editing/react",
+  "@bmesh/finance",
+  "@bmesh/react",
+];
+
+export const runtimeCheck = ({ modules, styles }: Entries): string => `
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 for (const entry of ${JSON.stringify(modules)}) {
+  const code = readFileSync(fileURLToPath(import.meta.resolve(entry)), "utf8");
+  if (code.startsWith('"use client";') !== ${JSON.stringify(CLIENT_ENTRIES)}.includes(entry)) {
+    throw new Error(entry + ': "use client" is wrong at the top of the built file');
+  }
   const names = Object.keys(await import(entry));
   if (names.length === 0 && entry !== "${WITHOUT_EXPORTS}") throw new Error(entry + " exports nothing");
   console.log(entry + ": " + names.length + " exports");

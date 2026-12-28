@@ -18,6 +18,7 @@ for policies, counts and bulk actions.
 ## A banner above the grid
 
 `useSelectionBanner(api)` says what a banner should show; `BMeshSelectAllBanner` of `@bmesh/base-ui` is one.
+It renders when something that it returns changes.
 
 ```tsx
 import { BMeshSelectAllBanner } from "@bmesh/base-ui";

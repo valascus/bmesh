@@ -59,8 +59,19 @@ In development builds `subscribeWarnings` delivers a `DevWarning`: `duplicate-fe
 `option-ignored`, `adapter-churn`, `no-op-query-change`, `getRowId-changed` and
 `missing-accessible-name`. In production it is a no-op.
 
-Some checks of the React layer write to the console instead, also in development only; `portal-container-late`
-is one: the page renders twice before its first rows (see [composition](../composition/)).
+Three faults also go to the console, once for each grid, in development only:
+
+- `adapter-churn`: the grid got several adapters within a second, so the adapter is made during render. Each one
+  is read again and drops the selection. Make it once, outside of the component or with `useState`.
+- `columns-churn`: `useGridApi` got other columns again and again, with nothing new but their functions. A page
+  that renders with the grid and writes its columns inline goes round; see
+  [Columns written inline](../columns/#columns-written-inline).
+- `no-size`: a grid of `@bmesh/react` has had no height or width for a second, so no row shows. Give it a
+  height, as with `<BMesh style={{ height: 400 }}>`, or a parent that has one. A hidden grid says nothing, and
+  so does a document that lays nothing out, as in a DOM for tests.
+
+Other checks of the React layer write to the console too; `portal-container-late` is one: the page renders twice
+before its first rows (see [composition](../composition/)).
 
 ```ts
 api.diagnostics.subscribeWarnings((w) => {

@@ -5,6 +5,7 @@
 import type { ReactElement } from "react";
 import type { GridApi } from "@bmesh/core";
 import { useGridApi } from "../hooks/use-grid-api";
+import { useApiEvent } from "../hooks/use-grid-event";
 import type { BMeshChromeProps, BMeshProps } from "../types/bmesh-props";
 import { BMeshParts, type BMeshGridProps, type BMeshHeaderProps } from "./parts";
 
@@ -24,12 +25,18 @@ const BMeshComposed = <TRow,>({
     "aria-labelledby": ariaLabelledBy,
     renderColumnHeaderControls,
     renderColumnFilterControl,
+    onRowClick,
+    onSelectionChange,
+    className,
+    style,
     ...body
   } = props;
+  useApiEvent(api, "rowClick", onRowClick);
+  useApiEvent(api, "selectionChange", onSelectionChange);
   const gridAria = { "aria-label": ariaLabel, "aria-labelledby": ariaLabelledBy };
   const header = { renderColumnHeaderControls, renderColumnFilterControl };
   return (
-    <BMeshParts.Root api={api}>
+    <BMeshParts.Root api={api} className={className} style={style}>
       {toolbar}
       <BMeshParts.Grid {...(gridAria as Omit<BMeshGridProps, "children">)}>
         <BMeshParts.Header<TRow> {...(header as BMeshHeaderProps<TRow>)} />

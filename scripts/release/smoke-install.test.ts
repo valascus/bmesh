@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { listPublishablePackages } from "./list-publishable-packages.ts";
 import { readManifest } from "./pack-packages.ts";
-import { entriesOf, OPTIONAL_PEER, undeclaredImports, vendorPeers } from "./smoke-install.ts";
+import {
+  CLIENT_ENTRIES,
+  entriesOf,
+  OPTIONAL_PEER,
+  runtimeCheck,
+  undeclaredImports,
+  vendorPeers,
+} from "./smoke-install.ts";
 
 const manifests = listPublishablePackages().map((pkg) => readManifest(pkg.dir));
 
@@ -20,6 +27,14 @@ describe("install smoke test", () => {
     const editing = manifests.filter(({ name }) => name === "@bmesh/editing");
     const { modules } = entriesOf(editing);
     expect([...modules].sort()).toEqual([...OPTIONAL_PEER.others, OPTIONAL_PEER.entry].sort());
+  });
+
+  it('checks "use client" at the top of the entries of client components, and of no other', () => {
+    const { modules } = entriesOf(manifests);
+    expect(modules).toEqual(expect.arrayContaining([...CLIENT_ENTRIES]));
+    expect(CLIENT_ENTRIES).not.toContain("@bmesh/core");
+    const check = runtimeCheck({ modules, styles: [] });
+    expect(check).toContain(`${JSON.stringify(CLIENT_ENTRIES)}.includes(entry)`);
   });
 
   it("can install the lowest version of every peer", () => {

@@ -7,7 +7,9 @@ order: 81
 
 ## Pin a summary row to the top
 
-Pass `pinnedTop` to `useGridApi` with the rows you want sticky above the body.
+Pass `pinnedTop` to `useGridApi` with the rows you want sticky above the body, `pinnedBottom` for those below.
+Both follow a new value, without a request; an array of the same rows as before changes nothing. The pinned rows
+of the adapter stay next to the body, and yours stand around them.
 
 ## Add expandable detail rows
 
