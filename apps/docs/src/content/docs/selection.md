@@ -114,7 +114,7 @@ header of the grid: `<BMesh>`, or `<BMesh.Header>` among the parts.
   search that the adapter runs), the box is called "Select the loaded rows" and does that: all rows the
   grid holds, also those that are not on screen. Ctrl+A takes the same ones. During a search that the adapter
   runs, or with `params`, the grid says it in words (`grid.selectLoadedOnly`, "Rows that are not loaded cannot be
-  selected during this search"): as the title of the header box, after the number of rows that a screen reader
+  selected now"): as the title of the header box, after the number of rows that a screen reader
   hears when the loaded rows are all taken, and in the banner in place of its button. A banner of your own has
   `canSelectAll: false` for it.
 - **Groups.** Group rows get a checkbox for all their rows, loaded or not. A click on a partial one follows

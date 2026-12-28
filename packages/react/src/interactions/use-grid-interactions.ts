@@ -54,6 +54,7 @@ import {
   toggleRowSelection,
 } from "./selection-reducer";
 import { getVisibleColumnIds } from "./visible-cell-navigation";
+import { selectLoadedOnly } from "../selection/shown-count";
 
 export interface UseGridInteractionsOptions {
   hasDetailRows?: boolean;
@@ -309,7 +310,9 @@ export const createGridInteractions = <TRow>(
   const selectAllMatching = (): void => {
     if (api.getCapabilities().selectAllAcrossPages && api.selectAllMatching().ok) return;
     const rowIds = api.getLoadedRowIds();
-    api.selectRows(rowIds, { replace: true, anchorId: rowIds[0]! });
+    selectLoadedOnly(api, rowIds.length, () =>
+      api.selectRows(rowIds, { replace: true, anchorId: rowIds[0]! }),
+    );
   };
 
   // ── Focus context ──

@@ -30,7 +30,7 @@ import { extendRowSelection, toggleRowSelection } from "../interactions/selectio
 import { interactionPolicyOf, mayTick } from "../interactions/use-grid-interactions";
 import { gridSourceOf } from "../store/grid-source";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
-import { shownCount, takesLoadedOnly } from "./shown-count";
+import { selectLoadedOnly, shownCount, takesLoadedOnly } from "./shown-count";
 import { internalOf } from "../internal-api";
 
 export interface SelectionColumnOptions {
@@ -197,7 +197,10 @@ const attachCheckboxes = <TRow,>(
       if (headerState === "all") api.clearSelection();
       else api.selectAllMatching();
     } else if (headerState === "all") api.deselectRows(api.getLoadedRowIds());
-    else api.selectRows(api.getLoadedRowIds());
+    else {
+      const rowIds = api.getLoadedRowIds();
+      selectLoadedOnly(api, rowIds.length, () => api.selectRows(rowIds));
+    }
   };
 
   // ── Boxes come and go with the rows ──

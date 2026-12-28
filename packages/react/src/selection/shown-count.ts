@@ -34,14 +34,20 @@ export const shownCount = <TRow>(
 export const takesLoadedOnly = <TRow>(api: GridApi<TRow>): boolean =>
   api.getCapabilities().selectAllAcrossPages && !canSelectAllMatching(api).ok;
 
-/** ... and that is what just happened: every loaded row is selected, and there are more. */
-export const tookLoadedOnly = <TRow>(api: GridApi<TRow>): boolean => {
-  if (!takesLoadedOnly(api)) return false;
-  const { totalCount } = api.getSnapshot();
-  const ids = api.getLoadedRowIds();
-  const hasMore =
-    totalCount === undefined
-      ? api.getCapabilities().totalCount === "none"
-      : totalCount > ids.length;
-  return hasMore && ids.length > 0 && ids.every((id) => api.isRowSelected(id));
+/** The grids whose "select all" is at work and takes the loaded rows only: its change says so. */
+export const takingLoaded = /* @__PURE__ */ new WeakSet<object>();
+
+/**
+ * Runs `select`, a "select all" of the `count` loaded rows. Where the adapter has more and could select them
+ * at another time, what hears the change of the selection says that they are left out.
+ */
+export const selectLoadedOnly = <TRow>(
+  api: GridApi<TRow>,
+  count: number,
+  select: () => void,
+): void => {
+  const { totalCount = Infinity } = api.getSnapshot();
+  if (api.getCapabilities().selectAllAcrossPages && totalCount > count) takingLoaded.add(api);
+  select();
+  takingLoaded.delete(api);
 };

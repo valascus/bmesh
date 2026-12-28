@@ -16,7 +16,7 @@ interface Row {
   id: string;
   name: string;
 }
-const NOTE = "Rows that are not loaded cannot be selected during this search";
+const NOTE = "Rows that are not loaded cannot be selected now";
 
 let viewport: ViewportStub;
 beforeAll(() => (viewport = stubViewportSize()));

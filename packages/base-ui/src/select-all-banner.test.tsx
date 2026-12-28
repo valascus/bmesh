@@ -67,7 +67,7 @@ describe("BMeshSelectAllBanner", () => {
   });
 
   it("says why there is no button to select all, during a search of the server", () => {
-    const note = "Rows that are not loaded cannot be selected during this search";
+    const note = "Rows that are not loaded cannot be selected now";
     const { rerender } = render(<BMeshSelectAllBanner context={{ ...ctx, canSelectAll: false }} />);
     expect(screen.getByText(note)).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
