@@ -33,13 +33,11 @@ const setup = (count: number, counts = true) => {
         if (options.group?.length) {
           const keys = [...new Set(found.map(({ team }) => team))];
           return {
-            data: keys
-              .slice(skip, skip + take)
-              .map((key) => ({
-                key,
-                count: found.filter((r) => r.team === key).length,
-                items: null,
-              })),
+            data: keys.slice(skip, skip + take).map((key) => ({
+              key,
+              count: found.filter((r) => r.team === key).length,
+              items: null,
+            })),
             ...(counts && { totalCount: found.length, groupCount: keys.length }),
           };
         }
