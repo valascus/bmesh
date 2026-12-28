@@ -180,6 +180,35 @@ describe("BMeshContextMenu", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  it("does not run a requiresConfirm action without requestConfirm, or with one that throws", async () => {
+    const onClick = vi.fn();
+    const actions: RowAction<Row>[] = [
+      { id: "delete", label: "Delete", scope: "row", requiresConfirm: true, onClick },
+    ];
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const press = async (requestConfirm?: () => Promise<boolean>): Promise<void> => {
+      render(
+        <BMeshContextMenu
+          api={api}
+          menu={menu}
+          close={vi.fn()}
+          resolveRowActions={() => actions}
+          {...(requestConfirm ? { requestConfirm } : {})}
+        />,
+      );
+      screen.getByRole("menuitem", { name: "Delete" }).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      cleanup();
+    };
+    await press();
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("<BMeshContextMenu>"));
+    await press(() => {
+      throw new Error("no dialog");
+    });
+    expect(onClick).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
   it("does not run a requiresConfirm action when the confirm resolves false", async () => {
     const onClick = vi.fn();
     const actions: RowAction<Row>[] = [

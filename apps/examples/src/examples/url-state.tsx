@@ -8,6 +8,7 @@ import {
   makeAdapter,
   sampleRows,
   type Row,
+  confirmInPage,
 } from "./fixtures";
 import { ExampleShell, GridFrame } from "./example-shell";
 
@@ -35,7 +36,7 @@ export const UrlStateExample = () => {
   return (
     <ExampleShell title="bmesh — URL state">
       <GridFrame>
-        <BMesh api={api} />
+        <BMesh requestConfirm={confirmInPage} api={api} />
       </GridFrame>
     </ExampleShell>
   );

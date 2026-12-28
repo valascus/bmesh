@@ -78,3 +78,7 @@ Phase 4-5 planning updates the initial package map: BaseUI-backed defaults live 
 ## Amendment (2026-06-02, Phases 10–22 planning)
 
 The package roster is updated by ADR-0013: the adapters become `@bmesh/adapter-kit` (authoring base + `createCallbackAdapter`), `@bmesh/adapter-rest`, and `@bmesh/adapter-devextreme-datasource-loader`, taking the published set of the first version to ~11 packages (the "10 named packages" above is superseded). `@bmesh/adapter-devextreme-odata` is a package for a later version. The conditional-formatting row also gains arbitrary inline `cellStyle`/`rowStyle` (ADR-0014), and CSV export gains a viewport-independent `ExportRequest` (ADR-0013). The canonical roster and per-phase scope live in `docs/plans/2026-06-02-phases-10-22-design.md` §4–§5.
+
+## Amendment (2026-12-28): a confirm that cannot be asked is a no
+
+An action with `requiresConfirm` does not run when there is no `requestConfirm`: not from a row button, the context menu or a bulk action. The console names the prop to pass and the places. Before, it ran at once, so a forgotten prop could delete data. A dialog that throws or rejects is a no too. `runner.runRow` and `runner.runBulk` still never ask.

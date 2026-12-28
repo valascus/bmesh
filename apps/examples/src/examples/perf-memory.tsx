@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { BMesh, useGridApi } from "@bmesh/react";
 import "./styles";
-import { columns, getRowId, makeAdapter, sampleRows, type Row } from "./fixtures";
+import { columns, getRowId, makeAdapter, sampleRows, type Row, confirmInPage } from "./fixtures";
 import { ExampleShell } from "./example-shell";
 
 /**
@@ -32,7 +32,7 @@ const MemoryGrid = () => {
   const api = useGridApi<Row>({ adapter, getRowId });
   return (
     <div style={{ height: 320, display: "flex" }}>
-      <BMesh api={api} aria-label="Memory grid" />
+      <BMesh requestConfirm={confirmInPage} api={api} aria-label="Memory grid" />
     </div>
   );
 };

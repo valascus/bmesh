@@ -10,6 +10,7 @@ import {
   replaceRow,
   sampleRows,
   type Row,
+  confirmInPage,
 } from "./fixtures";
 import { ExampleShell, GridFrame } from "./example-shell";
 
@@ -131,6 +132,7 @@ export const LiveExample = () => {
     >
       <GridFrame>
         <BMesh
+          requestConfirm={confirmInPage}
           api={api}
           renderBanner={({ live }) =>
             live.stale ? (
