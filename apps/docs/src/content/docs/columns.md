@@ -1,6 +1,6 @@
 ---
 title: Managing columns
-summary: The column chooser, the column menu, the + that inserts a hidden column, and a toolbar model for your own design system.
+summary: The column chooser, the column menu, the + that inserts a hidden column, a header over groups of columns, and a toolbar model for your own design system.
 group: features
 order: 17
 ---
@@ -127,6 +127,88 @@ const columns = defineColumns<{ amount: number }>([
 `false` and `null` leave the `header` text. With more than one sort, the name says the place of the column
 among them. The header is drawn again with the columns: a label that reads state of your component needs a new
 `renderHeaderLabel`, which an inline one is.
+
+## Column groups
+
+A second header row names groups of columns: "Bank" over date, reference and amount, "Ledger" over the next two.
+`columnGroups()` of `@bmesh/react` makes the option; a grid without it does not bundle the code.
+
+```tsx
+import { BMesh, columnGroups, defineColumns, useLocalRows } from "@bmesh/react";
+import "@bmesh/react/styles.css";
+import "@bmesh/themes/tokens.css";
+import "@bmesh/themes/light.css";
+
+type Payment = { id: string; paid: string; ref: string; amount: string; due: string; net: string };
+const rows: Payment[] = [
+  {
+    id: "p1",
+    paid: "2027-01-08",
+    ref: "NW-7",
+    amount: "1250.00",
+    due: "2027-01-05",
+    net: "1250.00",
+  },
+  { id: "p2", paid: "2027-01-15", ref: "FB-2", amount: "80.10", due: "2027-01-15", net: "80.00" },
+];
+const columns = defineColumns<Payment>([
+  { field: "id", type: "string", header: "Item", width: 100 },
+  { field: "paid", type: "date", header: "Date", width: 130 },
+  { field: "ref", type: "string", header: "Reference", width: 130 },
+  { field: "amount", type: "currency", currency: "EUR", header: "Amount", width: 130 },
+  { field: "due", type: "date", header: "Due", width: 130 },
+  { field: "net", type: "currency", currency: "EUR", header: "Booked", width: 130 },
+]);
+const groups = columnGroups([
+  { id: "bank", header: "Bank", columns: ["paid", "ref", "amount"] },
+  { id: "ledger", header: "Ledger", columns: ["due", "net"] },
+]);
+const getRowId = (payment: Payment) => payment.id;
+
+export const Payments = () => {
+  const adapter = useLocalRows({ rows, columns, getRowId });
+  return (
+    <div data-bmesh-theme="light">
+      <BMesh
+        adapter={adapter}
+        columns={columns}
+        columnGroups={groups}
+        getRowId={getRowId}
+        aria-label="Payments"
+        style={{ height: 400 }}
+      />
+    </div>
+  );
+};
+```
+
+A `ColumnGroup` has an `id`, the ids of its `columns` and a `header` (default: the id). There are two levels: a
+group holds columns.
+
+- **Groups follow the columns, and hold none of them fast.** The user moves, hides, pins and resizes each column as
+  before. Where the columns of a group stand apart, or some are pinned, its header is there over each part. A group
+  without a visible column has no header, and without any header there is no second row.
+- A column without a group has an empty place above; its own header stays where it is.
+- The option follows its prop, as `messages` does. A value with the same content changes nothing, and no change
+  asks the adapter for rows. `createGrid` takes it too, once.
+- **Groups that come later** than the grid: start with `columnGroups([])`, not with `undefined`. A grid without the
+  option has another header element, so the headers are made anew when the option comes or goes: an open column menu
+  closes, the focus in the header is lost and a resize ends. From an empty list to a full one all of it stays.
+- A column id that no column has, and a column in two groups (the first counts), are warned of once in development.
+- A long name ends with an ellipsis, and goes along while its group is scrolled sideways.
+- `renderLabel` of a `ReactColumnGroup` draws something else than the name, which stays the accessible name. It
+  gets `GroupLabelProps`: `api`, `group`, `label` and the `columnIds` under this header. Return `null` for the name.
+  Keep the groups outside of the component: an inline `renderLabel` is taken over and drawn again with each render.
+- The header of a group has no acts: a click and Enter do nothing, and the menus stay with the columns.
+- Arrow up goes from a column to its group, left and right from group to group, arrow down to its first column in
+  view. A screen reader hears a header row more, with the columns that each group spans.
+- No saved view, URL or `getState()` holds the groups, and a copy or a CSV file has no line for them. Print shows
+  them. For Excel give `buildExcelWorkbook` the [names](../export-print/#excel).
+
+With a theme a quiet line stands under and after each group. `--bmesh-header-group-height` sets the height of the row
+(default: that of the header). In a rule of your own, `.bmesh-header-group[data-bmesh-column-group="bank"]` is the
+header of one group. The value of the option is a `ColumnGroupsModel`. The example `?example=column-groups` has 40
+columns.
 
 ## Columns written inline
 

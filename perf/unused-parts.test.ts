@@ -20,12 +20,13 @@ const modulesOf = (scenario: string): ReadonlyMap<string, number> => {
 const CORE = "packages/core/src/";
 const REACT = "packages/react/src/";
 const CHECKBOXES = `${REACT}selection/selection-column.tsx`;
+const COLUMN_GROUPS = `${REACT}columns/column-groups.tsx`;
 /** Bundling takes 0.1 s, but reads every source file: 1 run in 98 waited 15 s for a busy disk. */
 const BUNDLING_MS = 120_000;
 
 describe("parts that a grid bundles only when it uses them", () => {
   it.each(["a-typical", "b-core-only"])(
-    "%s has no editing, child rows, views, totals, block export, cell copy or checkbox column",
+    "%s has no editing, child rows, views, totals, block export, cell copy, checkbox column or column groups",
     (scenario) => {
       const modules = modulesOf(scenario);
       expect(modules.get(`${CORE}grid/create-grid.ts`)).toBeGreaterThan(1_000);
@@ -41,6 +42,9 @@ describe("parts that a grid bundles only when it uses them", () => {
       expect(modules.get(`${CORE}export/read-cells.ts`) ?? 0).toBe(0);
       expect(modules.get(`${CORE}selection/row-reader.ts`) ?? 0).toBe(0);
       expect(modules.get(CHECKBOXES) ?? 0).toBe(0);
+      expect(modules.get(COLUMN_GROUPS) ?? 0).toBe(0);
+      // What asks for them stays: one line (ADR-0029).
+      expect(modules.get(`${CORE}columns/column-groups-model.ts`) ?? 0).toBeLessThan(100);
     },
     BUNDLING_MS,
   );
@@ -58,6 +62,15 @@ describe("parts that a grid bundles only when it uses them", () => {
   it(
     "a page with the checkbox column has it",
     () => void expect(modulesOf("p-product-page").get(CHECKBOXES)).toBeGreaterThan(1_000),
+    BUNDLING_MS,
+  );
+
+  it(
+    "a page has column groups when it uses them, and not before",
+    () => {
+      expect(modulesOf("p-product-page").get(COLUMN_GROUPS) ?? 0).toBe(0);
+      expect(modulesOf("o-column-groups").get(COLUMN_GROUPS)).toBeGreaterThan(1_000);
+    },
     BUNDLING_MS,
   );
 });

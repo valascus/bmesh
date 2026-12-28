@@ -28,6 +28,7 @@ import { formatApiMessage } from "../i18n/format-api-message";
 import { readMessage } from "../i18n/read-message";
 import { usePortalContainer } from "../hooks/use-grid-options";
 import { shallowEqual, useSnapshotSelector as useGridSelector } from "../hooks/use-grid-selector";
+import type { ShellColumnGroups } from "../types/column-groups";
 import type {
   BMeshSlots,
   ColumnFilterSlotContext,
@@ -36,6 +37,7 @@ import type {
 } from "../types/bmesh-props";
 import { HeaderCell, isHeaderControl, type HeaderReorderEvent } from "./header-cell";
 import {
+  onHeaderScroll,
   useHorizontalColumnWindow,
   useScrollXController,
   useScrollXPane,
@@ -54,12 +56,12 @@ export interface HeaderProps<TRow> {
 export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: HeaderProps<TRow>) => {
   const api = useInternalApi<TRow>();
   const portalContainer = usePortalContainer(api);
-  // Re-render on layout, filters, messages and query-key (sort/group) changes only — never on
-  // scroll offsets or selection (INV-9).
+  // Re-render on filters, messages, column groups and query-key (sort/group) changes, and with the column
+  // window below on layout changes — never on scroll offsets or selection (INV-9).
   useGridSelector(
     api,
     (current) => ({
-      columnLayout: current.columnLayout,
+      columnGroups: current.columnGroups,
       columnFilters: current.columnFilters,
       messages: current.messages,
       viewQueryKey: (current.queryState as { viewQueryKey?: string }).viewQueryKey,
@@ -303,7 +305,7 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     );
   };
 
-  return (
+  const row = (
     <div
       ref={headerRootRef}
       role="row"
@@ -316,7 +318,7 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
           renderCell(column, index + 1, "visibleStart"),
         )}
       </PinnedColumnPane>
-      <div className="bmesh-header-main">
+      <div className="bmesh-header-main" onScroll={onHeaderScroll}>
         <div
           ref={scrollXPane}
           className="bmesh-header-inner"
@@ -347,4 +349,7 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
       </PinnedColumnPane>
     </div>
   );
+  // With groups the header is a box of two rows, and this is the second.
+  const groups = snapshot.columnGroups as ShellColumnGroups | undefined;
+  return groups?.header(row, snapshot) ?? row;
 };

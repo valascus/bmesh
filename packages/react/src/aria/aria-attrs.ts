@@ -1,5 +1,5 @@
 import type { SortClause } from "@bmesh/core";
-import type { InternalGridApi } from "@bmesh/core/internal";
+import { rowsAboveOf, type InternalGridApi } from "@bmesh/core/internal";
 
 export type AriaSortValue = "ascending" | "descending" | "none";
 
@@ -71,7 +71,7 @@ export const computeBandRowIndex = (
 };
 
 /**
- * `aria-rowcount` without footer rows (INV-18): header, drafts, pinned rows and data; -1 while the number of
+ * `aria-rowcount` without footer rows (INV-18): header rows, drafts, pinned rows and data; -1 while the number of
  * data rows is unknown or an estimate (E-23). A grouped view counts its display rows, not its leaves.
  * A footer row comes after all of them, so its `aria-rowindex` is one more.
  */
@@ -83,7 +83,8 @@ export const ariaRowsOf =
     >,
   ) =>
   ({ groupBy }: { readonly groupBy: readonly unknown[] }): number => {
-    const { totalCount = -1, pinnedTop, pinnedBottom, drafts } = api.getSnapshot();
+    const snapshot = api.getSnapshot();
+    const { totalCount = -1, pinnedTop, pinnedBottom } = snapshot;
     let size = api.getCapabilities().totalCount === "exact" ? totalCount : -1;
     if (groupBy.length > 0) size = api._groupedRowCount();
     else if (size >= 0) {
@@ -91,7 +92,7 @@ export const ariaRowsOf =
       // A row on top may stand in the count as well, at a place that was not read yet.
       size = lines < 0 || api._hasUnplacedRows?.() ? -1 : size + lines;
     }
-    return size < 0 ? -1 : 1 + (drafts?.count ?? 0) + pinnedTop.length + size + pinnedBottom.length;
+    return size < 0 ? -1 : rowsAboveOf(snapshot) + pinnedTop.length + size + pinnedBottom.length;
   };
 
 export const computeAriaSort = (

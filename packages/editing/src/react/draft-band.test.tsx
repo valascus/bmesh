@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { Profiler, StrictMode, type ReactElement } from "react";
 import { gridError } from "@bmesh/core";
-import { BMesh } from "@bmesh/react";
+import { BMesh, columnGroups } from "@bmesh/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createEditSession } from "../cell/cell-session";
 import { createEditChannel } from "../cell/edit-channel";
@@ -181,6 +181,28 @@ describe("the draft rows", () => {
     act(() => void t.api.refresh());
     await t.settled();
     expect(grid.getAttribute("aria-rowcount")).toBe(String(before + 2));
+  });
+
+  it("the drafts come after both header rows when columns have groups (ADR-0029)", async () => {
+    const t = await mount({
+      rows: 5,
+      grid: { columnGroups: columnGroups([{ id: "all", columns: ["name"] }]) },
+    });
+    const numbers = (selector: string): (string | null)[] =>
+      [...document.querySelectorAll(selector)].map((row) => row.getAttribute("aria-rowindex"));
+    add(t, 2);
+    await t.settled();
+    expect(numbers(".bmesh-header [role='row']")).toEqual(["1", "2"]);
+    expect(numbers("[data-bmesh-draft-id]")).toEqual(["3", "4"]);
+    expect(numbers("[data-bmesh-row-id]").slice(0, 2)).toEqual(["5", "6"]);
+    // The draft rows stand between the header and the list, as without groups.
+    const band = document.querySelector(".bmesh-drafts")!;
+    expect(band.previousElementSibling!.className).toBe("bmesh-header");
+    // Without a column of a group in view there is one header row again.
+    act(() => void t.api.setColumnVisibility("name", false));
+    await t.settled();
+    const isShown = document.querySelector(".bmesh-header-groups") !== null;
+    expect(numbers("[data-bmesh-draft-id]")).toEqual(isShown ? ["3", "4"] : ["2", "3"]);
   });
 
   it("PF-TYPE a keystroke renders its own field: no commit of the grid, no other field", async () => {

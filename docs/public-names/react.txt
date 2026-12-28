@@ -1,6 +1,6 @@
 Written by `bun run api:names`: do not edit.
 
-# @bmesh/react (156)
+# @bmesh/react (159)
 ActionRunner: type
 ActionRunnerOptions: type
 ActionsCell: value
@@ -57,6 +57,7 @@ GridEventOf: type
 GridPart: type
 GridToolbarContext: type
 GridToolbarSelectionContext: type
+GroupLabelProps: type
 GroupRowRenderContext: type
 HeaderLabelProps: type
 LocalStorageViewStorageOptions: type
@@ -66,6 +67,7 @@ OpenContextMenu: type
 PendingConfirm: type
 PersistedViewStateOptions: type
 PrintGridOptions: type
+ReactColumnGroup: type
 ReactColumnOverlay: type
 RenderContext: type
 RenderEditor: type
@@ -98,6 +100,7 @@ canMoveColumn: value
 cellCopy: value
 clearAllSorts: value
 clearColumnSort: value
+columnGroups: value
 columnWidthFacts: value
 createActionRunner: value
 createLocalStorageViewStorage: value

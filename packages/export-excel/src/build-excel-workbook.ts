@@ -5,6 +5,11 @@ import { styleCell } from "./style-cell";
 export interface ExcelExportInput {
   sheetName?: string;
   header: readonly string[];
+  /**
+   * A row above the header with the name of the group that each column is in, or undefined. Neighbours with one
+   * name share a merged cell.
+   */
+  columnGroups?: readonly (string | undefined)[] | undefined;
   /** Native cell values: numbers/Dates stay typed; strings are formula-sanitized. */
   rows: readonly (readonly unknown[])[];
   /**
@@ -104,6 +109,16 @@ export const buildExcelWorkbook = async (
   const sheet = workbook.addWorksheet(input.sheetName ?? "Sheet1");
   const textAmounts: (readonly [row: number, column: number])[] = [];
 
+  const groups = input.columnGroups;
+  if (groups?.some((name) => name !== undefined)) {
+    sheet.addRow([...groups]);
+    for (let from = 0; from < groups.length;) {
+      let to = from + 1;
+      while (to < groups.length && groups[to] === groups[from]) to += 1;
+      if (groups[from] !== undefined && to > from + 1) sheet.mergeCells(1, from + 1, 1, to);
+      from = to;
+    }
+  }
   sheet.addRow([...input.header]);
 
   input.rows.forEach((row, rowIndex) => {

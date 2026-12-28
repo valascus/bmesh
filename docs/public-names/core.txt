@@ -1,6 +1,6 @@
 Written by `bun run api:names`: do not edit.
 
-# @bmesh/core (457)
+# @bmesh/core (459)
 Action: type
 ActionBase: type
 ActionContext: type
@@ -57,6 +57,8 @@ ColumnFilterModel: type
 ColumnFilterScalarValue: type
 ColumnFilterValue: type
 ColumnFiltersState: type
+ColumnGroup: type
+ColumnGroupsModel: type
 ColumnLayoutState: type
 ColumnOverlay: type
 ColumnSource: type
@@ -459,7 +461,7 @@ validateFilter: value
 viewState: value
 viewToStore: value
 
-# @bmesh/core/internal (81)
+# @bmesh/core/internal (82)
 Anchor: type
 Block: type
 BlockCache: type
@@ -539,6 +541,7 @@ resolveBlockCachePolicy: value
 resolveGridMessage: value
 resolveInteractionOptions: value
 resolverOf: value
+rowsAboveOf: value
 sameLayout: value
 shellMessages: value
 

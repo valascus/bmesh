@@ -55,3 +55,36 @@ it("T-EX-19 has numbers where a number keeps every digit, and says which amounts
   expect(files.get("xl/styles.xml")).toContain('numFmtId="2"');
   expect(files.get("xl/styles.xml")).toContain('formatCode="0.000000"');
 });
+
+it("writes the names of the column groups above the header, one merged cell for neighbours", async () => {
+  const sheetOf = async (columnGroups?: readonly (string | undefined)[]) => {
+    const bytes = await buildExcelWorkbook({
+      header: ["item", "date", "amount", "due", "note"],
+      columnGroups,
+      columnTypes: ["string", "string", "currency", "string", "string"],
+      rows: [["a", "b", "12345678901234567.89", "c", "d"]],
+    });
+    const files = unzip(bytes);
+    const strings = [...files.get("xl/sharedStrings.xml")!.matchAll(/<si><t[^>]*>([^<]*)/g)];
+    const sheet = files.get("xl/worksheets/sheet1.xml")!;
+    const row = (at: number): (string | undefined)[] => {
+      const [, cells = ""] = new RegExp(`<row r="${at}"[^>]*>(.*?)</row>`).exec(sheet) ?? [];
+      return [...cells.matchAll(/<c r="([A-Z])\d+"[^>]*?t="s"[^>]*><v>(\d+)<\/v>/g)].map(
+        ([, column, index]) => `${column} ${strings[Number(index)]?.[1]}`,
+      );
+    };
+    const merged = [...sheet.matchAll(/<mergeCell ref="([^"]+)"/g)].map(([, ref]) => ref);
+    return { row, merged, textAmounts: bytes.textAmounts };
+  };
+  const grouped = await sheetOf([undefined, "Bank", "Bank", "Ledger", undefined]);
+  expect(grouped.merged).toEqual(["B1:C1"]);
+  expect(grouped.row(1)).toEqual(expect.arrayContaining(["B Bank", "D Ledger"]));
+  expect(grouped.row(2)).toEqual(["A item", "B date", "C amount", "D due", "E note"]);
+  expect(grouped.textAmounts).toEqual([[0, 2]]); // the place in the data, as before
+
+  for (const none of [undefined, [undefined, undefined]]) {
+    const plain = await sheetOf(none);
+    expect(plain.merged).toEqual([]);
+    expect(plain.row(1)).toEqual(["A item", "B date", "C amount", "D due", "E note"]);
+  }
+});

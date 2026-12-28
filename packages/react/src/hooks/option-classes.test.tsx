@@ -42,6 +42,7 @@ const CLASSES: Classes = {
   enabled: "follows",
   locale: "follows",
   messages: "follows",
+  columnGroups: "follows",
   pinnedTop: "follows",
   pinnedBottom: "follows",
   rowClassName: "follows",

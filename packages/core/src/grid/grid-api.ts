@@ -13,6 +13,7 @@ import type { AdapterCapabilities, ExportFormat } from "../adapter/capabilities"
 import type { AdapterResult } from "../adapter/errors";
 import type { ExportDataResult } from "../adapter/export-request";
 import type { ColumnDef } from "../columns/column-def";
+import type { ColumnGroupsModel } from "../columns/column-groups-model";
 import type { CsvBuilderOptions } from "../export/build-csv";
 import type { OutputType } from "../export/cell-text";
 import type { CopyCellsOptions, CopyCellsResult } from "../export/copy-model";
@@ -184,6 +185,11 @@ export interface CreateGridOptions<TRow> {
    * `setTotals` returns an error and the code is not bundled.
    */
   totals?: TotalsModel;
+  /**
+   * A header row above the column headers, with a header over each group of columns: `columnGroups([...])`
+   * of `@bmesh/react`. Without it there is none, and the code is not bundled.
+   */
+  columnGroups?: ColumnGroupsModel | undefined;
   /**
    * What becomes of the row in the app's panel: `trackOpenRow()`. `api.events.rowRemoved` fires, and it asks
    * for the open row when a refresh or a query change did not bring it. Without it the grid keeps the row

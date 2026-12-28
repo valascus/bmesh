@@ -15,6 +15,7 @@ const shownIn: Record<string, readonly string[]> = {
   server: [`${docs}/server-data.md`, "packages/adapter-kit/README.md"],
   grouped: [`${docs}/select-and-total.md`, "packages/base-ui/README.md"],
   editable: [`${docs}/edit-a-cell.md`, "packages/editing/README.md"],
+  "column-groups": [`${docs}/columns.md`],
   everything: [`${docs}/everything-together.md`, "packages/base-ui/README.md"],
 };
 

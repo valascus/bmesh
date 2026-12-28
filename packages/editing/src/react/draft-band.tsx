@@ -16,6 +16,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { isCopiedCells } from "@bmesh/core";
+import { rowsAboveOf } from "@bmesh/core/internal";
 import type { DraftColumn, DraftSession } from "../draft/draft-session";
 import { draftMessage } from "../messages";
 import { isGridPaste } from "../paste";
@@ -58,6 +59,7 @@ interface RowProps<TRow> {
   /** The column with the two buttons, and the first one that says "New". */
   readonly actionsIn: string | undefined;
   readonly statusIn: string | undefined;
+  readonly headerRows: number;
   readonly host: BandHost;
 }
 
@@ -79,6 +81,7 @@ const DraftRowImpl = <TRow,>({
   renderReadOnly,
   actionsIn,
   statusIn,
+  headerRows,
   host,
 }: RowProps<TRow>): ReactElement => {
   const { number, isLocked, message } = useSyncExternalStore(
@@ -164,8 +167,8 @@ const DraftRowImpl = <TRow,>({
     <div
       ref={element}
       role="row"
-      // After the header row (INV-18).
-      aria-rowindex={number + 1}
+      // After the header rows (INV-18).
+      aria-rowindex={headerRows + number}
       aria-busy={isLocked || undefined}
       aria-describedby={message === undefined ? undefined : `${id}-message`}
       className="bmesh-draft-row"
@@ -216,6 +219,9 @@ const DraftRows = <TRow,>({
   const height = useGridSelector(
     api,
     (state) => (state.density as { readonly rowHeight?: number }).rowHeight ?? 32,
+  );
+  const headerRows = useGridSelector(api, () =>
+    rowsAboveOf({ ...api.getSnapshot(), drafts: undefined }),
   );
   const prefix = useId();
   const { locale = "en-US", messages } = api.getSnapshot();
@@ -331,6 +337,7 @@ const DraftRows = <TRow,>({
           renderReadOnly={renderReadOnly}
           actionsIn={actionsIn}
           statusIn={statusIn}
+          headerRows={headerRows}
           host={host}
         />
       ))}

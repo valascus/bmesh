@@ -1,3 +1,4 @@
+import type { UIEvent } from "react";
 import { createContext, useCallback, useContext, useDeferredValue, useMemo, useRef } from "react";
 import type { ColumnLayoutState, GridApi, GridSnapshot, NormalizedColumn } from "@bmesh/core";
 import { effectiveLayout } from "../columns/money-floor";
@@ -296,4 +297,30 @@ export const useScrollXPane = (): ((element: HTMLElement | null) => void) => {
     },
     [controller],
   );
+};
+
+/**
+ * Scrolls the list to a header: all of it shows where there is room, else its start. The header does not scroll,
+ * it goes with the list. A browser that brings a header into view knows nothing of that: it scrolls the box that
+ * clips the row, so that names stand over other columns, and to the left it cannot do even that.
+ */
+export const showHeader = (element: Element | null): void => {
+  const cell = element?.closest<HTMLElement>('[role="columnheader"]');
+  const clip = cell?.closest<HTMLElement>(".bmesh-header-main");
+  const scroller = clip?.closest(".bmesh")?.querySelector<HTMLElement>(".bmesh-viewport");
+  if (!cell || !clip || !scroller) return;
+  clip.scrollLeft = 0;
+  // By its place, and not by what is on screen: the list may have moved since the last frame.
+  const start = Number.parseFloat(cell.style.insetInlineStart);
+  const left = Math.max(
+    Math.min(Math.abs(scroller.scrollLeft), start),
+    Math.min(start, start + cell.offsetWidth - clip.clientWidth),
+  );
+  // Right to left a scroll counts down from 0.
+  scroller.scrollLeft = getComputedStyle(scroller).direction === "rtl" ? -left : left;
+};
+
+/** `onScroll` of the box that clips a header row: a header got the focus by other means than a key of the grid. */
+export const onHeaderScroll = ({ currentTarget }: UIEvent<HTMLElement>): void => {
+  if (currentTarget.scrollLeft) showHeader(document.activeElement);
 };

@@ -120,6 +120,7 @@ export type {
   ValueGetter,
 } from "./columns/column-def";
 export { getColumnValue, isFieldBackedColumn, isGroupable } from "./columns/column-def";
+export type { ColumnGroup, ColumnGroupsModel } from "./columns/column-groups-model";
 export { resolveBulkActionState, resolveRowActionState } from "./columns/action-resolution";
 export type { ResolvedActionState } from "./columns/action-resolution";
 export type {

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from "react";
 import type { NormalizedColumn, SortClause } from "@bmesh/core";
 import { computeAriaSort } from "../aria/aria-attrs";
@@ -104,6 +104,14 @@ export const HeaderCell = <TRow,>({
       element.removeEventListener("pointerdown", start);
     };
   }, [column.id, onReorderPointerDown]);
+
+  // A header that goes away during its resize takes its line along.
+  useLayoutEffect(
+    () => () => {
+      if (resizeSessionRef.current && rootRef.current) guide(rootRef.current);
+    },
+    [],
+  );
 
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
     if (!onSortCycle) return;

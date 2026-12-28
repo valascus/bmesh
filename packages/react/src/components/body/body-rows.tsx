@@ -11,6 +11,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
+import { rowsAboveOf } from "@bmesh/core/internal";
 import {
   type GridSnapshot,
   type GroupTreeNodeStatus,
@@ -133,9 +134,9 @@ const selectBodyEnv = <TRow,>(snapshot: GridSnapshot<TRow>) => ({
   rowHeight: snapshot.viewport.rowHeight,
   // Rows that are not filled yet show the columns of this width.
   containerWidth: snapshot.viewport.containerWidth,
-  // `aria-rowindex` of the first row (INV-18): after the header, the items that are being created and the
+  // `aria-rowindex` of the first row (INV-18): after the header rows, the items that are being created and the
   // pinned rows.
-  firstAriaRow: 2 + (snapshot.drafts?.count ?? 0) + snapshot.pinnedTop.length,
+  firstAriaRow: 1 + rowsAboveOf(snapshot) + snapshot.pinnedTop.length,
   rowFormat: snapshot.rowFormat,
   locale: snapshot.locale,
   messages: snapshot.messages,

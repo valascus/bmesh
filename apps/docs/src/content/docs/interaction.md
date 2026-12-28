@@ -114,6 +114,10 @@ With `deferredLive()` nothing ends it before `applyPending()`, which goes by the
 drag goes on. A range within one row goes with its row. A scroll does not clear a range: the rows of its corners stay
 loaded as long as it is there.
 
+With [column groups](../columns/#column-groups) there is a header row more. ArrowUp goes from a column header to its
+group, Left, Right, Home and End go from group to group, and ArrowDown or PageDown goes to the first column of the
+group that is in view. Enter does nothing there. The first tab stop stays the first column header.
+
 Banner, empty, no-results and error rows are one-cell rows in the order: arrow down from the header
 to reach them and press Enter to run their action (Try again, Clear filters). With more than one
 control, Enter enters **widget mode**, and Escape leaves it. An open editor takes every key first.

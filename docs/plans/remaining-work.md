@@ -275,6 +275,8 @@ Found on 2026-12-28 while the plan of [`api-plan.md`](./api-plan.md) was built, 
   so they may stand at the other edge of their button. The export menu and the confirm dialog do it.
 - The confirm dialog does not get the direction of a grid that draws no row.
 - Totals leave out the currency symbol that the cells show, and an app's own `aggregations` on a totals column show the raw text.
+- Column groups: when two parts of a group join while the header of the second has the focus, the focus goes to the first cell of the body.
+- In a shadow root the arrow keys move the focus nowhere, with groups and without: `document.activeElement` is the host, so the grid takes itself for not focused. Behind it, `closest("[dir]")` of the keys does not see a `dir` outside of the root.
 
 Left of them:
 

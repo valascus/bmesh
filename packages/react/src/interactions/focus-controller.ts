@@ -5,6 +5,7 @@
  * imperatively, so a focus move costs 0 React renders. Elements are looked up on demand and never
  * cached (RK-5).
  */
+import { showHeader } from "../components/horizontal-window";
 import type { FocusTarget } from "./keyboard-map";
 import { cssEscape } from "./css-escape";
 
@@ -93,9 +94,11 @@ export const cellIn = (row: HTMLElement, columnId: string): HTMLElement | null =
   return groupCellOf(row);
 };
 
-/** Test DOMs may lack the method. */
-const scrollIn = (element: HTMLElement): void =>
+const scrollIn = (element: HTMLElement): void => {
+  // Test DOMs may lack the method.
   element.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  showHeader(element);
+};
 
 type AnyTarget = { kind: string; rowId?: string; columnId?: string; rowKey?: string } | undefined;
 export const targetsEqual = (a: AnyTarget, b: AnyTarget): boolean =>
@@ -195,8 +198,9 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
     if (element.tabIndex !== 0) element.tabIndex = 0;
   };
 
+  /** Of a column: the header of a group is no first stop. */
   const firstHeader = (): HTMLElement | null =>
-    gridElement?.querySelector<HTMLElement>(HEADER_CELL) ?? null;
+    gridElement?.querySelector<HTMLElement>(".bmesh-header-cell") ?? null;
 
   const remember = (target: FocusTarget): void => {
     current = target;

@@ -53,6 +53,7 @@ import {
   replaceRowSelection,
   toggleRowSelection,
 } from "./selection-reducer";
+import type { ShellColumnGroups } from "../types/column-groups";
 import { getVisibleColumnIds } from "./visible-cell-navigation";
 
 export interface UseGridInteractionsOptions {
@@ -673,6 +674,22 @@ export const createGridInteractions = <TRow>(
       element !== cellElement &&
       cellElement.contains(element) &&
       element.closest(GROUP_TOGGLE) === null;
+    // Behind a key that waits for its cell this one waits as well, below.
+    if (
+      !widgetMode &&
+      !waiting?.keys.length &&
+      (snapshot.columnGroups as ShellColumnGroups | undefined)?.onKeyDown(
+        api,
+        target,
+        event,
+        focus,
+        goTo,
+      )
+    ) {
+      // It went on from where the move that waited goes; one that it began itself stays.
+      if (pendingMove === waiting) dropMove();
+      return;
+    }
     // A row menu that was opened with the pointer, so the focus is on the cell: the browser closes it.
     if (!widgetMode && event.key === "Escape" && focus.grid()?.querySelector(ROW_MENU)) return;
     // What only some keys ask for is read when they do: an arrow key asks for next to none of it.
