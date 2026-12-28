@@ -459,13 +459,22 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     readonly range: OffsetRange;
     readonly signal: AbortSignal;
   }): Promise<AdapterResult<readonly string[]>> {
-    const { query, range, signal } = req;
-    if (signal.aborted) return err(gridError("aborted", "The query was aborted."));
-    // From the rows themselves, next to the view of the grid: cursor pages have none by offset.
-    const view = this.#materialize({ ...query, range });
-    if (!view.ok) return view;
-    const rows = query.groupBy?.length ? [] : view.value.rows;
-    return ok(rows.slice(range.offset, range.offset + range.limit).map(this.#getRowId));
+    const { range } = req;
+    // Cursor pages have none by offset: the rows up to the end of the range are read, and cut.
+    const skip = this.capabilities.pagination === "cursor" ? range.offset : undefined;
+    // Next to the view of the grid, so live changes stay about that one.
+    const page = await this.getRows(
+      {
+        ...req.query,
+        range:
+          skip === undefined
+            ? range
+            : { kind: "cursor", direction: "next", limit: skip + range.limit },
+      },
+      { signal: req.signal, reason: { kind: "aux", op: "resolve-range" } },
+    );
+    if (!page.ok) return page;
+    return ok(page.value.kind === "flat" ? page.value.rows.slice(skip).map(this.#getRowId) : []);
   }
 
   async countSelection(req: {
