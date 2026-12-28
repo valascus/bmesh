@@ -8,6 +8,7 @@ import {
 } from "@bmesh/core";
 import { attachDensityLook } from "../rendering/look";
 import { shallowEqual } from "../store/shallow-equal";
+import type { GridEditing } from "../types/grid-editing";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
 import {
   CONTROLLED_OPTIONS,
@@ -26,7 +27,7 @@ import {
  *
  * - **Lifecycle key**: `gridKey`. The only option whose change destroys and recreates the grid.
  * - **Read once per `gridKey`**: `initialState` and the construction scalars (`rowHeight`,
- *   `detailRows`, `prefetchRows`, ...). A later change is ignored with a dev warning.
+ *   `detailRows`, `prefetchRows`, ...), and `editing`. A later change is ignored with a dev warning.
  * - **Latest-ref**: `columns` (applied in place through `setColumnOverlays`; identity never
  *   rebuilds or fetches; with a new `adapter` in the same render they are one step) and `getRowId`
  *   (a changed function after start is ignored with a dev warning).
@@ -53,6 +54,12 @@ export type UseGridApiOptions<TRow> = Omit<
   enabled?: boolean;
   /** The only lifecycle key. Default: one grid per mount. */
   gridKey?: string;
+  /**
+   * What `useCellEditing` of `@bmesh/editing/react` returns: the grid connects its adapter, also a later
+   * one, and `<CellEditing session={editing} />` in it edits its cells. Read once per `gridKey`; one for
+   * each grid.
+   */
+  editing?: GridEditing<TRow> | undefined;
 } & GridOptionValues<TRow>;
 
 /** What a grid shows: its adapter, and the columns that go with it. */
@@ -79,6 +86,7 @@ const READ_ONCE_SCALARS = [
 interface GridHolder<TRow> {
   readonly gridKey: string | undefined;
   readonly api: GridApi<TRow>;
+  readonly editing: GridEditing<TRow> | undefined;
   readonly getRowId: UseGridApiOptions<TRow>["getRowId"];
   /** The adapter and the overlays handed to the grid at construction. */
   readonly initial: GridSource<TRow>;
@@ -166,21 +174,26 @@ const viewStateKey = <TRow>({ viewState }: UseGridApiOptions<TRow>): string =>
 
 const createHolder = <TRow>(options: UseGridApiOptions<TRow>): GridHolder<TRow> => {
   const { gridOptions, channel } = splitOptions(options);
+  const { adapter, editing } = options;
   // Side-effect free (INV-2): the grid is started by the layout effect, never during render.
-  const api: GridApi<TRow> = createGrid<TRow>({
-    ...gridOptions,
-    clock: { now: () => gridClockOf(api).now() },
-    // Also for `selection: undefined`: a grid of this hook always selects.
-    selection: gridOptions.selection ?? scopedSelection(options.selectionPolicy),
-    enabled: false,
-  });
+  const make = (own: typeof adapter): GridApi<TRow> =>
+    createGrid<TRow>({
+      ...gridOptions,
+      adapter: own,
+      clock: { now: () => gridClockOf(api).now() },
+      // Also for `selection: undefined`: a grid of this hook always selects.
+      selection: gridOptions.selection ?? scopedSelection(options.selectionPolicy),
+      enabled: false,
+    });
+  const api = editing ? editing.connectGrid(adapter, make) : make(adapter);
   initGridOptions(api, channel);
   attachDensityLook(api); // controlled density/look -> core's density host (P2 stream d)
   return {
     gridKey: options.gridKey,
     api,
+    editing,
     getRowId: options.getRowId,
-    initial: { adapter: options.adapter, columns: options.columns },
+    initial: { adapter, columns: options.columns },
     readOnce:
       typeof process !== "undefined" && process.env.NODE_ENV !== "production"
         ? readOnceValues(options)
@@ -212,6 +225,7 @@ const readOnceValues = <TRow>(options: UseGridApiOptions<TRow>): ReadonlyMap<str
     ["initialState", stableKey(options.initialState)],
     // By content: an inline `viewState({ initial })` is new on each render.
     ["viewState", viewStateKey(options)],
+    ["editing", options.editing],
     ...READ_ONCE_SCALARS.map((name) => [name, options[name]] as const),
     ...READ_ONCE_OPTIONS.map((name) => [name, readOnceKey(options[name])] as const),
   ]);
@@ -304,8 +318,9 @@ const isSized = <TRow>(api: GridApi<TRow>): boolean => {
  */
 const mountLifecycle = <TRow>(holder: GridHolder<TRow>, enabled: boolean): (() => void) => {
   const entry = bookkeepingOf(holder);
-  const { api } = holder;
+  const { api, editing } = holder;
   entry.epoch += 1;
+  const unbind = editing?.bindGrid(api);
   let stopWaiting: (() => void) | undefined;
   if (enabled) {
     const defer = gridOptionsOf(api).get("deferUntilSized") !== false;
@@ -324,6 +339,7 @@ const mountLifecycle = <TRow>(holder: GridHolder<TRow>, enabled: boolean): (() =
     }
   }
   return () => {
+    unbind?.();
     stopWaiting?.();
     api.stop();
     entry.epoch += 1;
