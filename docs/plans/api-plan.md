@@ -230,7 +230,7 @@ stays in 4.
 
 | Item                                               | State                                                                                            |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| 1 Acts are safe                                    | open                                                                                             |
+| 1 Acts are safe                                    | done (2026-12-28)                                                                                |
 | 2 Clean out                                        | done (2026-12-28); finance's `formatMoney` stays: it writes the currency symbol, core's does not |
 | 3 Values are right                                 | open                                                                                             |
 | 4 A group means its rows                           | open                                                                                             |
