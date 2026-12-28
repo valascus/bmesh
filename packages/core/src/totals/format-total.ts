@@ -8,9 +8,9 @@ import {
   EMPTY_MONEY,
   formatDecimal,
   formatMinor,
-  MONEY_MINUS,
   readAmount,
   rescaleMinor,
+  withMoneyMinus,
 } from "../values/money";
 
 const CURRENCY = /^[A-Z]{3}$/;
@@ -31,12 +31,7 @@ export const markUnknown = (value: AggregateValue): AggregateValue =>
       : value;
 
 /** How the cells of a column write an amount of its own currency. */
-interface Symbol {
-  /** ISO code. */
-  readonly code: string;
-  /** What `numberFormat` of the column says about the symbol and the signs. */
-  readonly options: Intl.NumberFormatOptions;
-}
+type Symbol = Intl.NumberFormatOptions & { readonly currency: string };
 
 /**
  * The symbol of a column of one currency. Undefined where its cells show none, or where the app writes
@@ -45,57 +40,47 @@ interface Symbol {
 const symbolOf = <TRow>(column: NormalizedColumn<TRow> | undefined): Symbol | undefined => {
   const schema = column && column.kind !== "view-only" ? column.column : undefined;
   if (schema?.type !== "currency" || column!.overlay?.formatValue) return undefined;
-  const { style, currency, currencyDisplay, currencySign, signDisplay, useGrouping } =
-    column!.overlay?.numberFormat ?? {};
-  const code = String(currency ?? schema.currency ?? "").toUpperCase();
-  if (!CURRENCY.test(code) || (style ?? "currency") !== "currency") return undefined;
-  const all = { currencyDisplay, currencySign, signDisplay, useGrouping };
-  const options = Object.fromEntries(Object.entries(all).filter(([, own]) => own !== undefined));
-  return { code, options };
+  // As the cells say it, but for what would round a digit away.
+  const options = {
+    style: "currency",
+    currency: schema.currency,
+    ...column!.overlay?.numberFormat,
+    notation: "standard" as const,
+    maximumSignificantDigits: undefined,
+    minimumSignificantDigits: undefined,
+  };
+  const currency = String(options.currency).toUpperCase();
+  return options.style === "currency" && CURRENCY.test(currency)
+    ? ({ ...options, currency } as Symbol)
+    : undefined;
 };
 
 const symbolFormats = new Map<string, Intl.NumberFormat>();
 
-/** `minor` with the symbol, as the locale places it, and U+2212. The digits go to `Intl` as text (INV-10). */
-const withSymbol = (
-  minor: bigint,
-  scale: number,
-  locale: string,
-  { code, options }: Symbol,
-): string => {
-  const key = `${locale}|${code}|${scale}|${JSON.stringify(options)}`;
+/** `minor` with the symbol, as the locale places it. The digits go to `Intl` as text (INV-10). */
+const withSymbol = (minor: bigint, scale: number, locale: string, symbol: Symbol): string => {
+  const options = { ...symbol, minimumFractionDigits: scale, maximumFractionDigits: scale };
+  const key = locale + JSON.stringify(options);
   let format = symbolFormats.get(key);
-  if (!format) {
-    format = new Intl.NumberFormat(locale, {
-      ...options,
-      style: "currency",
-      currency: code,
-      minimumFractionDigits: scale,
-      maximumFractionDigits: scale,
-    });
-    symbolFormats.set(key, format);
-  }
-  return format
-    .formatToParts(formatDecimal(minor, scale) as unknown as number)
-    .map(({ type, value }) => (type === "minusSign" ? MONEY_MINUS : value))
-    .join("");
+  if (!format) symbolFormats.set(key, (format = new Intl.NumberFormat(locale, options)));
+  return withMoneyMinus(format.format(formatDecimal(minor, scale) as unknown as number), minor);
 };
 
 /**
  * With the decimals of its currency, and with all it has when those would round it. With the symbol of the
- * column where it has one; `isSigned` then, so that the code is not said as well.
+ * column where it has one; the second value says so, and the code is then not said as well.
  */
 const amount = (
   value: unknown,
   currency: string | null | undefined,
   locale: string,
   symbol?: Symbol,
-): { readonly text: string; readonly isSigned?: boolean } => {
-  if (value === null || value === undefined) return { text: EMPTY_MONEY };
+): readonly [text: string, isSigned?: boolean] => {
+  if (value === null || value === undefined) return [EMPTY_MONEY];
   const own = readAmount(value);
-  if (!own || (typeof value === "string" && !PLAIN.test(value))) return { text: String(value) };
+  if (!own || (typeof value === "string" && !PLAIN.test(value))) return [String(value)];
   let { minor, scale } = own;
-  const of = symbol?.code ?? currency;
+  const of = symbol?.currency ?? currency;
   if (of && CURRENCY.test(of)) {
     const usual = currencyScale(of);
     const rounded = rescaleMinor(minor, scale, usual);
@@ -105,8 +90,8 @@ const amount = (
   }
   // `Intl` takes no more than 100 decimals; some engines 20.
   return symbol && scale <= 20
-    ? { text: withSymbol(minor, scale, locale, symbol), isSigned: true }
-    : { text: formatMinor(minor, scale, locale) };
+    ? [withSymbol(minor, scale, locale, symbol), true]
+    : [formatMinor(minor, scale, locale)];
 };
 
 /**
@@ -118,12 +103,15 @@ const symbolFor = (
   lines: readonly (readonly (string | null)[])[],
 ): Symbol | undefined => {
   if (!symbol) return undefined;
-  const isOther = (name: string | null): boolean =>
-    name !== null && name !== symbol.code && CURRENCY.test(name.toUpperCase());
-  const named = lines.filter((names) => names.includes(symbol.code)).length;
-  return lines.some((names) => names.some(isOther)) || (named > 0 && named < lines.length)
-    ? undefined
-    : symbol;
+  const { currency } = symbol;
+  const isNamed = lines[0]!.includes(currency);
+  return lines.every(
+    (names) =>
+      names.includes(currency) === isNamed &&
+      names.every((name) => !name || name === currency || !CURRENCY.test(name.toUpperCase())),
+  )
+    ? symbol
+    : undefined;
 };
 
 export interface FormatTotalOptions {
@@ -144,11 +132,11 @@ const linesOf = (
     emptyLabel = EMPTY_MONEY,
     unknownLabel = "not known",
     showCode,
-  }: FormatTotalOptions,
+  }: FormatTotalOptions = {},
   column?: Symbol,
 ): readonly string[] => {
   const value = markUnknown(total);
-  if (!Array.isArray(value)) return [amount(value, null, locale, column).text];
+  if (!Array.isArray(value)) return [amount(value, null, locale, column)[0]];
   if (value.length === 0) return [EMPTY_MONEY];
   const entries = value
     .map((entry) => ({ ...entry, of: entry.dimensions ?? [entry.dimension] }))
@@ -158,12 +146,10 @@ const linesOf = (
     entries.map(({ of }) => of),
   );
   return entries.map(({ of, value: sum, unknown }) => {
-    const { text, isSigned } = unknown
-      ? { text: unknownLabel }
-      : amount(sum, of.at(-1), locale, symbol);
+    const [text, isSigned] = unknown ? [unknownLabel] : amount(sum, of.at(-1), locale, symbol);
     if (value.length === 1 && !showCode) return text;
     // The symbol says the currency: its code is left out of the names.
-    const names = isSigned ? of.filter((name: string | null) => name !== symbol!.code) : of;
+    const names = isSigned ? of.filter((name: string | null) => name !== symbol!.currency) : of;
     return [...names.map((name: string | null) => name ?? emptyLabel), text].join(" ");
   });
 };
@@ -173,10 +159,10 @@ const linesOf = (
  * more than one ("EUR 10.00", "JPY 1,200"). "–" when there was no value to add, and `unknownLabel` when
  * one of them could not be read. No digit of a sum is rounded away.
  */
-export const formatTotal = (
+export const formatTotal: (
   total: AggregateValue,
-  options: FormatTotalOptions = {},
-): readonly string[] => linesOf(total, options);
+  options?: FormatTotalOptions,
+) => readonly string[] = linesOf;
 
 /**
  * @internal {@link formatTotal} with the texts of the grid. With the `column` of a currency, a total of that
