@@ -49,103 +49,32 @@ export const isColumnFilterOperator = (op: Operator): op is ColumnFilterModel["o
 export const normalizeColumnFilterModel = (
   model: ColumnFilterModel | unknown,
 ): ColumnFilterModel | null => {
-  if (typeof model !== "object" || model === null || !("op" in model)) return null;
-  const { op } = model;
-  if (typeof op !== "string" || !isColumnFilterOperator(op as Operator)) return null;
-  const filterOp = op as ColumnFilterModel["op"];
-
-  // Handle null operators - they always normalize to themselves
-  if (filterOp === "isNull" || filterOp === "isNotNull") {
-    return { op: filterOp };
-  }
-
-  // Handle list operators (in, notIn)
-  if (filterOp === "in" || filterOp === "notIn") {
-    if (!("values" in model) || !Array.isArray(model.values)) return null;
-    if (model.values.length === 0) {
-      return null;
-    }
+  if (typeof model !== "object" || model === null) return null;
+  const { op, value, values } = model as Record<string, unknown>;
+  if (!allOperators.includes(op as Operator)) return null;
+  if (op === "isNull" || op === "isNotNull") return { op };
+  if (op === "in" || op === "notIn") {
+    if (!Array.isArray(values) || values.length === 0) return null;
     // The same array when nothing was twice.
-    const once = [...new Set<ColumnFilterValue>(model.values)];
-    return { op: filterOp, values: once.length < model.values.length ? once : model.values };
+    const once = [...new Set<ColumnFilterValue>(values)];
+    return { op, values: once.length < values.length ? once : values };
   }
-
-  // Handle between operator
-  if (filterOp === "between") {
-    if (!("value" in model) || !Array.isArray(model.value) || model.value.length !== 2) {
-      return null;
-    }
-    const [first, second] = model.value;
-    // Normalize null/undefined/NaN
-    const firstInvalid = first === null || first === undefined || Number.isNaN(first);
-    const secondInvalid = second === null || second === undefined || Number.isNaN(second);
-    // Normalize empty strings
-    const firstEmpty = first === "";
-    const secondEmpty = second === "";
-
-    if (firstInvalid || secondInvalid || firstEmpty || secondEmpty) {
-      return null;
-    }
-    return { op: filterOp, value: [first, second] };
-  }
-
-  // Handle scalar operators (eq, neq, gt, gte, lt, lte, contains, startsWith, endsWith)
-  if (!("value" in model)) return null;
-  const scalarModel = model as Extract<ColumnFilterModel, { value?: unknown }>;
-  const { value } = scalarModel;
-
-  // Normalize undefined, null, or NaN to null
-  if (value === null || value === undefined || Number.isNaN(value)) {
-    return null;
-  }
-
-  // Normalize empty string to null (for text operators)
-  if (value === "") {
-    return null;
-  }
-
-  // All other values are valid (including 0, false, etc.)
-  return { op: filterOp, value: value as ColumnFilterValue };
+  const isBetween = op === "between";
+  if (isBetween && !(Array.isArray(value) && value.length === 2)) return null;
+  const operands: readonly unknown[] = isBetween ? [...(value as unknown[])] : [value];
+  // 0 and false are values.
+  return operands.some((one) => one == null || one === "" || Number.isNaN(one))
+    ? null
+    : ({ op, value: isBetween ? operands : value } as ColumnFilterModel);
 };
 
 export const getColumnFilterOperators = <TRow>({
   column,
   capabilities,
 }: GetColumnFilterOperatorsInput<TRow>): readonly ColumnFilterModel["op"][] => {
-  // Return empty array for view-only columns
-  if (column.kind === "view-only") {
-    return [];
-  }
-
-  // Return empty array when filtering is disabled
-  if (!capabilities.filtering.enabled) {
-    return [];
-  }
-
-  const columnDef = column.column;
-
-  // Get valid operators for this column type from the model
-  const modelValidOperators = validOperatorsByColumnType[columnDef.type];
-
-  // Get adapter-supported operators
-  const adapterOperators = capabilities.filtering.operators;
-
-  // Get column-specific filterOperators if defined
-  const columnFilterOps = columnDef.filterOperators;
-
-  // Start with model-valid operators
-  let validOps: readonly Operator[] = modelValidOperators;
-
-  // Filter by column-specific filterOperators if present
-  if (columnFilterOps !== undefined) {
-    validOps = validOps.filter((op) => columnFilterOps.includes(op));
-  }
-
-  // Filter by adapter capabilities
-  validOps = validOps.filter(
-    (op): op is ColumnFilterModel["op"] =>
-      adapterOperators.includes(op) && isColumnFilterOperator(op),
-  );
-
-  return validOps;
+  const { enabled, operators } = capabilities.filtering;
+  if (column.kind === "view-only" || !enabled) return [];
+  const { type, filterOperators: own = operators } = column.column;
+  const byType: readonly Operator[] = validOperatorsByColumnType[type];
+  return byType.filter((op) => own.includes(op) && operators.includes(op));
 };
