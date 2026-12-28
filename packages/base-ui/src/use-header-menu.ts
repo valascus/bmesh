@@ -7,14 +7,16 @@ export type Direction = "ltr" | "rtl";
 export const directionOf = (element: Element | null): Direction =>
   element !== null && getComputedStyle(element).direction === "rtl" ? "rtl" : "ltr";
 
-/** The direction of a grid, for what has no row or button of its own; `undefined` with no row drawn. */
+/** The direction of a grid, for what has no button of its own; `undefined` for a grid that is not mounted. */
 export const directionOfGrid = <TRow>(
   api: GridApi<TRow>,
   rowId?: string,
 ): Direction | undefined => {
-  const { getRowElement } = geometryOf<TRow, HTMLElement>(api);
+  const { getRootElement, getRowElement } = geometryOf<TRow, HTMLElement>(api);
   const element =
     (rowId === undefined ? null : getRowElement(rowId)) ??
+    getRootElement() ??
+    // A renderer of its own may say where its rows are and not where the grid is.
     api.getSnapshot().rowIdByIndex.map(getRowElement).find(Boolean);
   return element ? directionOf(element) : undefined;
 };

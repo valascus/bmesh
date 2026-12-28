@@ -172,6 +172,17 @@ test("the dialog reads right to left where its grid does", async ({ page }) => {
   await expect(dialog(page)).toHaveCSS("direction", "rtl");
 });
 
+test("the dialog reads right to left also when its grid draws no row", async ({ page }) => {
+  await open(page, "?dir=rtl&ask");
+  await page.evaluate(() => {
+    window.review.empty();
+    void window.review.outer.refresh();
+  });
+  await expect(page.locator('[data-frame="outer"] [data-bmesh-row-id]')).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear all" }).click();
+  await expect(dialog(page)).toHaveCSS("direction", "rtl");
+});
+
 test("print leaves out the toolbar, the banner and the header buttons", async ({ page }) => {
   await open(page);
   await tick(page, "outer1");
