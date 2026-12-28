@@ -1,4 +1,5 @@
 import { cellText, type OutputType } from "./cell-text";
+import { dayTextOf, valueReader } from "../values/read-value";
 import type { OutputColumn } from "./output-columns";
 
 const TIME_PARTS = ["timeStyle", "hour", "minute", "second", "fractionalSecondDigits"] as const;
@@ -23,22 +24,14 @@ export const outputValue = <TRow>(
   if (column.column.type !== "date") return value;
   const isDay = outputTypeOf(column) === "date";
   const { timeZone } = column.column;
-  const day =
-    isDay && timeZone !== undefined
-      ? new Intl.DateTimeFormat("en-US", {
-          timeZone,
-          year: "numeric",
-          month: "numeric",
-          day: "numeric",
-        })
-      : undefined;
+  const read = valueReader(column.column);
   return (row) => {
     const own = value(row);
     const date = typeof own === "number" ? new Date(own) : own;
-    if (!(date instanceof Date) || Number.isNaN(+date) || !day) return date;
-    const [month = 1, dayOfMonth, year = 0] = day.format(date).split("/").map(Number);
-    const here = new Date(2000, month - 1, dayOfMonth);
-    here.setFullYear(year, month - 1, dayOfMonth);
+    if (!(date instanceof Date) || Number.isNaN(+date) || !isDay || !timeZone) return date;
+    const day = new Date(dayTextOf(read(date)));
+    const here = new Date(2000, 0);
+    here.setFullYear(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate());
     return here;
   };
 };

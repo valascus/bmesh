@@ -2,7 +2,7 @@ import type { AdapterCapabilities } from "../adapter/capabilities";
 import { err, ok, type AdapterResult } from "../adapter/errors";
 import type { FilterExpr, Predicate } from "../adapter/query";
 import { isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
-import { compareAmounts, dayOf, isAmountType, valueReader } from "../values/read-value";
+import { compareAmounts, dayOf, isAmountType, isOfClock, valueReader } from "../values/read-value";
 import { Operator, isOperatorValidForColumnType } from "./operators";
 
 export interface FilterContext<TRow> {
@@ -20,7 +20,7 @@ const testOf = (
   { op, value: right }: Predicate<unknown>,
   column: Parameters<typeof valueReader>[0],
 ): ((value: unknown) => boolean) => {
-  const read = valueReader(column);
+  const read = valueReader(column, isOfClock(right));
   const isAmount = isAmountType(column.type);
   const isDate = column.type === "date";
 

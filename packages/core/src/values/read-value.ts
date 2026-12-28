@@ -57,13 +57,18 @@ export interface DateReading {
 export const readDate = (value: unknown): DateReading | undefined => {
   const isText = typeof value === "string";
   const [, day, date, time, zone] = (isText && DATE_TEXT.exec(value)) || [];
-  const isEverywhere = isText && !zone;
-  const at = +new Date(time && !zone ? `${value as string}Z` : (value as Date));
+  const at = isText
+    ? Date.parse(day && time && !zone ? `${value}Z` : value)
+    : value instanceof Date
+      ? +value
+      : typeof value === "number" || (value && typeof value === "object")
+        ? +new Date(value as number)
+        : Number.NaN;
   // Chrome makes March 3 of February 31.
   return Number.isNaN(at) ||
     (isText && (!day || (+date! > 28 && !new Date(day).toJSON().startsWith(day))))
     ? undefined
-    : { at, isEverywhere };
+    : { at, isEverywhere: isText && !zone };
 };
 
 /** What the clock of a zone, or of the system, is ahead of UTC, in ms. */
@@ -74,15 +79,16 @@ const clockOf = (timeZone: string | undefined): ((at: number) => number) => {
     clock ??= new Intl.DateTimeFormat("sv", { timeZone, dateStyle: "short", timeStyle: "medium" });
     return Date.parse(`${clock.format(at).replace(" ", "T")}Z`) - Math.floor(at / 1000) * 1000 || 0;
   };
-  /** `Intl` is slow: it is asked once per day, but for a day on which the clock changes. */
-  const days = new Map<number, number | undefined>();
+  /** `Intl` is slow: it is asked once per day, but for a day on which the clock changes (NaN). */
+  const days = new Map<number, number>();
   return (at) => {
     const day = Math.floor(at / DAY_MS);
-    if (!days.has(day)) {
-      const own = read(day * DAY_MS);
-      days.set(day, own === read((day + 1) * DAY_MS) ? own : undefined);
+    let own = days.get(day);
+    if (own === undefined) {
+      own = read(day * DAY_MS);
+      days.set(day, own === read((day + 1) * DAY_MS) ? own : (own = Number.NaN));
     }
-    return days.get(day) ?? read(at);
+    return Number.isNaN(own) ? read(at) : own;
   };
 };
 
@@ -96,29 +102,48 @@ export const dayOf = (key: number): number => Math.floor(key / DAY_KEY);
 export const dayTextOf = (key: unknown): string =>
   new Date(dayOf(key as number) * DAY_MS).toISOString().slice(0, 10);
 
+/** Text of a day or an hour without a zone: about what the cell shows, whatever the moment is. */
+const CLOCK_TEXT = /^\d{4}-\d\d-\d\d([T ][\d:.]+)?$/;
+/** Whether what a filter compares with, one value or a list, depends on the time zone of the column. */
+export const isOfClock = (operand: unknown): boolean =>
+  [operand].flat().some((value) => typeof value === "string" && CLOCK_TEXT.test(value));
+
 /**
  * A date as one number that has both the day that the cell shows and the order of the moments: the number
- * of that day, and the ms that have passed in it. When the clock goes back an hour, the second 01:30
- * comes after the first.
+ * of that day, and the ms on the clock. When the clock goes back, what comes after counts on, so that the
+ * second 01:30 is after the first; `byClock`: it does not, and 09:30 is 09:30 on such a day too.
  */
-const dateReader = (timeZone: string | undefined): ((value: unknown) => unknown) => {
+const dateReader = (
+  timeZone: string | undefined,
+  byClock: boolean | undefined,
+): ((value: unknown) => unknown) => {
   const aheadAt = clockOf(timeZone);
-  /** Many rows have the same day. */
-  const days = new Map<unknown, unknown>();
   const read = (value: unknown): unknown => {
-    const date = readDate(value);
+    const isText = typeof value === "string";
+    // SQL writes a space before the time.
+    const date = readDate(isText && value[10] === " " ? value.replace(" ", "T") : value);
     if (!date) return plainValue(value);
     const { at, isEverywhere } = date;
     const ahead = isEverywhere ? 0 : aheadAt(at);
     const day = Math.floor((at + ahead) / DAY_MS);
     const ms = at + ahead - day * DAY_MS;
-    // The clock may have changed since the day began.
-    return day * DAY_KEY + ms + (isEverywhere ? 0 : aheadAt(at - ms) - ahead);
+    // What a `Date` has no room for.
+    const rest = isText
+      ? +`0.${/\.\d{3}(\d+)/.exec(value)?.[1] ?? 0}`
+      : typeof value === "number"
+        ? value - at
+        : 0;
+    // The ms before the day began: midnight itself may be there twice.
+    const back = isEverywhere || byClock ? 0 : Math.max(0, aheadAt(at - ms - 1) - ahead);
+    return day * DAY_KEY + ms + back + rest;
   };
+  /** Many rows have the same day. */
+  const days = new Map<unknown, unknown>();
   return (value) => {
     if (typeof value !== "string" || value.length > 10) return read(value);
-    if (!days.has(value)) days.set(value, read(value));
-    return days.get(value);
+    let own = days.get(value);
+    if (own === undefined) days.set(value, (own = read(value)));
+    return own;
   };
 };
 
@@ -132,23 +157,24 @@ const plainValue = (value: unknown): unknown => {
     : String(value);
 };
 
-const readNumber = (value: unknown): unknown =>
-  typeof value === "number"
-    ? value
-    : typeof value === "string" && PLAIN_AMOUNT.test(value)
-      ? +value
-      : (value != null && typeof value !== "object" && exactOf(value)) || plainValue(value);
+const readNumber = (value: unknown): unknown => {
+  if (typeof value === "number" || value == null) return value;
+  // Also of an object, as of a library for decimals.
+  const text = String(value);
+  return PLAIN_AMOUNT.test(text) ? +text : (exactOf(text) ?? plainValue(value));
+};
 
 /**
  * How the values of a column are read: an amount as a number or an `ExactAmount`, a date as a date key in
- * the `timeZone` of the column, else of the system. What the type cannot read stays text.
+ * the `timeZone` of the column, else of the system. What the type cannot read stays text. `byClock`: a
+ * date is compared with what `isOfClock`.
  */
-export const valueReader = (column: {
-  readonly type: string;
-  readonly timeZone?: string;
-}): ((value: unknown) => unknown) =>
+export const valueReader = (
+  column: { readonly type: string; readonly timeZone?: string | undefined },
+  byClock?: boolean,
+): ((value: unknown) => unknown) =>
   isAmountType(column.type)
     ? readNumber
     : column.type === "date"
-      ? dateReader(column.timeZone)
+      ? dateReader(column.timeZone, byClock)
       : plainValue;
