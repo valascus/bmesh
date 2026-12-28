@@ -214,6 +214,24 @@ describe("resolveRange in a flat view", () => {
     expect(t.picked()).toEqual(["r3", "r805"]);
   });
 
+  // Seed 7276: it was taken for a click on the target alone, which was ticked by itself.
+  it("T-RR-05 an anchor that leaves the cache while the range is read is no stale one", async () => {
+    const t = await setup({ blockCache: { blockSize: 50, maxBlocks: 2 }, maxRowsPerRequest: 50 });
+    t.grid.selectRows(["r3"]);
+    await t.jump(100);
+    // Nobody says so, and no second read can tell what was there.
+    t.set(t.rows().filter((row) => row.id !== "r60"));
+    t.hold("resolve-range");
+    expect(t.grid.getRow("r3")).toBeDefined();
+    const pending = selectRange(t.grid, "r105");
+    await t.jump(1200);
+    expect(t.grid.getRow("r3")).toBeUndefined();
+    t.release("resolve-range");
+    await t.drain();
+    expect(await pending).toMatchObject({ status: "error", error: { kind: "adapter" } });
+    expect(t.picked()).toEqual(["r3"]);
+  });
+
   it("T-RR-05 a row that was ticked before it was loaded is an anchor once it is on display", async () => {
     const t = await setup();
     t.grid.selectRows(["r803"]);
@@ -409,6 +427,24 @@ describe("the ways to apply a range (SelectionPolicy.rangeMode)", () => {
     await t.range("r6");
     expect(t.picked()).toEqual(["r3", "r4", "r6"]);
   });
+
+  // Seed 7329: until the first rows of the refresh are there, nothing tells where the anchor is.
+  it.each([false, true])(
+    "T-SL-20 replace-layer: Shift+click on the anchor leaves it alone, during a refresh (%s) too",
+    async (isRefreshing) => {
+      const t = await live();
+      t.grid.selectRows(["r1"]);
+      t.grid.selectRows(["r3"]);
+      await t.range("r7");
+      expect(t.picked()).toEqual(["r1", ...span(3, 7)]);
+      if (isRefreshing) t.grid.refresh({ mode: "reset" });
+      const pending = selectRange(t.grid, "r3");
+      expect(t.picked()).toEqual(["r1", "r3"]);
+      await t.drain();
+      expect((await pending).status).toBe(isRefreshing ? "stale-anchor" : "ok");
+      expect(t.picked()).toEqual(["r1", "r3"]);
+    },
+  );
 
   it("T-SL-19 under a select-all the range is excluded, and the count follows", async () => {
     const t = await setup();
@@ -615,6 +651,36 @@ describe("resolveRange in a grouped view", () => {
     expect(new Set(result.ids.map((ref) => ref.id))).toEqual(
       new Set([...span(1, 1997, 4), ...span(0, 1996, 4)]),
     );
+  });
+
+  // Seed 7393: the last row of EUR, next to the range, was left out for one that is farther away.
+  it("T-RR-08 a range that the limit ends in the group above has no hole when a row comes there", async () => {
+    let act = (): void => {};
+    const t = await grouped([], {}, (a) => ({
+      ...a,
+      getRows: (q, c) => {
+        if (c?.reason?.kind === "aux") {
+          act();
+          act = () => {};
+        }
+        return a.getRows(q, c);
+      },
+    }));
+    t.grid.expandAllGroups();
+    await t.drain();
+    const target = t.grid.getSnapshot().rows.find((row) => row.kind === "data")!.rowId;
+    await t.jump(800);
+    const anchor = t.grid.getSnapshot().rows.find((row) => row.kind === "data")!.rowId;
+    t.grid.selectRows([anchor]);
+    await t.jump(0);
+    act = () => {
+      const row = { ...t.rows()[1]!, id: "r9001" };
+      t.set([row, ...t.rows()]);
+      t.patch({ kind: "row-insert", rowId: row.id, row, index: 0 });
+    };
+    const result = await t.range(target, { limit: 400 });
+    expect(result).toMatchObject({ status: "error", error: { kind: "adapter" } });
+    expect(ids(t.grid)).toEqual([anchor]);
   });
 
   it("T-RR-08 groups that are not loaded are read first, and only open ones add rows", async () => {
