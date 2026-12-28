@@ -21,6 +21,8 @@ export interface HeaderCellProps<TRow> {
   column: NormalizedColumn<TRow>;
   ariaColIndex: number;
   label: ReactNode;
+  /** Shown in place of the label, which then names the cell. */
+  content?: ReactNode | undefined;
   sortDirection?: SortClause<TRow>["direction"] | undefined;
   sortIndex?: number | undefined;
   width: number;
@@ -71,6 +73,7 @@ export const HeaderCell = <TRow,>({
   column,
   ariaColIndex,
   label,
+  content,
   sortDirection,
   sortIndex,
   width,
@@ -170,6 +173,7 @@ export const HeaderCell = <TRow,>({
       aria-sort={onSortCycle || sortDirection ? computeAriaSort(sortDirection) : undefined}
       ref={rootRef}
       className={className}
+      aria-label={content == null ? undefined : (label as string)}
       data-bmesh-column-id={column.id}
       data-bmesh-column-type={columnTypeOf(column)}
       data-bmesh-sort-direction={sortDirection}
@@ -179,7 +183,7 @@ export const HeaderCell = <TRow,>({
       onClick={handleClick}
       onContextMenu={onContextMenu}
     >
-      <span className="bmesh-header-cell-label">{label}</span>
+      <span className="bmesh-header-cell-label">{content ?? label}</span>
       {sortIndex !== undefined ? (
         <span
           className="bmesh-header-sort-index"

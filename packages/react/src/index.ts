@@ -159,5 +159,6 @@ export type { EditorRenderContext, RenderEditor } from "./types/editor";
 export type {
   CellRendererProps,
   CustomRendererRegistry,
+  HeaderLabelProps,
   ReactColumnOverlay,
 } from "./types/react-column-overlay";

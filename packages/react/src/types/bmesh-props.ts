@@ -282,5 +282,6 @@ export type BMeshProps<TRow> = BMeshControlledProps<TRow> | BMeshInlineProps<TRo
 export type {
   CellRendererProps,
   CustomRendererRegistry,
+  HeaderLabelProps,
   ReactColumnOverlay,
 } from "./react-column-overlay";

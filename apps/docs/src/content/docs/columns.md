@@ -103,6 +103,30 @@ For `usesClock` the grid looks at the date each quarter of an hour, while such a
 nothing and does not render: it repaints the rows on screen, and draws what a `renderCell` of the column returned
 anew. A row that sorts by today stays where it is until the next refresh.
 
+## Your own header label
+
+`renderHeaderLabel` of a column shows something else than the `header` text: an icon, a unit, a help button. It
+gets `HeaderLabelProps` (`api`, `column`, `label`). Sorting, resizing, moving, the column menu, the accessible
+name (the `header` text) and `aria-sort` stay as they are, and so do the chips, the chooser and the exports,
+which say the `header` text. Put a control of your own in an element with `data-bmesh-header-control`, so that a
+click on it neither sorts the column nor drags it.
+
+```tsx
+import { defineColumns } from "@bmesh/react";
+
+const columns = defineColumns<{ amount: number }>([
+  {
+    field: "amount",
+    type: "number",
+    header: "Amount",
+    renderHeaderLabel: ({ label }) => <span title="Net of tax">{label} (net)</span>,
+  },
+]);
+```
+
+The header is drawn again with the columns: a label that reads state of your component needs a new
+`renderHeaderLabel`, which an inline one is.
+
 ## Column types
 
 A column definition of the adapter has an `id` and a `type`. `ColumnDef` is one of these:
