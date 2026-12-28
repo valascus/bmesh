@@ -241,7 +241,7 @@ stays in 4.
 | 9 One rule for a feature that is off               | done (2026-12-28)                                                                                                                                |
 | 10 Editing without the channel                     | open                                                                                                                                             |
 | 11 `<DataGrid>`                                    | done (2026-12-28); its parts are `false` or a function, and the faults that the review found in the parts are mended for pages wired by hand too |
-| 12 Samples that run                                | open                                                                                                                                             |
+| 12 Samples that run                                | done (2026-12-28); the combined sample is 83 lines, not about 70                                                                                 |
 | 13 The kit covers the contract                     | done (2026-12-28)                                                                                                                                |
 | 14 The surface                                     | open                                                                                                                                             |
 | 15 Themes: rules once                              | done (2026-12-28), with deviation 2                                                                                                              |
