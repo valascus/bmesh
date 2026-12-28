@@ -227,6 +227,7 @@ on-row one to `(r - s) / (1 - s)`.
 | `--bmesh-font-size-comfortable`       | Text size of the comfortable density  |
 | `--bmesh-numeric-font-variant`        | Digits of number and currency columns |
 | `--bmesh-actions-gap`                 | Space between row action buttons      |
+| `--bmesh-selection-room`              | Height of the line of a selection     |
 | `--bmesh-column-resize-handle-width`  | Width of the resize handle            |
 | `--bmesh-column-drop-indicator-width` | Width of the line of a column move    |
 

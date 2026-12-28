@@ -401,7 +401,7 @@ export const BMeshColumnFilterControl = <TRow,>({
             onOpenChange={onOpenChange}
           >
             <Popover.Trigger {...trigger} />
-            <Popover.Portal>
+            <Popover.Portal container={context.portalContainer}>
               <Popover.Positioner side="bottom" align="start">
                 <Popover.Popup
                   data-bmesh-column-filter-popover=""
