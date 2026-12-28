@@ -1,37 +1,35 @@
-@layer bmesh {
-  :where(.bmesh-cell-tone-danger) {
-    background-color: var(--bmesh-tone-danger-bg);
-    color: var(--bmesh-tone-danger-fg);
-  }
-  :where(.bmesh-cell-tone-success) {
-    background-color: var(--bmesh-tone-success-bg);
-    color: var(--bmesh-tone-success-fg);
-  }
-  :where(.bmesh-cell-tone-warning) {
-    background-color: var(--bmesh-tone-warning-bg);
-    color: var(--bmesh-tone-warning-fg);
-  }
-  :where(.bmesh-cell-tone-info) {
-    background-color: var(--bmesh-tone-info-bg);
-    color: var(--bmesh-tone-info-fg);
-  }
-  :where(.bmesh-cell-tone-neutral) {
-    background-color: var(--bmesh-tone-neutral-bg);
-    color: var(--bmesh-tone-neutral-fg);
-  }
-  :where(.bmesh-row-tone-danger) {
-    background-color: var(--bmesh-tone-danger-bg);
-  }
-  :where(.bmesh-row-tone-success) {
-    background-color: var(--bmesh-tone-success-bg);
-  }
-  :where(.bmesh-row-tone-warning) {
-    background-color: var(--bmesh-tone-warning-bg);
-  }
-  :where(.bmesh-row-tone-info) {
-    background-color: var(--bmesh-tone-info-bg);
-  }
-  :where(.bmesh-row-tone-neutral) {
-    background-color: var(--bmesh-tone-neutral-bg);
-  }
+:where(.bmesh-cell-tone-danger) {
+  background-color: var(--bmesh-tone-danger-bg);
+  color: var(--bmesh-tone-danger-fg);
+}
+:where(.bmesh-cell-tone-success) {
+  background-color: var(--bmesh-tone-success-bg);
+  color: var(--bmesh-tone-success-fg);
+}
+:where(.bmesh-cell-tone-warning) {
+  background-color: var(--bmesh-tone-warning-bg);
+  color: var(--bmesh-tone-warning-fg);
+}
+:where(.bmesh-cell-tone-info) {
+  background-color: var(--bmesh-tone-info-bg);
+  color: var(--bmesh-tone-info-fg);
+}
+:where(.bmesh-cell-tone-neutral) {
+  background-color: var(--bmesh-tone-neutral-bg);
+  color: var(--bmesh-tone-neutral-fg);
+}
+:where(.bmesh-row-tone-danger) {
+  background-color: var(--bmesh-tone-danger-bg);
+}
+:where(.bmesh-row-tone-success) {
+  background-color: var(--bmesh-tone-success-bg);
+}
+:where(.bmesh-row-tone-warning) {
+  background-color: var(--bmesh-tone-warning-bg);
+}
+:where(.bmesh-row-tone-info) {
+  background-color: var(--bmesh-tone-info-bg);
+}
+:where(.bmesh-row-tone-neutral) {
+  background-color: var(--bmesh-tone-neutral-bg);
 }

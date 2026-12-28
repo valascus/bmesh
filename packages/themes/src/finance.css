@@ -1,183 +1,181 @@
-@layer bmesh {
-  :where(.bmesh-cell-finance) {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    max-inline-size: 100%;
-    min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    border-radius: 4px;
-    font-size: var(--bmesh-font-size);
-    line-height: 1.2;
-  }
+:where(.bmesh-cell-finance) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 4px;
+  font-size: var(--bmesh-font-size);
+  line-height: 1.2;
+}
 
-  :where(.bmesh-cell-finance-status),
-  :where(.bmesh-cell-finance-delta) {
-    padding-block: 1px;
-    padding-inline: 6px;
-  }
+:where(.bmesh-cell-finance-status),
+:where(.bmesh-cell-finance-delta) {
+  padding-block: 1px;
+  padding-inline: 6px;
+}
 
-  :where(.bmesh-cell-tone-danger) {
-    background: var(--bmesh-tone-danger-bg);
-    color: var(--bmesh-tone-danger-fg);
-    border: 1px solid var(--bmesh-tone-danger-border);
-  }
+:where(.bmesh-cell-tone-danger) {
+  background: var(--bmesh-tone-danger-bg);
+  color: var(--bmesh-tone-danger-fg);
+  border: 1px solid var(--bmesh-tone-danger-border);
+}
 
-  :where(.bmesh-cell-tone-success) {
-    background: var(--bmesh-tone-success-bg);
-    color: var(--bmesh-tone-success-fg);
-    border: 1px solid var(--bmesh-tone-success-border);
-  }
+:where(.bmesh-cell-tone-success) {
+  background: var(--bmesh-tone-success-bg);
+  color: var(--bmesh-tone-success-fg);
+  border: 1px solid var(--bmesh-tone-success-border);
+}
 
-  :where(.bmesh-cell-tone-warning) {
-    background: var(--bmesh-tone-warning-bg);
-    color: var(--bmesh-tone-warning-fg);
-    border: 1px solid var(--bmesh-tone-warning-border);
-  }
+:where(.bmesh-cell-tone-warning) {
+  background: var(--bmesh-tone-warning-bg);
+  color: var(--bmesh-tone-warning-fg);
+  border: 1px solid var(--bmesh-tone-warning-border);
+}
 
-  :where(.bmesh-cell-tone-info) {
-    background: var(--bmesh-tone-info-bg);
-    color: var(--bmesh-tone-info-fg);
-    border: 1px solid var(--bmesh-tone-info-border);
-  }
+:where(.bmesh-cell-tone-info) {
+  background: var(--bmesh-tone-info-bg);
+  color: var(--bmesh-tone-info-fg);
+  border: 1px solid var(--bmesh-tone-info-border);
+}
 
-  :where(.bmesh-cell-tone-neutral) {
-    background: var(--bmesh-tone-neutral-bg);
-    color: var(--bmesh-tone-neutral-fg);
-    border: 1px solid var(--bmesh-tone-neutral-border);
-  }
+:where(.bmesh-cell-tone-neutral) {
+  background: var(--bmesh-tone-neutral-bg);
+  color: var(--bmesh-tone-neutral-fg);
+  border: 1px solid var(--bmesh-tone-neutral-border);
+}
 
-  :where(.bmesh-cell-finance-arrow) {
-    font-size: 0.85em;
-    line-height: 1;
-  }
+:where(.bmesh-cell-finance-arrow) {
+  font-size: 0.85em;
+  line-height: 1;
+}
 
-  :where(.bmesh-cell-finance-confidence) {
-    gap: 6px;
-  }
+:where(.bmesh-cell-finance-confidence) {
+  gap: 6px;
+}
 
-  :where(.bmesh-cell-finance-confidence-track) {
-    position: relative;
-    flex: 1 1 auto;
-    block-size: 6px;
-    min-inline-size: 32px;
-    border-radius: 3px;
-    background: var(--bmesh-tone-neutral-bg);
-    overflow: hidden;
-  }
+:where(.bmesh-cell-finance-confidence-track) {
+  position: relative;
+  flex: 1 1 auto;
+  block-size: 6px;
+  min-inline-size: 32px;
+  border-radius: 3px;
+  background: var(--bmesh-tone-neutral-bg);
+  overflow: hidden;
+}
 
-  :where(.bmesh-cell-finance-confidence-fill) {
-    position: absolute;
-    inset-block: 0;
-    inset-inline-start: 0;
-    inline-size: calc(clamp(0, var(--bmesh-confidence-value, 0), 1) * 100%);
-    background: var(--bmesh-color-accent);
-  }
+:where(.bmesh-cell-finance-confidence-fill) {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: calc(clamp(0, var(--bmesh-confidence-value, 0), 1) * 100%);
+  background: var(--bmesh-color-accent);
+}
 
-  :where(.bmesh-cell-finance-confidence-text) {
-    flex: 0 0 auto;
-    color: var(--bmesh-color-muted);
-    font-variant-numeric: var(--bmesh-numeric-font-variant);
-  }
+:where(.bmesh-cell-finance-confidence-text) {
+  flex: 0 0 auto;
+  color: var(--bmesh-color-muted);
+  font-variant-numeric: var(--bmesh-numeric-font-variant);
+}
 
-  :where(.bmesh-row-break) {
-    background: var(--bmesh-tone-danger-bg);
-  }
+:where(.bmesh-row-break) {
+  background: var(--bmesh-tone-danger-bg);
+}
 
-  :where(.bmesh-row-matched) {
-    background: var(--bmesh-tone-success-bg);
-  }
+:where(.bmesh-row-matched) {
+  background: var(--bmesh-tone-success-bg);
+}
 
-  :where(.bmesh-row-pending) {
-    background: var(--bmesh-tone-warning-bg);
-  }
+:where(.bmesh-row-pending) {
+  background: var(--bmesh-tone-warning-bg);
+}
 
-  :where(.bmesh-row-escalated) {
-    background: var(--bmesh-tone-info-bg);
-  }
+:where(.bmesh-row-escalated) {
+  background: var(--bmesh-tone-info-bg);
+}
 
-  :where(.bmesh-cell-finance-progress) {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    max-inline-size: 100%;
-    min-inline-size: 0;
-  }
+:where(.bmesh-cell-finance-progress) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
 
-  :where(.bmesh-cell-finance-progress-text) {
-    min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+:where(.bmesh-cell-finance-progress-text) {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
-  :where(.bmesh-cell-finance-bar) {
-    border-radius: 2px;
-    background: var(--bmesh-tone-neutral-bg);
-  }
+:where(.bmesh-cell-finance-bar) {
+  border-radius: 2px;
+  background: var(--bmesh-tone-neutral-bg);
+}
 
-  :where(.bmesh-cell-finance-step-bar) {
-    background: none;
-  }
+:where(.bmesh-cell-finance-step-bar) {
+  background: none;
+}
 
-  :where(.bmesh-cell-finance-bar-step) {
-    border-radius: 2px;
-  }
+:where(.bmesh-cell-finance-bar-step) {
+  border-radius: 2px;
+}
 
-  :where(.bmesh-cell-finance-bar-strong) {
-    background: var(--bmesh-color-accent);
-  }
+:where(.bmesh-cell-finance-bar-strong) {
+  background: var(--bmesh-color-accent);
+}
 
-  :where(.bmesh-cell-finance-bar-soft) {
-    background: color-mix(in srgb, var(--bmesh-color-accent) 45%, transparent);
-  }
+:where(.bmesh-cell-finance-bar-soft) {
+  background: color-mix(in srgb, var(--bmesh-color-accent) 45%, transparent);
+}
 
-  :where(.bmesh-cell-finance-bar-muted) {
-    background: var(--bmesh-tone-neutral-fg);
-  }
+:where(.bmesh-cell-finance-bar-muted) {
+  background: var(--bmesh-tone-neutral-fg);
+}
 
-  :where(.bmesh-cell-finance-bar-empty),
-  :where(.bmesh-cell-finance-bar-track) {
-    background: var(--bmesh-tone-neutral-bg);
-  }
+:where(.bmesh-cell-finance-bar-empty),
+:where(.bmesh-cell-finance-bar-track) {
+  background: var(--bmesh-tone-neutral-bg);
+}
 
-  :where(.bmesh-cell-finance-legend) {
-    display: inline-flex;
-    flex-wrap: wrap;
-    gap: 4px 12px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    color: var(--bmesh-color-muted);
-  }
+:where(.bmesh-cell-finance-legend) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--bmesh-color-muted);
+}
 
-  :where(.bmesh-cell-finance-legend-item) {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
+:where(.bmesh-cell-finance-legend-item) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
 
-  :where(.bmesh-cell-finance-legend-dot) {
-    inline-size: 10px;
-    block-size: 4px;
-    border-radius: 2px;
-    box-shadow: inset 0 0 0 1px var(--bmesh-tone-neutral-border);
-  }
+:where(.bmesh-cell-finance-legend-dot) {
+  inline-size: 10px;
+  block-size: 4px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px var(--bmesh-tone-neutral-border);
+}
 
-  :where(.bmesh-cell-finance-due-overdue) {
-    color: var(--bmesh-tone-warning-fg);
-  }
+:where(.bmesh-cell-finance-due-overdue) {
+  color: var(--bmesh-tone-warning-fg);
+}
 
-  :where(.bmesh-cell-finance-money),
-  :where(.bmesh-cell-finance-variance) {
-    font-variant-numeric: var(--bmesh-numeric-font-variant);
-  }
+:where(.bmesh-cell-finance-money),
+:where(.bmesh-cell-finance-variance) {
+  font-variant-numeric: var(--bmesh-numeric-font-variant);
+}
 
-  :where(.bmesh-cell-finance-variances) {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
+:where(.bmesh-cell-finance-variances) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }

@@ -64,427 +64,425 @@
       --bmesh-editing-pending-color: color-mix(in srgb, GrayText 85%, CanvasText);
     }
   }
+}
 
-  /* Look options (D-26): Root data attributes. Real specificity so they win over a theme scope
-   * that sits on the same element. Banded rows and line styles never reach the adapter. */
-  /* The surface, not `transparent`: pinned panes take the row's background and must stay opaque. */
-  [data-look-banded="false"] {
-    --bmesh-row-banded-bg: var(--bmesh-color-surface);
+/* Look options (D-26): Root data attributes. Real specificity so they win over a theme scope
+ * that sits on the same element. Banded rows and line styles never reach the adapter. */
+/* The surface, not `transparent`: pinned panes take the row's background and must stay opaque. */
+[data-look-banded="false"] {
+  --bmesh-row-banded-bg: var(--bmesh-color-surface);
+}
+
+[data-look-lines="horizontal"] {
+  --bmesh-column-divider-color: transparent;
+}
+
+[data-look-lines="none"] {
+  --bmesh-row-border-color: transparent;
+  --bmesh-column-divider-color: transparent;
+}
+
+/* Row actions (R-PRO-14, R-NFR-09): always in the DOM; revealed on row hover, focus-within or while
+ * a menu is open, and always on coarse pointers (a long-press opens the context menu). `:has()` stands on
+ * the cell: on the row the browser asked it of every row again, with each row that a scroll brings. */
+:where(
+  .bmesh-row:not(:hover):not(:focus-within)
+    .bmesh-actions-cell:not(:has([aria-expanded="true"], [data-popup-open]))
+) {
+  opacity: 0;
+}
+
+@media (pointer: coarse) {
+  :where(.bmesh-row .bmesh-actions-cell) {
+    opacity: 1;
   }
+}
 
-  [data-look-lines="horizontal"] {
-    --bmesh-column-divider-color: transparent;
+/* Columns flagged `truncate` ellipsise (R-PRO-02); the delegated tooltip shows the full value. */
+:where([data-bmesh-truncate]) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:where(.bmesh-truncation-tooltip) {
+  box-sizing: border-box;
+  padding: 4px 8px;
+  border: 1px solid var(--bmesh-color-border);
+  border-radius: 4px;
+  background: var(--bmesh-color-surface-raised);
+  color: var(--bmesh-color-text);
+  font-family: var(--bmesh-font-family);
+  font-size: var(--bmesh-font-size);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* A row whose data changed since the last view: a start-edge accent (live output, P8). */
+:where(.bmesh-row-changed) {
+  box-shadow: inset 2px 0 0 0 var(--bmesh-row-changed-accent);
+}
+
+:where([data-bmesh-column-type="number"]),
+:where([data-bmesh-column-type="currency"]) {
+  font-variant-numeric: var(--bmesh-numeric-font-variant);
+  text-align: end;
+}
+
+:where(.bmesh-header-cell),
+:where(.bmesh-cell) {
+  padding-block: var(--bmesh-row-padding-block);
+  padding-inline: var(--bmesh-cell-padding-inline);
+}
+
+:where(.bmesh-header-cell) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline-end: calc(
+    var(--bmesh-cell-padding-inline) + var(--bmesh-column-resize-handle-width, 8px)
+  );
+}
+
+:where(.bmesh-header-cell-label) {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:where(.bmesh-header-cell-controls) {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+/* While they are hidden the title has their place, and the header its height with them. Not beside a filter
+   control, which always shows and has that place. */
+:where(.bmesh-header-cell-controls:not(:has(+ .bmesh-header-cell-filter-control))) {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: calc(
+    var(--bmesh-cell-padding-inline) + var(--bmesh-column-resize-handle-width, 8px)
+  );
+}
+
+:where(.bmesh-header-cell:hover) :where(.bmesh-header-cell-controls),
+:where(.bmesh-header-cell:focus-within) :where(.bmesh-header-cell-controls),
+:where(.bmesh-header-cell-controls):has([data-popup-open], [data-bmesh-filtered]) {
+  position: static;
+  opacity: 1;
+}
+
+:where(.bmesh-header-cell:has(> .bmesh-header-cell-controls)) {
+  min-block-size: calc(22px + 2 * var(--bmesh-row-padding-block));
+}
+
+/* In a row of a height that was set the text stands in the middle, as a checkbox does. */
+:where([data-density] :is(.bmesh-row, .bmesh-pinned-row) :is(.bmesh-cell, .bmesh-tree-content)) {
+  align-content: safe center;
+}
+
+/* The edge of the pinned columns in a look without lines between the columns: what scrolls under them ends
+   there, and not where its own column does (R-PRO-20). */
+:is([data-look-lines="horizontal"], [data-look-lines="none"]) {
+  & .bmesh-pane-start > :last-child {
+    --bmesh-column-divider-color: var(--bmesh-color-border);
   }
-
-  [data-look-lines="none"] {
-    --bmesh-row-border-color: transparent;
-    --bmesh-column-divider-color: transparent;
+  & .bmesh-pane-end {
+    box-shadow: -1px 0 0 0 var(--bmesh-color-border);
   }
-
-  /* Row actions (R-PRO-14, R-NFR-09): always in the DOM; revealed on row hover, focus-within or while
-   * a menu is open, and always on coarse pointers (a long-press opens the context menu). `:has()` stands on
-   * the cell: on the row the browser asked it of every row again, with each row that a scroll brings. */
-  :where(
-    .bmesh-row:not(:hover):not(:focus-within)
-      .bmesh-actions-cell:not(:has([aria-expanded="true"], [data-popup-open]))
-  ) {
-    opacity: 0;
+  & .bmesh-pane-end:dir(rtl) {
+    box-shadow: 1px 0 0 0 var(--bmesh-color-border);
   }
+}
 
-  @media (pointer: coarse) {
-    :where(.bmesh-row .bmesh-actions-cell) {
-      opacity: 1;
-    }
-  }
+:where(.bmesh-row) {
+  min-block-size: var(--bmesh-row-height);
+}
 
-  /* Columns flagged `truncate` ellipsise (R-PRO-02); the delegated tooltip shows the full value. */
-  :where([data-bmesh-truncate]) {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+:where(.bmesh-cell-focused) {
+  outline: var(--bmesh-cell-focus-outline-width) solid var(--bmesh-cell-focus-outline-color);
+}
 
-  :where(.bmesh-truncation-tooltip) {
-    box-sizing: border-box;
-    padding: 4px 8px;
-    border: 1px solid var(--bmesh-color-border);
-    border-radius: 4px;
-    background: var(--bmesh-color-surface-raised);
-    color: var(--bmesh-color-text);
-    font-family: var(--bmesh-font-family);
-    font-size: var(--bmesh-font-size);
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
+:where([data-bmesh-column-menu-trigger]) {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  inline-size: 22px;
+  block-size: 22px;
+  border-radius: 4px;
+  color: var(--bmesh-color-muted);
+  cursor: pointer;
+  font-size: 0;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
 
-  /* A row whose data changed since the last view: a start-edge accent (live output, P8). */
-  :where(.bmesh-row-changed) {
-    box-shadow: inset 2px 0 0 0 var(--bmesh-row-changed-accent);
-  }
+/* A filter is on this column (R-PRO-36). */
+:where([data-bmesh-column-menu-trigger][data-bmesh-filtered]) {
+  color: var(--bmesh-color-accent);
+}
 
-  :where([data-bmesh-column-type="number"]),
-  :where([data-bmesh-column-type="currency"]) {
-    font-variant-numeric: var(--bmesh-numeric-font-variant);
-    text-align: end;
-  }
+:where([data-bmesh-column-menu-trigger])::after {
+  content: "⋮";
+  font-size: 16px;
+  font-weight: 700;
+}
 
-  :where(.bmesh-header-cell),
-  :where(.bmesh-cell) {
-    padding-block: var(--bmesh-row-padding-block);
-    padding-inline: var(--bmesh-cell-padding-inline);
-  }
+:where([data-bmesh-column-menu-trigger]:hover),
+:where([data-bmesh-column-menu-trigger]:focus-visible),
+:where([data-bmesh-column-menu-trigger][data-popup-open]) {
+  background: color-mix(in srgb, currentcolor 14%, transparent);
+  color: var(--bmesh-color-text);
+}
 
-  :where(.bmesh-header-cell) {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding-inline-end: calc(
-      var(--bmesh-cell-padding-inline) + var(--bmesh-column-resize-handle-width, 8px)
-    );
-  }
+:where(:is([data-bmesh-column-menu], [data-bmesh-context-menu])) {
+  background: var(--bmesh-color-surface);
+  color: var(--bmesh-color-text);
+  border: 1px solid var(--bmesh-color-border);
+  border-radius: 6px;
+  box-shadow: 0 6px 16px color-mix(in srgb, currentcolor 18%, transparent);
+  padding: 4px;
+  min-inline-size: 180px;
+  font-family: var(--bmesh-font-family);
+  font-size: var(--bmesh-font-size);
+}
 
-  :where(.bmesh-header-cell-label) {
-    flex: 1 1 auto;
-    min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+:where(:is([data-bmesh-column-menu], [data-bmesh-context-menu]) [role="menuitem"]) {
+  display: block;
+  padding-block: 6px;
+  padding-inline: 10px;
+  border-radius: 3px;
+  cursor: default;
+  user-select: none;
+}
 
+:where(
+  :is([data-bmesh-column-menu], [data-bmesh-context-menu]) [role="menuitem"][data-highlighted]
+) {
+  background: color-mix(in srgb, currentcolor 10%, transparent);
+}
+
+:where(:is([data-bmesh-column-menu], [data-bmesh-context-menu]) [role="menuitem"][data-disabled]) {
+  color: var(--bmesh-color-muted);
+  cursor: not-allowed;
+}
+
+:where(:is([data-bmesh-column-menu], [data-bmesh-context-menu]) [role="separator"]) {
+  block-size: 0;
+  border-block-end: 1px solid var(--bmesh-color-border);
+  margin-block: 4px;
+  margin-inline: 0;
+}
+
+:where(:is([data-bmesh-column-menu], [data-bmesh-context-menu]):focus),
+:where([data-bmesh-toolbar-popover]:focus) {
+  outline: none;
+}
+
+:where(:is([data-bmesh-column-menu], [data-bmesh-context-menu])) {
+  max-block-size: var(--available-height);
+  overflow-y: auto;
+}
+
+:where([data-bmesh-column-width]) {
+  padding-block: 2px;
+  padding-inline: 10px;
+  color: var(--bmesh-color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+:where([data-bmesh-column-insert-trigger]) {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  inline-size: 24px;
+  block-size: 24px;
+  border-radius: 4px;
+  color: var(--bmesh-color-muted);
+  cursor: pointer;
+  font: inherit;
+  line-height: 1;
+}
+
+:where([data-bmesh-column-insert-trigger]:hover),
+:where([data-bmesh-column-insert-trigger]:focus-visible),
+:where([data-bmesh-column-insert-trigger][data-popup-open]) {
+  background: color-mix(in srgb, currentcolor 14%, transparent);
+  color: var(--bmesh-color-text);
+}
+
+/* A finger cannot hover: the controls of a header are always there, and large enough. */
+@media (hover: none) {
   :where(.bmesh-header-cell-controls) {
-    flex: 0 0 auto;
-    display: inline-flex;
-    align-items: center;
-    opacity: 0;
-    transition: opacity 120ms ease;
-  }
-
-  /* While they are hidden the title has their place, and the header its height with them. Not beside a filter
-     control, which always shows and has that place. */
-  :where(.bmesh-header-cell-controls:not(:has(+ .bmesh-header-cell-filter-control))) {
-    position: absolute;
-    inset-block: 0;
-    inset-inline-end: calc(
-      var(--bmesh-cell-padding-inline) + var(--bmesh-column-resize-handle-width, 8px)
-    );
-  }
-
-  :where(.bmesh-header-cell:hover) :where(.bmesh-header-cell-controls),
-  :where(.bmesh-header-cell:focus-within) :where(.bmesh-header-cell-controls),
-  :where(.bmesh-header-cell-controls):has([data-popup-open], [data-bmesh-filtered]) {
     position: static;
     opacity: 1;
   }
 
-  :where(.bmesh-header-cell:has(> .bmesh-header-cell-controls)) {
-    min-block-size: calc(22px + 2 * var(--bmesh-row-padding-block));
-  }
-
-  /* In a row of a height that was set the text stands in the middle, as a checkbox does. */
-  :where([data-density] :is(.bmesh-row, .bmesh-pinned-row) :is(.bmesh-cell, .bmesh-tree-content)) {
-    align-content: safe center;
-  }
-
-  /* The edge of the pinned columns in a look without lines between the columns: what scrolls under them ends
-     there, and not where its own column does (R-PRO-20). */
-  :is([data-look-lines="horizontal"], [data-look-lines="none"]) {
-    & .bmesh-pane-start > :last-child {
-      --bmesh-column-divider-color: var(--bmesh-color-border);
-    }
-    & .bmesh-pane-end {
-      box-shadow: -1px 0 0 0 var(--bmesh-color-border);
-    }
-    & .bmesh-pane-end:dir(rtl) {
-      box-shadow: 1px 0 0 0 var(--bmesh-color-border);
-    }
-  }
-
-  :where(.bmesh-row) {
-    min-block-size: var(--bmesh-row-height);
-  }
-
-  :where(.bmesh-cell-focused) {
-    outline: var(--bmesh-cell-focus-outline-width) solid var(--bmesh-cell-focus-outline-color);
-  }
-
-  :where([data-bmesh-column-menu-trigger]) {
-    appearance: none;
-    background: transparent;
-    border: 0;
-    padding: 0;
-    margin: 0;
-    inline-size: 22px;
-    block-size: 22px;
-    border-radius: 4px;
-    color: var(--bmesh-color-muted);
-    cursor: pointer;
-    font-size: 0;
-    line-height: 1;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    transition:
-      background-color 120ms ease,
-      color 120ms ease;
-  }
-
-  /* A filter is on this column (R-PRO-36). */
-  :where([data-bmesh-column-menu-trigger][data-bmesh-filtered]) {
-    color: var(--bmesh-color-accent);
-  }
-
-  :where([data-bmesh-column-menu-trigger])::after {
-    content: "⋮";
-    font-size: 16px;
-    font-weight: 700;
-  }
-
-  :where([data-bmesh-column-menu-trigger]:hover),
-  :where([data-bmesh-column-menu-trigger]:focus-visible),
-  :where([data-bmesh-column-menu-trigger][data-popup-open]) {
-    background: color-mix(in srgb, currentcolor 14%, transparent);
-    color: var(--bmesh-color-text);
-  }
-
-  :where(:is([data-bmesh-column-menu], [data-bmesh-context-menu])) {
-    background: var(--bmesh-color-surface);
-    color: var(--bmesh-color-text);
-    border: 1px solid var(--bmesh-color-border);
-    border-radius: 6px;
-    box-shadow: 0 6px 16px color-mix(in srgb, currentcolor 18%, transparent);
-    padding: 4px;
-    min-inline-size: 180px;
-    font-family: var(--bmesh-font-family);
-    font-size: var(--bmesh-font-size);
-  }
-
-  :where(:is([data-bmesh-column-menu], [data-bmesh-context-menu]) [role="menuitem"]) {
-    display: block;
-    padding-block: 6px;
-    padding-inline: 10px;
-    border-radius: 3px;
-    cursor: default;
-    user-select: none;
-  }
-
-  :where(
-    :is([data-bmesh-column-menu], [data-bmesh-context-menu]) [role="menuitem"][data-highlighted]
-  ) {
-    background: color-mix(in srgb, currentcolor 10%, transparent);
-  }
-
-  :where(
-    :is([data-bmesh-column-menu], [data-bmesh-context-menu]) [role="menuitem"][data-disabled]
-  ) {
-    color: var(--bmesh-color-muted);
-    cursor: not-allowed;
-  }
-
-  :where(:is([data-bmesh-column-menu], [data-bmesh-context-menu]) [role="separator"]) {
-    block-size: 0;
-    border-block-end: 1px solid var(--bmesh-color-border);
-    margin-block: 4px;
-    margin-inline: 0;
-  }
-
-  :where(:is([data-bmesh-column-menu], [data-bmesh-context-menu]):focus),
-  :where([data-bmesh-toolbar-popover]:focus) {
-    outline: none;
-  }
-
-  :where(:is([data-bmesh-column-menu], [data-bmesh-context-menu])) {
-    max-block-size: var(--available-height);
-    overflow-y: auto;
-  }
-
-  :where([data-bmesh-column-width]) {
-    padding-block: 2px;
-    padding-inline: 10px;
-    color: var(--bmesh-color-muted);
-    font-variant-numeric: tabular-nums;
-  }
-
+  :where([data-bmesh-column-menu-trigger]),
   :where([data-bmesh-column-insert-trigger]) {
-    appearance: none;
-    background: transparent;
-    border: 0;
-    padding: 0;
-    margin: 0;
-    inline-size: 24px;
-    block-size: 24px;
-    border-radius: 4px;
-    color: var(--bmesh-color-muted);
-    cursor: pointer;
-    font: inherit;
-    line-height: 1;
-  }
-
-  :where([data-bmesh-column-insert-trigger]:hover),
-  :where([data-bmesh-column-insert-trigger]:focus-visible),
-  :where([data-bmesh-column-insert-trigger][data-popup-open]) {
-    background: color-mix(in srgb, currentcolor 14%, transparent);
-    color: var(--bmesh-color-text);
-  }
-
-  /* A finger cannot hover: the controls of a header are always there, and large enough. */
-  @media (hover: none) {
-    :where(.bmesh-header-cell-controls) {
-      position: static;
-      opacity: 1;
-    }
-
-    :where([data-bmesh-column-menu-trigger]),
-    :where([data-bmesh-column-insert-trigger]) {
-      inline-size: 28px;
-      block-size: 28px;
-    }
-  }
-
-  :where([data-bmesh-toolbar-popover]) {
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    inline-size: 320px;
-    max-inline-size: var(--available-width);
-    max-block-size: var(--available-height);
-    padding: 12px;
-    overflow-y: auto;
-    background: var(--bmesh-color-surface);
-    color: var(--bmesh-color-text);
-    border: 1px solid var(--bmesh-color-border);
-    border-radius: 6px;
-    box-shadow: 0 6px 16px color-mix(in srgb, currentcolor 18%, transparent);
-    font-family: var(--bmesh-font-family);
-    font-size: var(--bmesh-font-size);
-  }
-
-  :where([data-bmesh-toolbar-popover] :is(h2, h3, p, ul, ol)) {
-    margin: 0;
-    padding: 0;
-  }
-
-  :where([data-bmesh-toolbar-popover] h2) {
-    font-size: 1.1em;
-  }
-
-  :where([data-bmesh-toolbar-popover] h3) {
-    padding-block: 6px 2px;
-    color: var(--bmesh-color-muted);
-    font-size: 0.9em;
-    font-weight: 600;
-  }
-
-  :where([data-bmesh-toolbar-popover] input[type="search"]) {
-    font: inherit;
-    min-block-size: 28px;
-  }
-
-  :where([data-bmesh-chooser-list]) {
-    flex: 1 1 auto;
-    min-block-size: 96px;
-    overflow-y: auto;
-  }
-
-  :where([data-bmesh-chooser-item]) {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-block-size: 28px;
-    list-style: none;
-  }
-
-  :where([data-bmesh-chooser-item] label) {
-    display: flex;
-    flex: 1 1 auto;
-    align-items: center;
-    gap: 6px;
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-  }
-
-  :where([data-bmesh-chooser-item] small) {
-    color: var(--bmesh-color-muted);
-  }
-
-  :where([data-bmesh-chooser-grip]) {
-    flex: 0 0 auto;
     inline-size: 28px;
     block-size: 28px;
-    padding: 0;
-    background: transparent;
-    border: 0;
-    border-radius: 4px;
-    color: var(--bmesh-color-muted);
-    cursor: grab;
-    touch-action: none;
   }
+}
 
-  :where([data-bmesh-chooser-grip])::before {
-    content: "\2807" / "";
-  }
+:where([data-bmesh-toolbar-popover]) {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  inline-size: 320px;
+  max-inline-size: var(--available-width);
+  max-block-size: var(--available-height);
+  padding: 12px;
+  overflow-y: auto;
+  background: var(--bmesh-color-surface);
+  color: var(--bmesh-color-text);
+  border: 1px solid var(--bmesh-color-border);
+  border-radius: 6px;
+  box-shadow: 0 6px 16px color-mix(in srgb, currentcolor 18%, transparent);
+  font-family: var(--bmesh-font-family);
+  font-size: var(--bmesh-font-size);
+}
 
-  :where([data-bmesh-chooser-drop])::after {
-    content: "";
-    position: absolute;
-    inset-inline: 0;
-    block-size: 2px;
-    background: currentcolor;
-    pointer-events: none;
-  }
+:where([data-bmesh-toolbar-popover] :is(h2, h3, p, ul, ol)) {
+  margin: 0;
+  padding: 0;
+}
 
-  :where([data-bmesh-chooser-drop="before"])::after {
-    inset-block-start: -1px;
-  }
+:where([data-bmesh-toolbar-popover] h2) {
+  font-size: 1.1em;
+}
 
-  :where([data-bmesh-chooser-drop="after"])::after {
-    inset-block-end: -1px;
-  }
+:where([data-bmesh-toolbar-popover] h3) {
+  padding-block: 6px 2px;
+  color: var(--bmesh-color-muted);
+  font-size: 0.9em;
+  font-weight: 600;
+}
 
-  :where([data-bmesh-chooser-actions]) {
-    display: flex;
-    justify-content: flex-end;
-  }
+:where([data-bmesh-toolbar-popover] input[type="search"]) {
+  font: inherit;
+  min-block-size: 28px;
+}
 
-  :where([data-bmesh-toolbar-popover] > header) {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
+:where([data-bmesh-chooser-list]) {
+  flex: 1 1 auto;
+  min-block-size: 96px;
+  overflow-y: auto;
+}
 
-  :where(
-    [data-bmesh-toolbar-popover] button[aria-disabled="true"],
-    .bmesh-bulk-toolbar button[aria-disabled="true"]
-  ) {
-    opacity: 0.5;
-  }
+:where([data-bmesh-chooser-item]) {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 28px;
+  list-style: none;
+}
 
-  :where([data-bmesh-toolbar-popover] li > span) {
-    flex: 1 1 auto;
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-  }
+:where([data-bmesh-chooser-item] label) {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
 
-  :where([data-bmesh-toolbar-popover] :is(button, label)) {
-    min-block-size: 28px;
-  }
+:where([data-bmesh-chooser-item] small) {
+  color: var(--bmesh-color-muted);
+}
 
-  :where([data-bmesh-toolbar-popover] li:not([data-bmesh-chooser-item])) {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    list-style: none;
-  }
+:where([data-bmesh-chooser-grip]) {
+  flex: 0 0 auto;
+  inline-size: 28px;
+  block-size: 28px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: var(--bmesh-color-muted);
+  cursor: grab;
+  touch-action: none;
+}
 
-  :where([data-bmesh-toolbar-popover] fieldset) {
-    display: grid;
-    gap: 4px;
-    margin: 0;
-    padding: 6px 8px;
-    border: 1px solid var(--bmesh-color-border);
-    border-radius: 4px;
-  }
+:where([data-bmesh-chooser-grip])::before {
+  content: "\2807" / "";
+}
+
+:where([data-bmesh-chooser-drop])::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  block-size: 2px;
+  background: currentcolor;
+  pointer-events: none;
+}
+
+:where([data-bmesh-chooser-drop="before"])::after {
+  inset-block-start: -1px;
+}
+
+:where([data-bmesh-chooser-drop="after"])::after {
+  inset-block-end: -1px;
+}
+
+:where([data-bmesh-chooser-actions]) {
+  display: flex;
+  justify-content: flex-end;
+}
+
+:where([data-bmesh-toolbar-popover] > header) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+:where(
+  [data-bmesh-toolbar-popover] button[aria-disabled="true"],
+  .bmesh-bulk-toolbar button[aria-disabled="true"]
+) {
+  opacity: 0.5;
+}
+
+:where([data-bmesh-toolbar-popover] li > span) {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+:where([data-bmesh-toolbar-popover] :is(button, label)) {
+  min-block-size: 28px;
+}
+
+:where([data-bmesh-toolbar-popover] li:not([data-bmesh-chooser-item])) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  list-style: none;
+}
+
+:where([data-bmesh-toolbar-popover] fieldset) {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--bmesh-color-border);
+  border-radius: 4px;
 }

@@ -1,199 +1,198 @@
 /* The painting of the grid, once for every theme: it reads tokens and sets none. `data-bmesh-theme` on an
-   ancestor turns it on, with any value; `light.css`, `dark.css` or your own values give the colours. */
-@layer bmesh {
-  :where([data-bmesh-theme] .bmesh) {
-    background: var(--bmesh-color-surface);
-    color: var(--bmesh-color-text);
-    border: 1px solid var(--bmesh-color-border);
-    font-family: var(--bmesh-font-family);
-    font-size: var(--bmesh-font-size);
-  }
+   ancestor turns it on, with any value; `light.css`, `dark.css` or your own values give the colours. Not in
+   a cascade layer, unlike the tokens: a reset for `*` or a preflight would take padding and lines off. */
+:where([data-bmesh-theme] .bmesh) {
+  background: var(--bmesh-color-surface);
+  color: var(--bmesh-color-text);
+  border: 1px solid var(--bmesh-color-border);
+  font-family: var(--bmesh-font-family);
+  font-size: var(--bmesh-font-size);
+}
 
-  :where([data-bmesh-theme] .bmesh-header) {
-    background: var(--bmesh-header-bg);
-    color: var(--bmesh-header-fg);
-    border-block-end: 1px solid var(--bmesh-header-border-block-end);
-  }
+:where([data-bmesh-theme] .bmesh-header) {
+  background: var(--bmesh-header-bg);
+  color: var(--bmesh-header-fg);
+  border-block-end: 1px solid var(--bmesh-header-border-block-end);
+}
 
-  :where([data-bmesh-theme] .bmesh-header-cell) {
-    background: var(--bmesh-header-bg);
-    color: var(--bmesh-header-fg);
-    font-weight: 600;
-  }
+:where([data-bmesh-theme] .bmesh-header-cell) {
+  background: var(--bmesh-header-bg);
+  color: var(--bmesh-header-fg);
+  font-weight: 600;
+}
 
-  :where([data-bmesh-theme] .bmesh-row) {
-    background: var(--bmesh-color-surface);
-    border-block-end: 1px solid var(--bmesh-row-border-color);
-  }
+:where([data-bmesh-theme] .bmesh-row) {
+  background: var(--bmesh-color-surface);
+  border-block-end: 1px solid var(--bmesh-row-border-color);
+}
 
-  /* Zebra striping (Phase 11). Rows are virtualized + absolutely positioned, so :nth-child cannot
-   * drive parity — the react row box emits data-bmesh-row-parity. Zero-specificity :where() keeps
-   * the stripe below the selected/hover/paired rules (which use real class specificity below). */
-  :where([data-bmesh-theme] .bmesh-row[data-bmesh-row-parity="odd"]) {
-    background: var(--bmesh-row-banded-bg, var(--bmesh-row-stripe-bg));
-  }
+/* Zebra striping (Phase 11). Rows are virtualized + absolutely positioned, so :nth-child cannot
+ * drive parity — the react row box emits data-bmesh-row-parity. Zero-specificity :where() keeps
+ * the stripe below the selected/hover/paired rules (which use real class specificity below). */
+:where([data-bmesh-theme] .bmesh-row[data-bmesh-row-parity="odd"]) {
+  background: var(--bmesh-row-banded-bg, var(--bmesh-row-stripe-bg));
+}
 
-  /* Hover wins over the stripe: real class specificity (no :where()). */
-  [data-bmesh-theme] .bmesh-row:hover {
-    background: var(--bmesh-row-hover-bg);
-  }
+/* Hover wins over the stripe: real class specificity (no :where()). */
+[data-bmesh-theme] .bmesh-row:hover {
+  background: var(--bmesh-row-hover-bg);
+}
 
-  :where([data-bmesh-theme] .bmesh-cell) {
-    color: var(--bmesh-color-text);
-  }
+:where([data-bmesh-theme] .bmesh-cell) {
+  color: var(--bmesh-color-text);
+}
 
-  /* Column dividers (Phase 11). Cells are box-sizing:border-box, so the trailing border does not
-   * grow the cell box. Transparent by default (token baseline); each theme paints a subtle line. */
-  :where([data-bmesh-theme] .bmesh-cell),
-  :where([data-bmesh-theme] .bmesh-header-cell) {
-    border-inline-end: 1px solid var(--bmesh-column-divider-color);
-  }
+/* Column dividers (Phase 11). Cells are box-sizing:border-box, so the trailing border does not
+ * grow the cell box. Transparent by default (token baseline); each theme paints a subtle line. */
+:where([data-bmesh-theme] .bmesh-cell),
+:where([data-bmesh-theme] .bmesh-header-cell) {
+  border-inline-end: 1px solid var(--bmesh-column-divider-color);
+}
 
-  /* Selected row wins over the stripe and hover: real class specificity. Covers the body row box and
-   * pinned rows so the selected band reads consistently across panes and the full row height. */
-  [data-bmesh-theme] .bmesh-row-selected,
-  [data-bmesh-theme] .bmesh-pinned-row.bmesh-row-selected {
-    background: var(--bmesh-row-selected-bg);
-  }
+/* Selected row wins over the stripe and hover: real class specificity. Covers the body row box and
+ * pinned rows so the selected band reads consistently across panes and the full row height. */
+[data-bmesh-theme] .bmesh-row-selected,
+[data-bmesh-theme] .bmesh-pinned-row.bmesh-row-selected {
+  background: var(--bmesh-row-selected-bg);
+}
 
-  /* Partner-row highlight. Apps apply it with `api.highlight(ids, "bmesh-paired-highlight")`, which
-   * puts the class on the public row box. */
-  :where([data-bmesh-theme] .bmesh-row.bmesh-paired-highlight),
-  :where([data-bmesh-theme] .bmesh-pinned-row.bmesh-paired-highlight) {
-    background-color: var(--bmesh-paired-highlight-bg, var(--bmesh-color-surface));
-    box-shadow: inset 2px 0 0 0 var(--bmesh-paired-highlight-accent, var(--bmesh-color-accent));
-  }
+/* Partner-row highlight. Apps apply it with `api.highlight(ids, "bmesh-paired-highlight")`, which
+ * puts the class on the public row box. */
+:where([data-bmesh-theme] .bmesh-row.bmesh-paired-highlight),
+:where([data-bmesh-theme] .bmesh-pinned-row.bmesh-paired-highlight) {
+  background-color: var(--bmesh-paired-highlight-bg, var(--bmesh-color-surface));
+  box-shadow: inset 2px 0 0 0 var(--bmesh-paired-highlight-accent, var(--bmesh-color-accent));
+}
 
-  /* Rows that `applyPending()` changed (deferred live mode); the grid takes the class off again. */
-  :where([data-bmesh-theme] .bmesh-row.bmesh-row-changed) {
-    background-color: var(--bmesh-row-changed-bg, var(--bmesh-color-surface));
-    box-shadow: inset 2px 0 0 0 var(--bmesh-row-changed-accent);
-  }
+/* Rows that `applyPending()` changed (deferred live mode); the grid takes the class off again. */
+:where([data-bmesh-theme] .bmesh-row.bmesh-row-changed) {
+  background-color: var(--bmesh-row-changed-bg, var(--bmesh-color-surface));
+  box-shadow: inset 2px 0 0 0 var(--bmesh-row-changed-accent);
+}
 
-  /* The tint of the selected cells, painted once per pane: a pane is as wide as its cells. An image, so
-   * that a pinned pane keeps the opaque color it takes from its row. No custom property on the cells: they
-   * would inherit it, and every one of them would be styled again. */
-  [data-bmesh-theme] .bmesh-row-selected > .bmesh-pane,
-  [data-bmesh-theme] .bmesh-row-selected > .bmesh-row-main > .bmesh-row-inner {
-    background-image: linear-gradient(
-      color-mix(in srgb, var(--bmesh-color-accent) var(--bmesh-row-selected-tint), transparent) 0 0
-    );
-  }
+/* The tint of the selected cells, painted once per pane: a pane is as wide as its cells. An image, so
+ * that a pinned pane keeps the opaque color it takes from its row. No custom property on the cells: they
+ * would inherit it, and every one of them would be styled again. */
+[data-bmesh-theme] .bmesh-row-selected > .bmesh-pane,
+[data-bmesh-theme] .bmesh-row-selected > .bmesh-row-main > .bmesh-row-inner {
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--bmesh-color-accent) var(--bmesh-row-selected-tint), transparent) 0 0
+  );
+}
 
-  :where([data-bmesh-theme] .bmesh-cell-range-selected) {
-    background: color-mix(
-      in srgb,
-      var(--bmesh-color-accent) var(--bmesh-cell-range-selected-tint),
-      transparent
-    );
-  }
+:where([data-bmesh-theme] .bmesh-cell-range-selected) {
+  background: color-mix(
+    in srgb,
+    var(--bmesh-color-accent) var(--bmesh-cell-range-selected-tint),
+    transparent
+  );
+}
 
-  /* On top of the tint of a selected row: together what any other range has. */
-  :where([data-bmesh-theme] .bmesh-row-selected .bmesh-cell-range-selected) {
-    background: color-mix(
-      in srgb,
-      var(--bmesh-color-accent) var(--bmesh-cell-range-selected-on-row-tint),
-      transparent
-    );
-  }
+/* On top of the tint of a selected row: together what any other range has. */
+:where([data-bmesh-theme] .bmesh-row-selected .bmesh-cell-range-selected) {
+  background: color-mix(
+    in srgb,
+    var(--bmesh-color-accent) var(--bmesh-cell-range-selected-on-row-tint),
+    transparent
+  );
+}
 
-  :where([data-bmesh-theme] .bmesh-error-banner) {
-    background: var(--bmesh-tone-danger-bg);
-    color: var(--bmesh-tone-danger-fg);
-    border: 1px solid var(--bmesh-tone-danger-border);
-    padding: 8px 10px;
-  }
+:where([data-bmesh-theme] .bmesh-error-banner) {
+  background: var(--bmesh-tone-danger-bg);
+  color: var(--bmesh-tone-danger-fg);
+  border: 1px solid var(--bmesh-tone-danger-border);
+  padding: 8px 10px;
+}
 
-  :where([data-bmesh-theme] .bmesh-empty-state) {
-    background: var(--bmesh-tone-neutral-bg);
-    color: var(--bmesh-tone-neutral-fg);
-    border: 1px solid var(--bmesh-tone-neutral-border);
-    padding: 12px;
-  }
+:where([data-bmesh-theme] .bmesh-empty-state) {
+  background: var(--bmesh-tone-neutral-bg);
+  color: var(--bmesh-tone-neutral-fg);
+  border: 1px solid var(--bmesh-tone-neutral-border);
+  padding: 12px;
+}
 
-  :where([data-bmesh-theme] .bmesh-loading-skeleton-row) {
-    background: color-mix(
-      in srgb,
-      var(--bmesh-color-muted) var(--bmesh-loading-skeleton-tint),
-      var(--bmesh-color-surface)
-    );
-    border-block-end: 1px solid var(--bmesh-row-border-color);
-  }
+:where([data-bmesh-theme] .bmesh-loading-skeleton-row) {
+  background: color-mix(
+    in srgb,
+    var(--bmesh-color-muted) var(--bmesh-loading-skeleton-tint),
+    var(--bmesh-color-surface)
+  );
+  border-block-end: 1px solid var(--bmesh-row-border-color);
+}
 
-  :where([data-bmesh-theme] .bmesh-column-resize-handle) {
-    background: transparent;
-  }
+:where([data-bmesh-theme] .bmesh-column-resize-handle) {
+  background: transparent;
+}
 
-  :where([data-bmesh-theme] .bmesh-column-resize-handle:hover) {
-    background: var(--bmesh-header-resize-handle-color);
-  }
+:where([data-bmesh-theme] .bmesh-column-resize-handle:hover) {
+  background: var(--bmesh-header-resize-handle-color);
+}
 
-  :where([data-bmesh-theme] .bmesh-header-cell-drop-before)::before,
-  :where([data-bmesh-theme] .bmesh-header-cell-drop-after)::after {
-    background: var(--bmesh-color-accent);
-  }
+:where([data-bmesh-theme] .bmesh-header-cell-drop-before)::before,
+:where([data-bmesh-theme] .bmesh-header-cell-drop-after)::after {
+  background: var(--bmesh-color-accent);
+}
 
-  :where([data-bmesh-theme] .bmesh-select-all-banner) {
-    background: color-mix(
-      in srgb,
-      var(--bmesh-color-accent) var(--bmesh-select-all-banner-tint),
-      var(--bmesh-color-surface)
-    );
-    color: var(--bmesh-color-text);
-    border-block-end: 1px solid var(--bmesh-color-border);
-    padding: 8px 10px;
-  }
+:where([data-bmesh-theme] .bmesh-select-all-banner) {
+  background: color-mix(
+    in srgb,
+    var(--bmesh-color-accent) var(--bmesh-select-all-banner-tint),
+    var(--bmesh-color-surface)
+  );
+  color: var(--bmesh-color-text);
+  border-block-end: 1px solid var(--bmesh-color-border);
+  padding: 8px 10px;
+}
 
-  :where([data-bmesh-theme] .bmesh-select-all-banner-action) {
-    background: transparent;
-    border: 0;
-    color: var(--bmesh-color-accent);
-    text-decoration: underline;
-    font: inherit;
-  }
+:where([data-bmesh-theme] .bmesh-select-all-banner-action) {
+  background: transparent;
+  border: 0;
+  color: var(--bmesh-color-accent);
+  text-decoration: underline;
+  font: inherit;
+}
 
-  @keyframes bmesh-cell-flash-up {
-    from {
-      background-color: color-mix(in srgb, var(--bmesh-tone-success-bg) 70%, transparent);
-    }
-    to {
-      background-color: transparent;
-    }
+@keyframes bmesh-cell-flash-up {
+  from {
+    background-color: color-mix(in srgb, var(--bmesh-tone-success-bg) 70%, transparent);
   }
-
-  @keyframes bmesh-cell-flash-down {
-    from {
-      background-color: color-mix(in srgb, var(--bmesh-tone-danger-bg) 70%, transparent);
-    }
-    to {
-      background-color: transparent;
-    }
+  to {
+    background-color: transparent;
   }
+}
 
-  @keyframes bmesh-cell-flash-neutral {
-    from {
-      background-color: color-mix(in srgb, var(--bmesh-color-accent) 30%, transparent);
-    }
-    to {
-      background-color: transparent;
-    }
+@keyframes bmesh-cell-flash-down {
+  from {
+    background-color: color-mix(in srgb, var(--bmesh-tone-danger-bg) 70%, transparent);
   }
-
-  :where([data-bmesh-theme] .bmesh-cell[data-bmesh-cell-flash="up"]) {
-    animation: bmesh-cell-flash-up var(--bmesh-cell-flash-duration) ease-out;
+  to {
+    background-color: transparent;
   }
+}
 
-  :where([data-bmesh-theme] .bmesh-cell[data-bmesh-cell-flash="down"]) {
-    animation: bmesh-cell-flash-down var(--bmesh-cell-flash-duration) ease-out;
+@keyframes bmesh-cell-flash-neutral {
+  from {
+    background-color: color-mix(in srgb, var(--bmesh-color-accent) 30%, transparent);
   }
-
-  :where([data-bmesh-theme] .bmesh-cell[data-bmesh-cell-flash="neutral"]) {
-    animation: bmesh-cell-flash-neutral var(--bmesh-cell-flash-duration) ease-out;
+  to {
+    background-color: transparent;
   }
+}
 
-  @media (prefers-reduced-motion: reduce) {
-    :where([data-bmesh-theme] .bmesh-cell[data-bmesh-cell-flash]) {
-      animation: none;
-    }
+:where([data-bmesh-theme] .bmesh-cell[data-bmesh-cell-flash="up"]) {
+  animation: bmesh-cell-flash-up var(--bmesh-cell-flash-duration) ease-out;
+}
+
+:where([data-bmesh-theme] .bmesh-cell[data-bmesh-cell-flash="down"]) {
+  animation: bmesh-cell-flash-down var(--bmesh-cell-flash-duration) ease-out;
+}
+
+:where([data-bmesh-theme] .bmesh-cell[data-bmesh-cell-flash="neutral"]) {
+  animation: bmesh-cell-flash-neutral var(--bmesh-cell-flash-duration) ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where([data-bmesh-theme] .bmesh-cell[data-bmesh-cell-flash]) {
+    animation: none;
   }
 }

@@ -74,3 +74,49 @@ test("a background of the app for rows leaves the hovered and the selected row t
   await page.mouse.move(0, 0);
   await expect.soft(row).toHaveCSS("background-color", "rgb(220, 239, 242)");
 });
+
+/** The theming page's recipe: the themes in the layer `bmesh`, below the utilities of Tailwind. */
+const recipe = `@layer theme, base, bmesh-structural-fallback, bmesh, components, utilities;
+@import url("/bmesh-css/tokens.css") layer(bmesh);
+@import url("/bmesh-css/light.css") layer(bmesh);
+@layer base {
+  *, ::after, ::before { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid }
+}
+@layer utilities { .bmesh-row { background-color: pink } }`;
+
+for (const [name, sheets] of [
+  ["from JS before the app's CSS", [structural, recipe]],
+  ["after the app's CSS", [recipe, structural]],
+] as const) {
+  test(`utilities win over themes in the layer, with the structural styles ${name}`, async ({
+    page,
+  }) => {
+    await page.route("**/bmesh-css/*", (route) =>
+      route.fulfill({
+        contentType: "text/css",
+        body: read(`themes/src/${route.request().url().split("/").pop()!}`),
+      }),
+    );
+    await open(page, sheets);
+    await expectLooks(page);
+    const row = page.locator('[data-bmesh-row-id="1"]');
+    await expect.soft(row).toHaveCSS("background-color", "rgb(255, 192, 203)");
+    await row.evaluate((element) => element.classList.add("bmesh-row-selected"));
+    for (const pane of [".bmesh-pane-start", ".bmesh-pane-end"]) {
+      await expect.soft(row.locator(pane)).toHaveCSS("background-image", /linear-gradient/);
+      await expect.soft(row.locator(pane)).toHaveCSS("background-color", "rgb(255, 192, 203)");
+    }
+  });
+}
+
+test("a reset of the app that clears backgrounds leaves the pinned panes opaque", async ({
+  page,
+}) => {
+  await open(page, ["* { background-color: transparent }", bmesh]);
+  const row = page.locator('[data-bmesh-row-id="1"]');
+  // The colour of the row, which is an odd one with a stripe.
+  await expect(row.locator(".bmesh-pane-start")).toHaveCSS(
+    "background-color",
+    "rgb(247, 249, 251)",
+  );
+});

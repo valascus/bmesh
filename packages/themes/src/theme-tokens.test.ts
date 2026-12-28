@@ -1,7 +1,7 @@
 /// <reference types="node" />
 
 import { readFileSync, readdirSync } from "node:fs";
-import postcss, { type AtRule, type Root, type Rule } from "postcss";
+import postcss, { type AtRule, type Node, type Root, type Rule } from "postcss";
 import { describe, expect, it } from "vitest";
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -103,16 +103,43 @@ describe("@bmesh/themes tokens", () => {
     }
   });
 
-  it("puts every rule of every file into `@layer bmesh`", () => {
+  // With rules in a layer, a reset for `*` or a preflight of an app takes the padding and the lines of the grid.
+  it("keeps the token declarations, and nothing else, in `@layer bmesh`", () => {
     for (const [file, root] of themes) {
-      for (const node of root.nodes) {
-        if (node.type === "comment") continue;
-        const atRule = node as AtRule;
-        expect([file, atRule.name, atRule.params]).toEqual(
-          atRule.name === "import" ? [file, "import", atRule.params] : [file, "layer", "bmesh"],
-        );
-      }
+      root.walkAtRules("layer", (layer) => {
+        expect(layer.params, file).toBe("bmesh");
+        layer.walkDecls((decl) => {
+          expect(decl.prop, file).toMatch(/^--bmesh-/);
+        });
+      });
     }
+    const outside = (file: string): string[] =>
+      themes
+        .get(file)!
+        .nodes.filter((node) => node.type !== "comment")
+        .filter((node) => (node as AtRule).name !== "layer" && (node as AtRule).name !== "import")
+        .map((node) => String(node));
+    for (const file of [
+      "light.css",
+      "dark.css",
+      "density-compact.css",
+      "density-comfortable.css",
+    ]) {
+      expect(outside(file), file).toEqual([]);
+    }
+    for (const file of ["rules.css", "conditional.css", "finance.css", "print.css"]) {
+      themes.get(file)!.walkAtRules("layer", () => {
+        expect.unreachable(`${file} has a layer`);
+      });
+    }
+    themes.get("tokens.css")!.walkRules((rule) => {
+      if (rule.selector !== ":where(:root)") return;
+      let parent: Node | undefined = rule.parent;
+      while (parent?.type === "atrule" && (parent as AtRule).name !== "layer") {
+        parent = parent.parent;
+      }
+      expect((parent as AtRule | undefined)?.params).toBe("bmesh");
+    });
   });
 
   it("sets nothing but custom properties in light and dark", () => {
@@ -123,13 +150,21 @@ describe("@bmesh/themes tokens", () => {
     }
   });
 
-  it("keeps the fallback of the structural styles below every theme, in any order of the imports", () => {
-    // A layer inside `bmesh` loses against every rule that is in `bmesh` itself.
+  // An app may put the themes into a layer (`layer(bmesh)`), which every declaration outside a layer wins over.
+  it("keeps what a theme overrides of the structural styles in a layer that the recipe names first", () => {
     const layers: string[] = [];
-    structural[0]!.walkAtRules("layer", (rule) => {
-      layers.push(rule.params);
+    const panes: string[] = [];
+    structural[0]!.walkAtRules("layer", (layer) => {
+      layers.push(layer.params);
     });
-    expect(layers).toEqual(["bmesh.structural-fallback"]);
+    structural[0]!.walkDecls("background", (decl) => {
+      if ((decl.parent as Rule).selector !== ".bmesh-pane") return;
+      panes.push((decl.parent!.parent as AtRule).params);
+    });
+    // Its name does not start with `bmesh.`: loaded first, it would put `bmesh` before a preflight's layer.
+    expect(layers).toEqual(["bmesh-structural-fallback"]);
+    expect(panes).toEqual(["bmesh-structural-fallback"]);
+    expect(docs).toContain("@layer theme, base, bmesh-structural-fallback, bmesh, components");
   });
 
   it("maps a theme of one's own with tokens that exist", () => {

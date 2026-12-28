@@ -9,6 +9,10 @@ order: 4
 properties (tokens). A theme is a set of values for them. `data-bmesh-theme` on an ancestor of the grid
 turns the rules on.
 
+Load the file of every theme that you name. The rules turn on for any name, so `data-bmesh-theme="dark"` with
+only `light.css` paints a grid whose colours are missing. With `tokens.css` it takes the system colours, and
+the hovered and the selected row have no background.
+
 ```tsx
 import "@bmesh/react/styles.css";
 import "@bmesh/themes/tokens.css";
@@ -91,24 +95,39 @@ import "@bmesh/themes/rules.css";
 - Set your values outside any cascade layer, or in a layer after `bmesh`. In a layer before it, the defaults of
   `tokens.css` win when `data-bmesh-theme` is on `<html>`.
 
-## The cascade layer
+## Your CSS and the cascade layer
 
-Every rule of `@bmesh/themes` is in `@layer bmesh`. CSS outside a layer wins over it, whatever its
-specificity, so your own rules need no `!important` and no longer selector than the theme's.
+The tokens of the themes are declared in `@layer bmesh`. The rules that paint are outside any cascade layer:
 
-The other side of this: a reset outside a layer now wins over the theme as well. `* { padding: 0 }`, or the
-preflight of Tailwind 3, takes away the padding and the borders of the cells. Put such a reset into a layer
-that comes before `bmesh`.
+- A reset for `*` or the preflight of Tailwind 3 that is loaded before the themes, and Tailwind 4 in either
+  order, leave the padding and the lines of the grid alone.
+- Most rules have no specificity, so a class of your own changes the look: `.bmesh-row { background: … }`
+  paints the rows, and the hovered and the selected row keep their colours.
+- A token that you set outside a layer, on the element with `data-bmesh-theme` or below it, wins over the value
+  of the theme.
 
-With Tailwind 4, name the order in your CSS file and import the themes from there, so that utilities win
-over the theme and the theme wins over the preflight:
+### Tailwind 4: let utilities win
+
+The utilities of Tailwind 4 are in a cascade layer, so they lose against the rules of a theme. To turn that
+round, import the themes into the layer `bmesh`, from your CSS file:
 
 ```css
-@layer theme, base, bmesh, components, utilities;
+@layer theme, base, bmesh-structural-fallback, bmesh, components, utilities;
 @import "tailwindcss";
-@import "@bmesh/themes/tokens.css";
-@import "@bmesh/themes/rules.css";
+@import "@bmesh/themes/tokens.css" layer(bmesh);
+@import "@bmesh/themes/light.css" layer(bmesh);
+@import "@bmesh/themes/dark.css" layer(bmesh);
 ```
+
+`light.css` and `dark.css` bring `rules.css` with them. A theme of your own imports `rules.css` itself.
+
+- Import every file of `@bmesh/themes` here and none from JavaScript. The rules of a JavaScript import stay
+  outside the layer, and loaded first it puts `bmesh` before the preflight, which then takes the lines of the
+  grid off the rules in the layer.
+- `@bmesh/react/styles.css` may stay a JavaScript import. Keep `bmesh-structural-fallback` in the first line:
+  it is the layer of the backgrounds that `@bmesh/react` gives a grid without a theme.
+- Now every rule outside a layer wins over the theme, a reset for `*` too: put it into a layer before `bmesh`.
+- A utility on rows, such as a background, now also hides the hover and selection colours.
 
 The structural styles of `@bmesh/react` and `@bmesh/editing` are mostly outside a layer. They do what the
 grid needs to work, so a theme does not override them.
