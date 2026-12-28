@@ -203,7 +203,7 @@ export const createViewportController = <TRow>(
     if (isSet) {
       v.setScrollTop(scrollTop);
       // In the scaled domain it can be rebased: the same offset once more would be a jump.
-      if (v.scaled()) scrollTop = v.scrollTop();
+      if (wasScaled) scrollTop = v.scrollTop();
       // A density change keeps the anchor by its index (INV-24).
       if (densityChange) anchor = v.captureAnchor();
       // Rows above the viewport came, went or moved: what is on screen stays where it is. At the very top the
