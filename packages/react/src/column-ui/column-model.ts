@@ -16,7 +16,7 @@ import {
   type GridState,
   type NormalizedColumn,
 } from "@bmesh/core";
-import { formatShellMessage, type ShellMessageKey } from "@bmesh/core/internal";
+import { formatShellMessage, type ShellMessageKey, activeElementOf } from "@bmesh/core/internal";
 import {
   columnHeaderOf,
   columnOrderOf,
@@ -343,20 +343,19 @@ export const focusColumnHeader = <TRow>(
   columnId: string,
 ): void => {
   if (!root) return;
-  const { ownerDocument: document } = root;
-  const before = document.activeElement;
+  const before = activeElementOf(root);
   let frames = FRAMES;
   const retry = (): void => {
     if ((frames -= 1) > 0) requestAnimationFrame(attempt);
   };
   const attempt = (): void => {
-    const { activeElement } = document;
+    const active = activeElementOf(root);
     // A menu that is closing holds the focus until it is gone.
-    if (activeElement?.closest('[role="menu"]')) {
+    if (active?.closest('[role="menu"]')) {
       retry();
       return;
     }
-    if (activeElement !== before && activeElement !== document.body) return;
+    if (active !== before && active !== root.ownerDocument.body) return;
     const scroller = root.querySelector<HTMLElement>(".bmesh-viewport");
     const layout = effectiveLayout(api, api.getSnapshot());
     const at = mainPrefixOf(layout).offsets[columnId];

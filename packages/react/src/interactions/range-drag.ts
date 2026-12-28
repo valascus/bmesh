@@ -5,7 +5,7 @@
  * the drawn rows cannot be copied.
  */
 import type { CellRef } from "@bmesh/core";
-import type { InternalGridApi } from "@bmesh/core/internal";
+import { rootsOf, type InternalGridApi } from "@bmesh/core/internal";
 import { coalescePerFrame } from "./delegated-events";
 import type { FocusControllerRuntime } from "./focus-controller";
 import { listen } from "./listen";
@@ -41,7 +41,12 @@ export const createRangeDrag = <TRow>(
     isDragged ||= Math.hypot(clientX - press!.clientX, clientY - press!.clientY) > THRESHOLD_PX;
     if (!isDragged) return;
     const at = api._dragAt?.(press, last) ?? last;
-    const cell = cellAt(at.target as EventTarget | null);
+    const [root] = rootsOf(focus.grid()!);
+    // The window hears everything in a shadow root as its host.
+    const isHidden = at === last && "host" in root;
+    const cell = cellAt(
+      isHidden ? root.elementFromPoint(clientX, clientY) : (at.target as EventTarget | null),
+    );
     // A query change took the range away: the rows under the pointer are other ones.
     if (!api.getSnapshot().cellRanges?.length) return stop();
     if (cell) api.setCellRanges([{ anchor, focus: (end = cell) }]);

@@ -261,6 +261,7 @@ The owner wants these fixed before the rest of 5.4 (2026-12-23).
 - What has the focus in a detail row keeps its keys, Tab reaches it, and Ctrl+C there copies no cells. A tap on a cell gives it the focus.
 - Right to left, the column menu, the filter popover and those of the toolbar stand at the right edge of their button; the confirm dialog has the direction of a grid without rows. Inside a shadow root the header goes with the cells.
 - A total of one currency has the symbol of its column.
+- A grid in a shadow root, open or closed: keys, editing, drags, menus and the way back of the focus (`bmesh-shadow-root.spec.ts`, `geometry/roots.ts`). Code that asks who has the focus uses `activeElementOf`, and never `document.activeElement`; what listens on the document for the grid uses `listenAround`.
 - One row less on screen than fits, in a deferred list without a count (soak 80000194, `deferred-live-answers.test.ts`).
 - `InMemoryAdapter` and `params`: the options, `setParams` and a swap of the adapter refuse them (item 5 of `api-plan.md`, `way-in.test.ts`). Only an app that calls `getRows` of the adapter by itself hears nothing.
 
@@ -283,7 +284,7 @@ The same day: a flat list shifted by one row when a colleague inserted a row abo
 Found on 2026-12-28 while the plan of [`api-plan.md`](./api-plan.md) was built, open and small:
 
 - Column groups: when two parts of a group join while the header of the second has the focus, the focus goes to the first cell of the body.
-- In a shadow root the arrow keys move the focus nowhere, with groups and without: `document.activeElement` is the host, so the grid takes itself for not focused. Behind it, `closest("[dir]")` of the keys does not see a `dir` outside of the root.
+- A confirm dialog in two shadow roots, one in the other, is hidden from screen readers: `markOthers` of Base UI 1.10 steps out of one root only, and marks the outer host. The docs name the way round.
 
 Left of the ones found on 2026-12-23:
 

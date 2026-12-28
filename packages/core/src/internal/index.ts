@@ -101,3 +101,5 @@ export type { RenderRowHeightGetter } from "../grid/render-row";
 export { deepValueEquals } from "../grid/state-codec";
 export { formatTotalIn } from "../totals/format-total";
 export { measureText } from "../values/measure-text";
+/** A grid in a shadow root: the focus, the direction and the events that a page does not tell. */
+export { activeElementOf, isRtlAt, listenAround, rootsOf } from "../geometry/roots";

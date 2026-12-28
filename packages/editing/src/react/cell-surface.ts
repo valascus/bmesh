@@ -8,6 +8,7 @@
  * last element is the row's text): the grid keeps writing its own nodes and never sees these.
  */
 import { editSeamsOf, type GridApi } from "@bmesh/core";
+import { activeElementOf, listenAround } from "@bmesh/core/internal";
 import type { CellMark, EditSession, OpenCellEditor } from "../cell/cell-session";
 import { placeTip } from "./message-tip";
 
@@ -210,13 +211,14 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
     editorCell = cell;
     if (cell.getAttribute(EDIT) !== "editing") cell.setAttribute(EDIT, "editing");
     const moved = host.parentElement !== cell;
-    const typing = host.contains(doc.activeElement) ? doc.activeElement : null;
+    const focused = activeElementOf(grid);
+    const typing = host.contains(focused) ? focused : null;
     const { selectionStart: from, selectionEnd: to } = (typing ?? {}) as HTMLInputElement;
     if (moved) {
       host.removeAttribute(PARKED);
       insert(cell, host);
     }
-    const active = doc.activeElement;
+    const active = activeElementOf(grid);
     if (!isPlaced) cell.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     isPlaced = true;
     // The focus fell to the page or to the cell while the editor was away.
@@ -421,7 +423,7 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
   const onPointerOver = (event: PointerEvent): void => {
     const target = targetOf(event);
     if (target === undefined || markOf(target)?.message === undefined) {
-      if (tipFor && !cellOf(tipFor)?.contains(doc.activeElement)) tipOn(undefined);
+      if (tipFor && !cellOf(tipFor)?.contains(activeElementOf(grid))) tipOn(undefined);
     } else if (tipFor?.rowId !== target.rowId || tipFor.columnId !== target.columnId) tipOn(target);
   };
   const onFocusOut = (): void => {
@@ -437,15 +439,15 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
     [grid, "focusout", onFocusOut],
     [grid, "pointerover", onPointerOver as EventListener],
     [grid, "copy", onCopy],
-    [doc, "mousedown", onPress as EventListener],
-    [doc, "keydown", onPressed],
-    [doc, "focusin", onPageFocusIn as EventListener],
-    [view, "scroll", placeMessages],
     [view, "resize", placeMessages],
   ];
   for (const [target, type, listener] of listeners) {
     target.addEventListener(type, listener, { capture: true, signal: ending.signal });
   }
+  listenAround(grid, "scroll", placeMessages, ending.signal);
+  listenAround(grid, "mousedown", onPress as EventListener, ending.signal);
+  listenAround(grid, "keydown", onPressed, ending.signal);
+  listenAround(grid, "focusin", onPageFocusIn as EventListener, ending.signal);
 
   return {
     show(nextEditor, nextMarks) {
@@ -460,7 +462,7 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
       observe();
       place();
     },
-    hasFocus: () => grid.contains(doc.activeElement),
+    hasFocus: () => grid.contains(activeElementOf(grid)),
     focusCell(target) {
       const cell = cellOf(target);
       if (cell === undefined) return;

@@ -1,3 +1,4 @@
+import { activeElementOf } from "@bmesh/core/internal";
 import { useGridApiContext, type EditorRenderContext, type ReactColumnOverlay } from "@bmesh/react";
 import {
   useCallback,
@@ -119,7 +120,7 @@ const EditNotice = <TRow,>({
   const title = cellMessage("editing.hidden", { count }, text, count);
   const dismiss = (id: string, button: HTMLElement): void => {
     // The button goes, and must not take the focus with it.
-    if (button === button.ownerDocument.activeElement) {
+    if (button === activeElementOf(button)) {
       const buttons = [...button.closest(".bmesh-edit-notice")!.querySelectorAll("button")];
       const other = buttons[buttons.indexOf(button as HTMLButtonElement) + 1] ?? buttons.at(-2);
       if (other === undefined || other === button) leave();
@@ -279,7 +280,7 @@ const SessionEditing = <TRow,>({ session }: CellEditingProps<TRow>): ReactElemen
     // No next element: a click on the page, the window lost the focus, or the cell was taken out of
     // the document (a scroll, a refresh). Only the first one leaves the editor.
     queueMicrotask(() => {
-      if (host.isConnected && !isInside(host.ownerDocument.activeElement)) leave();
+      if (host.isConnected && !isInside(activeElementOf(host))) leave();
     });
   };
 

@@ -1,4 +1,5 @@
 import { geometryOf, type GridApi } from "@bmesh/core";
+import { activeElementOf } from "@bmesh/core/internal";
 import { useCallback } from "react";
 
 /** Focuses the cell that the keys act on (INV-12); one that is out of the window is scrolled in. */
@@ -20,13 +21,13 @@ const focusGrid = <TRow>(api: GridApi<TRow>, root: Element | null): void => {
   const view = grid.ownerDocument.defaultView;
   view?.requestAnimationFrame(() =>
     view.requestAnimationFrame(() => {
-      if (isDropped(grid.ownerDocument)) focusStop();
+      if (isDropped(grid)) focusStop();
     }),
   );
 };
 
-const isDropped = ({ activeElement, body }: Document): boolean =>
-  activeElement === null || activeElement === body;
+const isDropped = (node: Node): boolean =>
+  [null, node.ownerDocument!.body].includes(activeElementOf(node) as HTMLElement | null);
 
 /**
  * A ref for a bar or a button that goes away with its own act: when it had the focus, the browser would
@@ -36,13 +37,12 @@ export const useFocusToGrid = <TRow>(api: GridApi<TRow>) =>
   useCallback(
     (bar: HTMLElement | null): (() => void) | undefined => {
       if (bar === null) return undefined;
-      const { ownerDocument: document } = bar;
       const root = bar.closest(".bmesh-root");
       return () => {
-        if (!bar.contains(document.activeElement)) return;
+        if (!bar.contains(activeElementOf(bar))) return;
         // Once React is done: it is still there when only the ref changed.
         queueMicrotask(() => {
-          if (isDropped(document)) focusGrid(api, root);
+          if (isDropped(root ?? bar)) focusGrid(api, root);
         });
       };
     },

@@ -17,6 +17,8 @@ import {
   attachedEditSeamsOf,
   resolveInteractionOptions,
   type InternalGridApi,
+  activeElementOf,
+  isRtlAt,
 } from "@bmesh/core/internal";
 import type {
   KeyboardEvent as ReactKeyboardEvent,
@@ -407,7 +409,7 @@ export const createGridInteractions = <TRow>(
 
   const scrollerOf = (): HTMLElement | null | undefined =>
     focus.grid()?.querySelector<HTMLElement>(".bmesh-viewport");
-  const isRtl = (): boolean => focus.grid()?.closest("[dir]")?.getAttribute("dir") === "rtl";
+  const isRtl = (): boolean => isRtlAt(focus.grid());
 
   /** Scrolls the cell in, so that it mounts. An axis that is in view stays put: its block loads. */
   const scrollToPendingMove = (): void => {
@@ -635,7 +637,7 @@ export const createGridInteractions = <TRow>(
   /** `element` has the DOM focus. */
   const press = (
     event: KeyEventLike,
-    element = focus.grid()?.ownerDocument.activeElement ?? null,
+    element = focus.grid() && activeElementOf(focus.grid()!),
   ): void => {
     if (isInside(element, `${EDITOR},${MENU},${DETAIL}`)) return;
     // A control outside any roving cell (app chrome, a portal) owns its keys.
@@ -888,7 +890,7 @@ export const createGridInteractions = <TRow>(
     if (isInside(pressed, DETAIL)) return;
     const target: FocusTarget = { kind: "cell", ...cell };
     const element = focus.elementOf(target);
-    const active = element?.ownerDocument.activeElement;
+    const active = element && activeElementOf(element);
     if (element && active && active !== element && active.contains(element)) {
       focus.moveTo(target, { scroll: false });
     }
@@ -999,8 +1001,11 @@ export const createGridInteractions = <TRow>(
               // A commit that removes the focused row, or moves it (it leaves the drawn rows), drops
               // the focus to the page. Back at once: the next key can come before the next frame.
               for (const node of record.removedNodes) {
-                const { activeElement, body } = element.ownerDocument;
-                if (activeElement !== body || !node.contains(focused)) continue;
+                if (
+                  !node.contains(focused) ||
+                  activeElementOf(element) !== element.ownerDocument.body
+                )
+                  continue;
                 const back = focused!.isConnected ? (focused as HTMLElement) : scrollerOf();
                 back?.focus({ preventScroll: true });
                 scheduleRestore();

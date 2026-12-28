@@ -461,7 +461,7 @@ validateFilter: value
 viewState: value
 viewToStore: value
 
-# @bmesh/core/internal (82)
+# @bmesh/core/internal (86)
 Anchor: type
 Block: type
 BlockCache: type
@@ -503,6 +503,7 @@ ShellMessageKey: type
 TrackedRequest: type
 VirtualWindow: type
 Virtualizer: type
+activeElementOf: value
 attachedEditSeamsOf: value
 blockIndexOf: value
 blockRange: value
@@ -531,8 +532,10 @@ formatTotalIn: value
 gridMessages: value
 groupTreeAriaRowIndex: value
 isExpandedIn: value
+isRtlAt: value
 keepAliveSet: value
 lifecycleError: value
+listenAround: value
 measureText: value
 noChildRowsApi: value
 normalizeColumns: value
@@ -541,6 +544,7 @@ resolveBlockCachePolicy: value
 resolveGridMessage: value
 resolveInteractionOptions: value
 resolverOf: value
+rootsOf: value
 rowsAboveOf: value
 sameLayout: value
 shellMessages: value

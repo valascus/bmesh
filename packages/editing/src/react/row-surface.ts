@@ -4,6 +4,7 @@
  * would listen to every event once more for each field. The renderer of the grid knows nothing of it.
  */
 import type { GridApi } from "@bmesh/core";
+import { activeElementOf, listenAround, rootsOf } from "@bmesh/core/internal";
 import type { RowSession } from "../row/row-session";
 import { quote, revealColumn } from "./cell-surface";
 import { FIELD } from "./draft-field";
@@ -81,7 +82,7 @@ export const createRowSurface = <TRow>(
     if (wanted === undefined) return;
     const { rowId, columnId } = wanted;
     const control =
-      doc.getElementById(`${prefix}-${rowId}-${columnId}`) ??
+      rootsOf(grid)[0].getElementById(`${prefix}-${rowId}-${columnId}`) ??
       hosts.get(keyOf(rowId))?.querySelector<HTMLElement>(`[${FIELD}]`);
     const cell = control?.closest(`[${EDIT}]`);
     if (!control || !cell) return;
@@ -114,7 +115,7 @@ export const createRowSurface = <TRow>(
   });
 
   const explain = (): void => {
-    const field = doc.activeElement;
+    const field = activeElementOf(grid);
     const rowId = grid.contains(field)
       ? field!
           .closest("[data-bmesh-editor]")
@@ -122,16 +123,16 @@ export const createRowSurface = <TRow>(
           ?.getAttribute("data-bmesh-row-id")
       : undefined;
     const words = (id: string | null | undefined): string =>
-      (id && doc.getElementById(id)?.textContent) || "";
+      (id && rootsOf(grid)[0].getElementById(id)?.textContent) || "";
     const text = rowId
       ? words(field!.getAttribute("aria-describedby")) || words(noteIdOf(prefix, rowId))
       : "";
     placeTip(tip, text === "" ? undefined : field!.getBoundingClientRect(), text);
   };
 
-  const on = (target: EventTarget, type: string, listener: (event: Event) => void): void =>
-    target.addEventListener(type, listener, { capture: true, signal: listening.signal });
-  on(doc, "focusin", (event) => {
+  const on = (type: string, listener: (event: Event) => void): void =>
+    listenAround(grid, type, listener, listening.signal);
+  on("focusin", (event) => {
     const element = event.target as HTMLElement;
     if (!isMoving) session._acted();
     const row = grid.contains(element) && element.closest("[data-bmesh-row-id]");
@@ -157,11 +158,11 @@ export const createRowSurface = <TRow>(
     wanted = { rowId, columnId };
     tryFocus();
   });
-  on(doc, "pointerdown", () => {
+  on("pointerdown", () => {
     session._acted();
     wanted = undefined; // a field that is still to be drawn does not take the focus back
   });
-  on(view, "scroll", () => {
+  on("scroll", () => {
     if (tip.hasAttribute("data-visible")) explain();
   });
 
@@ -193,13 +194,13 @@ export const createRowSurface = <TRow>(
     explain,
     release(element) {
       const cell = element.parentElement;
-      const hadFocus = element.contains(doc.activeElement);
+      const hadFocus = element.contains(activeElementOf(grid));
       cell?.removeAttribute(EDIT);
       element.remove();
       if (!hadFocus) return;
       // Once React is done, and only if nobody else has given the focus a place.
       queueMicrotask(() => {
-        if (doc.activeElement !== doc.body) return;
+        if (activeElementOf(grid) !== grid.ownerDocument.body) return;
         if (cell?.isConnected && cell.hasAttribute("data-bmesh-column-id")) focusOn(cell);
         else focusGrid();
       });

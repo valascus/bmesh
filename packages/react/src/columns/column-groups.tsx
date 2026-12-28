@@ -20,6 +20,7 @@ import type {
   GridApi,
   GridSnapshot,
 } from "@bmesh/core";
+import { isRtlAt } from "@bmesh/core/internal";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { shallowEqual, useSnapshotSelector } from "../hooks/use-grid-selector";
 import { onHeaderScroll, mainPrefixOf, useScrollXPane } from "../components/horizontal-window";
@@ -284,7 +285,7 @@ const keyOf: ShellColumnGroups["onKeyDown"] = (api, target, event, focus, goTo) 
     return true;
   }
   const last = runs.length - 1;
-  const isRtl = focus.grid()?.closest("[dir]")?.getAttribute("dir") === "rtl"; // as for every key
+  const isRtl = isRtlAt(focus.grid()); // as for every key
   const step = (key === "ArrowRight") === isRtl ? -1 : 1;
   const next =
     key === "Home"

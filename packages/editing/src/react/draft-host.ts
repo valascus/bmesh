@@ -6,6 +6,7 @@
  * It also decides where the focus goes when a draft that had it leaves: never to the page (INV-12).
  */
 import type { GridApi } from "@bmesh/core";
+import { activeElementOf, listenAround, rootsOf } from "@bmesh/core/internal";
 import { DRAFT, FIELD } from "./draft-field";
 import { placeTip } from "./message-tip";
 import { internalOf } from "../internal-api";
@@ -97,8 +98,8 @@ export const createBandHost = <TRow>(
 
   /** The focus was in a draft that is gone: the page has it now. */
   const rescue = (): void => {
-    const { activeElement } = doc;
-    if (last === undefined || (activeElement !== null && activeElement !== doc.body)) return;
+    const active = activeElementOf(grid);
+    if (last === undefined || (active !== null && active !== doc.body)) return;
     const { target, index } = last;
     last = undefined;
     const left = rows();
@@ -117,10 +118,10 @@ export const createBandHost = <TRow>(
   };
 
   const explain = (): void => {
-    const active = doc.activeElement;
+    const active = activeElementOf(grid);
     const field = active !== null && element.contains(active) ? active : undefined;
     const id = field?.getAttribute("aria-describedby");
-    const text = (id && doc.getElementById(id)?.textContent) || "";
+    const text = (id && rootsOf(grid)[0].getElementById(id)?.textContent) || "";
     // Called by every field that is drawn: the box is asked for only when there is something to say.
     placeTip(tip, text === "" ? undefined : field?.getBoundingClientRect(), text);
   };
@@ -217,7 +218,7 @@ export const createBandHost = <TRow>(
    * out from under it. Not by `scroll-padding`: Firefox leaves that out of account here.
    */
   const reveal = (): void => {
-    const field = doc.activeElement;
+    const field = activeElementOf(grid);
     if (field === null || !element.contains(field) || field.closest(".bmesh-pane")) return;
     const box = field.getBoundingClientRect();
     const view = element.getBoundingClientRect();
@@ -248,11 +249,11 @@ export const createBandHost = <TRow>(
   const onLeave = (event: Event): void => {
     const field = event.target as Element;
     queueMicrotask(() => {
-      if (field.isConnected && !element.contains(doc.activeElement)) last = undefined;
+      if (field.isConnected && !element.contains(activeElementOf(grid))) last = undefined;
     });
   };
   element.addEventListener("focusout", onLeave, { signal });
-  doc.defaultView!.addEventListener("scroll", onFocus, { capture: true, signal });
+  listenAround(grid, "scroll", onFocus, signal);
   /** The user did something else: a field that is still to be drawn does not take the focus back. */
   const onAct = (event: Event): void => {
     // Other keys are for that field: they came before it was drawn.

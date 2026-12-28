@@ -5,6 +5,7 @@
  * imperatively, so a focus move costs 0 React renders. Elements are looked up on demand and never
  * cached (RK-5).
  */
+import { activeElementOf } from "@bmesh/core/internal";
 import { showHeader } from "../components/horizontal-window";
 import type { FocusTarget } from "./keyboard-map";
 import { cssEscape } from "./css-escape";
@@ -225,7 +226,7 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
   };
 
   const hasFocus = (): boolean => {
-    const active = gridElement?.ownerDocument.activeElement ?? null;
+    const active = gridElement && activeElementOf(gridElement);
     return (
       active !== null &&
       !active.closest(DRAFTS) &&
@@ -265,7 +266,7 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
     } else setStop(element);
     if (target.kind === "cell" && targetsEqual(current, target)) {
       // A move that leaves the DOM focus where it is does not ask the grid for it either.
-      const hasFocus = options.focus === false || element.ownerDocument.activeElement === element;
+      const hasFocus = options.focus === false || activeElementOf(element) === element;
       deps.onCellFocus?.(target.rowId, target.columnId, hasFocus);
     }
     return true;
@@ -372,7 +373,7 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
         setStop(element);
         // The element is new (same row id), or the focus was parked: DOM focus follows the active
         // target. The user's scroll position stays.
-        if (!element.contains(gridElement.ownerDocument.activeElement)) {
+        if (!element.contains(activeElementOf(gridElement))) {
           element.focus({ preventScroll: true });
         }
         return;

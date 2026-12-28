@@ -9,6 +9,7 @@
  * cell (PF-SELECT). `aria-selected` is on the row, and on the cells that a screen reader needs it on:
  * the focused cell of a selected row and the cells of a range.
  */
+import { activeElementOf } from "@bmesh/core/internal";
 import { cellIn } from "../interactions/focus-controller";
 import type { RowState } from "../store/grid-source";
 
@@ -60,8 +61,9 @@ const applyCell = (cell: HTMLElement, state: RowState | undefined): void => {
   setAttr(cell, "aria-selected", ranged || (focused && state?.selected) ? "true" : undefined);
   // `aria-current` belongs to the open row only (§8.17); the focus controller owns `tabIndex=0`.
   setAttr(cell, "data-bmesh-focused", focused ? "true" : undefined);
-  const { activeElement } = cell.ownerDocument;
-  if (focused ? !cell.hasAttribute("tabindex") : cell.tabIndex === 0 && activeElement !== cell) {
+  if (
+    focused ? !cell.hasAttribute("tabindex") : cell.tabIndex === 0 && activeElementOf(cell) !== cell
+  ) {
     cell.tabIndex = -1;
   }
 };

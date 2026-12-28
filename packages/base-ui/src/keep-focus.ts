@@ -1,3 +1,4 @@
+import { activeElementOf } from "@bmesh/core/internal";
 const CONTROLS = "a[href],button,input,select,textarea";
 
 const isUsable = (element: HTMLElement): boolean =>
@@ -10,7 +11,6 @@ const isUsable = (element: HTMLElement): boolean =>
  */
 export const keepFocus = (root: HTMLElement | null): (() => void) | undefined => {
   if (root === null) return undefined;
-  const { ownerDocument: document } = root;
   let controls: HTMLElement[] = [];
   /** The control with the focus, or the one that lost it by going away. */
   let focused: HTMLElement | undefined;
@@ -50,14 +50,14 @@ export const keepFocus = (root: HTMLElement | null): (() => void) | undefined =>
     const left = focused;
     // The user clicked beside it, unless it is gone by then.
     setTimeout(() => {
-      if (focused === left && left && isUsable(left) && document.activeElement !== left) {
+      if (focused === left && left && isUsable(left) && activeElementOf(root) !== left) {
         focused = undefined;
       }
     }, 0);
   };
   const observer = new MutationObserver(() => {
-    const { activeElement, body } = document;
-    recover(activeElement === null || [body, root, focused].includes(activeElement as HTMLElement));
+    const active = activeElementOf(root);
+    recover(!active || [root.ownerDocument.body, root, focused].includes(active as HTMLElement));
     read();
   });
   read();

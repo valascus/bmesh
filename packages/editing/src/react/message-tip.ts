@@ -1,3 +1,4 @@
+import { activeElementOf } from "@bmesh/core/internal";
 /**
  * Shows the message of a cell or a field below its box, or above it where there is no room; without a box
  * or a text it goes. In the top layer, where nothing clips it; browsers without it get a fixed element.
@@ -51,7 +52,7 @@ export const createNotice = (grid: HTMLElement, tip: HTMLElement): Notice => {
       tip.after(element);
       // Once the fields are drawn, and with them the error of the one with the focus.
       view.requestAnimationFrame(() => {
-        const { activeElement: active } = doc;
+        const active = activeElementOf(grid);
         const isField = active !== null && grid.contains(active);
         const at = tip.hasAttribute("data-visible") ? tip : isField ? active : grid;
         if (element.isConnected) placeTip(element, at.getBoundingClientRect(), text);

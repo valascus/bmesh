@@ -4,6 +4,7 @@
  * scroll (reason `window`). Part of `cellCopy()`.
  */
 import type { GridApi } from "@bmesh/core";
+import { activeElementOf, rootsOf } from "@bmesh/core/internal";
 import type { InternalGridApi } from "@bmesh/core/internal";
 
 /** This near to an edge the view scrolls; the nearer, the faster. */
@@ -47,8 +48,7 @@ export const edgeScroll = <TRow>(
       scrolledAt = undefined;
     }
     if (!scroller) return undefined;
-    const { ownerDocument } = scroller;
-    const { clientWidth, clientHeight } = ownerDocument.documentElement;
+    const { clientWidth, clientHeight } = scroller.ownerDocument.documentElement;
     const box = scroller.getBoundingClientRect();
     // The page can cut the grid off: then the edge of the window is the one the pointer gets to.
     const [left, top] = [Math.max(0, box.left), Math.max(0, box.top)];
@@ -69,7 +69,7 @@ export const edgeScroll = <TRow>(
         const whole = Math.trunc(all);
         rest[side] = all - whole;
         // The focused cell can leave the column window: the scroller keeps the keys in the grid.
-        if (side === "scrollLeft" && by && scroller.contains(ownerDocument.activeElement))
+        if (side === "scrollLeft" && by && scroller.contains(activeElementOf(scroller)))
           scroller.focus({ preventScroll: true });
         if (whole) scroller[side] += whole;
       }
@@ -80,7 +80,7 @@ export const edgeScroll = <TRow>(
       // Next to the pointer when that is outside; and it may be still while other cells come under it.
       target: isOver
         ? at.target
-        : ownerDocument.elementFromPoint?.(
+        : rootsOf(scroller)[0].elementFromPoint?.(
             within(at.clientX, left, right),
             within(at.clientY, top, bottom),
           ),

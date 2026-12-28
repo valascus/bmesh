@@ -1,6 +1,7 @@
 import type { UIEvent } from "react";
 import { createContext, useCallback, useContext, useDeferredValue, useMemo, useRef } from "react";
 import type { ColumnLayoutState, GridApi, GridSnapshot, NormalizedColumn } from "@bmesh/core";
+import { activeElementOf } from "@bmesh/core/internal";
 import { effectiveLayout } from "../columns/money-floor";
 import { useSnapshotSelector } from "../hooks/use-grid-selector";
 
@@ -322,5 +323,5 @@ export const showHeader = (element: Element | null): void => {
 
 /** `onScroll` of the box that clips a header row: a header got the focus by other means than a key of the grid. */
 export const onHeaderScroll = ({ currentTarget }: UIEvent<HTMLElement>): void => {
-  if (currentTarget.scrollLeft) showHeader(document.activeElement);
+  if (currentTarget.scrollLeft) showHeader(activeElementOf(currentTarget));
 };
