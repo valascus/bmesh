@@ -22,9 +22,9 @@ export const defineStatusColumn = <TRow,>(
   id: config.id,
   ...(config.header === undefined ? {} : { header: config.header }),
   // No `type`: these factories overlay a schema column (matching `id`), supplying renderCell +
-  // formatValue. A schema-matching overlay must not declare `type` — normalizeColumns rejects it
-  // ("cannot override schema type"). `type: "custom"` is only for view-only columns (which require
-  // a valueGetter we intentionally do not provide here).
+  // formatValue, and do not know its type: normalizeColumns refuses another one than the adapter has.
+  // `type: "custom"` alone is for view-only columns (which require a valueGetter we intentionally do
+  // not provide here).
   formatValue: (value) => resolveStatus(value, config.values).text,
   renderCell: ({ value, ctx }) => (
     <StatusCell value={value} values={config.values} messages={ctx.messages} locale={ctx.locale} />

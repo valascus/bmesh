@@ -1,4 +1,4 @@
-import type { ColumnDef, RowAction, ValueGetter } from "../columns/column-def";
+import type { ColumnDef, ColumnType, RowAction, ValueGetter } from "../columns/column-def";
 import type { BMeshMessages } from "../i18n/messages";
 import type { CellFormatConfig } from "./conditional-format";
 
@@ -36,10 +36,11 @@ export interface ColumnOverlay<TRow> {
   cellStyle?: CellFormatConfig<TRow>["cellStyle"];
 
   /**
-   * View-only case: id does not match a Schema Column. A `"selection"` column (`selectionColumn()` of
-   * `@bmesh/react`) is the first of its pane and is not part of a view, a copy or an export.
+   * View-only case: id does not match a Schema Column, and `type` is `"actions"`, `"custom"` or
+   * `"selection"`. A `"selection"` column (`selectionColumn()` of `@bmesh/react`) is the first of its pane
+   * and is not part of a view, a copy or an export. Of a Schema Column it may only be the type it has.
    */
-  type?: "actions" | "custom" | "selection";
+  type?: ColumnType | "selection";
   subtype?: string;
   actions?: readonly RowAction<TRow>[];
   valueGetter?: ValueGetter<TRow>;

@@ -2,13 +2,30 @@ import { isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
 import type { AdapterResult } from "../adapter/errors";
 import { invalid, ok } from "../adapter/errors";
 import type { ColumnOverlay, NormalizedColumn } from "./column-overlay";
+import { deepValueEquals } from "./state-codec";
 
 export interface NormalizeColumnsOptions<TRow> {
   schema: readonly ColumnDef<TRow>[];
   overlays: readonly ColumnOverlay<TRow>[];
 }
 
-/** @internal For the checks of `columnErrors` in `@bmesh/editing`. */
+/**
+ * What the adapter decides (ADR-0008). An overlay may say it again, as in one list for both, and not
+ * otherwise. Functions are not compared: a component makes them anew, and those of the adapter count.
+ */
+const FACTS = [
+  "field",
+  "type",
+  "filterOperators",
+  "values",
+  "currency",
+  "timeZone",
+  "serverKey",
+  "groupable",
+  "editable",
+] as const;
+
+/** @internal For the checks of `columnErrors` in `@bmesh/editing` and of `useLocalRows`. */
 export const normalizeColumns = <TRow>(
   options: NormalizeColumnsOptions<TRow>,
 ): AdapterResult<readonly NormalizedColumn<TRow>[]> => {
@@ -37,18 +54,8 @@ export const normalizeColumns = <TRow>(
 
   // 3. Classify overlays.
   for (const ov of overlays) {
-    if (schemaIds.has(ov.id)) {
-      // Overlay matches a schema column.
-      if ((ov as { field?: unknown }).field !== undefined) {
-        return invalid(`Overlay "${ov.id}" cannot redeclare field; field belongs to schema.`);
-      }
-      if (ov.type !== undefined) {
-        return invalid(`Overlay "${ov.id}" cannot override schema type.`);
-      }
-      if ((ov as { filterOperators?: unknown }).filterOperators !== undefined) {
-        return invalid(`Overlay "${ov.id}" cannot override schema filterOperators.`);
-      }
-    } else {
+    // Those of a schema column are looked at below, beside it.
+    if (!schemaIds.has(ov.id)) {
       // View-only entry.
       if (ov.type !== "actions" && ov.type !== "custom" && ov.type !== "selection") {
         return invalid(`View-only column "${ov.id}" must declare type: "actions" or "custom".`);
@@ -74,6 +81,22 @@ export const normalizeColumns = <TRow>(
   // 4. Build schema column list with optional overlays attached.
   for (const col of schema) {
     const ov = overlayById.get(col.id);
+    const said = (ov ?? {}) as Readonly<Record<string, unknown>>;
+    const own = col as unknown as Readonly<Record<string, unknown>>;
+    const other = FACTS.find(
+      (fact) =>
+        said[fact] !== undefined &&
+        typeof said[fact] !== "function" &&
+        !deepValueEquals(said[fact], own[fact]),
+    );
+    if (other) return invalid(`Column "${col.id}" has another "${other}" in the adapter.`);
+    if (
+      isFieldBackedColumn(col)
+        ? (own.valueGetter ?? said.valueGetter)
+        : !own.valueGetter && said.valueGetter
+    ) {
+      return invalid(`The valueGetter of column "${col.id}" is never called: the adapter decides.`);
+    }
     schemaNormalized.push({
       kind: "schema",
       id: col.id,
