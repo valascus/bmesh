@@ -892,7 +892,9 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
    */
   const fillGap = (): void => {
     if (certain || failed || isAsking()) return;
-    const { rows, rowsStartIndex, viewport } = store.getSnapshot();
+    const snapshot = store.getSnapshot();
+    const { rows, rowsStartIndex, viewport, renderRowMetrics } = snapshot;
+    const { rowsStartOffset = 0, scrollHeight = 0 } = snapshot;
     const first = Math.floor(viewport.scrollTop / viewport.rowHeight) - rowsStartIndex;
     const last = first + Math.ceil(viewport.containerHeight / viewport.rowHeight);
     const from = Math.max(0, first);
@@ -900,8 +902,13 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     const grouped = query.isGrouped();
     // Nothing at all, although the list has rows: the page was given up (an outdated cursor).
     const size = grouped ? sizeOf("root") : fetch.totals().known;
+    // Or the last ones: an apply took a loaded row away, and the page with the next one was refused. No
+    // place is drawn behind the last loaded row. A page that failed waits for its retry.
+    const end = rowsStartOffset + (renderRowMetrics?.totalHeight ?? 0);
+    const bottom = Math.min(viewport.scrollTop + viewport.containerHeight, scrollHeight);
     const hasGap =
       (onScreen.length === 0 && size !== 0) ||
+      (!grouped && end + 0.5 < bottom && !fetchError()) ||
       onScreen.some((row, i) =>
         row.kind === "placeholder"
           ? row.state === "loading"

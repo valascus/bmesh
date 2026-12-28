@@ -347,3 +347,41 @@ describe("an apply whose page was answered and waits for the page next to it", (
     g.grid.destroy();
   });
 });
+
+describe("a place at the end of a list that has no count", () => {
+  it("a list without a count, of which an apply took a row away and the pages after it were refused: the place at its end is read", async () => {
+    const g = await open(
+      Array.from({ length: 150 }, () => ({})),
+      { count: "none", maxPage: 20 },
+      { live: deferredLive() },
+    );
+    const { grid, clock, server, log } = g;
+    expect(grid.getLoadedRowIds().length).toBe(40);
+    // A loaded row goes behind what was read.
+    const [row] = server.rows.splice(13, 1);
+    server.rows.splice(80, 0, row!);
+    server.rows.forEach((r, i) => (r.pos = i));
+    server.emit([{ kind: "row-move", rowId: row!.id, fromIndex: 13, toIndex: 80 }]);
+    await clock.run(100);
+    grid.setViewport({ scrollTop: 24 * ROW });
+    void grid.applyPending();
+    await clock.run(20);
+    for (const observer of server.observers) observer.onInvalidate?.("changed");
+    const sent = log.length;
+    // While the pages are on their way: what they bring does not fit the list any more.
+    grid.setViewport({ scrollTop: 28 * ROW });
+    await clock.run(3_000);
+    const { rows, rowsStartIndex, viewport } = grid.getSnapshot();
+    expect(viewport.scrollTop).toBe(28 * ROW);
+    expect(rowsStartIndex + rows.length).toBeGreaterThanOrEqual(40);
+    expect(rows.every(({ kind }) => kind === "data")).toBe(true);
+    expect(log.slice(sent).map(({ reason }) => reason)).toContainEqual(
+      expect.objectContaining({ detail: "newer-list" }),
+    );
+    // Once: at rest nothing more is asked for.
+    const now = log.length;
+    await clock.run(3_000);
+    expect(log.length).toBe(now);
+    grid.destroy();
+  });
+});
