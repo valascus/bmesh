@@ -226,6 +226,7 @@ off();
 
 In React, `useGridEvent` does the subscribing: one subscription while the component is mounted, the newest
 handler is called, so it may be written inline, and `api` may be left out inside `<BMesh>` or `BMeshProvider`.
+A name is a `GridEventName`, and `GridEventOf<Row, "rowClick">` is what its handler gets.
 `<BMesh>` takes `onRowClick` and `onSelectionChange` for the two that most pages need.
 
 ```tsx
