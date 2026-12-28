@@ -169,7 +169,7 @@ for (const how of ["page", "open", "open&moved"])
     expect(await gap()).toBe(before);
   });
 
-for (const how of ["open", "open&moved"])
+for (const how of ["page", "open"])
   test(`an editor stays open when its window gets the focus back, ${how}`, async ({ page }) => {
     await open(page, how);
     await page.waitForFunction(

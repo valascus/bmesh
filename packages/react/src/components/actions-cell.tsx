@@ -81,7 +81,7 @@ export const RowActions = <TRow,>({
   const onKeyDown = actionKeys(closeMenu);
   const ctx: ActionContext<TRow> = { gridApi: api, refresh: () => api.refresh(), closeMenu };
   const visible = actions.filter((action) => resolveRowActionState(action, row, ctx).visible);
-  const run = (action: RowAction<TRow>) => {
+  const run = (action: RowAction<TRow>, from?: Element) => {
     runRowActionWithConfirm({
       runner,
       action,
@@ -90,6 +90,7 @@ export const RowActions = <TRow,>({
       closeMenu,
       requestConfirm,
       confirming: confirmingRef.current,
+      from,
       // A row that is not of the grid, as `ActionsCell` may show one, is not looked up.
       ...(api.getRow?.(rowId) === undefined ? {} : { api }),
     });
@@ -114,7 +115,7 @@ export const RowActions = <TRow,>({
         aria-busy={pending || undefined}
         aria-label={isItem || rowName === undefined ? undefined : `${action.label}: ${rowName}`}
         onKeyDown={onKeyDown}
-        onClick={() => run(action)}
+        onClick={({ currentTarget }) => run(action, currentTarget)}
       >
         {action.label}
       </button>
@@ -130,7 +131,11 @@ export const RowActions = <TRow,>({
   if (renderKebab) {
     return (
       <div className="bmesh-actions-cell">
-        {renderKebab({ actions: visible, run, isPending: runner.isPending })}
+        {renderKebab({
+          actions: visible,
+          run: (action) => run(action),
+          isPending: runner.isPending,
+        })}
       </div>
     );
   }

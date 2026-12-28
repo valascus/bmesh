@@ -164,9 +164,10 @@ after the first render, and the whole page renders again before its first rows: 
 header menu. In development the grid warns about it (`portal-container-late`). On a server, where there is no
 `document`, start with `null` there only.
 
-In a shadow root the grid works as in a page, with three things to do: put the style sheets into the root, set
-`data-bmesh-theme` on an element in it, and give a `portalContainer` that is in it too, or menus and dialogs open
-in the `<body>`, without those styles. `printGrid()` needs its `root` there. A `dir` outside of the root counts.
+In a shadow root the grid works as in a page. Render it there, and do not move it there later. Put the style
+sheets into the root and `data-bmesh-theme` on an element in it, and give a `portalContainer` that is in it too:
+else menus and dialogs open in the `<body>`, without those styles. `printGrid()` needs its `root` there. A `dir`
+outside of the root counts.
 
 In a shadow root that is itself in another one, a screen reader does not find an open confirm dialog of
 `@bmesh/base-ui`: Base UI looks out of one root only. Give a `portalContainer` in the outer root there.

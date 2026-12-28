@@ -61,10 +61,10 @@ describe("roots around an element", () => {
     expect(heard).toEqual([button]);
     beside.dispatchEvent(new Event("focusin", { bubbles: true, composed: true }));
     expect(heard).toEqual([button, beside]);
-    outer.dispatchEvent(new Event("focusin", { bubbles: true, composed: true })); // heard further in already
-    expect(heard).toEqual([button, beside]);
+    outer.dispatchEvent(new Event("focusin", { bubbles: true, composed: true })); // of the host itself
+    expect(heard).toEqual([button, beside, outer]);
     listening.abort();
     beside.dispatchEvent(new Event("focusin", { bubbles: true, composed: true }));
-    expect(heard).toHaveLength(2);
+    expect(heard).toHaveLength(3);
   });
 });

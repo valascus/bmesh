@@ -1,4 +1,4 @@
-import { geometryOf, resolveRowActionState, type GridApi, type RowAction } from "@bmesh/core";
+import { resolveRowActionState, type GridApi, type RowAction } from "@bmesh/core";
 import { activeElementOf } from "@bmesh/core/internal";
 import { formatApiMessage } from "../i18n/format-api-message";
 import type { ActionRunner } from "./action-runner";
@@ -38,6 +38,8 @@ export interface RunRowActionOptions<TRow> {
    * An act on a row does not start again while it asks or runs, from whatever button or menu.
    */
   api?: GridApi<TRow> | undefined;
+  /** The button that was pressed. A menu of a row that it is in gives the focus back before the dialog opens. */
+  from?: Element | undefined;
 }
 
 /** Of an action whose `onClick` refuses a disabled row itself and says why, as `unlessRowLocked` does. */
@@ -107,6 +109,7 @@ export const runRowActionWithConfirm = async <TRow>({
   requestConfirm,
   confirming,
   api,
+  from,
 }: RunRowActionOptions<TRow>): Promise<void> => {
   const { id: actionId, label, tone } = action;
   if (action.requiresConfirm && !requestConfirm) return reportNoConfirm(actionId);
@@ -120,8 +123,7 @@ export const runRowActionWithConfirm = async <TRow>({
       confirming?.add(actionId);
       // Not only `closeMenu`, which takes the focus away with the item. This gives it back to the button of the
       // menu first, so the dialog finds it there, and leaves it there. No other popover: the grid can be in one.
-      const rowElement = api && geometryOf<TRow, HTMLElement>(api).getRowElement(rowId);
-      const menu = activeElementOf(rowElement ?? document)?.closest<HTMLElement>(ROW_MENU);
+      const menu = from?.closest<HTMLElement>(ROW_MENU);
       menu?.hidePopover?.();
       // In a shadow root Chromium gives it back to nobody: to the cell, or to the button outside of a grid.
       if (menu?.contains(activeElementOf(menu))) {
