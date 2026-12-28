@@ -4,6 +4,9 @@ State of 2026-12-24. This page replaces the earlier plans: it holds the open wor
 
 ## 1. Where it stands
 
+**Since 2026-12-28 the work follows [`api-plan.md`](./api-plan.md)**: faults first, then an easier API. This page keeps the rules, the limits and
+the gates.
+
 Nothing was published yet and nobody uses bmesh: what is built here is the first version.
 
 **The goal now is that the grid works.** No release work before the features work: publishing, the version number and the npm name wait.
