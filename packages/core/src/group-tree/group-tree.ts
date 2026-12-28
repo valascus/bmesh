@@ -22,6 +22,8 @@ import {
   ROOT_PATH_KEY,
   encodePathKey,
   pathKeyDepth,
+  pathOf,
+  scopeOf,
   type GroupKey,
   type GroupPath,
   type PathKey,
@@ -398,7 +400,6 @@ interface LeafLayout {
 type Layout = GroupLayout | LeafLayout;
 
 const ROOT = ROOT_PATH_KEY;
-const scopeOf = (pk: PathKey): BlockScope => (pk === ROOT ? "root" : pk);
 const asSlot = (size: number, exact: boolean): Slot => ({ size, exact });
 
 /** Server marks an empty group with `meta.sentinel`; a `rowCount` of 0 says the same. */
@@ -497,7 +498,7 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
       if (loc.block.key.queryKey !== queryKey) continue;
       const scope = loc.block.key.scope;
       const at = {
-        scope: scope === "root" ? ROOT : (scope as PathKey),
+        scope: pathOf(scope),
         offset: loc.block.key.blockIndex * blockSize + loc.index,
         entry: loc.block.rows[loc.index]!,
       };
@@ -781,7 +782,7 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
     for (let d = lo; d <= hi; d += 1) {
       const row = locate(d);
       if (!row) continue;
-      const pk = row.scope === "root" ? ROOT : (row.scope as PathKey);
+      const pk = pathOf(row.scope);
       // A loading row without an offset: the child count comes with the first block.
       want(pk, Math.floor((row.offset ?? 0) / blockSize));
     }

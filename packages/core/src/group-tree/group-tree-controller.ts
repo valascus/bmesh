@@ -49,6 +49,7 @@ import {
   ROOT_PATH_KEY,
   encodePathKey,
   pathKeyOf,
+  pathOf,
   ownKeyOf,
   parentPathKey,
   pathKeyDepth,
@@ -91,6 +92,8 @@ type LateGroups = ReadonlyMap<string, GroupUpdatePatch<unknown>>;
 
 export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<TRow> {
   tree(): PureGroupTree<TRow>;
+  /** Its children are rows. */
+  isLeafScope(pathKey: PathKey): boolean;
   /** The number of rows under a data row changed: resizes its slot. */
   syncChildren(rowId: string): void;
   /** These blocks were evicted: the children that came inline with their groups go with them. */
@@ -512,7 +515,7 @@ export const createGroupTreeController = <TRow>(
   const rowAt = (displayIndex: number): RenderRow<TRow> | undefined => {
     const at = tree.locate(displayIndex);
     if (at === undefined) return undefined;
-    const scope = at.scope === "root" ? ROOT_PATH_KEY : (at.scope as PathKey);
+    const scope = pathOf(at.scope);
     if (at.kind === "group") return groupRenderRow(at.pathKey, at.expanded, scope, at.offset);
     if (at.kind === "row") {
       if (at.childIndex === 0) {
@@ -565,14 +568,14 @@ export const createGroupTreeController = <TRow>(
     const offset = hash < 0 ? Number.NaN : Number(rowId.slice(hash + 1));
     if (!Number.isInteger(offset)) return undefined;
     const scope = rowId.slice(0, hash);
-    return tree.displayIndexOf(scope === "root" ? ROOT_PATH_KEY : (scope as PathKey), offset);
+    return tree.displayIndexOf(pathOf(scope), offset);
   };
 
   /** Resident rows that are on display (their groups are expanded), in display order. */
   const places: GroupTreeController<TRow>["places"] = () => {
     const at: { index: number; isReady: boolean }[] = [];
     for (const block of tree.cache.blocks(query.rowKey())) {
-      const scope = block.key.scope === "root" ? ROOT_PATH_KEY : (block.key.scope as PathKey);
+      const scope = pathOf(block.key.scope);
       const start = block.key.blockIndex * tree.blockSize;
       const isReady = block.state === "ready";
       block.rows.forEach((entry, i) => {
@@ -610,6 +613,7 @@ export const createGroupTreeController = <TRow>(
         return { group, pathKey: pathKeyOf(group), open: open && !!canOpen };
       };
     },
+    isLeafScope,
     isListed: (pathKey) => tree.listOf(pathKey)?.state === "ready",
     isHidden(pathKey) {
       let key = "";

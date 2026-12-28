@@ -26,6 +26,11 @@ export type PathKey = string & { readonly __pathKey: unique symbol };
 /** The root path key (empty path). Selection never stores a rule at the root: select-all is `base: "all"`. */
 export const ROOT_PATH_KEY = "" as PathKey;
 
+/** The path of a scope of blocks, which has a name for the root. */
+export const pathOf = (scope: string): PathKey => (scope === "root" ? "" : scope) as PathKey;
+/** The scope of a path; a scope is its own. */
+export const scopeOf = <TScope extends string>(path: TScope): TScope | "root" => path || "root";
+
 // Encoding. Each level is `<field>=<tag><payload>/`, where `\`, `/` and `=` inside the field and the
 // payload are escaped with `\`. Tags: n null, u undefined, s string, d number, t true, f false,
 // i bigint, D Date (ISO 8601, or "NaN" for an invalid date), j any other value (JSON).
