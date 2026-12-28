@@ -202,7 +202,10 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       return err(gridError("aborted", "The query was aborted."));
     }
 
-    const rangeValidation = this.#validateRange(query);
+    // What the grid reads next to its view, such as ticked rows by id, does not change the view that
+    // live changes are about. A range of the selection is such a read, by offset also with cursor pages.
+    const isView = ctx.reason?.kind !== "aux";
+    const rangeValidation = this.#validateRange(query, isView);
     if (!rangeValidation.ok) {
       return rangeValidation;
     }
@@ -212,9 +215,6 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       return materialized;
     }
 
-    // What the grid reads next to its view, such as ticked rows by id, does not change the view that
-    // live changes are about.
-    const isView = ctx.reason?.kind !== "aux";
     if (isView) {
       this.#lastQuery = query;
       const key = this.#materializeKey(query) ?? "";
@@ -459,22 +459,13 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     readonly range: OffsetRange;
     readonly signal: AbortSignal;
   }): Promise<AdapterResult<readonly string[]>> {
-    const { range } = req;
-    // Cursor pages have none by offset: the rows up to the end of the range are read, and cut.
-    const skip = this.capabilities.pagination === "cursor" ? range.offset : undefined;
     // Next to the view of the grid, so live changes stay about that one.
     const page = await this.getRows(
-      {
-        ...req.query,
-        range:
-          skip === undefined
-            ? range
-            : { kind: "cursor", direction: "next", limit: skip + range.limit },
-      },
+      { ...req.query, range: req.range },
       { signal: req.signal, reason: { kind: "aux", op: "resolve-range" } },
     );
     if (!page.ok) return page;
-    return ok(page.value.kind === "flat" ? page.value.rows.slice(skip).map(this.#getRowId) : []);
+    return ok(page.value.kind === "flat" ? page.value.rows.map(this.#getRowId) : []);
   }
 
   async countSelection(req: {
@@ -791,8 +782,8 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     return ok(undefined);
   }
 
-  #validateRange(query: Query<TRow>): AdapterResult<void> {
-    if (query.range.kind !== this.capabilities.pagination) {
+  #validateRange(query: Query<TRow>, isView = true): AdapterResult<void> {
+    if (isView && query.range.kind !== this.capabilities.pagination) {
       return invalid(`Adapter uses ${this.capabilities.pagination} pagination.`);
     }
 
