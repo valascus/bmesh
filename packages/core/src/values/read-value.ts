@@ -103,7 +103,9 @@ export const dayTextOf = (key: unknown): string =>
  */
 const dateReader = (timeZone: string | undefined): ((value: unknown) => unknown) => {
   const aheadAt = clockOf(timeZone);
-  return (value) => {
+  /** Many rows have the same day. */
+  const days = new Map<unknown, unknown>();
+  const read = (value: unknown): unknown => {
     const date = readDate(value);
     if (!date) return plainValue(value);
     const { at, isEverywhere } = date;
@@ -112,6 +114,11 @@ const dateReader = (timeZone: string | undefined): ((value: unknown) => unknown)
     const ms = at + ahead - day * DAY_MS;
     // The clock may have changed since the day began.
     return day * DAY_KEY + ms + (isEverywhere ? 0 : aheadAt(at - ms) - ahead);
+  };
+  return (value) => {
+    if (typeof value !== "string" || value.length > 10) return read(value);
+    if (!days.has(value)) days.set(value, read(value));
+    return days.get(value);
   };
 };
 

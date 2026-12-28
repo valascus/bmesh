@@ -1,6 +1,6 @@
 import type { SortClause } from "../adapter/query";
 import { getColumnValue, isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
-import { compareAmounts, isAmountType, valueReader, type ExactAmount } from "./read-value";
+import { compareAmounts, valueReader, type ExactAmount } from "./read-value";
 
 /**
  * Column value model resolution (master plan §7.15, D-24, R-PRO-03). Each column role resolves to
