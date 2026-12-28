@@ -266,6 +266,13 @@ The same day: a flat list shifted by one row when a colleague inserted a row abo
 
 **Done on 2026-12-28 (item 3 of `api-plan.md`):** the in-memory adapter agrees with a date cell that has a time. A day filter is about the day that the cell shows, an order of moments is an order of moments, and the zone is `timeZone` of the column definition.
 
+Found on 2026-12-28 while the plan of [`api-plan.md`](./api-plan.md) was built, open and small:
+
+- Right to left, the column menu, the filter popover and the popovers of the toolbar set no `dir` on what places them,
+  so they may stand at the other edge of their button. The export menu and the confirm dialog do it.
+- The confirm dialog does not get the direction of a grid that draws no row.
+- Totals leave out the currency symbol that the cells show, and an app's own `aggregations` on a totals column show the raw text.
+
 Left of them:
 
 - `InMemoryAdapter` ignores the `params` of a query without a word (INV-5).
