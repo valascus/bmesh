@@ -432,3 +432,21 @@ test("T-ED-04 Delete on a cell with a list opens it with nothing picked and send
   await expect(target).toHaveText(before!);
   await expect(cell(page, 2, "version")).toHaveText("1");
 });
+
+test("an amount pasted from a total keeps its minus in the editor", async ({ page }) => {
+  await page.evaluate(() => {
+    const area = document.body.appendChild(document.createElement("textarea"));
+    area.id = "copy-source";
+    area.value = "\u2212£5.00";
+    area.select();
+  });
+  await page.keyboard.press("ControlOrMeta+c");
+  await page.locator("#copy-source").evaluate((element) => element.remove());
+  await cell(page, 2, "amount").click();
+  await page.keyboard.press("F2");
+  await expect(editor(page)).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ControlOrMeta+v");
+  await page.keyboard.press("Enter");
+  await expect(cell(page, 2, "amount")).toHaveText("-£5.00");
+});
