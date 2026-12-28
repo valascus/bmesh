@@ -12,7 +12,7 @@ import {
   type CustomColumnDef,
   type Field,
 } from "../columns/column-def";
-import { getColumnFilterOperators } from "../filtering/column-filter-model";
+import { operatorsOfColumn } from "../filtering/column-filter-model";
 import { canonicalFilterKey } from "./canonical-key";
 
 /** The part of a query that a clause belongs to. */
@@ -115,8 +115,7 @@ export const partMisfit = <TRow>(
     if (!operators.includes(op)) {
       return { columnId, ...undeclared("filtering.operators", op), kind };
     }
-    const own = { kind: "schema", id: column.id, column, copyable: false } as const;
-    if (isTyped && !getColumnFilterOperators({ column: own, capabilities }).includes(op)) {
+    if (isTyped && !operatorsOfColumn(column).includes(op)) {
       return { columnId, kind, message: `Column "${column.id}" has no operator "${op}".` };
     }
   }

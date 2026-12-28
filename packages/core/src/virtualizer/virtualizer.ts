@@ -181,27 +181,27 @@ export const createVirtualizer = (options: CreateVirtualizerOptions): Virtualize
     return clamp(tree.find(px, rowHeight), 0, count - 1);
   };
 
-  /** Physical position for a virtual one: keeps the local offset unless it drifted too far. */
+  const isInside = (top: number, max: number): boolean => top > 0 && top < max;
+
+  /** Physical position for a virtual one: the ends are the ends, and nothing else is at an end. */
+  const proportional = (target: number): number => {
+    const pmax = physicalMax();
+    if (!isInside(target, virtualMax())) return target > 0 ? pmax : 0;
+    return clamp(Math.round(target / ratio()), Math.min(1, pmax), Math.max(0, pmax - 1));
+  };
+
+  /** Keeps the local offset unless it drifted too far. */
   const placePhysical = (): void => {
     const vmax = virtualMax();
     virtualTop = clamp(virtualTop, 0, vmax);
     if (!isScaled()) {
       physicalTop = virtualTop;
-      return;
-    }
-    const pmax = physicalMax();
-    if (virtualTop <= 0) {
-      physicalTop = 0;
-      return;
-    }
-    if (virtualTop >= vmax) {
-      physicalTop = pmax;
-      return;
-    }
-    const proportional = virtualTop / ratio();
-    const inside = physicalTop > 0 && physicalTop < pmax;
-    if (!inside || Math.abs(physicalTop - proportional) > viewport) {
-      physicalTop = clamp(Math.round(proportional), Math.min(1, pmax), Math.max(0, pmax - 1));
+    } else if (
+      !isInside(virtualTop, vmax) ||
+      !isInside(physicalTop, physicalMax()) ||
+      Math.abs(physicalTop - virtualTop / ratio()) > viewport
+    ) {
+      physicalTop = proportional(virtualTop);
     }
   };
 
@@ -211,24 +211,11 @@ export const createVirtualizer = (options: CreateVirtualizerOptions): Virtualize
     const target = pending;
     pending = undefined;
     const pmax = physicalMax();
-    const p = clamp(Number.isFinite(raw) ? raw : 0, 0, pmax);
-    if (!isScaled()) {
-      virtualTop = p;
-      physicalTop = p;
-      return;
-    }
     const vmax = virtualMax();
-    if (p <= 0) {
-      virtualTop = 0;
-      physicalTop = 0;
-      return;
-    }
-    if (p >= pmax) {
-      virtualTop = vmax;
-      physicalTop = pmax;
-      return;
-    }
-    if (target !== undefined && Math.abs(p - target.physical) <= 1) {
+    const p = clamp(Number.isFinite(raw) ? raw : 0, 0, pmax);
+    if (!isScaled()) virtualTop = p;
+    else if (!isInside(p, pmax)) virtualTop = p > 0 ? vmax : 0;
+    else if (target !== undefined && Math.abs(p - target.physical) <= 1) {
       virtualTop = clamp(target.virtual + (p - target.physical), 0, vmax);
     } else if (Math.abs(p - physicalTop) <= viewport) {
       virtualTop = clamp(virtualTop + (p - physicalTop), 0, vmax);
@@ -248,12 +235,12 @@ export const createVirtualizer = (options: CreateVirtualizerOptions): Virtualize
     const vmax = virtualMax();
     const target = clamp(v, 0, vmax);
     if (!isScaled()) return target;
-    const pmax = physicalMax();
-    if (target <= 0) return 0;
-    if (target >= vmax) return pmax;
-    const local = physicalTop + (target - virtualTop);
-    if (Math.abs(target - virtualTop) <= viewport && local > 0 && local < pmax) return local;
-    const physical = clamp(Math.round(target / ratio()), Math.min(1, pmax), Math.max(0, pmax - 1));
+    const by = target - virtualTop;
+    const physical = proportional(target);
+    if (!isInside(target, vmax)) return physical;
+    if (Math.abs(by) <= viewport && isInside(physicalTop + by, physicalMax())) {
+      return physicalTop + by;
+    }
     pending = { physical, virtual: target };
     fed = undefined;
     return physical;

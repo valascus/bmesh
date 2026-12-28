@@ -1,4 +1,5 @@
 import type { AdapterCapabilities } from "../adapter/capabilities";
+import type { ColumnDef } from "../columns/column-def";
 import type { NormalizedColumn } from "../grid/column-overlay";
 import type { Operator } from "./operators";
 import { allOperators, validOperatorsByColumnType } from "./operators";
@@ -68,13 +69,20 @@ export const normalizeColumnFilterModel = (
     : ({ op, value: isBetween ? operands : value } as ColumnFilterModel);
 };
 
+/** What a column can be compared with, whatever the adapter can do. */
+export const operatorsOfColumn = <TRow>({
+  type,
+  filterOperators,
+}: ColumnDef<TRow>): readonly Operator[] => {
+  const byType: readonly Operator[] = validOperatorsByColumnType[type];
+  return filterOperators ? byType.filter((op) => filterOperators.includes(op)) : byType;
+};
+
 export const getColumnFilterOperators = <TRow>({
   column,
   capabilities,
 }: GetColumnFilterOperatorsInput<TRow>): readonly ColumnFilterModel["op"][] => {
   const { enabled, operators } = capabilities.filtering;
   if (column.kind === "view-only" || !enabled) return [];
-  const { type, filterOperators: own = operators } = column.column;
-  const byType: readonly Operator[] = validOperatorsByColumnType[type];
-  return byType.filter((op) => own.includes(op) && operators.includes(op));
+  return operatorsOfColumn(column.column).filter((op) => operators.includes(op));
 };
