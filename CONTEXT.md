@@ -50,6 +50,10 @@ _Avoid_: "column override" (implies it can change schema; it cannot).
 **View-only Column**:
 A **Column Definition** declared by the grid whose `id` does not match any **Schema Column**. Must be either `type: "actions"` or `type: "custom"` without a `field` — any other shape (including a `field` reference) is rejected at construction. Renders values but is never referenced in a **Query**. Saved **Grid State** that sorts, filters, groups, or aggregates by a View-only Column loses that clause, by name; a setter that names one fails validation and the previous query state is retained. Normalized columns expose derived copyability for downstream copy/export shells: field-backed Schema Columns are copyable, Schema Columns without a `field` are not copyable even when they have a `valueGetter`, View-only custom columns are copyable only when they have a `valueGetter`, and Actions Columns are not copyable.
 
+**Column Group**:
+A named set of columns with a header of its own above theirs (`columnGroups()`, ADR-0029). Presentation only: it is in no **Query**, **Grid State** or **View State**, and it holds no column in place. Its header spans each unbroken run of its visible columns.
+_Avoid_: "group" alone, which is a **Group Row**; "parent column", "nested column".
+
 **Actions Column**:
 A built-in **View-only Column** of type `"actions"` containing a list of **Row Actions**. Renders as inline buttons or a kebab menu.
 

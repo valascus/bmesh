@@ -143,6 +143,28 @@ option pass `columns.map((column) => column.type)`, with `datetime` for a `date`
 A sheet has no time zones, so a moment has the date and time that the grid shows: on the clock of the user, or in
 the time zone that the column shows (`timeZones`). A CSV file and a copy have it as ISO text in UTC.
 
+With [column groups](../columns/#column-groups), `columnGroups` is the name over each column, for a row above the
+header with one merged cell for neighbours of one name:
+
+```ts
+import type { ColumnGroup } from "@bmesh/core";
+import { buildExcelWorkbook } from "@bmesh/export-excel";
+
+const groups: ColumnGroup[] = [{ id: "bank", header: "Bank", columns: ["date", "amount"] }];
+const nameOf = (id: string) => groups.find(({ columns }) => columns.includes(id))?.header;
+
+await api.exportData({
+  format: "xlsx",
+  buildContent: ({ columns, header, rawValues, columnTypes }) =>
+    buildExcelWorkbook({
+      columnGroups: columns.map(({ id }) => nameOf(id)),
+      header,
+      rows: rawValues,
+      columnTypes,
+    }),
+});
+```
+
 The grid works in pieces of a few milliseconds; a builder works in one.
 
 ### The types, and writing a file yourself
@@ -167,7 +189,7 @@ const csv = buildCsv({ header: ["Reference"], rows: [["=1+1"]], options: { bom: 
 sanitizeFormula("=1+1"); // "'=1+1"
 ```
 
-`buildExcelWorkbook` takes an `ExcelExportInput`: `sheetName`, `header`, `rows`, `columnTypes`, `timeZones` and
+`buildExcelWorkbook` takes an `ExcelExportInput`: `sheetName`, `columnGroups`, `header`, `rows`, `columnTypes`, `timeZones` and
 `toneByCell(rowIndex, columnIndex)`, which names a tone for the fill of a cell. `toneToFill(tone)` is the colour
 of a tone as ARGB (`undefined` for another word), and `styleCell({ tone })` the `ExcelCellStyle` with that fill,
 for a workbook that you build with ExcelJS.

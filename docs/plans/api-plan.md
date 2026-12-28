@@ -216,6 +216,8 @@ stays in 4.
 
 - **O1 The next feature after this plan:** two-level headers, or paste into existing cells (it needs a batch save and
   changes what sends a value, section 8). The council proposes two-level headers, because they change the column model.
+  **Built on 2026-12-28** after a yes of the owner: [ADR-0029](../adr/0029-column-groups-two-level-headers.md). The column
+  model did not have to change.
 - **O2 Item 6** makes one id twice an error in place of a row that never loads.
 - **O3 Sizes.** 313 B are left for the typical grid and 361 B for core only, slack included, and that room is for faults
   (`remaining-work.md` 4). Items 7 to 9 add to every grid. The council proposes: they may use what item 2 frees; more
