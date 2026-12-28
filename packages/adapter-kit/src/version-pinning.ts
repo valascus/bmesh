@@ -29,6 +29,8 @@ export type VersionedGetRows<TRow, TVersion> = (
 /**
  * The optional members of `Adapter` are passed on as with `createCallbackAdapter`. Only `getRows` and
  * `getGroupChildren` are pinned; another member that reads the source takes `getPinState().version`.
+ * While the read is `stale`, the selection methods and `getChildren` are refused as `getRows` is;
+ * `exportRows` is not, because an export is a new read of the data of now.
  */
 export interface VersionPinnedAdapterConfig<TRow, TVersion> extends Omit<
   CallbackAdapterConfig<TRow>,
@@ -211,6 +213,17 @@ export const createVersionPinnedAdapter = <TRow, TVersion>(
     },
   };
   addMembers<TRow>(adapter, config, "getGroupChildren");
+  // What the source has of the refused version would not fit the rows on screen.
+  const unlessStale =
+    <TArgs extends unknown[], TValue>(read: (...args: TArgs) => Promise<AdapterResult<TValue>>) =>
+    async (...args: TArgs): Promise<AdapterResult<TValue>> =>
+      state.stale && state.version !== undefined ? err(staleError(state.version)) : read(...args);
+  const { getRowIds, countSelection, summariseSelection, matches, getChildren } = adapter;
+  if (getRowIds) adapter.getRowIds = unlessStale(getRowIds);
+  if (countSelection) adapter.countSelection = unlessStale(countSelection);
+  if (summariseSelection) adapter.summariseSelection = unlessStale(summariseSelection);
+  if (matches) adapter.matches = unlessStale(matches);
+  if (getChildren) adapter.getChildren = unlessStale(getChildren);
   const { getGroupChildren } = config;
   if (getGroupChildren) {
     adapter.getGroupChildren = (request) => {

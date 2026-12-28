@@ -37,7 +37,7 @@ import {
  */
 export interface RestAdapterConfig<TRow> extends Omit<
   CallbackAdapterConfig<TRow>,
-  "columns" | "capabilities" | "getRows" | "local"
+  "columns" | "capabilities" | "getRows"
 > {
   url: string;
   columns: readonly ColumnDef<TRow>[];
@@ -114,9 +114,7 @@ export const createRestAdapter = <TRow>(config: RestAdapterConfig<TRow>): Adapte
     ...(config.encodeParams ? { encodeParams: config.encodeParams } : {}),
   };
 
-  return createCallbackAdapter<TRow>({
-    // The kit takes the members of `Adapter` from this, and nothing else of it.
-    ...config,
+  const own: CallbackAdapterConfig<TRow> = {
     columns: config.columns,
     capabilities,
     getRows: async (query, ctx) => {
@@ -186,5 +184,7 @@ export const createRestAdapter = <TRow>(config: RestAdapterConfig<TRow>): Adapte
       }
       return toResponse(mapped.value, query);
     },
-  });
+  };
+  // The other members of `Adapter` come from the config, with it as their `this`.
+  return createCallbackAdapter<TRow>(own, config);
 };

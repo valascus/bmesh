@@ -219,6 +219,55 @@ describe("createVersionPinnedAdapter takes the whole contract", () => {
     expect(adapter.getPinState().stale).toBe(true);
   });
 
+  it("refuses the other reads of a stale pin, but not an export", async () => {
+    const { source, getRows } = makeSource();
+    const called: string[] = [];
+    const say = <TValue>(name: string, value: TValue) => {
+      called.push(name);
+      return ok(value);
+    };
+    const adapter = createVersionPinnedAdapter<Row, number>({
+      columns,
+      getRows,
+      getRowIds: async () => say("getRowIds", []),
+      countSelection: async () => say("countSelection", 1),
+      summariseSelection: async () =>
+        say("summariseSelection", {
+          count: 1,
+          precision: "exact" as const,
+          hiddenCount: undefined,
+          byDimension: [],
+          source: "adapter" as const,
+        }),
+      matches: async () => say("matches", new Set<string>()),
+      getChildren: async () => say("getChildren", []),
+      exportRows: async () => say("exportRows", "csv"),
+    });
+    const { signal } = new AbortController();
+    const filter = { kind: "false" } as const;
+    const readAll = () =>
+      Promise.all([
+        adapter.getRowIds!({ query: { range }, range, signal }),
+        adapter.countSelection!({ filter, signal }),
+        adapter.summariseSelection!({ filter, dimensions: [], signal }),
+        adapter.matches!({ query: {}, ids: [], signal }),
+        adapter.getChildren!("r0", { signal }),
+      ]);
+    await adapter.getRows({ range });
+    source.oldest = 2;
+    source.current = 2;
+    await adapter.getRows({ range });
+    expect(adapter.getPinState().stale).toBe(true);
+    for (const result of await readAll()) {
+      expect(!result.ok && isStaleVersionError(result.error)).toBe(true);
+    }
+    expect(called).toEqual([]);
+    expect((await adapter.exportRows!({ scope: "all-filtered", format: "csv" })).ok).toBe(true);
+    adapter.reset();
+    expect((await readAll()).every((result) => result.ok)).toBe(true);
+    expect(called).toHaveLength(6);
+  });
+
   it("passes on the other members, and only those given", () => {
     const { getRows } = makeSource();
     const bare = createVersionPinnedAdapter({ columns, getRows });

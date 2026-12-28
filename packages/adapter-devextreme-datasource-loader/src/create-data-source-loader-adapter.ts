@@ -33,7 +33,7 @@ import { translateQuery } from "./translate-query";
  */
 export interface DataSourceLoaderAdapterConfig<TRow> extends Omit<
   CallbackAdapterConfig<TRow>,
-  "columns" | "capabilities" | "getRows" | "local"
+  "columns" | "capabilities" | "getRows"
 > {
   store: DataSourceLoaderStore;
   columns: readonly ColumnDef<TRow>[];
@@ -118,9 +118,7 @@ export const createDataSourceLoaderAdapter = <TRow>(
   };
   const declared = resolveCapabilities(capabilities);
 
-  return createCallbackAdapter<TRow>({
-    // The kit takes the members of `Adapter` from this, and nothing else of it.
-    ...config,
+  const built: CallbackAdapterConfig<TRow> = {
     columns: config.columns,
     capabilities,
     getRows: async (query, ctx): Promise<GetRowsResult<TRow>> => {
@@ -153,5 +151,7 @@ export const createDataSourceLoaderAdapter = <TRow>(
         releaseSignal(signal);
       }
     },
-  });
+  };
+  // The other members of `Adapter` come from the config, with it as their `this`.
+  return createCallbackAdapter<TRow>(built, config);
 };

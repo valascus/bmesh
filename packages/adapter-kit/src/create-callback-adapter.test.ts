@@ -7,6 +7,7 @@ import {
   type ColumnDef,
   type GetRowsResult,
   type GroupChildrenRequest,
+  type Range,
 } from "@bmesh/core";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import type { CallbackCapabilitiesInput } from "./capabilities";
@@ -113,17 +114,15 @@ const range = { kind: "offset", offset: 0, limit: 10 } as const;
 
 /** One of each optional member: a `Record`, so that a new member of `Adapter` is an error here. */
 const everyMember: Record<
-  Exclude<keyof Adapter<Row>, "capabilities" | "columns" | "getRows">,
+  Exclude<keyof Adapter<Row>, "capabilities" | "columns" | "getRows" | "local" | "over">,
   unknown
 > = {
-  local: true,
   sourceId: "orders",
   getGroupChildren: empty,
   normaliseGroupKey: (_field: string, value: unknown) => value,
   getChildren: async () => ok([]),
   childCount: () => 0,
   subscribe: () => () => {},
-  over: () => ({}),
   exportRows: async () => ok("csv"),
   getRowIds: async () => ok([]),
   countSelection: async () => ok(0),
@@ -133,7 +132,9 @@ const everyMember: Record<
 
 describe("createCallbackAdapter takes the whole contract", () => {
   it("takes every optional method of Adapter, and every capability", () => {
-    expectTypeOf<keyof CallbackAdapterConfig<Row>>().toEqualTypeOf<keyof Adapter<Row>>();
+    expectTypeOf<keyof CallbackAdapterConfig<Row>>().toEqualTypeOf<
+      Exclude<keyof Adapter<Row>, "local" | "over">
+    >();
     expectTypeOf<keyof CallbackCapabilitiesInput>().toEqualTypeOf<keyof AdapterCapabilities>();
   });
 
@@ -148,6 +149,10 @@ describe("createCallbackAdapter takes the whole contract", () => {
     }
     const none = createCallbackAdapter<Row>({ columns, getRows: empty, sourceId: undefined });
     expect(Object.keys(none).sort()).toEqual(["capabilities", "columns", "getRows"]);
+    // The grid's own marks are not taken, whatever a spread brings along.
+    const marks = { local: true, over: () => ({}) };
+    const marked = createCallbackAdapter<Row>({ columns, getRows: empty, ...marks });
+    expect(Object.keys(marked).sort()).toEqual(["capabilities", "columns", "getRows"]);
   });
 
   it("calls a method of an object on that object", async () => {
@@ -188,7 +193,8 @@ describe("createCallbackAdapter takes the whole contract", () => {
   });
 
   it("reads the children of a group, and not after an abort", async () => {
-    const children = vi.fn(async (_req: GroupChildrenRequest<Row>) => empty());
+    // Typed for cursor pages as the docs say.
+    const children = vi.fn(async (_req: GroupChildrenRequest<Row, Range>) => empty());
     const adapter = createCallbackAdapter<Row>({
       columns,
       getRows: empty,

@@ -35,10 +35,12 @@ describe("members", () => {
     expect(adapter.local).toBeUndefined();
   });
 
-  it("asks the `getRows` of the app for a group when it wraps a spread adapter", async () => {
+  it("asks the `getRows` of the app for a group when the wrapper names what it forwards", async () => {
     const inner = createLatencyAdapter<Row>(memory(), { seed: 1, baseMs: 0, jitterMs: 0 });
+    // No spread: each member that is given is used, and `getGroupChildren` of `inner` knows no filter.
     const onlyA: Adapter<Row> = createCallbackAdapter<Row>({
-      ...inner,
+      columns: inner.columns,
+      capabilities: inner.capabilities,
       getRows: (query, ctx) =>
         inner.getRows(
           {
