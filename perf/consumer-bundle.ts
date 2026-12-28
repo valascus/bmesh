@@ -20,6 +20,8 @@
  *
  * Build first: `bun run build:packages`. Scenarios:
  *   a-typical      createGrid + InMemoryAdapter (core) and BMesh + useGridApi (react), one grid rendered
+ *   a-server       BMesh + useGridApi with an adapter that the app wrote for its server, no
+ *                  `InMemoryAdapter`: what a grid on a server pays (report only)
  *   b-core-only    createGrid + InMemoryAdapter
  *   g-core-features b-core-only with the opt-in features turned on (report only)
  *   p-product-page  what a real page uses of core and react (PF-BUNDLE-PAGE: council r5 V1, r8 Z3).
@@ -180,6 +182,23 @@ ${app}
 createRoot(document.getElementById("app")).render(createElement(App));
 `;
 
+/** One grid with nothing optional, on an adapter that the app wrote for its server. */
+const serverGrid = `
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { BMesh, useGridApi } from "@bmesh/react";
+const columns = [{ id: "id", field: "id", header: "Id" }, { id: "name", field: "name", header: "Name" }];
+const getRowId = (row) => String(row.id);
+const read = async (path, query, signal) =>
+  (await fetch("/rows/" + path, { method: "POST", body: JSON.stringify(query), signal })).json();
+const adapter = {
+  getSchema: () => Promise.resolve({ columns }),
+  getRows: (query, signal) => read("list", query, signal),
+};
+const App = () => createElement(BMesh, { api: useGridApi({ adapter, getRowId }) });
+createRoot(document.getElementById("app")).render(createElement(App));
+`;
+
 /** The same grid with `@bmesh/editing` (council r9, Y3): cells, new items, or both. */
 const editingGrid = (parts: { readonly cells?: boolean; readonly items?: boolean }): string => {
   const core = [parts.cells && "createEditChannel", parts.items && "createDraftStore"];
@@ -239,6 +258,7 @@ export const EDITING_SCENARIOS = [
 
 const ENTRIES: Readonly<Record<string, string>> = {
   "a-typical": typicalGrid(),
+  "a-server": serverGrid,
   "u-editing-cells": editingGrid({ cells: true }),
   "u-editing-items": editingGrid({ items: true }),
   "u-editing-both": editingGrid({ cells: true, items: true }),
