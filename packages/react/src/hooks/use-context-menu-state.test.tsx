@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { GridApi, HeaderContextMenuEvent, RowContextMenuEvent } from "@bmesh/core";
 import { useContextMenuState } from "./use-context-menu-state";
 
@@ -82,5 +82,25 @@ describe("useContextMenuState", () => {
     // The headless context menu does not render a header surface, so the native menu must still
     // appear: the event is not preventDefaulted (documented follow-up: reuse the Phase 5 column menu).
     expect(event.preventDefault).toBe(false);
+  });
+});
+
+describe("useContextMenuState with offers", () => {
+  it("leaves the browser's menu and opens nothing where nothing is offered", () => {
+    const { api, emitRow, emitGroup } = makeApi();
+    const offers = vi.fn((rowId: string) => rowId !== "a");
+    const { result } = renderHook(() => useContextMenuState(api, { offers }));
+    const anchor = { x: 1, y: 2, width: 3, height: 4 };
+    const refused = { rowId: "a", anchor, preventDefault: false };
+    act(() => emitRow(refused));
+    expect(refused.preventDefault).toBe(false);
+    expect(result.current.menu).toBeUndefined();
+    const offered = { rowId: "b", anchor, preventDefault: false };
+    act(() => emitRow(offered));
+    expect(offered.preventDefault).toBe(true);
+    expect(result.current.menu).toMatchObject({ target: "row", rowId: "b" });
+    act(() => emitGroup({ rowId: "g", anchor, preventDefault: false }));
+    expect(offers).toHaveBeenLastCalledWith("g", "group");
+    expect(result.current.menu).toMatchObject({ target: "group" });
   });
 });

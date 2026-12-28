@@ -94,7 +94,11 @@ export {
 export { useCellValue } from "./hooks/use-cell-value";
 export { useContextMenuState } from "./hooks/use-context-menu-state";
 export { useConfirmDialogState } from "./hooks/use-confirm-dialog-state";
-export type { ContextMenuState, OpenContextMenu } from "./hooks/use-context-menu-state";
+export type {
+  ContextMenuState,
+  ContextMenuStateOptions,
+  OpenContextMenu,
+} from "./hooks/use-context-menu-state";
 export type {
   ConfirmDialogState,
   ConfirmRequest,

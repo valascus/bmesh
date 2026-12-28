@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
   CellContextMenuEvent,
   ContextMenuAnchor,
@@ -19,11 +19,30 @@ export interface ContextMenuState {
   close: () => void;
 }
 
-export const useContextMenuState = <TRow>(api: GridApi<TRow>): ContextMenuState => {
+export interface ContextMenuStateOptions {
+  /**
+   * Whether there is something to show for a cell, a row or a group. When it says no, no menu opens and
+   * the browser shows its own. Not asked for a header. Default: always.
+   */
+  readonly offers?: (rowId: string, target: "cell" | "row" | "group") => boolean;
+}
+
+export const useContextMenuState = <TRow>(
+  api: GridApi<TRow>,
+  { offers }: ContextMenuStateOptions = {},
+): ContextMenuState => {
   const [menu, setMenu] = useState<OpenContextMenu | undefined>(undefined);
+  // The latest one, so that an inline function subscribes nothing again.
+  const offersRef = useRef(offers);
+  useLayoutEffect(() => {
+    offersRef.current = offers;
+  });
 
   useEffect(() => {
+    const offered = (rowId: string, target: "cell" | "row" | "group"): boolean =>
+      offersRef.current?.(rowId, target) !== false;
     const onCell = (event: CellContextMenuEvent) => {
+      if (!offered(event.rowId, "cell")) return;
       event.preventDefault = true;
       setMenu({
         target: "cell",
@@ -33,10 +52,12 @@ export const useContextMenuState = <TRow>(api: GridApi<TRow>): ContextMenuState 
       });
     };
     const onRow = (event: RowContextMenuEvent) => {
+      if (!offered(event.rowId, "row")) return;
       event.preventDefault = true;
       setMenu({ target: "row", rowId: event.rowId, anchor: event.anchor });
     };
     const onGroup = (event: RowContextMenuEvent) => {
+      if (!offered(event.rowId, "group")) return;
       event.preventDefault = true;
       setMenu({ target: "group", rowId: event.rowId, anchor: event.anchor });
     };
