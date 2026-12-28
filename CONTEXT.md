@@ -11,7 +11,7 @@ A class implementing the contract for fetching, sorting, filtering, grouping, mu
 _Avoid_: datasource, row source, backend, provider.
 
 **InMemoryAdapter**:
-Built-in **Adapter** that operates on a pre-fetched array, implementing the same contract as remote adapters (filter/sort/group/agg done locally).
+Built-in **Adapter** that operates on a pre-fetched array, implementing the same contract as remote adapters (filter/sort/group/agg done locally). `useLocalRows` of `@bmesh/react` makes one for the rows of a component.
 
 **Capability**:
 A flag advertised by an **Adapter** declaring what it supports — filter operators, random access vs cursor pagination, `totalCount` precision, grouping, aggregations, pinned rows, export formats, select-all-across-pages. The grid degrades UX honestly based on capabilities; it never offers a control the adapter cannot honor.
@@ -44,7 +44,7 @@ A **Column Definition** declared by an **Adapter** via `adapter.columns`. Author
 _Avoid_: "data column", "adapter column".
 
 **Column Overlay**:
-A view-only configuration applied to a **Schema Column** matched by `id`. Carries presentation (label, alignment, formatter, custom renderer, width, pinning) but never schema facts. Attempts to change `type`, `field`, or the queryable operator set fail at grid construction with a `validation` **GridError**.
+A view-only configuration applied to a **Schema Column** matched by `id`. Carries presentation (label, alignment, formatter, custom renderer, width, pinning) but never other schema facts: it may repeat those that are equal, as one list for the adapter and the grid does (`defineColumns`). Attempts to change `type`, `field`, or the queryable operator set fail at grid construction with a `validation` **GridError**.
 _Avoid_: "column override" (implies it can change schema; it cannot).
 
 **View-only Column**:
@@ -58,7 +58,7 @@ A top-level key into the row (`keyof TRow`). Server-translatable.
 _Avoid_: "accessor" (a TanStack term that conflates field with computed value).
 
 **ValueGetter**:
-A function `(row) => unknown` for computed or nested column values. **ValueGetter** columns are client-only by default — the adapter doesn't see them in **Queries**. A ValueGetter on a **Column Overlay** is display-only; it does not replace the schema's authoritative value used for query semantics.
+A function `(row) => unknown` for computed or nested column values. **ValueGetter** columns are client-only by default — the adapter doesn't see them in **Queries**. A ValueGetter that nobody would call (beside a `field`, or on a **Column Overlay** of a column that the adapter reads itself) is a `validation` **GridError**.
 
 **Dotted Path**:
 A string like `"instrument.symbol"` usable as a **Field** when the **Adapter** understands it.

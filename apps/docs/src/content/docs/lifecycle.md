@@ -31,6 +31,7 @@ const api = createGrid({ adapter, getRowId, enabled: false });
 api.start(); // created | stopped -> running, idempotent
 api.stop(); // running -> stopped, aborts in-flight requests, keeps state and cache
 api.setAdapter(nextAdapter); // in-place swap, see below
+api.setAdapter(nextAdapter, columns); // with other column overlays, in one step
 api.destroy(); // any -> destroyed, idempotent
 ```
 
@@ -43,6 +44,10 @@ one, `setAdapter` returns a `validation` error and the grid stays as it was. So 
 schema and for computed columns that the adapter cannot have. Do not create the adapter during render: the `adapter-churn`
 dev warning (see [Diagnostics](/bmesh/diagnostics/)) fires on repeated swaps.
 
+An adapter with another schema often needs other columns: neither list fits the other adapter. `setAdapter(adapter,
+columns)` takes both in one step, and changes neither when they do not fit. `useGridApi` does this when `adapter` and
+`columns` change in the same render.
+
 ## Options of a grid
 
 `createGrid` takes `CreateGridOptions`; `useGridApi` takes the same and more. `adapter` and `getRowId` are
@@ -51,7 +56,7 @@ required. The ones that an app sets most:
 | Option                            | What it does                                                                         |
 | --------------------------------- | ------------------------------------------------------------------------------------ |
 | `columns`                         | Column overlays: how columns look and behave.                                        |
-| `initialState`                    | A saved state (`PersistedGridState`) to start with. What does not fit is left out.   |
+| `initialState`                    | A state to start with, or a part of one. What does not fit is left out.              |
 | `enabled`                         | `false`: nothing is fetched until `start()`. `createGrid` starts at once without it. |
 | `locale`, `messages`              | See [Internationalization](../i18n/).                                                |
 | `rowHeight`                       | The height of a row in px.                                                           |
@@ -92,7 +97,7 @@ const error = lifecycleError("stopped", "getRows"); // "getRows: Grid is not run
 
 `useGridApi({ gridKey })` is the only option whose change destroys and recreates the grid; it is
 carried by the `created` `LifecycleDiagnostic`. Without it there is one grid per mount. `enabled`
-maps to `start()`/`stop()` and an `adapter` identity change maps to `setAdapter`.
+maps to `start()`/`stop()` and an `adapter` identity change maps to `setAdapter`, with the `columns` of that render.
 
 ```tsx
 import { useGridApi } from "@bmesh/react";

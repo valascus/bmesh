@@ -28,3 +28,7 @@ We picked hard validation over warn-and-allow because ADR-0002's capability nego
 ## Note, 2026-12-28
 
 A state that names a View-only Column in a sort, filter, group or aggregation is no longer rejected: that clause is left out and named (ADR-0011). A setter that names one still returns `validation`.
+
+The split still holds, and one list may now be written for both sides (`defineColumns`): an overlay may repeat a schema fact that is equal. A different one is refused, by name, for `field`, `type`, `filterOperators`, `values`, `currency`, `timeZone`, `serverKey`, `groupable` and `editable`. Functions such as `filterValue` are not compared, because a component makes them anew on each render; those of the adapter count. Row `actions` are presentation: the overlay's come first. A `valueGetter` that is never called (beside a `field`, or in an overlay of a column that the adapter reads itself) is an error, where it was ignored before.
+
+Because a repeated fact can stop fitting, an adapter and its overlays are swapped in one step: `setAdapter(adapter, columns)`, which `useGridApi` calls when both change in one render. What is refused changes neither.

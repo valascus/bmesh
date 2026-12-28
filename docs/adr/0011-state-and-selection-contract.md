@@ -48,3 +48,7 @@ Only version 3 of `GridState` is read. `GridStateV1`, `GridStateV2`, `migrateGri
 This replaces the policy of `onUnknownRef` above. A state is checked against the fields, `groupable` and the capabilities before anything is sent. What does not fit is left out, a filter too, and each clause is named by `events.warning` (the console, while nobody listens): that is the default for `applyState`, and what `initialState` does. `onUnknownRef: "error"` returns `validation` for anything that does not fit and leaves the grid as it is.
 
 The old rule refused the whole state for one filter, because fewer predicates show more rows. The rows may still not grow in silence: the clause is named, and of a restored select-all only the ticked rows stay. The filter of `setFilter` is one clause, and so is each slot. No part of one is taken out, since the rest would say something that nobody asked for.
+
+## Note, 2026-12-28: a grid may start with a part of a state
+
+`initialState` takes any part of a state, without a `version` (`InitialGridState`), also a part of its `columns`. What it does not say is as in a grid without it: a column that its definition hides stays hidden unless `order` or `hidden` of the state names it. `getState()` still gives the whole state with its version, and `applyState` without `partial` still takes a whole one.

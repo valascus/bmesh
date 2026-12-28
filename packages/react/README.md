@@ -11,8 +11,7 @@ npm install @bmesh/react @bmesh/core react react-dom
 ## Minimal example
 
 ```tsx
-import { InMemoryAdapter, type ColumnDef } from "@bmesh/core";
-import { BMesh, useGridApi } from "@bmesh/react";
+import { BMesh, defineColumns, useLocalRows } from "@bmesh/react";
 import "@bmesh/react/styles.css";
 
 interface Row {
@@ -21,32 +20,27 @@ interface Row {
   amount: number;
 }
 
-// Outside of the component: one adapter, not a new one on each render.
-const columns: ColumnDef<Row>[] = [
-  { id: "account", field: "account", type: "string", header: "Account" },
-  { id: "amount", field: "amount", type: "number", header: "Amount" },
-];
+// Outside of the component: one list for the adapter and the grid.
+const columns = defineColumns<Row>([
+  { field: "account", type: "string", header: "Account" },
+  { field: "amount", type: "number", header: "Amount" },
+]);
 const getRowId = (row: Row) => row.id;
-const adapter = new InMemoryAdapter<Row>({
-  rows: [{ id: "1", account: "Cash", amount: 42 }],
-  columns,
-  getRowId,
-});
 
-export const Accounts = () => {
-  const api = useGridApi<Row>({ adapter, getRowId });
+export const Accounts = ({ rows }: { rows: readonly Row[] }) => {
+  const adapter = useLocalRows({ rows, columns, getRowId });
   return (
     // The grid takes its height from its container.
     <div style={{ display: "flex", flexDirection: "column", height: 400 }}>
-      <BMesh api={api} aria-label="Accounts" />
+      <BMesh adapter={adapter} columns={columns} getRowId={getRowId} aria-label="Accounts" />
     </div>
   );
 };
 ```
 
-An adapter that needs a prop or a value of the component is made once, in a `useState` initialiser:
-`const [adapter] = useState(() => new InMemoryAdapter<Row>({ rows, columns, getRowId }))`. The grid
-takes a new adapter object as a new source and reads it again.
+New `rows` are shown as changes: the selection and the scroll stay. For rows of a server, make an adapter outside of the
+component, for example with `createCallbackAdapter` of `@bmesh/adapter-kit`: the grid takes a new adapter object as a new
+source and reads it again.
 
 ## Docs
 

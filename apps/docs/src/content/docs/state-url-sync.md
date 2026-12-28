@@ -83,9 +83,13 @@ if (restored.ok) api.applyState(restored.value, { partial: true, onUnknownRef: "
 refused with a reason: `applyState` and `deserializeState` return a `validation` error, and an `initialState` is
 ignored with a console warning.
 
+`initialState` may be a part of a state, without a `version`: `initialState: { groupBy: [{ field: "status" }] }`. The rest
+is as in a grid without it, and so are the parts of `columns` that it does not name.
+
 | Type                      | What it is                                                                                |
 | ------------------------- | ----------------------------------------------------------------------------------------- |
 | `ClearableGridStatePatch` | What `applyState(patch, { partial: true })` takes: any field, or `undefined` to clear it. |
+| `InitialGridState`        | What `initialState` takes: a whole state, or any part of one.                             |
 | `ApplyStateOptions`       | `partial`, and `onUnknownRef`: `"drop"` (default) or `"error"`, see below.                |
 | `SerializeStateOptions`   | `include` and `exclude` of `serializeState`.                                              |
 
