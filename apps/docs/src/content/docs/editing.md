@@ -43,13 +43,13 @@ object for the same adapter and keeps every method of it.
 
 ### Start and end
 
-| Action            | What happens                                                                                                                                       |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Start             | F2, Enter, a double click, `api` calls (`session.beginEdit(rowId, { columnId })`). Typing and Delete only with `editTriggers: ["type", "delete"]`. |
-| Enter             | Validates and saves. The focus goes back to the cell.                                                                                              |
-| Tab, Shift+Tab    | The same, then opens the next or previous editable cell, also in the next loaded row.                                                              |
-| Escape            | Closes without saving. A dialog around the grid stays open.                                                                                        |
-| A click elsewhere | Validates and saves.                                                                                                                               |
+| Action            | What happens                                                                                                                                                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Start             | F2, Enter, a double click, `api` calls (`session.beginEdit(rowId, { columnId })`). Typing and Delete only with `editTriggers: ["type", "delete"]`. Delete opens the editor empty: it saves like typed text, and Escape keeps the old value. |
+| Enter             | Validates and saves. The focus goes back to the cell.                                                                                                                                                                                       |
+| Tab, Shift+Tab    | The same, then opens the next or previous editable cell, also in the next loaded row.                                                                                                                                                       |
+| Escape            | Closes without saving. A dialog around the grid stays open.                                                                                                                                                                                 |
+| A click elsewhere | Validates and saves.                                                                                                                                                                                                                        |
 
 **Only these acts of the user save a value.** When anything else ends the editor (the app moves the focus
 or opens another editor, a live lock, an unmount), or when its cell is not on screen any more, the text

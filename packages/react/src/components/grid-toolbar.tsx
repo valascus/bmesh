@@ -23,7 +23,7 @@ export interface BMeshToolbarProps<TRow> {
   onAnnounce?: (message: string) => void;
   /**
    * A bulk action with `requiresConfirm` awaits this before it runs, e.g.
-   * `useConfirmDialogState(api).request` with `BMeshConfirmDialog`. Without it the action runs at once.
+   * `useConfirmDialogState(api).request` with `BMeshConfirmDialog`. Without it the action does not run.
    */
   requestConfirm?: RequestBulkConfirm | undefined;
   renderStart?: (context: GridToolbarContext<TRow>) => ReactNode;

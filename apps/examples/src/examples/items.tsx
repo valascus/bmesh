@@ -23,6 +23,7 @@ import {
   rowActions,
   sampleRows,
   type Row,
+  confirmInPage,
 } from "./fixtures";
 import { ExampleShell, GridFrame } from "./example-shell";
 
@@ -145,6 +146,7 @@ export const ItemsExample = () => {
             />
             <BMesh.Body
               actionsDisplayMax={1}
+              requestConfirm={confirmInPage}
               renderBanner={() => <button type="button">Refresh items</button>}
             />
             <BMesh.Footer />
@@ -157,6 +159,7 @@ export const ItemsExample = () => {
           menu={menu}
           close={close}
           resolveRowActions={() => rowActions}
+          requestConfirm={confirmInPage}
         />
       ) : null}
     </ExampleShell>

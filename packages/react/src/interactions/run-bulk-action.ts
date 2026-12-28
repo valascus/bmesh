@@ -2,6 +2,7 @@ import { resolveBulkActionState, type BulkAction, type GridApi, type Selection }
 import type { ConfirmRequest, ConfirmSelection } from "../hooks/use-confirm-dialog-state";
 import { isWholeMatch, shownCount } from "../selection/shown-count";
 import type { ActionRunner } from "./action-runner";
+import { reportNoConfirm } from "./run-row-action";
 
 /** Asks before a bulk action runs. `useConfirmDialogState(api).request` is one. */
 export type RequestBulkConfirm = (request: ConfirmRequest) => Promise<boolean>;
@@ -11,7 +12,7 @@ export interface RunBulkActionOptions<TRow> {
   runner: ActionRunner<TRow>;
   action: BulkAction<TRow>;
   closeMenu?: (() => void) | undefined;
-  /** When supplied, a `requiresConfirm` action awaits this before running. */
+  /** A `requiresConfirm` action awaits this before running, and does not run without it. */
   requestConfirm?: RequestBulkConfirm | undefined;
   /** Shared by the presses of one bar: while an action asks, a second press does not ask again. */
   confirming?: Set<string> | undefined;
@@ -44,7 +45,11 @@ export const runBulkActionWithConfirm = async <TRow>({
     const { visible, disabled } = resolveBulkActionState(action, current(), ctx);
     return visible && !disabled && !isEmpty(current());
   };
-  if (action.requiresConfirm && requestConfirm) {
+  if (action.requiresConfirm) {
+    if (!requestConfirm) {
+      reportNoConfirm(id);
+      return false;
+    }
     // The rows from before a Shift-range that is being read are not what it would run on.
     if (api.getSnapshot().rangeResolving || runner.isPending(id) || confirming?.has(id)) {
       return false;
@@ -59,9 +64,10 @@ export const runBulkActionWithConfirm = async <TRow>({
       do {
         named = current();
         const request = { actionId: id, label, selection, ...(tone ? { tone } : {}) };
-        const isYes = await requestConfirm(request).catch(() => false);
-        if (!isYes || !canRun()) return false;
+        if (!(await requestConfirm(request)) || !canRun()) return false;
       } while (named !== current());
+    } catch {
+      return false; // a dialog that fails is a no
     } finally {
       confirming?.delete(id);
     }
