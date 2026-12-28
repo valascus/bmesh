@@ -119,6 +119,10 @@ to reach them and press Enter to run their action (Try again, Clear filters). Wi
 control, Enter enters **widget mode**, and Escape leaves it. An open editor takes every key first.
 `dir="rtl"` swaps Left and Right.
 
+What `renderDetail` draws is yours. Whatever has the focus in a detail row (a link, a button, a field, an element
+with a `tabindex`, a grid of its own) has its own keys, and the grid does not take the focus back when its rows
+change. The grid's keys act on its own cells and rows. Nothing has to say `data-bmesh-interactive` for this.
+
 ## Open row
 
 The open row is the row whose details an app panel shows. It carries `aria-current="true"` and the

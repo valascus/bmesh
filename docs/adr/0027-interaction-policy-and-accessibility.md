@@ -45,3 +45,7 @@ The reference pages use `rowClick: "open"`. The finance pane keeps opening detai
 
 - Specs that asserted the old behaviour (right-click selects, the second Escape clears rows, the viewport is a tab stop) were rewritten to assert D-22 and §8.20.
 - A focused row that leaves the loaded window is not retained yet: today the retained slot needs the row in `rowIdByIndex`. Until it is, focus moves to a cell of the visible window (INV-12 fallback: never `document.body`).
+
+## Note, 2026-12-28: a detail row has its own keys
+
+Whatever has the focus in a detail row keeps its keys and the focus: the grid moved its own focused cell for a key of such an element, and pulled the focus back to that cell at its next publication. The focus controller takes the content of a detail row as not the grid's, whatever the tag of the element, and also for the cells of a grid that stands there. `data-bmesh-interactive` still says the same for an element elsewhere.

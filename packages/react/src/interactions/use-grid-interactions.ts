@@ -634,6 +634,8 @@ export const createGridInteractions = <TRow>(
     element = focus.grid()?.ownerDocument.activeElement ?? null,
   ): void => {
     if (isInside(element, `${EDITOR},${MENU}`)) return;
+    // What the app draws in a detail row has its own keys, whatever its tag; so has a grid there.
+    if (element && focus.isInDetail(element)) return;
     // A control outside any roving cell (app chrome, a portal) owns its keys.
     if (element && isInside(element, INNER_CONTROL) && !targetOfElement(element)) return;
     const waiting = pendingMove;
