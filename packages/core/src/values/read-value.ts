@@ -187,12 +187,15 @@ export const groupKeyReader = (
   const read = valueReader(column, true);
   return (value) => {
     if (typeof value === "symbol") return value;
-    const own = read(value);
+    const all = read(value);
+    // The filter compares `true` with an amount as 1.
+    const own = typeof all === "boolean" && isAmountType(column.type) ? +all : all;
     if (typeof own === "number") {
       if (column.type !== "date" || Number.isNaN(own)) return own + 0; // -0 is 0
       const day = dayOf(own);
       const ms = own - day * DAY_KEY;
-      return new Date(day * DAY_MS + ms).toISOString().slice(0, 23) + String(ms % 1).slice(2);
+      const rest = ms % 1; // what a `Date` has no room for
+      return new Date(day * DAY_MS + ms - rest).toISOString().slice(0, 23) + String(rest).slice(2);
     }
     if (own && typeof own === "object") {
       const { minor, scale, near } = own as ExactAmount;
