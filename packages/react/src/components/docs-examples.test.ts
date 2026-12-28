@@ -17,6 +17,7 @@ const PAGES = [
   `${DOCS}/columns.md`,
   `${DOCS}/composition.md`,
   `${DOCS}/conditional-formatting.md`,
+  `${DOCS}/data-grid.md`,
   `${DOCS}/export-print.md`,
   `${DOCS}/finance.md`,
   `${DOCS}/i18n.md`,

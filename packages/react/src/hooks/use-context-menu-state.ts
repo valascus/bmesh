@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
   CellContextMenuEvent,
   ContextMenuAnchor,
@@ -19,11 +19,33 @@ export interface ContextMenuState {
   close: () => void;
 }
 
-export const useContextMenuState = <TRow>(api: GridApi<TRow>): ContextMenuState => {
-  const [menu, setMenu] = useState<OpenContextMenu | undefined>(undefined);
+export interface ContextMenuStateOptions {
+  /**
+   * Whether there is something to show for a cell, a row or a group. When it says no, no menu opens and
+   * the browser shows its own. Not asked for a header. Default: always.
+   */
+  readonly offers?: (rowId: string, target: "cell" | "row" | "group") => boolean;
+}
+
+export const useContextMenuState = <TRow>(
+  api: GridApi<TRow>,
+  { offers }: ContextMenuStateOptions = {},
+): ContextMenuState => {
+  // With the grid it was opened on: a menu never acts on another one.
+  const [open, setOpen] = useState<{ api: GridApi<TRow>; menu: OpenContextMenu }>();
+  const menu = open?.api === api ? open.menu : undefined;
+  // The latest one, so that an inline function subscribes nothing again.
+  const offersRef = useRef(offers);
+  useLayoutEffect(() => {
+    offersRef.current = offers;
+  });
 
   useEffect(() => {
+    const setMenu = (next: OpenContextMenu): void => setOpen({ api, menu: next });
+    const offered = (rowId: string, target: "cell" | "row" | "group"): boolean =>
+      offersRef.current?.(rowId, target) !== false;
     const onCell = (event: CellContextMenuEvent) => {
+      if (!offered(event.rowId, "cell")) return;
       event.preventDefault = true;
       setMenu({
         target: "cell",
@@ -33,10 +55,12 @@ export const useContextMenuState = <TRow>(api: GridApi<TRow>): ContextMenuState 
       });
     };
     const onRow = (event: RowContextMenuEvent) => {
+      if (!offered(event.rowId, "row")) return;
       event.preventDefault = true;
       setMenu({ target: "row", rowId: event.rowId, anchor: event.anchor });
     };
     const onGroup = (event: RowContextMenuEvent) => {
+      if (!offered(event.rowId, "group")) return;
       event.preventDefault = true;
       setMenu({ target: "group", rowId: event.rowId, anchor: event.anchor });
     };
@@ -56,5 +80,5 @@ export const useContextMenuState = <TRow>(api: GridApi<TRow>): ContextMenuState 
     return () => unsubs.forEach((u) => u());
   }, [api]);
 
-  return { menu, close: () => setMenu(undefined) };
+  return { menu, close: () => setOpen(undefined) };
 };

@@ -149,12 +149,14 @@ const ColumnMenuItems = <TRow,>({
           </MenuActionItem>
         </>
       ) : null}
-      <MenuActionItem onAction={context.actions.clearAllSorts}>
-        {readLabel(context, "clearAllSorts")}
-      </MenuActionItem>
+      {api.getCapabilities().sorting.enabled ? (
+        <MenuActionItem onAction={context.actions.clearAllSorts}>
+          {readLabel(context, "clearAllSorts")}
+        </MenuActionItem>
+      ) : null}
       {context.canGroup ? (
         <>
-          <Menu.Separator />
+          {api.getCapabilities().sorting.enabled ? <Menu.Separator /> : null}
           {context.grouped ? (
             <MenuActionItem onAction={context.actions.ungroup}>
               {catalogText(context.messages, "column.ungroup", { label: context.label })}
@@ -166,7 +168,7 @@ const ColumnMenuItems = <TRow,>({
           )}
         </>
       ) : null}
-      <Menu.Separator />
+      {context.canGroup || api.getCapabilities().sorting.enabled ? <Menu.Separator /> : null}
       <MenuActionItem {...move("left")}>{text("bmesh.columnMenu.moveLeft")}</MenuActionItem>
       <MenuActionItem {...move("right")}>{text("bmesh.columnMenu.moveRight")}</MenuActionItem>
       <MenuActionItem

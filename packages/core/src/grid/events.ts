@@ -210,9 +210,13 @@ export type GridWarningEvent =
       message: string;
     }
   | {
+      /**
+       * An action that was chosen did not run. `not-allowed`: the row does not show it, or has it disabled, by
+       * now.
+       */
       kind: "action-confirm-dismissed";
       actionId: string;
-      reason: "target-removed";
+      reason: "target-removed" | "not-allowed";
       message: string;
     }
   | {

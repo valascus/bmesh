@@ -1,5 +1,7 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
-import { useShellMessages, type ConfirmDialogState } from "@bmesh/react";
+import type { GridApi } from "@bmesh/core";
+import { usePortalContainer, useShellMessages, type ConfirmDialogState } from "@bmesh/react";
+import { directionOfGrid } from "./use-header-menu";
 
 export interface BMeshConfirmDialogProps {
   state: ConfirmDialogState;
@@ -7,6 +9,9 @@ export interface BMeshConfirmDialogProps {
   confirmLabel?: string;
   cancelLabel?: string;
 }
+
+/** Stands for the grid of a state that was made without one: it has no options. */
+const NO_GRID = {} as GridApi<unknown>;
 
 export const BMeshConfirmDialog = ({
   state,
@@ -17,6 +22,10 @@ export const BMeshConfirmDialog = ({
   const format = useShellMessages(state.api);
   const rows = state.pending?.rows;
   const open = state.pending !== undefined;
+  const portalContainer = usePortalContainer(state.api ?? NO_GRID);
+  // The dialog stands elsewhere in the page: it reads the direction where its grid is.
+  const direction =
+    open && state.api ? directionOfGrid(state.api, state.pending?.rowId) : undefined;
   return (
     <AlertDialog.Root
       open={open}
@@ -24,9 +33,9 @@ export const BMeshConfirmDialog = ({
         if (!next) state.resolve(false);
       }}
     >
-      <AlertDialog.Portal>
+      <AlertDialog.Portal container={portalContainer}>
         <AlertDialog.Backdrop data-bmesh-confirm-backdrop="" />
-        <AlertDialog.Popup data-bmesh-confirm-dialog="">
+        <AlertDialog.Popup data-bmesh-confirm-dialog="" dir={direction}>
           <AlertDialog.Title>{title ?? format("bmesh.confirm.title")}</AlertDialog.Title>
           <AlertDialog.Description>
             {state.pending?.label}

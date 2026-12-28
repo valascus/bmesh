@@ -4,7 +4,7 @@ import { gridOptionsOf } from "../hooks/grid-options";
 import { readMessage } from "../i18n/read-message";
 import type { CellRendererProps } from "../types/react-column-overlay";
 import { actionKeys, RowActions, type ActionsCellProps } from "./actions-cell";
-import { actionsOf } from "./body/custom-cell";
+import { actionsOf } from "../columns/column-facts";
 import { BodyContext, type BodyContextValue } from "./body/virtual-row";
 
 type Slot<TRow> = Parameters<NonNullable<ActionsCellProps<TRow>["renderKebab"]>>[0];

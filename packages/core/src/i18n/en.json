@@ -82,6 +82,7 @@
   "footer.countApproximate": "About {count} rows",
   "bmesh.action.failed": "Action \"{actionId}\" failed.",
   "bmesh.action.confirmDismissed": "Action \"{actionId}\" was dismissed because its target row was removed.",
+  "bmesh.action.notAllowed": "Action \"{actionId}\" did not run: the row does not allow it any more.",
   "totals.label": {
     "one": "Total, {count} item",
     "other": "Total, {count} items"
