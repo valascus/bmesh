@@ -20,10 +20,10 @@ const shownIn: Record<string, readonly string[]> = {
 
 it("every sample is shown somewhere", () => {
   const files = readdirSync(join(process.cwd(), "apps/examples/src/samples"));
-  expect(files.filter((file) => file.endsWith(".tsx")).toSorted()).toEqual(
+  expect(files.filter((file) => file.endsWith(".tsx")).sort()).toEqual(
     Object.keys(shownIn)
       .map((name) => `${name}.tsx`)
-      .toSorted(),
+      .sort(),
   );
 });
 
