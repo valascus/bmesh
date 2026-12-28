@@ -77,10 +77,14 @@ not saved in `getState()` or in a view yet.
 
 `setParams(params)` replaces the parameters that shape the query beside the filter (`QueryParams`, for
 example `{ viewMode: 2 }`) with a copy, and `getParams()` returns them. An adapter that answers from the rows in memory,
-such as `InMemoryAdapter`, cannot use them: `setParams` returns a `validation` error, and so do `params` in the options.
+such as `InMemoryAdapter`, cannot use them: `setParams` returns a `validation` error. `params` in the options are in the
+first request already, as if `setParams` was called before it; for such an adapter `createGrid` throws.
 
-A slot, the search or the `params` that another adapter cannot have are left out when it is swapped in, and
-`events.warning` names them. A slot that says which rows a user may see belongs on the server as well.
+**What the app restricts is never dropped.** `params`, and every slot but `user` and `quick:*`, say which rows there are.
+When an adapter cannot have one of them, `setAdapter` returns a `validation` error and changes nothing, and `createGrid`
+throws. The filter of `setFilter`, the slots `user` and `quick:*` and the search are the user's: a swap leaves out what
+does not fit, and `events.warning` names it. So put a restriction in `scope`, not in `setFilter`, and check it on the
+server as well.
 
 ## Computed columns
 
@@ -93,7 +97,8 @@ api.setComputedColumns([
 The server evaluates the expression; the grid does not read it. The adapter must declare
 `capabilities.computedColumns` and return the value on each row, under the column id. A
 `ComputedColumnDef` becomes a column like any other: it can be sorted, filtered, grouped, searched and
-exported, and an overlay with its id can format it.
+exported, and an overlay with its id can format it. To group by one that is an amount or `custom`, give it
+`groupable: true`.
 
 - The call replaces all computed columns, also those of the adapter's own schema. A column that a
   sort, filter, group, aggregation or slot uses cannot be removed, nor one that has an overlay, and

@@ -43,7 +43,7 @@ The first grid had one filter. A quick filter of the page, the filter of a colum
 
 ## Note, 2026-12-28
 
-Slots, a search and `params` that a new adapter cannot have are left out at the swap and named, where the swap was refused before. `setParams` is refused for an adapter that answers from memory. Slots and `params` in the options of the grid still throw when they do not fit: they are the app's own, and may say which rows a user sees.
+The slots `user` and `quick:*` and the search are the user's: what a new adapter cannot have of them is left out at the swap and named. `params` and every other slot are restrictions of the app: they are never dropped. A swap that cannot have one is refused, and in the options of the grid it throws. `setParams` is refused for an adapter that answers from memory. `setFilter` may ask a server for each operator that it declares, whatever the type of the column; slots go by the type too, as before. `ComputedColumnDef` has `groupable`.
 
 ## Amendment 2026-12-28: one reading of a value
 

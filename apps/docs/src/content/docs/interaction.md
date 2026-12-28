@@ -242,7 +242,7 @@ The kinds of a warning are `column-filter-dropped`, `adapter-pinned-rows-unsuppo
 `action-confirm-dismissed` and `state-url-restore-failed`. The context menu events are under
 [Actions and context menu](../actions-context-menu/). `column-filter-dropped` tells of each clause that a state, a link or
 a new adapter lost, because the grid cannot have it. `facet` says which part of the query it was in: `sort`, `filter`,
-`columnFilters`, `groupBy`, `aggregations`, `filterSlots`, `search` or `params`. `columnId` is the column or field that it
+`columnFilters`, `groupBy`, `aggregations`, `filterSlots` or `search`. `columnId` is the column or field that it
 names, or the name of the slot. The `reason` is `"missing-column"`, `"unsupported"` (the adapter does not declare it),
 `"unsupported-operator"`, `"not-groupable"` or `"single-sort"` (the adapter takes one sort, and the first stays). Without a
 filter the user sees more rows than the state had: tell them. See
