@@ -54,6 +54,9 @@
     --bmesh-cell-range-selected-on-row-tint: 5.75%;
     --bmesh-loading-skeleton-tint: 14%;
     --bmesh-select-all-banner-tint: 12%;
+    --bmesh-color-scheme: normal;
+    --bmesh-dialog-backdrop: rgb(0 0 0 / 32%);
+    --bmesh-dialog-shadow: 0 12px 32px rgb(0 0 0 / 18%);
   }
 
   /* GrayText is #808080 on a Mac, 3.9:1 on white, under the 4.5:1 of WCAG AA for text. Mixing in the
@@ -247,7 +250,7 @@
   color: var(--bmesh-color-text);
 }
 
-:where(:is([data-bmesh-column-menu], [data-bmesh-context-menu])) {
+:where(:is([data-bmesh-column-menu], [data-bmesh-context-menu], [data-bmesh-export-menu])) {
   background: var(--bmesh-color-surface);
   color: var(--bmesh-color-text);
   border: 1px solid var(--bmesh-color-border);
@@ -259,7 +262,10 @@
   font-size: var(--bmesh-font-size);
 }
 
-:where(:is([data-bmesh-column-menu], [data-bmesh-context-menu]) [role="menuitem"]) {
+:where(
+  :is([data-bmesh-column-menu], [data-bmesh-context-menu], [data-bmesh-export-menu])
+    [role="menuitem"]
+) {
   display: block;
   padding-block: 6px;
   padding-inline: 10px;
@@ -269,29 +275,36 @@
 }
 
 :where(
-  :is([data-bmesh-column-menu], [data-bmesh-context-menu]) [role="menuitem"][data-highlighted]
+  :is([data-bmesh-column-menu], [data-bmesh-context-menu], [data-bmesh-export-menu])
+    [role="menuitem"][data-highlighted]
 ) {
   background: color-mix(in srgb, currentcolor 10%, transparent);
 }
 
-:where(:is([data-bmesh-column-menu], [data-bmesh-context-menu]) [role="menuitem"][data-disabled]) {
+:where(
+  :is([data-bmesh-column-menu], [data-bmesh-context-menu], [data-bmesh-export-menu])
+    [role="menuitem"][data-disabled]
+) {
   color: var(--bmesh-color-muted);
   cursor: not-allowed;
 }
 
-:where(:is([data-bmesh-column-menu], [data-bmesh-context-menu]) [role="separator"]) {
+:where(
+  :is([data-bmesh-column-menu], [data-bmesh-context-menu], [data-bmesh-export-menu])
+    [role="separator"]
+) {
   block-size: 0;
   border-block-end: 1px solid var(--bmesh-color-border);
   margin-block: 4px;
   margin-inline: 0;
 }
 
-:where(:is([data-bmesh-column-menu], [data-bmesh-context-menu]):focus),
+:where(:is([data-bmesh-column-menu], [data-bmesh-context-menu], [data-bmesh-export-menu]):focus),
 :where([data-bmesh-toolbar-popover]:focus) {
   outline: none;
 }
 
-:where(:is([data-bmesh-column-menu], [data-bmesh-context-menu])) {
+:where(:is([data-bmesh-column-menu], [data-bmesh-context-menu], [data-bmesh-export-menu])) {
   max-block-size: var(--available-height);
   overflow-y: auto;
 }
@@ -485,4 +498,192 @@
   padding: 6px 8px;
   border: 1px solid var(--bmesh-color-border);
   border-radius: 4px;
+}
+
+/* The confirm dialog and the filter popover open in `<body>`, outside of the element with
+   `data-bmesh-theme`, as the menus above do: so they stand here, and take the tokens of where they are. */
+:where([data-bmesh-confirm-backdrop]) {
+  background: var(--bmesh-dialog-backdrop);
+}
+
+:where([data-bmesh-confirm-dialog]) {
+  box-sizing: border-box;
+  inline-size: max-content;
+  min-inline-size: min(90vw, 320px);
+  max-block-size: calc(100vh - 32px);
+  padding: 20px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  background: var(--bmesh-color-surface);
+  color: var(--bmesh-color-text);
+  border: 1px solid var(--bmesh-color-border);
+  border-radius: 8px;
+  box-shadow: var(--bmesh-dialog-shadow);
+  font-family: var(--bmesh-font-family);
+  font-size: var(--bmesh-font-size);
+  line-height: 1.5;
+}
+
+:where([data-bmesh-confirm-dialog] h2) {
+  margin: 0;
+  font-size: 1.2em;
+  font-weight: 600;
+}
+
+:where([data-bmesh-confirm-dialog] p) {
+  margin-block: 6px 20px;
+  margin-inline: 0;
+}
+
+:where(.bmesh-confirm-actions) {
+  flex-wrap: wrap;
+}
+
+:where([data-bmesh-confirm-dialog] button, [data-bmesh-column-filter-popover] button) {
+  box-sizing: border-box;
+  min-block-size: 28px;
+  padding-block: 2px;
+  padding-inline: 10px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  font: inherit;
+  cursor: pointer;
+}
+
+:where([data-bmesh-confirm-dialog] button) {
+  min-block-size: 32px;
+  padding-inline: 14px;
+}
+
+/* "No" is words only; "yes" has a face: that of the text, or the tone of the action. */
+:where([data-bmesh-confirm-dialog] button:first-child, [data-bmesh-column-filter-popover] button) {
+  background: transparent;
+  color: var(--bmesh-color-text);
+}
+
+:where([data-bmesh-confirm-dialog] button:last-child) {
+  font-weight: 600;
+}
+
+:where([data-bmesh-confirm-dialog] button:last-child:not([class*="bmesh-cell-tone-"])) {
+  background: var(--bmesh-color-text);
+  color: var(--bmesh-color-surface);
+}
+
+:where([data-bmesh-confirm-dialog] .bmesh-cell-tone-danger) {
+  background: var(--bmesh-tone-danger-bg);
+  color: var(--bmesh-tone-danger-fg);
+  border-color: var(--bmesh-tone-danger-border);
+}
+
+:where([data-bmesh-confirm-dialog] .bmesh-cell-tone-success) {
+  background: var(--bmesh-tone-success-bg);
+  color: var(--bmesh-tone-success-fg);
+  border-color: var(--bmesh-tone-success-border);
+}
+
+:where([data-bmesh-confirm-dialog] .bmesh-cell-tone-warning) {
+  background: var(--bmesh-tone-warning-bg);
+  color: var(--bmesh-tone-warning-fg);
+  border-color: var(--bmesh-tone-warning-border);
+}
+
+:where([data-bmesh-confirm-dialog] .bmesh-cell-tone-info) {
+  background: var(--bmesh-tone-info-bg);
+  color: var(--bmesh-tone-info-fg);
+  border-color: var(--bmesh-tone-info-border);
+}
+
+:where([data-bmesh-confirm-dialog] .bmesh-cell-tone-neutral) {
+  background: var(--bmesh-tone-neutral-bg);
+  color: var(--bmesh-tone-neutral-fg);
+  border-color: var(--bmesh-tone-neutral-border);
+}
+
+:where([data-bmesh-confirm-dialog] button:hover, [data-bmesh-column-filter-popover] button:hover) {
+  background-image: linear-gradient(color-mix(in srgb, currentcolor 8%, transparent) 0 0);
+}
+
+:where(
+  [data-bmesh-confirm-dialog] button,
+  [data-bmesh-column-filter-popover] :is(button, input, select)
+):where(:focus-visible) {
+  outline: 2px solid var(--bmesh-color-text);
+  outline-offset: 1px;
+}
+
+:where([data-bmesh-column-filter-popover]) {
+  /* For what the browser draws in the fields: the calendar, the arrows, the list of a select. */
+  color-scheme: var(--bmesh-color-scheme);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-inline-size: min(240px, var(--available-width));
+  max-inline-size: min(320px, var(--available-width));
+  max-block-size: var(--available-height);
+  padding: 12px;
+  overflow-y: auto;
+  background: var(--bmesh-color-surface);
+  color: var(--bmesh-color-text);
+  border: 1px solid var(--bmesh-color-border);
+  border-radius: 6px;
+  box-shadow: 0 6px 16px color-mix(in srgb, currentcolor 18%, transparent);
+  font-family: var(--bmesh-font-family);
+  font-size: var(--bmesh-font-size);
+}
+
+:where([data-bmesh-column-filter-popover]:focus) {
+  outline: none;
+}
+
+/* The name of the column and the operator; the values of an enum. */
+:where([data-bmesh-column-filter-popover] > div) {
+  display: grid;
+  gap: 6px;
+}
+
+:where([data-bmesh-column-filter-popover] > div > span) {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+:where([data-bmesh-column-filter-popover] label) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 24px;
+}
+
+:where([data-bmesh-column-filter-popover] :is(input:not([type="checkbox"]), select)) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 28px;
+  padding-block: 2px;
+  padding-inline: 6px;
+  background: var(--bmesh-color-surface);
+  color: var(--bmesh-color-text);
+  border: 1px solid var(--bmesh-color-muted);
+  border-radius: 3px;
+  font: inherit;
+}
+
+:where([data-bmesh-column-filter-popover] input)::placeholder {
+  color: var(--bmesh-color-muted);
+}
+
+:where([data-bmesh-column-filter-popover] input[aria-invalid="true"]) {
+  border-color: var(--bmesh-tone-danger-fg);
+}
+
+:where([data-bmesh-column-filter-popover] p) {
+  margin: 0;
+}
+
+:where([data-bmesh-column-filter-popover] [role="alert"]) {
+  color: var(--bmesh-tone-danger-fg);
+}
+
+:where([data-bmesh-column-filter-popover] > button) {
+  align-self: flex-end;
 }
