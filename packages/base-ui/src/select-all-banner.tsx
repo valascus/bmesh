@@ -32,7 +32,9 @@ export const BMeshSelectAllBanner = ({ context }: BMeshSelectAllBannerProps) => 
         >
           {context.selectAllLabel}
         </button>
-      ) : null}
+      ) : (
+        <span className="bmesh-select-all-banner-reason">{format("grid.selectLoadedOnly")}</span>
+      )}
     </div>
   );
 };

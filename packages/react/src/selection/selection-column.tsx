@@ -30,7 +30,7 @@ import { extendRowSelection, toggleRowSelection } from "../interactions/selectio
 import { interactionPolicyOf, mayTick } from "../interactions/use-grid-interactions";
 import { gridSourceOf } from "../store/grid-source";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
-import { shownCount } from "./shown-count";
+import { shownCount, takesLoadedOnly } from "./shown-count";
 import { internalOf } from "../internal-api";
 
 export interface SelectionColumnOptions {
@@ -91,8 +91,9 @@ const attachCheckboxes = <TRow,>(
     count?: number,
   ): string => formatSelectionMessage(messages, key, locale ?? "en-US", params, count);
   /** These two every grid has. */
-  const own = (key: "grid.rowNameFallback" | "grid.selectAllMatching"): string =>
-    formatGridMessage(messages, key, locale ?? "en-US");
+  const own = (
+    key: "grid.rowNameFallback" | "grid.selectAllMatching" | "grid.selectLoadedOnly",
+  ): string => formatGridMessage(messages, key, locale ?? "en-US");
   const nameOfRow = (rowName = own("grid.rowNameFallback")): string =>
     text("bmesh.selection.row", { rowName });
   /** The name of every row while the app names none. */
@@ -187,6 +188,7 @@ const attachCheckboxes = <TRow,>(
     headerBox.disabled = isEmpty;
     const name = isWhole ? own("grid.selectAllMatching") : text("bmesh.selection.loadedRows");
     setAttr(headerBox, "aria-label", name);
+    setAttr(headerBox, "title", takesLoadedOnly(api) ? own("grid.selectLoadedOnly") : undefined);
   };
   const toggleHeader = (): void => {
     showHeader();

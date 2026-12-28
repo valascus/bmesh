@@ -49,6 +49,7 @@ export const gridMessages = {
   "grid.selectAllExact": "Select all {count}",
   "grid.selectAllApproximate": "Select all ~{count}",
   "grid.selectAllMatching": "Select all matching rows",
+  "grid.selectLoadedOnly": "Rows that are not loaded cannot be selected during this search",
 
   // Bulk-action announcements (react: live-announcements.ts).
   "grid.bulkActionRun": {

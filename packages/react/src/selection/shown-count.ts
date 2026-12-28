@@ -1,4 +1,4 @@
-import type { GridApi, GridSnapshot, Selection } from "@bmesh/core";
+import { canSelectAllMatching, type GridApi, type GridSnapshot, type Selection } from "@bmesh/core";
 
 /** Select-all, and nothing was unticked since: only then "all matching rows" is true. */
 export const isWholeMatch = <TRow>({ base, exclude, rules }: Selection<TRow>): boolean =>
@@ -25,4 +25,23 @@ export const shownCount = <TRow>(
   return precision === "unknown" || uncounted
     ? { count: undefined, precision: "none" }
     : { count: value, precision };
+};
+
+/**
+ * The adapter can select every matching row, and not now: during a search of its own, or with params, which
+ * a select-all cannot carry. "Select all" then takes the loaded rows, and has to say so (INV-4).
+ */
+export const takesLoadedOnly = <TRow>(api: GridApi<TRow>): boolean =>
+  api.getCapabilities().selectAllAcrossPages && !canSelectAllMatching(api).ok;
+
+/** ... and that is what just happened: every loaded row is selected, and there are more. */
+export const tookLoadedOnly = <TRow>(api: GridApi<TRow>): boolean => {
+  if (!takesLoadedOnly(api)) return false;
+  const { totalCount } = api.getSnapshot();
+  const ids = api.getLoadedRowIds();
+  const hasMore =
+    totalCount === undefined
+      ? api.getCapabilities().totalCount === "none"
+      : totalCount > ids.length;
+  return hasMore && ids.length > 0 && ids.every((id) => api.isRowSelected(id));
 };
