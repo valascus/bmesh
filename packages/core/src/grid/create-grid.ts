@@ -18,6 +18,7 @@ import { createProjection, type LegacyProjection } from "../projection/projectio
 import { nothingSelected, EMPTY_SELECTION_STATE } from "../selection/sel";
 import { noSelection } from "../selection/no-selection";
 import { createRangeCorners } from "../selection/range-corners";
+import { defaultColumnsState } from "./column-layout";
 import type { RowFormatConfig } from "./conditional-format";
 import { createDiagnostics } from "../diagnostics/diagnostics";
 import { createGridEventChannels, gridEventObservables } from "./internal/events";
@@ -100,7 +101,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const now = (): number => (options.clock ?? Date).now();
   const refusal = options.initialState && versionError(options.initialState);
   if (refusal) console.warn(`[bmesh] initialState was ignored. ${refusal}`);
-  const initialState = refusal ? undefined : options.initialState;
+  const initialState = definedProps((!refusal && options.initialState) || {});
 
   // ─── Lifecycle state (INV-2) ──────────────────────────────────────────────────
   // `destroyed`/`started` mirror the machine for the hot paths: `started` is true only while running.
@@ -355,7 +356,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     prefetchRows,
     pinnedTop: options.pinnedTop,
     pinnedBottom: options.pinnedBottom,
-    initialExpandedDetail: initialState?.expandedDetail,
+    initialExpandedDetail: initialState.expandedDetail,
     isDestroyed,
   });
   const { republish } = projection;
@@ -407,7 +408,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     scopeError: () => surface?.scopeError(query.desired()),
     isDestroyed,
   });
-  selection.init(initialState?.selection ?? EMPTY_SELECTION_STATE, query.lostFilters());
+  selection.init(initialState.selection ?? EMPTY_SELECTION_STATE, query.lostFilters());
 
   const live: LiveController<TRow> = createLiveController<TRow>({
     ctx,
@@ -597,19 +598,20 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       haltActivity();
       return ok(undefined);
     },
-    setAdapter(next) {
+    setAdapter(next, overlays) {
       if (lifecycle.isDestroyed()) return lifecycleErr(lifecycle.status, "setAdapter");
-      if (next === adapter) return ok(undefined);
+      if (next === adapter) return overlays ? api.setColumnOverlays(overlays) : ok(undefined);
       // As it was asked for: what waits for a debounce goes along.
       const before = query.desired();
       const expansion = groupTree.expansion();
       // First what can fail, before anything is touched: columns that do not fit the new schema leave the
       // grid exactly as it was (D-4), and so does a restriction of the app. Other clauses that do not fit
       // are left out.
-      const renormalized = columns.normalizeFor(schemaOf(next));
+      const renormalized = columns.normalizeFor(schemaOf(next), overlays);
       if (!renormalized.ok) return renormalized;
       const nextNormalized = renormalized.value;
-      const visible = columns.validateVisible(nextNormalized);
+      const defined = defaultColumnsState(nextNormalized);
+      const visible = columns.validateVisible(nextNormalized, defined);
       if (!visible.ok) return visible;
       const nextQuery = query.prepare(
         { programmaticFilter: query.programmaticFilter(), columnFilters: query.columnFilters() },
@@ -626,7 +628,13 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       adapter = next;
       capabilities = next.capabilities;
       fetch.swapAdapter(capabilities);
-      columns.commit(nextNormalized);
+      columns.commit(nextNormalized, overlays);
+      // The user hid each column that is left: the first one shows, rather than none.
+      const state = columns.columnsState();
+      if (!columns.validateVisible(nextNormalized, state).ok) {
+        const first = defined.order.find((id) => !defined.hidden.includes(id));
+        columns.setColumnsState({ ...state, hidden: state.hidden.filter((id) => id !== first) });
+      }
       query.assign(nextQuery.value);
       resetData("adapter-swap");
       store.update(({ columnFilters: _, ...s }) => ({

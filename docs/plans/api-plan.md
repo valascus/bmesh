@@ -236,7 +236,7 @@ stays in 4.
 | 4 A group means its rows                           | done (2026-12-28); `getGroupChildren` serves cursor pages too                                                    |
 | 5 The way in is checked                            | done (2026-12-28); the app's `scope` slot and `params` are never dropped, a swap that they do not fit is refused |
 | 6 The way back is checked                          | done (2026-12-28); one id twice among the lines of a row stays legal (T-TR-21)                                   |
-| 7 One list of columns, local rows, a partial start | open                                                                                                             |
+| 7 One list of columns, local rows, a partial start | done (2026-12-28), with deviation 3                                                                              |
 | 8 React basics                                     | open                                                                                                             |
 | 9 One rule for a feature that is off               | done (2026-12-28)                                                                                                |
 | 10 Editing without the channel                     | open                                                                                                             |
@@ -251,6 +251,12 @@ and a day filter keeps the zone of the definition. Reason: no feature may be los
 switched live), and sending the shown zone with each day filter costs 379 B gzip on a typical grid, over the 120 B set for it.
 
 Deviation 2: item 15 keeps only the tokens in `@layer bmesh`, the rules stay outside. Reason: with the rules in the layer, an app's `* { padding: 0 }`, Tailwind 3's preflight or Tailwind 4 loaded after the themes took the padding and lines of the grid, and no app may lose its looks.
+
+Deviation 3: item 7 does not refuse what an overlay said before and the grid ignored: another `values`, `currency`, `timeZone`,
+`serverKey`, `groupable` or `editable`, and a `valueGetter` beside a `field` or in an overlay of a column of the adapter. The
+definition of the adapter counts, as before, and development warns once per column and fact. Another `field`, `type` or
+`filterOperators` stays refused, and the types of `defineColumns` stay strict. Reason: the owner allows no loss, and a page that
+works with such a column would no longer open.
 
 ## 8. Notes of the council for whoever builds it
 

@@ -3,8 +3,8 @@ import type { ReactNode } from "react";
 import type { RenderContext } from "./bmesh-props";
 import type { RenderEditor } from "./editor";
 
-export interface CellRendererProps<TRow> {
-  value: unknown;
+export interface CellRendererProps<TRow, TValue = unknown> {
+  value: TValue;
   row: TRow;
   rowId: string;
   column: NormalizedColumn<TRow>;

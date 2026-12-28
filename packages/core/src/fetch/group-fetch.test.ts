@@ -147,6 +147,24 @@ describe.each([
 });
 
 describe("grouped requests", () => {
+  // Selection seed 7270: the soak took the older size for a fault.
+  it("E-25 a row that went without a word from a group out of view counts until the user gets there", async () => {
+    const rows = Array.from({ length: 200 }, (_, i) => ({ region: i < 100 ? "R0" : "R1" }));
+    const g = await open(rows, { groupBy: ["region"] });
+    g.grid.expandAllGroups();
+    await g.scroll(0);
+    await g.scroll(180);
+    g.server.rows = g.server.rows.filter((row) => row.id !== "r5");
+    g.log.length = 0;
+    g.grid.invalidate();
+    await g.clock.run(1000);
+    expect(new Set(g.log.map(({ path }) => path))).toEqual(new Set(["R1"]));
+    expect(g.grid._displayRows().size()).toBe(202);
+    await g.scroll(0);
+    expect(g.grid._displayRows().size()).toBe(201);
+    expect(g.problems()).toEqual([]);
+  });
+
   it("T-GT-08 a failed child block waits for a retry and leaves the rest alone (INV-15, E-44)", async () => {
     const gate: Gate = { failWith: (path) => (path.length > 0 ? down : undefined) };
     const h = await mount(memory(makeRows(3, 5)), { network: gate });

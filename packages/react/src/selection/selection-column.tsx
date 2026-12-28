@@ -10,7 +10,7 @@
  * The boxes take no pointer events (styles.css): a click on one is a click on its cell, which keeps the
  * DOM focus on the cell, where the keys of the grid are. A screen reader clicks the box itself.
  */
-import { useCallback } from "react";
+import { useCallback, type ReactElement } from "react";
 import {
   canSelectAllMatching,
   canSelectGroups,
@@ -391,16 +391,25 @@ const renderBare = <TRow,>(props: HeaderProps<TRow>) => (
   <SelectionHeader {...props} hasBox={false} />
 );
 
+/** An overlay for a grid of any row, so that the rows are inferred from what stands beside it. */
+interface SelectionColumn {
+  id: string;
+  type: "selection";
+  width: number;
+  pinned: "start" | "end";
+  renderHeader: <TRow>(props: HeaderProps<TRow>) => ReactElement;
+}
+
 /**
  * A column of checkboxes, for the `columns` of `useGridApi`: `columns: [selectionColumn(), ...]`. It
  * needs the header of the grid (`<BMesh>`, or `<BMesh.Header>` among the parts). Group rows get a
  * checkbox too. The names come from the messages and `interaction.rowName`.
  */
-export const selectionColumn = <TRow,>({
+export const selectionColumn = <_TRow = unknown,>({
   header = "checkbox",
   width = 40,
   pin = "start",
-}: SelectionColumnOptions = {}): ReactColumnOverlay<TRow> => ({
+}: SelectionColumnOptions = {}): SelectionColumn => ({
   id: SELECTION_COLUMN_ID,
   type: "selection",
   width,

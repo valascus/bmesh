@@ -15,6 +15,7 @@ that needs it.
 
 | Adapter                         | Package                                       | For                                    |
 | ------------------------------- | --------------------------------------------- | -------------------------------------- |
+| `useLocalRows`                  | `@bmesh/react`                                | Rows that a component holds            |
 | `InMemoryAdapter`               | `@bmesh/core`                                 | Rows that the browser holds            |
 | `createCallbackAdapter`         | `@bmesh/adapter-kit`                          | Any source, one function per operation |
 | `createRestAdapter`             | `@bmesh/adapter-rest`                         | A JSON endpoint                        |
@@ -22,6 +23,29 @@ that needs it.
 
 Make the adapter outside of your component, or in a `useState` initialiser: a new adapter object is a new
 source, and the grid reads it again.
+
+## Rows of a component
+
+```tsx
+import { BMesh, useLocalRows } from "@bmesh/react";
+
+const Rows = ({ rows }: { rows: readonly Row[] }) => {
+  const adapter = useLocalRows({ rows, columns, getRowId });
+  return <BMesh adapter={adapter} columns={columns} getRowId={getRowId} aria-label="Rows" />;
+};
+```
+
+`useLocalRows` makes one `InMemoryAdapter` for each mount. A new `rows` array is compared with the one before, and the
+grid shows what changed. It is never a new source: the selection, the open groups and the scroll stay, and equal rows in a
+new array ask for nothing. Change rows by making a new array; one that is changed in place is not seen.
+
+- `UseLocalRowsOptions` are the [options of `InMemoryAdapter`](#what-an-adapter-says-and-returns). Only `rows` is followed. `columns`,
+  `getRowId` and the others are read once. When the columns become another schema, the console says so in development:
+  give the component a new `key` with them. Headers, widths and renderers may change: the grid takes those from its own
+  `columns`.
+- Rows without an id of their own (see below) are refused. The grid shows what is wrong with them as the error of the
+  reads that follow, and keeps the rows that it has. The next good `rows` end it.
+- A grid on a server does not have the code of the in-memory adapter.
 
 ## A function of your own
 
@@ -527,7 +551,7 @@ Each row needs an id of its own: a text that is not empty, and once in the list.
 `getRowId: (row) => String(row.id)`. `setData(rows)` of `InMemoryAdapter`
 refuses other rows with a throw (an `Error` with the `kind` and `message` of a `GridError`) before anything changes, so
 the rows of before stay. An adapter that is made with such rows does not throw, because that often happens while a page
-renders: the grid shows the error until `setData` brings good rows. What the grid says about the answers of a server is in
+renders: the grid shows the error until `setData` brings good rows. `useLocalRows` never throws for rows. What the grid says about the answers of a server is in
 [Answers that are none](../refresh-and-errors/#answers-that-are-none).
 
 `InMemoryAdapter` takes `InMemoryAdapterOptions`: `rows`, `columns`, `getRowId`, and optionally

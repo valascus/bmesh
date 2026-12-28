@@ -42,7 +42,7 @@ import type { NormalizedColumn } from "../grid/column-overlay";
 import { valueOrThrow } from "../grid/grid-config-error";
 import type { FilterChangeOptions, GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
-import type { SavedGridState } from "../grid/grid-state";
+import type { InitialGridState } from "../grid/grid-state";
 import {
   aggregationClausesEqual,
   columnFiltersEqual,
@@ -166,7 +166,7 @@ export interface QueryControllerDeps<TRow> {
   readonly surface?: QuerySurface<TRow> | undefined;
   /** The query region's frames and timers (the debounce). */
   readonly tasks: TaskScope;
-  readonly initialState: SavedGridState<TRow> | undefined;
+  readonly initialState: InitialGridState<TRow> | undefined;
   readonly filterDebounceMs: number;
   readonly store: { update(updater: (s: GridSnapshot<TRow>) => GridSnapshot<TRow>): void };
   readonly fetch: Pick<FetchScheduler<TRow>, "noteReason" | "demand">;

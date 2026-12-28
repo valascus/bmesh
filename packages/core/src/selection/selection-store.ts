@@ -308,6 +308,8 @@ const createSelectionStore = <TRow>(
     (query.isGrouped() ? groupTree.tree().cache : fetch.cache)
       .locate(id)
       .some(({ block }) => block.state === "ready" && block.key.queryKey === query.rowKey());
+  /** A patch may have taken it out of the query, or the server says so. */
+  const isDoubted = (id: string): boolean => told.has(id) && !told.get(id);
   /** It is known to match the query of a select-all. */
   const isVouched = (id: string): boolean =>
     told.has(id) ? told.get(id) === true : scopeNow().filter === undefined || isFresh(id);
@@ -328,7 +330,7 @@ const createSelectionStore = <TRow>(
         if (own && own.seenAt >= staleAt) continue;
         const fresh = isFresh(id);
         if (own) {
-          if (fresh) own.seenAt = clock;
+          if (fresh && !isDoubted(id)) own.seenAt = clock;
           continue;
         }
         const at = fresh ? clock : -1;
@@ -427,7 +429,7 @@ const createSelectionStore = <TRow>(
             id,
             parent: pathOf(id) ?? parent,
             // The other rows were read for the range, by the query.
-            unsure: told.has(id) && !told.get(id),
+            unsure: isDoubted(id),
           }));
         if (next !== from?.rowId) setAnchor(next!);
         const input = {
@@ -903,6 +905,9 @@ const createSelectionStore = <TRow>(
           told.set(rowId, told.get(rowId));
           doubts.add(rowId);
         }
+        // It may have left the query: the next total is then without it already.
+        const own = selection.exclude.has(rowId) ? known.get(rowId) : undefined;
+        if (own) own.seenAt = -1;
         outdate();
         if (!query.isGrouped()) ask();
       }
