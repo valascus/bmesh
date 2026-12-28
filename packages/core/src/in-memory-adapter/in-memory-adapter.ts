@@ -1,17 +1,20 @@
 import { viewFacets } from "../query/view-facets";
-import type {
-  Adapter,
-  GetRowsResponse,
-  GetRowsResponseBase,
-  GroupChildrenRequest,
-} from "../adapter/adapter";
+import type { Adapter, GetRowsResponse, GroupChildrenRequest } from "../adapter/adapter";
 import {
   defaultInMemoryCapabilities,
   type AdapterCapabilities,
   type PaginationMode,
 } from "../adapter/capabilities";
 import { listProblem } from "../adapter/check-answer";
-import { err, gridError, invalid, ok, type AdapterResult, type GridError } from "../adapter/errors";
+import {
+  abortedErr,
+  err,
+  gridError,
+  invalid,
+  ok,
+  type AdapterResult,
+  type GridError,
+} from "../adapter/errors";
 import type { ExportRequest } from "../adapter/export-request";
 import type { AggregateValue } from "../aggregates/aggregates";
 import type {
@@ -24,6 +27,7 @@ import type {
   SortClause,
 } from "../adapter/query";
 import {
+  columnOfField,
   isFieldBackedColumn,
   type ColumnDef,
   type FieldBackedColumnDef,
@@ -33,13 +37,7 @@ import { rowTest } from "../filtering/evaluate-filter";
 import type { SelectionFilter, SelectionSummary } from "../adapter/selection-filter";
 import { aggregateRows } from "../grouping/aggregate";
 import { aggregateByDimension } from "../grouping/aggregate-by-dimension";
-import {
-  groupColumnOf,
-  groupKeyId,
-  groupRows,
-  type GroupChildren,
-  type GroupRow,
-} from "../grouping/group-rows";
+import { groupKeyId, groupRows, type GroupChildren, type GroupRow } from "../grouping/group-rows";
 import type { Patch, PatchObserver } from "../live/patch";
 import { decodeCursor, encodeCursor, type CursorPayload } from "./cursor";
 import { structuralSteps } from "../live/structural-steps";
@@ -188,7 +186,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
         },
         aggregations: { ...defaults.aggregations, byDimension: true },
         search: { fields: "any", ignoresCase: true },
-        ...(options.computedColumns ? { computedColumns: true } : {}),
+        ...(options.computedColumns && { computedColumns: true }),
       },
       options.capabilities,
     );
@@ -198,22 +196,12 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     query: Query<TRow>,
     ctx: { signal?: AbortSignal; reason?: FetchReason } = {},
   ): Promise<AdapterResult<GetRowsResponse<TRow>>> {
-    if (ctx.signal?.aborted) {
-      return err(gridError("aborted", "The query was aborted."));
-    }
-
     // What the grid reads next to its view, such as ticked rows by id, does not change the view that
     // live changes are about. A range of the selection is such a read, by offset also with cursor pages.
     const isView = ctx.reason?.kind !== "aux";
-    const rangeValidation = this.#validateRange(query, isView);
-    if (!rangeValidation.ok) {
-      return rangeValidation;
-    }
-
-    const materialized = this.#materialize(query);
-    if (!materialized.ok) {
-      return materialized;
-    }
+    const materialized = this.#read(query, ctx.signal, isView);
+    if (!materialized.ok) return materialized;
+    const { rows, groupedRows, aggregates } = materialized.value;
 
     if (isView) {
       this.#lastQuery = query;
@@ -221,43 +209,21 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       if (key !== this.#view.key) this.#newView(key);
     }
 
-    const base: GetRowsResponseBase<TRow> = {
-      pinnedTop: [...this.#pinnedTop],
-      pinnedBottom: [...this.#pinnedBottom],
-    };
-
-    if (query.groupBy?.length) {
-      const paginated = this.#paginate(materialized.value.groupedRows, query);
-      if (!paginated.ok) {
-        return paginated;
-      }
-      const groupWindow = paginated.value.rows.map((group) => this.#groupForResponse(group));
-      if (this.capabilities.totalCount !== "none") {
-        base.totalCount = materialized.value.rows.length;
-        base.groupCount = materialized.value.groupedRows.length;
-      }
-      const { rows: _window, ...page } = paginated.value;
-      const groups = groupWindow;
-      if (materialized.value.aggregates) base.aggregates = materialized.value.aggregates;
-      const response: GetRowsResponse<TRow> = {
-        kind: "grouped",
-        ...base,
-        ...page,
-        groups,
-      };
-      return ok(response);
-    }
-
-    const paginated = this.#paginate(materialized.value.rows, query, isView);
-    if (!paginated.ok) {
-      return paginated;
-    }
-    if (this.capabilities.totalCount !== "none") {
-      base.totalCount = materialized.value.rows.length;
-    }
-    if (materialized.value.aggregates) base.aggregates = materialized.value.aggregates;
-
-    return ok({ kind: "flat", ...base, ...paginated.value });
+    const isGrouped = !!query.groupBy?.length;
+    const answer = this.#answer(
+      isGrouped ? { kind: "groups", groups: groupedRows } : { kind: "rows", rows },
+      query,
+      isView || isGrouped,
+    );
+    return answer.ok
+      ? ok({
+          ...answer.value,
+          pinnedTop: [...this.#pinnedTop],
+          pinnedBottom: [...this.#pinnedBottom],
+          ...(this.#isCounted() && { totalCount: rows.length }),
+          ...(aggregates && { aggregates }),
+        })
+      : answer;
   }
 
   /**
@@ -270,10 +236,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     const { path, range, signal } = req;
     const query: Query<TRow> = { ...req.query, range };
     if (path.length === 0) return this.getRows(query, signal ? { signal } : {});
-    if (signal?.aborted) return err(gridError("aborted", "The query was aborted."));
-    const rangeValidation = this.#validateRange(query);
-    if (!rangeValidation.ok) return rangeValidation;
-    const materialized = this.#materialize(query);
+    const materialized = this.#read(query, signal);
     if (!materialized.ok) return materialized;
     this.#lastQuery = query;
 
@@ -281,37 +244,54 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       kind: "groups",
       groups: materialized.value.groupedRows,
     };
+    // The group emptied since the caller saw it: it has no children any more.
+    const none: GroupChildren<TRow> =
+      path.length < (query.groupBy?.length ?? 0)
+        ? { kind: "groups", groups: [] }
+        : { kind: "rows", rows: [] };
     for (const [level, part] of path.entries()) {
       const id = groupKeyId(this.normaliseGroupKey(part.field, part.key));
-      const group: GroupRow<TRow> | undefined =
-        children.kind === "groups"
-          ? children.groups.find(
-              (g) => g.field === part.field && groupKeyId(g.path[level]!.key) === id,
-            )
-          : undefined;
-      // The group emptied since the caller saw it: it has no children any more.
-      children = group?.children ?? { kind: "rows", rows: [] };
-      if (group === undefined && path.length < (query.groupBy?.length ?? 0)) {
-        children = { kind: "groups", groups: [] };
-      }
+      const inside: readonly GroupRow<TRow>[] = children.kind === "groups" ? children.groups : [];
+      children =
+        inside.find((g) => g.field === part.field && groupKeyId(g.path[level]!.key) === id)
+          ?.children ?? none;
     }
-    const counted = this.capabilities.totalCount !== "none";
-    if (children.kind === "rows") {
-      const page = this.#paginate(children.rows, query);
-      if (!page.ok) return page;
-      const totalCount = children.rows.length;
-      return ok({ kind: "flat", ...page.value, ...(counted ? { totalCount } : {}) });
-    }
-    const page = this.#paginate(children.groups, query);
+    return this.#answer(children, query);
+  }
+
+  #isCounted(): boolean {
+    return this.capabilities.totalCount !== "none";
+  }
+
+  /** One page of rows or of groups, with how many there are of them. `isView`: as in `#paginate`. */
+  #answer(
+    children: GroupChildren<TRow>,
+    query: Query<TRow>,
+    isView?: boolean,
+  ): AdapterResult<GetRowsResponse<TRow>> {
+    const isRows = children.kind === "rows";
+    const items: readonly (TRow | GroupRow<TRow>)[] = isRows ? children.rows : children.groups;
+    const page = this.#paginate(items, query, isView);
     if (!page.ok) return page;
-    const { rows, ...cursorInfo } = page.value;
-    const groupCount = children.groups.length;
-    return ok({
-      kind: "grouped",
-      ...cursorInfo,
-      groups: rows.map((group) => this.#groupForResponse(group)),
-      ...(counted ? { groupCount } : {}),
-    });
+    const { rows, ...cursors } = page.value;
+    const count = this.#isCounted() ? items.length : undefined;
+    return ok(
+      isRows
+        ? {
+            kind: "flat",
+            ...cursors,
+            rows: rows as readonly TRow[],
+            ...(count !== undefined && { totalCount: count }),
+          }
+        : {
+            kind: "grouped",
+            ...cursors,
+            groups: (rows as readonly GroupRow<TRow>[]).map((group) =>
+              this.#groupForResponse(group),
+            ),
+            ...(count !== undefined && { groupCount: count }),
+          },
+    );
   }
 
   /**
@@ -319,7 +299,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
    * all that are equal to it. Without a row, of a value that a filter would compare.
    */
   normaliseGroupKey(field: string, value: unknown, row?: TRow): unknown {
-    const column = this.#computed.get(field) ?? groupColumnOf(this.columns, field);
+    const column = this.#computed.get(field) ?? columnOfField(this.columns, field);
     if (!column) return value;
     return groupKeyReader(column)(
       row !== undefined && column.filterValue ? column.filterValue(row) : value,
@@ -411,7 +391,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     ctx: { signal?: AbortSignal } = {},
   ): Promise<AdapterResult<string>> {
     if (ctx.signal?.aborted) {
-      return err(gridError("aborted", "The query was aborted."));
+      return abortedErr();
     }
 
     if (!this.capabilities.exportFormats.includes(request.format)) {
@@ -515,8 +495,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     query: Omit<Query<TRow>, "range">,
     signal: AbortSignal,
   ): AdapterResult<readonly TRow[]> {
-    if (signal.aborted) return err(gridError("aborted", "The query was aborted."));
-    const view = this.#materialize({ range: this.#fullRange(), ...query });
+    const view = this.#read({ range: this.#fullRange(), ...query }, signal);
     return view.ok ? ok(view.value.rows) : view;
   }
 
@@ -555,14 +534,23 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     return source;
   }
 
+  /** The view that a request asks for. */
+  #read(
+    query: Query<TRow>,
+    signal: AbortSignal | undefined,
+    isView = true,
+  ): AdapterResult<MaterializedRows<TRow>> {
+    if (signal?.aborted) return abortedErr();
+    const problem = this.#rangeProblem(query, isView);
+    return problem ? invalid(problem) : this.#materialize(query);
+  }
+
   #materialize(query: Query<TRow>): AdapterResult<MaterializedRows<TRow>> {
     const refused = this.#problemOf(this.#rows);
     if (refused) return invalid(refused);
     const source = this.#sourceOf(query);
-    const validation = this.#validateQuery(query, source);
-    if (!validation.ok) {
-      return validation;
-    }
+    const problem = this.#queryProblem(query, source);
+    if (problem) return invalid(problem);
 
     const cacheKey = this.#queryShapesRows(query) ? this.#materializeKey(query) : undefined;
     if (cacheKey !== undefined) {
@@ -750,7 +738,8 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     });
   }
 
-  #validateQuery(query: Query<TRow>, { columns, values }: RowSource<TRow>): AdapterResult<void> {
+  /** Why the adapter cannot answer a query; `undefined` when it can. */
+  #queryProblem(query: Query<TRow>, { columns, values }: RowSource<TRow>): string | undefined {
     // The rules of the grid (INV-5), for whoever asks the adapter itself.
     const { capabilities, local } = this;
     const target = { columns, capabilities, local, groupsByAny: true };
@@ -758,44 +747,31 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     const { sort, groupBy, aggregations } = query;
     fitClauses({ sort, groupBy, aggregations }, target, misfits);
     const misfit = (query.filter && partMisfit(query.filter, target)) ?? misfits[0];
-    if (misfit) return invalid(misfit.message);
+    if (misfit) return misfit.message;
 
     const search = this.#activeSearch(query.search);
-    if (search) {
-      // An app can take the capability away, so that the grid sends a search as a filter.
-      const supported = this.capabilities.search;
-      if (!supported) return invalid("Search is not supported by this adapter.");
-      for (const field of search.fields) {
-        const resolved = values.get(field);
-        if (!resolved) {
-          return invalid(`Unknown search field "${field}".`);
-        }
-        if (!resolved.searchText) {
-          return invalid(`Field "${field}" is not searchable.`);
-        }
-        if (supported.fields !== "any" && !supported.fields.includes(field)) {
-          return invalid(`Search on "${field}" is not supported.`);
-        }
+    if (!search) return undefined;
+    // An app can take the capability away, so that the grid sends a search as a filter.
+    const supported = capabilities.search;
+    if (!supported) return "Search is not supported by this adapter.";
+    for (const field of search.fields) {
+      const resolved = values.get(field);
+      if (!resolved) return `Unknown search field "${field}".`;
+      if (!resolved.searchText) return `Field "${field}" is not searchable.`;
+      if (supported.fields !== "any" && !supported.fields.includes(field)) {
+        return `Search on "${field}" is not supported.`;
       }
     }
-
-    return ok(undefined);
+    return undefined;
   }
 
-  #validateRange(query: Query<TRow>, isView = true): AdapterResult<void> {
-    if (isView && query.range.kind !== this.capabilities.pagination) {
-      return invalid(`Adapter uses ${this.capabilities.pagination} pagination.`);
-    }
-
-    if (query.range.limit < 0) {
-      return invalid("Range limit must be greater than or equal to zero.");
-    }
-
-    if (query.range.kind === "offset" && query.range.offset < 0) {
-      return invalid("Range offset must be greater than or equal to zero.");
-    }
-
-    return ok(undefined);
+  #rangeProblem({ range }: Query<TRow>, isView: boolean): string | undefined {
+    const { pagination } = this.capabilities;
+    if (isView && range.kind !== pagination) return `Adapter uses ${pagination} pagination.`;
+    if (range.limit < 0) return "Range limit must be greater than or equal to zero.";
+    return range.kind === "offset" && range.offset < 0
+      ? "Range offset must be greater than or equal to zero."
+      : undefined;
   }
 }
 

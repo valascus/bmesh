@@ -30,7 +30,8 @@ const predicateExpression = <TRow>(
   return { kind: "predicate", predicate };
 };
 
-const allOf = <TRow>(
+/** All of these at once; those that are `undefined` say nothing. */
+export const allOf = <TRow>(
   children: readonly (FilterExpr<TRow> | undefined)[],
 ): FilterExpr<TRow> | undefined => {
   const present = children.filter((child) => child !== undefined);

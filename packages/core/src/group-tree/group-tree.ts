@@ -22,10 +22,13 @@ import {
   ROOT_PATH_KEY,
   encodePathKey,
   pathKeyDepth,
+  pathOf,
+  scopeOf,
   type GroupKey,
   type GroupPath,
   type PathKey,
 } from "./path-key";
+import { Fenwick } from "../virtualizer/fenwick";
 
 // ─── Contract types (§7.2) ─────────────────────────────────────────────────────
 
@@ -261,16 +264,10 @@ export interface GroupTree<TRow> {
 
 // ─── Ordering ──────────────────────────────────────────────────────────────────
 
-const isEmptyKey = (v: unknown): boolean =>
-  v === null || v === undefined || v === "" || (typeof v === "number" && Number.isNaN(v));
+const isEmptyKey = (v: unknown): boolean => v == null || v === "" || Number.isNaN(v);
 
-const typeRank = (v: unknown): number => {
-  if (typeof v === "boolean") return 0;
-  if (typeof v === "number" || typeof v === "bigint") return 1;
-  if (v instanceof Date) return 2;
-  if (typeof v === "string") return 3;
-  return 4;
-};
+const TYPE_RANK: Readonly<Record<string, number>> = { boolean: 0, number: 1, bigint: 1, string: 3 };
+const typeRank = (v: unknown): number => (v instanceof Date ? 2 : (TYPE_RANK[typeof v] ?? 4));
 
 /**
  * Group key order (§8.5, T-GT-12): by `direction` (ascending by default), empty keys (`null`,
@@ -289,19 +286,14 @@ export const compareGroupKeys = (
   const ra = typeRank(a);
   const rb = typeRank(b);
   if (ra !== rb) return ra - rb;
-  const na = a instanceof Date ? a.getTime() : a;
-  const nb = b instanceof Date ? b.getTime() : b;
-  if (ra === 4) {
-    const ja = JSON.stringify(na) ?? "";
-    const jb = JSON.stringify(nb) ?? "";
-    return ja < jb ? -1 : ja > jb ? 1 : 0;
-  }
-  return (na as number) < (nb as number) ? -1 : (na as number) > (nb as number) ? 1 : 0;
+  const x = (ra === 4 ? (JSON.stringify(a) ?? "") : a) as number;
+  const y = (ra === 4 ? (JSON.stringify(b) ?? "") : b) as number;
+  return x < y ? -1 : x > y ? 1 : 0;
 };
 
 // ─── Expansion helpers ─────────────────────────────────────────────────────────
 
-const defaultAt = (defaults: readonly ExpansionDefault[], level: number): ExpansionDefault =>
+export const defaultAt = (defaults: readonly ExpansionDefault[], level: number): ExpansionDefault =>
   defaults[Math.min(Math.max(0, level), defaults.length - 1)] ?? "collapsed";
 
 /** `isExpanded` per D-9 for a node at `level`. */
@@ -313,52 +305,6 @@ export const isExpandedIn = (state: ExpansionState, pathKey: PathKey, level: num
 /** INV-18 `aria-rowindex` of a data row: `h + d + k + 1 + displayIndex`. */
 export const groupTreeAriaRowIndex = (displayIndex: number, bands: GroupTreeAriaBands): number =>
   bands.h + bands.d + bands.k + 1 + displayIndex;
-
-// ─── Fenwick tree over slot sizes ──────────────────────────────────────────────
-
-class Fenwick {
-  readonly n: number;
-  readonly #tree: Float64Array;
-  readonly #high: number;
-
-  constructor(values: readonly number[]) {
-    this.n = values.length;
-    this.#tree = new Float64Array(this.n + 1);
-    for (let i = 0; i < this.n; i += 1) this.#tree[i + 1] = values[i] ?? 0;
-    for (let i = 1; i <= this.n; i += 1) {
-      const j = i + (i & -i);
-      if (j <= this.n) this.#tree[j] = (this.#tree[j] ?? 0) + (this.#tree[i] ?? 0);
-    }
-    let high = 1;
-    while (high * 2 <= this.n) high *= 2;
-    this.#high = high;
-  }
-
-  add(i: number, delta: number): void {
-    for (let j = i + 1; j <= this.n; j += j & -j) this.#tree[j] = (this.#tree[j] ?? 0) + delta;
-  }
-
-  /** Sum of slots `[0, i)`. */
-  prefix(i: number): number {
-    let sum = 0;
-    for (let j = Math.min(i, this.n); j > 0; j -= j & -j) sum += this.#tree[j] ?? 0;
-    return sum;
-  }
-
-  /** The slot containing `target` (largest `i` with `prefix(i) <= target`); zero-size slots are skipped. */
-  find(target: number): number {
-    let pos = 0;
-    let rem = target;
-    for (let step = this.#high; step > 0; step >>= 1) {
-      const next = pos + step;
-      if (next <= this.n && (this.#tree[next] ?? 0) <= rem) {
-        pos = next;
-        rem -= this.#tree[next] ?? 0;
-      }
-    }
-    return pos;
-  }
-}
 
 // ─── Implementation ────────────────────────────────────────────────────────────
 
@@ -410,7 +356,6 @@ interface LeafLayout {
 type Layout = GroupLayout | LeafLayout;
 
 const ROOT = ROOT_PATH_KEY;
-const scopeOf = (pk: PathKey): BlockScope => (pk === ROOT ? "root" : pk);
 const asSlot = (size: number, exact: boolean): Slot => ({ size, exact });
 
 /** Server marks an empty group with `meta.sentinel`; a `rowCount` of 0 says the same. */
@@ -457,6 +402,8 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
   const root = (): NodeRec => nodes.get(ROOT) as NodeRec;
 
   const isLeafLevel = (rec: NodeRec): boolean => rec.level === groupBy.length - 1;
+  /** Its groups are not read yet, and nothing says how many there are. */
+  const isUncounted = (rec: NodeRec): boolean => rec.childCount === null && !isLeafLevel(rec);
   const isOpen = (pathKey: PathKey, level: number): boolean =>
     isExpandedIn(expansion, pathKey, level) && !options.locked?.has(pathKey);
   const expandedRec = (rec: NodeRec): boolean =>
@@ -496,9 +443,7 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
   /** True when the slot belongs to an open group whose ancestors are open too. */
   const onDisplay = ({ scope, offset }: { scope: PathKey; offset: number }): boolean => {
     const rec = nodes.get(scope);
-    return (
-      rec !== undefined && visible(rec) && expandedRec(rec) && offset < (rec.rowCount ?? Infinity)
-    );
+    return showsChildren(rec) && offset < (rec.rowCount ?? Infinity);
   };
 
   /** `(scope, offset)` of a resident data row of the current query, if any. */
@@ -508,9 +453,8 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
     for (const loc of cache.locate(rowId)) {
       if (loc.block.key.queryKey !== queryKey) continue;
       const scope = loc.block.key.scope;
-      if (scope.startsWith("children:")) continue;
       const at = {
-        scope: scope === "root" ? ROOT : (scope as PathKey),
+        scope: pathOf(scope),
         offset: loc.block.key.blockIndex * blockSize + loc.index,
         entry: loc.block.rows[loc.index]!,
       };
@@ -593,9 +537,7 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
 
   /** Children region of an expanded node (or the root): rows after the header. */
   const region = (rec: NodeRec): Slot => {
-    if (rec.pathKey === ROOT && !isLeafLevel(rec) && rec.childCount === null)
-      return asSlot(0, false);
-    if (!isLeafLevel(rec) && rec.childCount === null) return asSlot(1, false); // one loading row
+    if (isUncounted(rec)) return asSlot(rec.pathKey === ROOT ? 0 : 1, false); // one loading row
     const l = layoutOf(rec);
     if (l.kind === "leaf") return asSlot(l.total, l.exact);
     return asSlot(l.fw.prefix(l.n), l.inexactCount === 0);
@@ -606,7 +548,7 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
     if (rec.removed) return asSlot(0, true);
     if (!expandedRec(rec)) return asSlot(1, true);
     let r = region(rec);
-    if (!isLeafLevel(rec) && rec.childCount === null && descendantsDefaultExpanded(rec.level)) {
+    if (isUncounted(rec) && descendantsDefaultExpanded(rec.level)) {
       r = asSlot(Math.max(r.size, rec.rowCount ?? 0), false); // NB-5 floor with childCount unknown
     }
     return asSlot(1 + r.size, r.exact);
@@ -628,7 +570,7 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
       ) {
         const s = slotOf(rec);
         const i = rec.offset;
-        const delta = s.size - (parentLayout.sizes[i] ?? 0);
+        const delta = s.size - parentLayout.sizes[i]!;
         if (delta !== 0) {
           parentLayout.fw.add(i, delta);
           parentLayout.sizes[i] = s.size;
@@ -648,31 +590,25 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
     layouts.delete(pk);
     refreshUp(pk);
   };
-  const visible = (rec: NodeRec): boolean => {
-    let cur: NodeRec | undefined = rec;
-    if (cur.removed) return false;
-    while (cur && cur.pathKey !== ROOT) {
-      const parent = nodes.get(cur.parent);
-      if (!parent || parent.removed || !expandedRec(parent)) return false;
-      cur = parent;
-    }
-    return true;
-  };
+  /** It is open, and so is every group around it. */
+  const showsChildren = (rec: NodeRec | undefined): rec is NodeRec =>
+    !!rec &&
+    !rec.removed &&
+    expandedRec(rec) &&
+    (rec.pathKey === ROOT || showsChildren(nodes.get(rec.parent)));
 
   const displayIndexOf = (scope: PathKey, offset: number): number | undefined => {
     const rec = nodes.get(scope);
-    if (!rec || offset < 0 || !visible(rec) || !expandedRec(rec)) return undefined;
+    if (offset < 0 || !showsChildren(rec) || isUncounted(rec)) return undefined;
     let base = 0;
     if (rec.pathKey !== ROOT) {
       const header = displayIndexOfGroup(rec.pathKey);
       if (header === undefined) return undefined;
       base = header + 1;
     }
-    if (!isLeafLevel(rec) && rec.childCount === null) return undefined;
     const l = layoutOf(rec);
     if (l.kind === "group") {
-      if (offset >= l.n || (l.sizes[offset] ?? 0) === 0) return undefined;
-      return base + l.fw.prefix(offset);
+      return l.sizes[offset] ? base + l.fw.prefix(offset) : undefined;
     }
     if (offset >= l.base) return undefined;
     let idx = offset;
@@ -695,7 +631,7 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
   const locateIn = (rec: NodeRec, r: number): GroupTreeDisplayRow<TRow> | undefined => {
     const scope = scopeOf(rec.pathKey);
     const level = rec.level + 1;
-    if (!isLeafLevel(rec) && rec.childCount === null) {
+    if (isUncounted(rec)) {
       const key = r === 0 ? `${scope}#loading` : `${scope}#fill:${r}`;
       return { kind: "loading", scope, key, level };
     }
@@ -795,16 +731,14 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
       out.push({ scope: scopeOf(scope), blockIndex, state: blockState(scope, blockIndex) });
     };
     const rootRec = root();
-    if (!isLeafLevel(rootRec) ? rootRec.childCount === null : rootRec.rowCount === null) {
-      want(ROOT, 0);
-    }
+    if (isUncounted(rootRec) || (isLeafLevel(rootRec) && rootRec.rowCount === null)) want(ROOT, 0);
     const total = region(rootRec).size;
     const lo = Math.max(0, Math.floor(first));
     const hi = Math.min(total - 1, Math.floor(last));
     for (let d = lo; d <= hi; d += 1) {
       const row = locate(d);
       if (!row) continue;
-      const pk = row.scope === "root" ? ROOT : (row.scope as PathKey);
+      const pk = pathOf(row.scope);
       // A loading row without an offset: the child count comes with the first block.
       want(pk, Math.floor((row.offset ?? 0) / blockSize));
     }
@@ -823,27 +757,31 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
 
   const levelOfKey = (pk: PathKey): number => pathKeyDepth(pk) - 1;
 
-  const setExpansionInternal = (next: ExpansionState): void => {
-    if (next.defaults.length === 0)
+  const setExpansion = ({ defaults, exceptions }: ExpansionState): void => {
+    if (defaults.length === 0)
       throw new Error("ExpansionState.defaults must have at least one entry.");
-    expansion = { defaults: [...next.defaults], exceptions: new Set(next.exceptions) };
+    expansion = { defaults: [...defaults], exceptions: new Set(exceptions) };
     gen += 1;
   };
+  /** The defaults of the first `length` levels. */
+  const firstDefaults = (length: number): ExpansionDefault[] =>
+    Array.from({ length }, (_, level) => defaultAt(expansion.defaults, level));
+  const exceptionsAt = (keeps: (level: number) => boolean): ReadonlySet<PathKey> =>
+    new Set([...expansion.exceptions].filter((pk) => keeps(levelOfKey(pk))));
 
   const setAll = (value: ExpansionDefault, level: number | undefined): void => {
     if (level === undefined) {
-      expansion = { defaults: [value], exceptions: new Set<PathKey>() };
-      gen += 1;
+      setExpansion({ defaults: [value], exceptions: new Set() });
       return;
     }
-    const len = Math.max(expansion.defaults.length, level + 2);
-    const defaults: ExpansionDefault[] = [];
-    for (let i = 0; i < len; i += 1) defaults.push(defaultAt(expansion.defaults, i));
+    const defaults = firstDefaults(Math.max(expansion.defaults.length, level + 2));
     defaults[level] = value;
-    const exceptions = new Set<PathKey>();
-    for (const pk of expansion.exceptions) if (levelOfKey(pk) !== level) exceptions.add(pk);
-    expansion = { defaults, exceptions };
-    gen += 1;
+    setExpansion({ defaults, exceptions: exceptionsAt((own) => own !== level) });
+  };
+
+  const clear = (): void => {
+    cache.clear();
+    resetNodes();
   };
 
   return {
@@ -851,7 +789,7 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
     blockSize,
     getGroupBy: () => groupBy,
     getExpansion: () => expansion,
-    setExpansion: setExpansionInternal,
+    setExpansion,
     isExpanded(pathKey) {
       if (pathKey === ROOT) return true;
       return isOpen(pathKey, levelOfKey(pathKey));
@@ -874,24 +812,15 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
     expandAll: (level) => setAll("expanded", level),
     collapseAll: (level) => setAll("collapsed", level),
     setGroupBy(next) {
-      let lowest = -1;
-      const n = Math.max(next.length, groupBy.length);
-      for (let i = 0; i < n; i += 1) {
-        if (next[i] !== groupBy[i]) {
-          lowest = i;
-          break;
-        }
-      }
-      if (lowest < 0) return -1;
-      const defaults: ExpansionDefault[] = [];
-      for (let i = 0; i < lowest; i += 1) defaults.push(defaultAt(expansion.defaults, i));
-      defaults.push("collapsed");
-      const exceptions = new Set<PathKey>();
-      for (const pk of expansion.exceptions) if (levelOfKey(pk) < lowest) exceptions.add(pk);
-      expansion = { defaults, exceptions };
+      const longest = next.length > groupBy.length ? next : groupBy;
+      const lowest = longest.findIndex((_, level) => next[level] !== groupBy[level]);
+      if (lowest < 0) return lowest;
+      setExpansion({
+        defaults: [...firstDefaults(lowest), "collapsed"],
+        exceptions: exceptionsAt((level) => level < lowest),
+      });
       groupBy = [...next];
-      cache.clear();
-      resetNodes();
+      clear();
       return lowest;
     },
     setQueryKey(next) {
@@ -903,10 +832,7 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
     markAllStale() {
       cache.markAllStale(queryKey);
     },
-    clear() {
-      cache.clear();
-      resetNodes();
-    },
+    clear,
     setNodeCounts(pathKey, counts) {
       const rec = nodes.get(pathKey);
       if (!rec || rec.removed) return;
@@ -1030,21 +956,17 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
     applyPatch(patch) {
       const rec = nodes.get(patch.pathKey);
       if (!rec || rec.removed || patch.pathKey === ROOT) return false;
-      if (patch.rowCount !== undefined) {
-        if (patch.rowCount === 0) {
-          rec.removed = true;
-          rec.rowCount = 0;
-        } else {
-          const before = rec.rowCount ?? 0;
-          rec.rowCount = patch.rowCount;
-          // The group grew: its last block was only partly filled and has slots to load now.
-          if (isLeafLevel(rec) && (patch.rowCount ?? 0) > before && before % blockSize > 0) {
-            const b = Math.floor(before / blockSize);
-            cache.markRangeStale(queryKey, scopeOf(rec.pathKey), b, b);
-          }
-        }
+      const { rowCount } = patch;
+      if (rowCount === undefined) return true;
+      const before = rec.rowCount ?? 0;
+      rec.rowCount = rowCount;
+      rec.removed = rowCount === 0;
+      // The group grew: its last block was only partly filled and has slots to load now.
+      if (isLeafLevel(rec) && (rowCount ?? 0) > before && before % blockSize > 0) {
+        const b = Math.floor(before / blockSize);
+        cache.markRangeStale(queryKey, scopeOf(rec.pathKey), b, b);
       }
-      if (patch.rowCount !== undefined) dirty(rec.pathKey);
+      dirty(rec.pathKey);
       if (rec.removed) dirty(rec.parent);
       return true;
     },

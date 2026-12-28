@@ -43,3 +43,11 @@ export const err = <T = never>(error: GridError): AdapterResult<T> => ({ ok: fal
 /** The answer to a call that asks for something the grid cannot do. */
 export const invalid = (message: string): AdapterResult<never> =>
   err(gridError("validation", message));
+
+/** The answer of a grid that was destroyed. */
+export const destroyedErr = (): AdapterResult<never> =>
+  err(gridError("lifecycle", "Grid has been destroyed."));
+
+/** The answer of an adapter in memory to a request that was aborted. */
+export const abortedErr = (): AdapterResult<never> =>
+  err(gridError("aborted", "The query was aborted."));

@@ -10,23 +10,26 @@ export interface ExtractedStateRefs {
   aggIds: readonly string[];
 }
 
+/** The parts of a filter that are no `and`, `or` or `not`, in visit order. */
+export const leavesOf = <TRow>(filter: FilterExpr<TRow>): readonly FilterExpr<TRow>[] =>
+  filter.kind === "and" || filter.kind === "or"
+    ? filter.children.flatMap(leavesOf)
+    : filter.kind === "not"
+      ? leavesOf(filter.child)
+      : [filter];
+
 /** The field ids a filter expression references, in visit order. */
 export const programmaticFilterFieldIds = <TRow>(
   filter: FilterExpr<TRow> | undefined,
-): readonly string[] => {
-  const ids: string[] = [];
-  const visit = (expr: FilterExpr<TRow> | undefined): void => {
-    if (!expr) return;
-    if (expr.kind === "predicate") {
-      ids.push(expr.predicate.field as unknown as string);
-      return;
-    }
-    if (expr.kind === "not") visit(expr.child);
-    else if (expr.kind === "and" || expr.kind === "or") for (const c of expr.children) visit(c);
-  };
-  visit(filter);
-  return ids;
-};
+): readonly string[] =>
+  filter
+    ? leavesOf(filter).flatMap((leaf) => (leaf.kind === "predicate" ? leaf.predicate.field : []))
+    : [];
+
+/** The field ids that a list of sorts, groups or sums references. */
+export const clauseFieldIds = (
+  clauses: readonly { readonly field?: string }[] | undefined,
+): readonly string[] => (clauses ?? []).flatMap(({ field }) => field ?? []);
 
 /** The parts of a state, or of a query, that name columns. */
 type Referring<TRow> = {
@@ -37,13 +40,13 @@ type Referring<TRow> = {
 
 /** The column ids a grid state or a query references in sort, filters, groupBy and aggregations. */
 export const extractStateRefs = <TRow>(state: Referring<TRow> = {}): ExtractedStateRefs => ({
-  sortIds: (state.sort ?? []).map(({ field }) => field),
+  sortIds: clauseFieldIds(state.sort),
   filterIds: [
     ...programmaticFilterFieldIds(state.filter),
     ...Object.keys(state.columnFilters ?? {}),
   ],
-  groupIds: (state.groupBy ?? []).map(({ field }) => field),
-  aggIds: (state.aggregations ?? []).flatMap(({ field }) => field ?? []),
+  groupIds: clauseFieldIds(state.groupBy),
+  aggIds: clauseFieldIds(state.aggregations),
 });
 
 /** What a sort, group or filter may name: a column by its id, its field or its server key. */

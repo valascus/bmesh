@@ -7,7 +7,7 @@
 import type { Adapter } from "../adapter/adapter";
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import type { ColumnDef } from "../columns/column-def";
-import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
+import { destroyedErr, ok, type AdapterResult } from "../adapter/errors";
 import {
   createGroupTreeController,
   type GroupTreeController,
@@ -24,18 +24,22 @@ import { createDiagnostics } from "../diagnostics/diagnostics";
 import { createGridEventChannels, gridEventObservables } from "./internal/events";
 import { definedProps } from "./internal/defined-props";
 import { createTaskScope } from "./internal/task-scope";
-import type { GridContext, LiveController, ResetKind } from "./internal/seams";
+import type { GridContext, GridStore, LiveController, ResetKind } from "./internal/seams";
 import type { CreateGridOptions, GridApi } from "./grid-api";
 import type { GridSnapshot } from "./grid-snapshot";
 import { versionError } from "./grid-state";
 import { deepValueEquals } from "./state-codec";
 import { createGridExport } from "../export/grid-export";
-import { createFetchScheduler } from "../fetch/fetch-scheduler";
+import { createFetchScheduler, type GridFetchScheduler } from "../fetch/fetch-scheduler";
 import { mergeBlockCachePolicy } from "../fetch/block-cache";
 import { attachedInteractionOf } from "../interaction/open-row";
 import { attachedEditSeamsOf } from "../editing/edit-seams";
 import { createApplyState } from "../query/apply-state";
-import { createQueryController, DEFAULT_FILTER_DEBOUNCE_MS } from "../query/query-controller";
+import {
+  createQueryController,
+  DEFAULT_FILTER_DEBOUNCE_MS,
+  type GridQueryController,
+} from "../query/query-controller";
 import {
   noQuerySurfaceApi,
   type QuerySurface,
@@ -63,7 +67,7 @@ import { noTotalsApi } from "../totals/totals-model";
 import { noViewStateApi } from "../view-state/view-state-model";
 import { noCopyCells, warnsMissing } from "./internal/missing-option";
 import { noKeepOnTopApi } from "../rows/keep-on-top-model";
-import { createLifecycleMachine, lifecycleErr } from "../lifecycle/lifecycle";
+import { lifecycleErr, type GridLifecycleStatus } from "../lifecycle/lifecycle";
 import { valueOrThrow } from "./grid-config-error";
 
 export { GridConfigError } from "./grid-config-error";
@@ -111,11 +115,10 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const initialState = definedProps((!refusal && options.initialState) || {});
 
   // ─── Lifecycle state (INV-2) ──────────────────────────────────────────────────
-  // `destroyed`/`started` mirror the machine for the hot paths: `started` is true only while running.
-  const lifecycle = createLifecycleMachine();
-  let destroyed = false;
-  let started = false;
-  const isDestroyed = (): boolean => destroyed;
+  // The rules of `createLifecycleMachine`. It changes before any side effect, so that a call from one of
+  // those finds the new status.
+  let status: GridLifecycleStatus = "created";
+  const isDestroyed = (): boolean => status === "destroyed";
 
   // ─── Context ──────────────────────────────────────────────────────────────────
   const events = createGridEventChannels<TRow>();
@@ -128,7 +131,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     scheduler,
     diagnostics,
     events,
-    isLive: () => started && !destroyed,
+    isLive: () => status === "running",
     named: (patch, counts): string | undefined =>
       namedBy(patch, query.names(), projection.row, counts),
   };
@@ -149,17 +152,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const selectionTasks = createTaskScope(scheduler);
 
   // ─── Modules ──────────────────────────────────────────────────────────────────
-  /** The store for the modules that are made before it. */
-  const lateStore = {
-    getSnapshot: () => store.getSnapshot(),
-    update: (updater: (prev: GridSnapshot<TRow>) => GridSnapshot<TRow>) => store.update(updater),
-    mutate: (mutator: (draft: GridSnapshot<TRow>) => void) => store.mutate(mutator),
-    subscribe: (listener: () => void) => store.subscribe(listener),
-    notifyAllCells: () => store.notifyAllCells(),
-    notifyAllRows: () => store.notifyAllRows(),
-    notifyViewport: () => store.notifyViewport(),
-    nextIntentId: () => store.nextIntentId(),
-  };
+  // Each is filled below, where what it needs is there: modules that are made before it get the object.
+  const store = {} as GridStore<TRow>;
+  const projection = {} as LegacyProjection<TRow>;
   const columns = valueOrThrow(
     createColumnValues<TRow>({
       ctx,
@@ -168,7 +163,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       locale: options.locale ?? "en-US",
       messages: options.messages ?? {},
       now,
-      store: lateStore,
+      store,
       projection: () => projection,
       isDestroyed,
     }),
@@ -183,17 +178,23 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     store.updateOwed(updater);
     queryTasks.frame(store.flushOwed); // does nothing when it was told meanwhile
   };
-  const query = createQueryController<TRow>({
+  const query: GridQueryController<TRow> = createQueryController<TRow>({
     ctx,
     columns,
     surface,
     tasks: queryTasks,
     initialState,
     filterDebounceMs: options.filterDebounceMs ?? DEFAULT_FILTER_DEBOUNCE_MS,
-    store: lateStore,
-    fetch: { noteReason: (r) => fetch.noteReason(r), demand: (r) => fetch.demand(r) },
-    selection: { onQueryCommitted: (c) => selection.onQueryCommitted(c) },
-    groupTree: { onGroupByChanged: () => groupTree.onGroupByChanged() },
+    store,
+    get fetch() {
+      return fetch;
+    },
+    get selection() {
+      return selection;
+    },
+    get groupTree() {
+      return groupTree;
+    },
     resetForQuery: (nextKey) => {
       resetData("query");
       const toLoading = (s: GridSnapshot<TRow>): GridSnapshot<TRow> => ({
@@ -221,7 +222,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const initialColumnLayout = columns.layout();
 
   const viewport: ViewportController<TRow> = createViewportController<TRow>({
-    store: lateStore,
+    store,
     updateOwed,
     events,
     tasks: viewportTasks,
@@ -277,7 +278,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     named: (patch) => ctx.named(patch),
     end: () => api.setCellRanges([]),
   });
-  const fetch = createFetchScheduler<TRow>({
+  const fetch: GridFetchScheduler<TRow> = createFetchScheduler<TRow>({
     ctx,
     query,
     tasks: fetchTasks,
@@ -286,13 +287,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       dispatch: (event) => store.queryState.dispatch(event),
     },
     viewport,
-    projection: {
-      scrollExtent: (snap, o) => projection.scrollExtent(snap, o),
-      setAdapterPinned: (response) => projection.setAdapterPinned(response),
-      settle: () => projection.settle(),
-      republish: () => projection.republish(),
-      row: (rowId) => projection.row(rowId),
-    },
+    projection,
     groups: () => groupTree,
     children: () => childRows,
     moveFocus: (rowId) =>
@@ -349,23 +344,26 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     isDestroyed,
   } satisfies ListRowsDeps<TRow>);
 
-  const projection: LegacyProjection<TRow> = createProjection<TRow>({
-    ctx,
-    cache: fetch.cache,
-    query,
-    fetch,
-    groups: groupTree,
-    children: childRows,
-    heights: viewport.heights,
-    viewport,
-    store: lateStore,
-    detailRowsEnabled: options.detailRows === true,
-    prefetchRows,
-    pinnedTop: options.pinnedTop,
-    pinnedBottom: options.pinnedBottom,
-    initialExpandedDetail: initialState.expandedDetail,
-    isDestroyed,
-  });
+  Object.assign(
+    projection,
+    createProjection<TRow>({
+      ctx,
+      cache: fetch.cache,
+      query,
+      fetch,
+      groups: groupTree,
+      children: childRows,
+      heights: viewport.heights,
+      viewport,
+      store,
+      detailRowsEnabled: options.detailRows === true,
+      prefetchRows,
+      pinnedTop: options.pinnedTop,
+      pinnedBottom: options.pinnedBottom,
+      initialExpandedDetail: initialState.expandedDetail,
+      isDestroyed,
+    }),
+  );
   const { republish } = projection;
   /** A range that changed rows end is gone before they show. In place: the held rows of an editor do the same. */
   projection.republish = () => {
@@ -400,7 +398,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     ...definedProps({ rowFormat }),
     selection: nothingSelected(),
   };
-  const store = createGridStore<TRow>({ initial: initialSnapshot });
+  Object.assign(store, createGridStore<TRow>({ initial: initialSnapshot }));
 
   const selection = (options.selection ?? noSelection).create<TRow>({
     ctx,
@@ -434,7 +432,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     updateGroup: groupTree.update,
     rowPatched: childRows?.patched,
     invalidate(reason, source, paced) {
-      if (destroyed) return;
+      if (isDestroyed()) return;
       // A patch of a grouped view: the rows kept for the selection have heard it.
       selection.countsStale(source === "grouped-row-move");
       fetch.invalidate(reason, source, paced);
@@ -472,9 +470,20 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
   /** Adapter-bound methods (INV-2): only a `running` grid may talk to the adapter. */
   const guard = (operation: string): AdapterResult<void> | undefined => {
-    if (destroyed) return err(gridError("lifecycle", "Grid has been destroyed."));
-    return lifecycle.isRunning() ? undefined : lifecycleErr(lifecycle.status, operation);
+    if (isDestroyed()) return destroyedErr();
+    return ctx.isLive() ? undefined : lifecycleErr(status, operation);
   };
+
+  const whileRunning =
+    <K extends "refresh" | "retry" | "invalidate">(
+      operation: K,
+      act: (...args: Parameters<GridApi<TRow>[K]>) => void,
+    ) =>
+    (...args: Parameters<GridApi<TRow>[K]>): AdapterResult<void> => {
+      const refused = guard(operation);
+      if (!refused) act(...args);
+      return refused ?? ok(undefined);
+    };
 
   /**
    * Stop every side effect (stop/destroy/setAdapter): pending frames and timers, in-flight row and
@@ -483,7 +492,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
    * debounced query change is committed first (no fetch while not running), never lost.
    */
   const haltActivity = (): void => {
-    if (!destroyed) query.flush();
+    if (!isDestroyed()) query.flush();
     // Aborted requests may be re-issued by a later start(): a new epoch, not a duplicate (D-3).
     diagnostics.bumpEpoch();
     queryTasks.cancelAll();
@@ -560,12 +569,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     ...storeApi.api,
     _dragRange: corners.drag,
     ...noLiveApi(ctx),
-    getCapabilities: () => ctx.capabilities(),
+    getCapabilities: ctx.capabilities,
     ...columns.api,
     exportData,
     ...projection.api,
-    getRowId: (row) => getRowId(row),
-    getLastChange: (rowId, columnId) => live.lastChange(rowId, columnId),
+    getRowId,
+    getLastChange: live.lastChange,
     diagnostics: diagnostics.api,
     events: gridEventObservables(events),
     ...query.api,
@@ -593,13 +602,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     },
     ...selection.api,
     get status() {
-      return lifecycle.status;
+      return status;
     },
     start() {
-      if (lifecycle.isDestroyed()) return lifecycleErr(lifecycle.status, "start");
-      // The machine flips to `running` before any side effect, so a re-entrant start() is a no-op.
-      if (!lifecycle.start()) return ok(undefined);
-      started = true;
+      if (isDestroyed()) return lifecycleErr(status, "start");
+      if (ctx.isLive()) return ok(undefined);
+      status = "running";
       diagnostics.emitLifecycle({ kind: "started", gridId: diagnostics.gridId });
       query.emitInitialWarnings();
       if (store.getSnapshot().queryState.kind === "idle") {
@@ -611,15 +619,15 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       return ok(undefined);
     },
     stop() {
-      if (lifecycle.isDestroyed()) return lifecycleErr(lifecycle.status, "stop");
-      if (!lifecycle.stop()) return ok(undefined);
-      started = false;
+      if (isDestroyed()) return lifecycleErr(status, "stop");
+      if (!ctx.isLive()) return ok(undefined);
+      status = "stopped";
       diagnostics.emitLifecycle({ kind: "stopped", gridId: diagnostics.gridId });
       haltActivity();
       return ok(undefined);
     },
     setAdapter(next, overlays) {
-      if (lifecycle.isDestroyed()) return lifecycleErr(lifecycle.status, "setAdapter");
+      if (isDestroyed()) return lifecycleErr(status, "setAdapter");
       if (next === adapter) return overlays ? api.setColumnOverlays(overlays) : ok(undefined);
       // As it was asked for: what waits for a debounce goes along.
       const before = query.desired();
@@ -659,12 +667,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       resetData("adapter-swap");
       store.update(({ columnFilters: _, ...s }) => ({
         ...s,
-        ...noRows(started),
+        ...noRows(ctx.isLive()),
         columnLayout: columns.layout(),
       }));
       // Selection belongs to the old dataset (D-4): clear it (emits selectionChange when non-empty).
       if (options.selection) api.clearSelection();
-      if (started) {
+      if (ctx.isLive()) {
         live.attach();
         fetch.start();
       }
@@ -673,9 +681,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       groupTree.emitIfChanged(expansion, "state");
       return ok(undefined);
     },
-    refresh(opts) {
-      const refused = guard("refresh");
-      if (refused) return refused;
+    refresh: whileRunning("refresh", (opts) => {
       const mode = opts?.mode ?? "revalidate";
       // A search that still waits goes along: one request, for the rows that were asked for last.
       query.flush();
@@ -683,24 +689,15 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       selection.countsStale();
       fetch.refresh(mode);
       if (mode === "reset") viewport.toTop();
-      return ok(undefined);
-    },
-    retry() {
-      const refused = guard("retry");
-      if (refused) return refused;
-      fetch.retry();
-      return ok(undefined);
-    },
-    invalidate(reason) {
-      const refused = guard("invalidate");
-      if (refused) return refused;
+    }),
+    retry: whileRunning("retry", () => fetch.retry()),
+    invalidate: whileRunning("invalidate", (reason) => {
       selection.countsStale();
       fetch.invalidate(reason);
-      return ok(undefined);
-    },
+    }),
     destroy() {
-      if (!lifecycle.destroy()) return;
-      destroyed = true;
+      if (isDestroyed()) return;
+      status = "destroyed";
       diagnostics.emitLifecycle({ kind: "destroyed", gridId: diagnostics.gridId });
       // Aborts row-range AND group-children requests (INV-13).
       haltActivity();

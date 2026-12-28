@@ -6,7 +6,7 @@
  * publications. Applying a view is one step: everything is checked first, then one `applyState`
  * inside one store batch writes it.
  */
-import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
+import { destroyedErr, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { FilterExpr } from "../adapter/query";
 import {
   isFieldBackedColumn,
@@ -326,7 +326,7 @@ const createViewStateController = <TRow>(
   };
 
   const applyViewState: GridApi<TRow>["applyViewState"] = (state, options) => {
-    if (deps.isDestroyed()) return err(gridError("lifecycle", "Grid has been destroyed."));
+    if (deps.isDestroyed()) return destroyedErr();
     const decoded = decodeView(state, surface?.view.isFilter ?? (() => true));
     if (!decoded.ok) return decoded;
     const wanted = { ...getDefaultViewState(), ...decoded.value.state };

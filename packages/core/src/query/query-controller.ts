@@ -20,7 +20,7 @@
  *   the fetch scheduler merges every reason of a frame into one plan (E-8, T-FD-09).
  */
 import { viewFacets } from "./view-facets";
-import { err, gridError, invalid, ok, type AdapterResult } from "../adapter/errors";
+import { destroyedErr, invalid, ok, type AdapterResult } from "../adapter/errors";
 import type {
   AggregationClause,
   FilterExpr,
@@ -181,9 +181,6 @@ export const DEFAULT_FILTER_DEBOUNCE_MS = 150;
 
 declare const process: { readonly env: Record<string, string | undefined> };
 
-const destroyedErr = (): AdapterResult<void> =>
-  err(gridError("lifecycle", "Grid has been destroyed."));
-
 /** True when the input replaces a facet with a different object (a caller expected a change). */
 const touchesFacet = <TRow>(input: SetViewQueryInput<TRow>, base: QueryState<TRow>): boolean => {
   const before: Record<string, unknown> = { ...base.viewQuery, ...base };
@@ -307,13 +304,10 @@ export const createQueryController = <TRow>(
   };
 
   const publishColumnFilters = (columnFilters: ColumnFiltersState | undefined): void => {
-    deps.store.update((s) => {
-      if (columnFilters === undefined) {
-        const { columnFilters: _dropped, ...rest } = s;
-        return rest as GridSnapshot<TRow>;
-      }
-      return { ...s, columnFilters };
-    });
+    deps.store.update(({ columnFilters: _before, ...s }) => ({
+      ...s,
+      ...(columnFilters && { columnFilters }),
+    }));
   };
 
   const cancelPending = (): void => {
@@ -472,24 +466,20 @@ export const createQueryController = <TRow>(
     setColumnFilter(columnId, model, o) {
       if (deps.isDestroyed()) return destroyedErr();
       const nextFilters: Record<string, ColumnFilterModel> = { ...desiredState.columnFilters };
-      if (model === null) {
-        delete nextFilters[columnId];
-      } else {
-        const normalizedModel = normalizeColumnFilterModel(model);
-        if (normalizedModel) {
-          const { op } = normalizedModel;
-          if (!columns.byId(columnId)) return invalid(`Column "${columnId}" does not exist.`);
-          if (!operatorsOf(columnId).includes(op)) {
-            const { enabled, operators } = ctx.capabilities().filtering;
-            return invalid(
-              enabled && operators.includes(op)
-                ? `Column filter operator "${op}" is not supported for column "${columnId}".`
-                : undeclared("filtering.operators", op).message,
-            );
-          }
-          nextFilters[columnId] = normalizedModel;
-        } else delete nextFilters[columnId];
-      }
+      const normalizedModel = normalizeColumnFilterModel(model);
+      if (normalizedModel) {
+        const { op } = normalizedModel;
+        if (!columns.byId(columnId)) return invalid(`Column "${columnId}" does not exist.`);
+        if (!operatorsOf(columnId).includes(op)) {
+          const { enabled, operators } = ctx.capabilities().filtering;
+          return invalid(
+            enabled && operators.includes(op)
+              ? `Column filter operator "${op}" is not supported for column "${columnId}".`
+              : undeclared("filtering.operators", op).message,
+          );
+        }
+        nextFilters[columnId] = normalizedModel;
+      } else delete nextFilters[columnId];
       return change(
         { columnFilters: Object.keys(nextFilters).length > 0 ? nextFilters : undefined },
         filterDebounce(o),

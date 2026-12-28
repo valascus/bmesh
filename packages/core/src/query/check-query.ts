@@ -6,14 +6,16 @@
 import type { Adapter } from "../adapter/adapter";
 import type { AggregationClause, FilterExpr, GroupClause, SortClause } from "../adapter/query";
 import {
+  columnOfField,
   isFieldBackedColumn,
   isGroupable,
   type ColumnDef,
   type CustomColumnDef,
   type Field,
 } from "../columns/column-def";
-import { getColumnFilterOperators } from "../filtering/column-filter-model";
+import { operatorsOfColumn } from "../filtering/column-filter-model";
 import { canonicalFilterKey } from "./canonical-key";
+import { leavesOf } from "./state-refs";
 
 /** The part of a query that a clause belongs to. */
 export type QueryClauseFacet =
@@ -62,7 +64,7 @@ const columnOf = <TRow>(
   { columns, local }: Target<TRow>,
   name: string,
 ): ColumnDef<TRow> | undefined =>
-  columns.find((column) => isFieldBackedColumn(column) && column.field === name) ??
+  columnOfField(columns, name) ??
   columns.find(({ id, serverKey }) => id === name || (!local && serverKey === name));
 
 /** What a sort by this column says to the adapter; undefined when it cannot sort by it. */
@@ -77,14 +79,6 @@ export const sortFieldOf = <TRow>(
     | Field<TRow>
     | undefined;
 };
-
-/** The parts of a filter that are no `and`, `or` or `not`. */
-const leavesOf = <TRow>(filter: FilterExpr<TRow>): readonly FilterExpr<TRow>[] =>
-  filter.kind === "and" || filter.kind === "or"
-    ? filter.children.flatMap(leavesOf)
-    : filter.kind === "not"
-      ? leavesOf(filter.child)
-      : [filter];
 
 /**
  * The first part of a filter that these columns and this adapter cannot have. `isTyped`: the type of a
@@ -115,8 +109,7 @@ export const partMisfit = <TRow>(
     if (!operators.includes(op)) {
       return { columnId, ...undeclared("filtering.operators", op), kind };
     }
-    const own = { kind: "schema", id: column.id, column, copyable: false } as const;
-    if (isTyped && !getColumnFilterOperators({ column: own, capabilities }).includes(op)) {
+    if (isTyped && !operatorsOfColumn(column).includes(op)) {
       return { columnId, kind, message: `Column "${column.id}" has no operator "${op}".` };
     }
   }
@@ -223,7 +216,8 @@ export const fitClauses = <TRow>(
       if (!sums.enabled) return undeclared("aggregations.enabled");
       if (!sums.functions.includes(fn)) return undeclared("aggregations.functions", fn);
       // Rows can be counted without a field.
-      const isKnown = fn === "count" ? !field || columnOf(target, field) : ofField(field)[0];
+      const isKnown =
+        fn === "count" ? !field || columnOf(target, field) : columnOfField(columns, field);
       if (!isKnown) return unknown("aggregation", field);
       if (by !== undefined && !sums.byDimension) {
         return undeclared("aggregations.byDimension");

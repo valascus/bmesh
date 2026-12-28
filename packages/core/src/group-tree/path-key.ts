@@ -26,6 +26,11 @@ export type PathKey = string & { readonly __pathKey: unique symbol };
 /** The root path key (empty path). Selection never stores a rule at the root: select-all is `base: "all"`. */
 export const ROOT_PATH_KEY = "" as PathKey;
 
+/** The path of a scope of blocks, which has a name for the root. */
+export const pathOf = (scope: string): PathKey => (scope === "root" ? "" : scope) as PathKey;
+/** The scope of a path; a scope is its own. */
+export const scopeOf = <TScope extends string>(path: TScope): TScope | "root" => path || "root";
+
 // Encoding. Each level is `<field>=<tag><payload>/`, where `\`, `/` and `=` inside the field and the
 // payload are escaped with `\`. Tags: n null, u undefined, s string, d number, t true, f false,
 // i bigint, D Date (ISO 8601, or "NaN" for an invalid date), j any other value (JSON).
@@ -35,24 +40,23 @@ export const ROOT_PATH_KEY = "" as PathKey;
 const escapePart = (text: string): string => text.replace(/[\\/=]/g, (ch) => `\\${ch}`);
 
 const encodeValue = (value: unknown): string => {
-  if (value === null) return "n";
-  if (value === undefined) return "u";
   switch (typeof value) {
+    case "undefined":
+      return "u";
     case "string":
       return `s${escapePart(value)}`;
     case "number":
-      return `d${Object.is(value, -0) ? "-0" : String(value)}`;
+      return `d${Object.is(value, -0) ? "-0" : value}`;
     case "boolean":
       return value ? "t" : "f";
     case "bigint":
-      return `i${value.toString()}`;
+      return `i${value}`;
     default:
-      break;
+      if (value === null) return "n";
+      return value instanceof Date
+        ? `D${Number.isNaN(+value) ? "NaN" : value.toISOString()}`
+        : `j${escapePart(JSON.stringify(value) ?? "null")}`;
   }
-  if (value instanceof Date) {
-    return `D${Number.isNaN(value.getTime()) ? "NaN" : value.toISOString()}`;
-  }
-  return `j${escapePart(JSON.stringify(value) ?? "null")}`;
 };
 
 const decodeValue = (tagged: string): unknown => {
