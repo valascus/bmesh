@@ -146,7 +146,7 @@ describe("structural styles.css audit", () => {
 describe("the direction of the text", () => {
   // A minifier writes a list of languages in place of `:dir(rtl)` for Chrome before 120, the default target of
   // Vite, and nothing on a dev server shows it (`bmesh-dist-build.spec.ts` does).
-  it("no style of a package asks `:dir()`, but for `dir=auto`, which nothing else can tell", () => {
+  it("no style of a package asks `:dir()`, but for `dir=auto` and the host of a shadow root, which nothing else can tell", () => {
     const found: string[] = [];
     for (const name of readdirSync(resolve(process.cwd(), "packages"))) {
       const dir = resolve(process.cwd(), "packages", name, "src");
@@ -156,7 +156,7 @@ describe("the direction of the text", () => {
         });
       }
     }
-    expect(found).toEqual(['react: [dir="auto"]:dir(rtl)']);
+    expect(found).toEqual(["react: :host(:dir(rtl))", 'react: [dir="auto"]:dir(rtl)']);
   });
 });
 

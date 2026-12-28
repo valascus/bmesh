@@ -5,9 +5,9 @@
  */
 
 /* The direction of the text, as values that the rules below read: the nearest `dir` above counts, also one that
-   changes later or stands outside of a shadow root. Not `:dir(rtl)` in those rules: a build for a browser that
-   does not know it (Chrome before 120) writes a list of languages in its place, and `<div dir="rtl">` says
-   nothing of a language. Without a `dir` each reader has its value for left to right. */
+   changes later. Not `:dir(rtl)` in those rules: a build for a browser that does not know it (Chrome before 120)
+   writes a list of languages in its place, and `<div dir="rtl">` says nothing of a language. Without a `dir` each
+   reader has its value for left to right. */
 [dir="ltr"],
 [dir="auto"] {
   --bmesh-dir: initial;
@@ -18,6 +18,16 @@
 }
 
 [dir="rtl"] {
+  --bmesh-dir: -1;
+  --bmesh-mirror: scaleX(-1);
+  --bmesh-text-direction: rtl;
+  --bmesh-menu-left: auto;
+  --bmesh-menu-right: anchor(right);
+}
+
+/* In a shadow root the rules above see no `dir` outside of it, but the host knows its direction. A minifier leaves
+   this one alone. A rule for itself: a browser drops a whole rule for one selector that it does not know. */
+:host(:dir(rtl)) {
   --bmesh-dir: -1;
   --bmesh-mirror: scaleX(-1);
   --bmesh-text-direction: rtl;
