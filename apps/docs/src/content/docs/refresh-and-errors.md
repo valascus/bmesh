@@ -86,6 +86,8 @@ is in the `message`, as an error like any other: it settles once, belongs to its
 | has a row whose id is no text or is empty, or one id twice in the same list   | `validation`                               |
 | throws, or its promise rejects                                                | `unknown`, with what was thrown as `cause` |
 
+For ids that are numbers, `getRowId` has to give the text: `String(row.id)`.
+
 A row that is on two pages, because it moved between the two reads, is not an error. Nor is one id twice among the
 [lines of a row](../group-tree/). The grid cannot tell whether a throw was the network: return
 `err(gridError("network", …))`, or what `mapRequestError` of `@bmesh/adapter-kit` makes of it, when you know.
