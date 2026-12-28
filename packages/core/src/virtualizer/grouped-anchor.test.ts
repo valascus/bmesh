@@ -6,8 +6,7 @@
  *
  * The random test knows which rows went by themselves, because it moved them. The grid has to find out. The screen
  * is judged when all answers have landed. `BMESH_GROUP_PLACE_SEED` repeats one sequence, `BMESH_GROUP_PLACE_FROM`
- * and `BMESH_GROUP_PLACE_RUNS` choose others. While L01 below is open, about one of 600 new sequences finds it in
- * several steps (910112 polled, 910125 with two levels): both pass once L01 is mended.
+ * and `BMESH_GROUP_PLACE_RUNS` choose others.
  */
 import { describe, expect, it, vi } from "vitest";
 import type { Adapter } from "../adapter/adapter";
@@ -298,20 +297,29 @@ it("T-VZ-18 a scroll, and a change below the screen, do not look for rows that w
   expect(goneElsewhere).toHaveBeenCalledTimes(1);
 });
 
-// Older than T-VZ-18, in a flat list too, and open: section 5.5 of the plan.
-it.fails("(L01) of T-VZ-18: in a list that is too long for the browser a group closes below the screen: the view stays", async () => {
-  const m = await mount([200, 5, 200], { rowHeight: 40_000, shown: 6 });
-  m.grid.expandAllGroups();
-  await m.land();
-  for (let i = 0; i < 12; i += 1) await m.scroll(m.grid.getScroll().top + 5 * 40_000);
-  const [id, y] = [...m.painted()]
-    .map(([own, { y: at }]) => [own, at] as const)
-    .find(([, at]) => at >= 0)!;
-  m.grid.toggleGroup(m.id(2));
-  await m.land();
-  const now = m.yOf(id);
-  m.h.destroy();
-  expect(now).toBeCloseTo(y, 3);
+describe("T-VZ-18 a list that is too long for the browser gets another height below the screen: the view stays", () => {
+  // Rows of 40,000 px: more than 250 of them are too long.
+  for (const [what, sizes] of [
+    ["too long before and after", [300, 5, 200]],
+    ["too long with the group only", [100, 5, 200]],
+  ] as const) {
+    it(what, async () => {
+      const m = await mount(sizes, { rowHeight: 40_000, shown: 6 });
+      m.grid.expandAllGroups();
+      await m.land();
+      for (let i = 0; i < 12; i += 1) await m.scroll(m.grid.getScroll().top + 5 * 40_000);
+      const seen = [...m.painted()].find(([, { y }]) => y >= 0)!;
+      const wanted = seen[1].y;
+      const places: (number | undefined)[] = [];
+      for (let i = 0; i < 2; i += 1) {
+        m.grid.toggleGroup(m.id(2));
+        await m.land();
+        places.push(m.yOf(seen[0]));
+      }
+      m.h.destroy();
+      for (const y of places) expect(y).toBeCloseTo(wanted, 3);
+    });
+  }
 });
 
 const random = (seed: number): ((below: number) => number) => {
@@ -374,13 +382,7 @@ const run = async (seed: number, options: Options): Promise<string[]> => {
         ...own.rows.map((id) => [id, idOf(own)] as const),
       ]),
     );
-    const startIndex = grid.getSnapshot().rowsStartIndex;
-    /** In the place of the list that they had, in one of the windows. */
-    const unmoved = new Set<string>();
     const stop = grid.subscribe(() => {
-      order.forEach((id, i) => {
-        if (internalOf(grid)._displayRows().indexOf(id) === startIndex + i) unmoved.add(id);
-      });
       for (const id of order) if (grid.getRenderRow(id) === undefined) lost.add(id);
       windows.push(m.painted());
       const { scrollTop: at } = grid.getSnapshot().viewport;
@@ -490,9 +492,6 @@ const run = async (seed: number, options: Options): Promise<string[]> => {
     // The next row takes the place of a detail that closes.
     if (whole.slice(0, whole.indexOf(steady)).some((id) => isClosedDetail(id))) continue;
     const indexOf = (id: string): number | undefined => internalOf(grid)._displayRows().indexOf(id);
-    // Open, and in section 5.5 of the plan (the test above): nothing above it changed, and the view jumps.
-    const isLong = (grid.getSnapshot().scrollHeight ?? 0) >= 10_000_000;
-    if (isLong && unmoved.has(steady)) continue;
     // What went can have gone past as few of its neighbours as went themselves, or none of them is drawn, as above
     // the last rows of a group. Then nothing on screen says which of them went, and the first one is right as well.
     const first = whole.find((id) => indexOf(id) !== undefined)!;

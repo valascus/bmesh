@@ -256,7 +256,6 @@ The owner wants these fixed before the rest of 5.4 (2026-12-23).
 
 Found on 2026-12-23, also open:
 
-- In a list that is too long for the browser (more than 10,000,000 px) the view can jump when the list gets longer or shorter below the screen by much, as when a large group there opens or closes. `frame` in `viewport-controller.ts` sets the old offset once more after the new height has given the scroller another one. Older than 2026-12-28, in flat lists too. Not setting it again when it was set before the change mended all seeds of T-VZ-18 that showed it (L01 in `grouped-anchor.test.ts`, marked as failing).
 - With more groups than one page holds, a new group above pushes the last group of a page to the next one. Until that page is read, its rows are not in the list, and the view goes by other rows. Nothing is lost.
 - A composition (IME) in a cell can still break in one rare case: a live change sends its row, while it is out of sight, to the other side of the window, and the user then scrolls there step by step.
 - A plain element that has the focus in a detail row loses Enter, Space, Home and the arrows to the grid. `data-bmesh-interactive` on it avoids that. No test yet.

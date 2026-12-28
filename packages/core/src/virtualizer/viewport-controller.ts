@@ -195,7 +195,9 @@ export const createViewportController = <TRow>(
     let anchor: Anchor | undefined;
     let movedTo: number | undefined;
     let { scrollTop } = viewport;
-    if (vCount && count) {
+    const isSet = vCount && count;
+    const wasScaled = v.scaled();
+    if (isSet) {
       v.setScrollTop(scrollTop);
       // In the scaled domain it can be rebased: the same offset once more would be a jump.
       if (v.scaled()) scrollTop = v.scrollTop();
@@ -230,7 +232,8 @@ export const createViewportController = <TRow>(
       vOverrides = overrides;
     }
     if (anchor) v.restoreAnchor(anchor, movedTo ?? anchor.index);
-    else v.setScrollTop(scrollTop);
+    // In the scaled domain another height gives the scroller another offset: the one of before would be a jump.
+    else if (!isSet || !(wasScaled || v.scaled())) v.setScrollTop(scrollTop);
     const top = v.scrollTop();
     const window = v.window(deps.overscanRows);
     if (
