@@ -45,9 +45,9 @@ What happens:
   `state-url-restore-failed`, with a `reason`: `"oversize"`, `"version"`, `"decode"`, `"parse"` or
   `"apply"`. See [Diagnostics](../diagnostics/). The grid then shows what it started with.
 
-The entry is applied with `applyState(patch, { partial: true, onUnknownRef: "drop" })`. A column that is gone is
-dropped from the sort, the grouping and the column layout. A filter on such a column is not dropped, because
-that would show more rows: the whole entry is refused.
+The entry is applied with `applyState(patch, { partial: true, onUnknownRef: "drop" })`. What the grid cannot have is
+left out, a sort, a group and a filter alike: of a column that is gone, or not declared by the adapter. Each is named by
+a warning, `column-filter-dropped`; without a filter the user sees more rows than the link had, so tell them.
 
 ## The codec
 
@@ -86,8 +86,12 @@ ignored with a console warning.
 | Type                      | What it is                                                                                |
 | ------------------------- | ----------------------------------------------------------------------------------------- |
 | `ClearableGridStatePatch` | What `applyState(patch, { partial: true })` takes: any field, or `undefined` to clear it. |
-| `ApplyStateOptions`       | `partial`, and `onUnknownRef`: `"error"` or `"drop"`.                                     |
+| `ApplyStateOptions`       | `partial`, and `onUnknownRef`: `"drop"` (default) or `"error"`, see below.                |
 | `SerializeStateOptions`   | `include` and `exclude` of `serializeState`.                                              |
+
+What of a state the grid cannot have, because the column is gone or the adapter does not declare it, is left out and
+named by `events.warning`; the rest is applied. `onUnknownRef: "error"` returns a `validation` error instead, and the grid
+stays as it is. See [Only what is declared is asked for](../adapters/#only-what-is-declared-is-asked-for).
 
 ## Limits
 

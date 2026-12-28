@@ -45,6 +45,29 @@ Its config (`CallbackAdapterConfig`) takes `columns`, `capabilities`, `getRows` 
 `exportRows` and `subscribe` for live patches. Capabilities that you leave out are off: no filtering, no sorting,
 no grouping, no count, offset pages (`CallbackCapabilitiesInput`, filled in by `resolveCapabilities`).
 
+## Only what is declared is asked for
+
+The grid checks its query before it sends anything: against the columns, against `groupable` and against the
+capabilities. Nothing is guessed from what your function does, so an adapter that sorts, filters, groups or sums has to
+say so.
+
+| What does not fit                                                                                                               | What happens                                                                                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A setter: `setSort`, `setFilter`, `setColumnFilter`, `setGroupBy`, `setAggregations`, `setFilterSlot`, `setSearch`, `setParams` | It returns a `validation` error whose message names the capability to declare, or the field. The grid stays as it is, and nothing is requested.                            |
+| A state: `initialState`, `applyState`, an entry of the URL                                                                      | Each clause that does not fit is left out, and `events.warning` names it; the rest is asked for. `applyState(state, { onUnknownRef: "error" })` refuses the state instead. |
+| A saved view                                                                                                                    | The same, in `dropped` of the result. See [View state](../view-state/).                                                                                                    |
+| The query of a grid that gets another adapter (`setAdapter`)                                                                    | As for a state. See [Lifecycle](../lifecycle/).                                                                                                                            |
+
+The filter of `setFilter` is one clause, and so is each slot: half a filter would say something else. While nobody
+listens to `events.warning`, a clause that is left out is said on the console. The menus and the toolbar offer the same:
+no sort, no operator, no group and no search box that the grid would refuse.
+
+- An adapter that sorts by one column declares `sorting: { enabled: true, multi: false }`. `setSort` refuses a second one;
+  a state keeps its first.
+- `params` need an adapter that sends them. One that answers from the rows in memory (`InMemoryAdapter`) cannot use them.
+- Rows can be grouped by every column with a `field`, but for amounts (`currency`) and `custom` columns: those need
+  `groupable: true`. `isGroupable(column)` says what holds.
+
 ## REST
 
 ```ts
