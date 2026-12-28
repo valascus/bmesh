@@ -88,9 +88,9 @@ interface GridHolder<TRow> {
 
 /** Mutable per-api bookkeeping, touched only from effects (never during render). */
 interface Bookkeeping {
-  /** The adapter and the overlays last handed to the grid, also when it refused them. */
+  /** The adapter and the overlays last handed to the grid, also when it refused the overlays. */
   source: GridSource<never>;
-  /** It did refuse them. */
+  /** It did refuse them: it has other ones, or none. */
   isRefused: boolean;
   /** Bumped by every effect mount and cleanup; a deferred destroy runs only if unchanged. */
   epoch: number;
@@ -258,17 +258,27 @@ const syncSource = <TRow>(holder: GridHolder<TRow>, source: GridSource<TRow>): v
   const entry = bookkeepingOf(holder);
   const last = entry.source as unknown as typeof source;
   const isOther = !overlaysEqual(last.columns, columns);
-  // An adapter that was refused with its columns gets another chance with other ones.
-  const isSwap = adapter !== last.adapter || (entry.isRefused && isOther);
+  const isSwap = adapter !== last.adapter;
   if (!isSwap && !isOther) return;
   // Equal columns stay as they are: the app may have set its own since.
   const next = isOther || entry.isRefused ? (columns ?? []) : undefined;
   const result = isSwap ? api.setAdapter(adapter, next) : api.setColumnOverlays(next!);
+  // The rows of the old adapter never stay because of columns: then the new one comes with those that the
+  // grid has, with none, or with its first one shown when it hides them all. What the app restricts
+  // (`scope`, `params`) is refused each time.
+  const isIn =
+    isSwap &&
+    (result.ok ||
+      [undefined, [], adapter.columns.slice(0, 1).map(({ id }) => ({ id, hidden: false }))].some(
+        (own) => api.setAdapter(adapter, own).ok,
+      ));
   entry.source = source as unknown as GridSource<never>;
   entry.isRefused = !result.ok;
   if (!result.ok && typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
     console.error(
-      `[bmesh] ${isSwap ? "setAdapter" : "setColumnOverlays"} refused, the grid stays as it was: ${result.error.message}`,
+      isIn
+        ? `[bmesh] The columns do not fit the new adapter and were left out: ${result.error.message}`
+        : `[bmesh] ${isSwap ? "setAdapter" : "setColumnOverlays"} refused, the grid stays as it was: ${result.error.message}`,
     );
   }
 };

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /** `useLocalRows`: the rows of a component as an adapter, and an adapter that is swapped with its columns. */
-import { InMemoryAdapter, deferredLive, type GridApi } from "@bmesh/core";
+import { InMemoryAdapter, deferredLive, querySurface, viewState, type GridApi } from "@bmesh/core";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { Activity, StrictMode, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
@@ -105,6 +105,33 @@ describe("useLocalRows", () => {
     // A row is gone: the block it was in is read again, as for every live delete. Nothing starts anew.
     const reasons = read.mock.calls.map(([, ctx]) => ctx?.reason?.kind);
     expect(reasons).toEqual(["initial", "invalidate"]);
+  });
+
+  it("a saved view is applied after new rows, and stays with the next ones", async () => {
+    const views = viewState();
+    const page = render(<Page rows={make(5)} viewState={views} />);
+    await settle();
+    act(() => {
+      api.setSort([{ field: "size", direction: "desc" }]);
+      api.setColumnWidth("name", 321);
+    });
+    await settle();
+    const saved = api.getViewState();
+    act(() => void api.resetViewState());
+    page.rerender(<Page rows={make(4, "new")} viewState={views} />);
+    await settle();
+    act(() =>
+      expect(api.applyViewState(saved)).toMatchObject({ ok: true, value: { dropped: [] } }),
+    );
+    await settle();
+    const order = () => api.getLoadedRows().map(getRowId);
+    expect(order()).toEqual(["3", "2", "1", "0"]);
+    page.rerender(<Page rows={make(6, "more")} viewState={views} />);
+    await settle();
+    expect(order()).toEqual(["5", "4", "3", "2", "1", "0"]);
+    expect(cell("5")).toBe("more 5");
+    expect(api.getSnapshot().columnLayout.widths.name).toBe(321);
+    expect(api.getViewState()).toEqual(saved);
   });
 
   it("rows that changed while the grid was hidden show when it is back", async () => {
@@ -314,19 +341,75 @@ describe("an adapter and columns that change in one render", () => {
     expect(error).not.toHaveBeenCalled();
   });
 
-  it("a swap that is refused changes nothing, and columns that fit later finish it", async () => {
+  it("columns that do not fit are left out and said; the new rows show, and fitting columns come later", async () => {
     const page = render(<Swap adapter={sourceOf("old", columns)} list={columns} />);
     await settle();
+    read.mockClear();
     const next = sourceOf("new", narrow);
     page.rerender(<Swap adapter={next} list={retyped} />);
     page.rerender(<Swap adapter={next} list={retyped} />);
     await settle();
-    expect(cell("0")).toBe("old 0");
+    expect(cell("0")).toBe("new 0");
+    expect(read).toHaveBeenCalledTimes(1);
     expect(error).toHaveBeenCalledTimes(1);
-    page.rerender(<Swap adapter={next} list={narrow} />);
+    expect(String(error.mock.calls[0]![0])).toContain("left out");
+    const named = narrow.map((column) => ({ ...column, header: "Who" }));
+    page.rerender(<Swap adapter={next} list={named} />);
+    await settle();
+    expect(texts()).toContain("Who");
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledTimes(1);
+  });
+
+  it("columns that were left out come back with an adapter that they fit", async () => {
+    const page = render(<Swap adapter={sourceOf("old", columns)} list={columns} />);
+    await settle();
+    // The same list for an adapter that it does not fit.
+    page.rerender(<Swap adapter={sourceOf("new", retyped)} list={columns} />);
+    await settle();
+    expect(cell("0")).toBe("new 0");
+    page.rerender(<Swap adapter={sourceOf("back", columns)} list={columns} />);
+    await settle();
+    expect(cell("0")).toBe("back 0");
+    expect(api.getNormalizedColumns().every(({ overlay }) => overlay !== undefined)).toBe(true);
+  });
+
+  it("an adapter that hides all its columns shows its first one, with the new rows", async () => {
+    const page = render(<Swap adapter={sourceOf("old", columns)} list={columns} />);
+    await settle();
+    const hidden = columns.map((column) => ({ ...column, hidden: true }));
+    page.rerender(<Swap adapter={sourceOf("new", hidden)} list={hidden} />);
     await settle();
     expect(cell("0")).toBe("new 0");
     expect(error).toHaveBeenCalledTimes(1);
+  });
+
+  it("what the app restricts still refuses a swap, with or without columns", async () => {
+    const scope = { kind: "predicate", predicate: { field: "size", op: "gte", value: 1 } } as const;
+    const surface = querySurface<Row>({ filterSlots: { scope } });
+    const Scoped = ({ adapter, list }: { adapter: InMemoryAdapter<Row>; list: typeof columns }) => {
+      api = useGridApi<Row>({ adapter, getRowId, columns: list, querySurface: surface });
+      return <BMesh api={api} aria-label="Rows" />;
+    };
+    const page = render(<Scoped adapter={sourceOf("old", columns)} list={columns} />);
+    await settle();
+    read.mockClear();
+    // Its rows without the restriction are none that the app wants to show.
+    page.rerender(<Scoped adapter={sourceOf("new", narrow)} list={narrow} />);
+    await settle();
+    expect(cell("1")).toBe("old 1");
+    expect(read).not.toHaveBeenCalled();
+    expect(String(error.mock.calls[0]![0])).toContain("stays as it was");
+  });
+
+  it("the only column that is left was hidden: it shows, with the new rows", async () => {
+    const page = render(<Swap adapter={sourceOf("old", columns)} list={columns} />);
+    await settle();
+    act(() => void api.setColumnVisibility("name", false));
+    page.rerender(<Swap adapter={sourceOf("new", narrow)} list={narrow} />);
+    await settle();
+    expect(cell("0")).toBe("new 0");
+    expect(error).not.toHaveBeenCalled();
   });
 
   it("an adapter that the app set itself stays when only the columns change", async () => {

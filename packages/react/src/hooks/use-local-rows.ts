@@ -1,15 +1,14 @@
 import {
+  differingFacts,
   err,
   gridError,
   InMemoryAdapter,
-  normalizeColumns,
   type Adapter,
   type AdapterResult,
   type GetRowsResponse,
   type GridError,
   type GroupChildrenRequest,
   type InMemoryAdapterOptions,
-  type PatchObserver,
   type Query,
 } from "@bmesh/core";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -23,7 +22,6 @@ export type UseLocalRowsOptions<TRow> = InMemoryAdapterOptions<TRow>;
  */
 class LocalRows<TRow> extends InMemoryAdapter<TRow> {
   #refused: GridError | undefined;
-  readonly #grids = new Set<PatchObserver<TRow>>();
 
   /** Never throws: it runs in an effect, where a throw would take the page down. */
   show(rows: readonly TRow[]): void {
@@ -35,7 +33,7 @@ class LocalRows<TRow> extends InMemoryAdapter<TRow> {
       this.#refused = gridError("validation", (error as Error).message, error);
     }
     // Read again to say the error, and to end it: nothing else tells the grid.
-    if (wasRefused ?? this.#refused) for (const grid of this.#grids) grid.onInvalidate?.();
+    if (wasRefused ?? this.#refused) for (const grid of this._observers) grid.onInvalidate?.();
   }
 
   override async getRows(
@@ -52,15 +50,6 @@ class LocalRows<TRow> extends InMemoryAdapter<TRow> {
     request: GroupChildrenRequest<TRow>,
   ): Promise<AdapterResult<GetRowsResponse<TRow>>> {
     return this.#refused ? err(this.#refused) : super.getGroupChildren(request);
-  }
-
-  override subscribe(grid: PatchObserver<TRow>): () => void {
-    this.#grids.add(grid);
-    const stop = super.subscribe(grid);
-    return () => {
-      this.#grids.delete(grid);
-      stop();
-    };
   }
 }
 
@@ -88,16 +77,17 @@ export const useLocalRows = <TRow>(options: UseLocalRowsOptions<TRow>): Adapter<
   useLayoutEffect(() => {
     if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
       if (hasSaid.current || columns === first.columns) return;
-      // Both ways: a column or a fact may be new, or gone.
-      const other = [
-        normalizeColumns({ schema: first.columns, overlays: columns }),
-        normalizeColumns({ schema: columns, overlays: first.columns }),
-      ].find((result) => !result.ok);
+      const old = new Map(first.columns.map((column) => [column.id, column]));
+      const other = columns.flatMap((column) => {
+        const own = old.get(column.id);
+        // Both ways: a fact may be new, or gone.
+        const facts = own && [...differingFacts(column, own), ...differingFacts(own, column)];
+        return (facts ?? ["id"]).map((fact) => `"${fact}" of column "${column.id}"`);
+      })[0];
       if (!other && columns.length === first.columns.length) return;
       hasSaid.current = true;
-      const what = other && !other.ok ? `: ${other.error.message}` : ".";
       console.error(
-        `[bmesh] useLocalRows reads its columns once, and now they are of another schema${what} Give the component a new \`key\` with them.`,
+        `[bmesh] useLocalRows reads its columns once, and now they are of another schema (${other ?? "a column is gone"}). Give the component a new \`key\` with them.`,
       );
     }
   }, [first, columns]);
