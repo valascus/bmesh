@@ -4,6 +4,7 @@ import { BasicExample } from "./basic";
 import { BatteriesExample } from "./batteries";
 import { ChildRowsExample } from "./child-rows";
 import { CloseSummaryExample } from "./close-summary/close-summary";
+import { ColumnGroupsExample } from "./column-groups";
 import { ColumnUiExample } from "./column-ui";
 import { ColumnsExample } from "./columns";
 import { ConditionalExample } from "./conditional";
@@ -20,6 +21,7 @@ import { ItemsWorkbenchExample } from "./items-workbench";
 import { LiveExample } from "./live";
 import { MultiGridExample } from "./multi-grid";
 import { NestedGridsExample } from "./nested-grids";
+import { Payments as SampleColumnGroups } from "../samples/column-groups";
 import { Payments as SampleEditable } from "../samples/editable";
 import { Payments as SampleEverything } from "../samples/everything";
 import { Payments as SampleGrouped } from "../samples/grouped";
@@ -203,6 +205,13 @@ export const examples: ExampleManifest = [
     component: ColumnsExample,
   },
   {
+    id: "column-groups",
+    title: "Column groups",
+    summary: "A second header row that names groups of columns, over 40 columns.",
+    usesBatteries: true,
+    component: ColumnGroupsExample,
+  },
+  {
     id: "sticky-pinned",
     title: "Sticky and pinned",
     summary: "Pinned columns and sticky summary rows.",
@@ -352,6 +361,13 @@ export const examples: ExampleManifest = [
     summary: "Edit a cell and save it into the rows of the app.",
     usesBatteries: false,
     component: SampleEditable,
+  },
+  {
+    id: "sample-column-groups",
+    title: "Sample: column groups",
+    summary: "A header over the columns of the bank, and one over those of the ledger.",
+    usesBatteries: true,
+    component: SampleColumnGroups,
   },
   {
     id: "sample-everything",
