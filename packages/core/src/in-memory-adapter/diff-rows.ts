@@ -1,13 +1,7 @@
 import { getColumnValue, isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
 import type { Patch } from "../live/patch";
 
-const comparableCellValue = (value: unknown): unknown => {
-  if (value instanceof Date) {
-    return value.getTime();
-  }
-
-  return value;
-};
+const comparableCellValue = (value: unknown): unknown => (value instanceof Date ? +value : value);
 
 const cellEqual = (left: unknown, right: unknown): boolean =>
   Object.is(comparableCellValue(left), comparableCellValue(right));

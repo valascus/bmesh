@@ -203,8 +203,7 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>, maxAsks = MAX_ASKS)
 
   /** Lands a group's held answers, in block order, once every member has answered or is gone. */
   const land = (group: Set<Flight> | undefined): boolean => {
-    if (!group || group.size === 0) return false;
-    for (const flight of group) if (!flight.apply) return false;
+    if (!group?.size || [...group].some(({ apply }) => !apply)) return false;
     // A list of groups before the groups in it: their counts come with it.
     const depth = ({ scope }: Flight): number => (scope === "root" ? 0 : scope.length);
     const ready = [...group].sort((a, b) => depth(a) - depth(b) || a.first - b.first);
@@ -256,10 +255,8 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>, maxAsks = MAX_ASKS)
     /** The user, the app or the data moved: its blocks may be asked for again (`MAX_ASKS`). */
     renew: (): void => asked.clear(),
     /** A refresh or invalidate of `viewKey` is still being answered. */
-    restarting(viewKey: string): boolean {
-      for (const f of all) if (f.restart && f.viewKey === viewKey) return true;
-      return false;
-    },
+    restarting: (viewKey: string): boolean =>
+      [...all].some((flight) => flight.restart && flight.viewKey === viewKey),
     issue(plan: FlightPlan<TRow>): void {
       const { cache, scope, run, reason, landed } = plan;
       const viewKey = deps.query.rowKey();
@@ -327,8 +324,10 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>, maxAsks = MAX_ASKS)
         const { tracked } = flight;
         if (!deps.settleRequest({ tracked, epoch, viewKey, rangeKey, live }, answer)) {
           // Stale while live (the epoch or the query moved): its blocks are given back.
-          if (live) remove(flight);
-          if (live) unload(flight);
+          if (live) {
+            remove(flight);
+            unload(flight);
+          }
           return;
         }
         if (answer.ok) {

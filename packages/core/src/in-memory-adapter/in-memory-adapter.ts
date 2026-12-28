@@ -118,6 +118,14 @@ interface PaginatedRows<TItem> {
   prevCursor?: string;
 }
 
+/** What the steps of a view say of places: a row comes, goes, or does both. */
+interface StepPlaces {
+  readonly kind: string;
+  readonly index?: number;
+  readonly fromIndex?: number;
+  readonly toIndex?: number;
+}
+
 /** Changes that are kept for the cursors of the current view. */
 const MAX_STEPS = 10_000;
 
@@ -249,19 +257,17 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       kind: "groups",
       groups: materialized.value.groupedRows,
     };
+    // The group emptied since the caller saw it: it has no children any more.
+    const none: GroupChildren<TRow> =
+      path.length < (query.groupBy?.length ?? 0)
+        ? { kind: "groups", groups: [] }
+        : { kind: "rows", rows: [] };
     for (const [level, part] of path.entries()) {
       const id = groupKeyId(this.normaliseGroupKey(part.field, part.key));
-      const group: GroupRow<TRow> | undefined =
-        children.kind === "groups"
-          ? children.groups.find(
-              (g) => g.field === part.field && groupKeyId(g.path[level]!.key) === id,
-            )
-          : undefined;
-      // The group emptied since the caller saw it: it has no children any more.
-      children = group?.children ?? { kind: "rows", rows: [] };
-      if (group === undefined && path.length < (query.groupBy?.length ?? 0)) {
-        children = { kind: "groups", groups: [] };
-      }
+      const inside: readonly GroupRow<TRow>[] = children.kind === "groups" ? children.groups : [];
+      children =
+        inside.find((g) => g.field === part.field && groupKeyId(g.path[level]!.key) === id)
+          ?.children ?? none;
     }
     return this.#answer(children, query);
   }
@@ -697,12 +703,10 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     if (step < first) return undefined;
     let place = offset;
     for (const patch of steps.slice(step - first)) {
-      if (patch.kind === "row-delete" && patch.index < place) place -= 1;
-      if (patch.kind === "row-insert" && patch.index < place) place += 1;
-      if (patch.kind === "row-move") {
-        if (patch.fromIndex < place) place -= 1;
-        if (patch.toIndex < place) place += 1;
-      }
+      // `undefined` is before nothing.
+      const { kind, index, fromIndex = index, toIndex = index } = patch as StepPlaces;
+      if (kind !== "row-insert" && fromIndex! < place) place -= 1;
+      if (kind !== "row-delete" && toIndex! < place) place += 1;
     }
     return place;
   }
