@@ -10,12 +10,14 @@ import type {
   GridSnapshot,
   GroupPath,
   PathKey,
+  RowClickEvent,
   GroupTreeNodeStatus,
   FormatContext,
   LastChange,
   LiveState,
   NormalizedColumn,
   Selection,
+  SelectionChangeEvent,
   SortClause,
   TotalCountPrecision,
 } from "@bmesh/core";
@@ -253,6 +255,10 @@ export interface BMeshChromeProps<TRow> extends BMeshSlots<TRow> {
   footer?: BMeshFooterMode | ReactElement | ((context: FooterRenderContext<TRow>) => ReactNode);
   /** Rendered in a `<BMesh.Overlay>` inside Root. */
   overlay?: ReactNode;
+  /** As `useGridEvent(api, "rowClick", ...)`. */
+  onRowClick?: (event: RowClickEvent) => void;
+  /** As `useGridEvent(api, "selectionChange", ...)`. */
+  onSelectionChange?: (event: SelectionChangeEvent<TRow>) => void;
 }
 
 interface BMeshControlledProps<TRow> extends BMeshChromeProps<TRow> {

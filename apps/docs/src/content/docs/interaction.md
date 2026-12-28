@@ -224,6 +224,25 @@ const off = api.events.sortChange.subscribe((event) => {
 off();
 ```
 
+In React, `useGridEvent` does the subscribing: one subscription while the component is mounted, the newest
+handler is called, so it may be written inline, and `api` may be left out inside `<BMesh>` or `BMeshProvider`.
+`<BMesh>` takes `onRowClick` and `onSelectionChange` for the two that most pages need.
+
+```tsx
+import { BMesh, useGridEvent } from "@bmesh/react";
+
+useGridEvent(api, "sortChange", ({ sort }) => console.log(sort));
+
+const grid = (
+  <BMesh
+    api={api}
+    aria-label="Payments"
+    onRowClick={({ rowId }) => console.log(rowId)}
+    onSelectionChange={({ selection }) => console.log(selection)}
+  />
+);
+```
+
 | Event                   | Payload                      | What it has                                                                         |
 | ----------------------- | ---------------------------- | ----------------------------------------------------------------------------------- |
 | `rowClick`              | `RowClickEvent`              | `rowId` and `modifiers` (`KeyModifiers`: `shift`, `ctrl`, `meta`, `alt`).           |

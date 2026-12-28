@@ -17,6 +17,8 @@ export {
   type FormatGridMessage,
 } from "./i18n/use-grid-messages";
 export { useGridSelector } from "./hooks/use-grid-selector";
+export { useGridEvent } from "./hooks/use-grid-event";
+export type { GridEventName, GridEventOf } from "./hooks/use-grid-event";
 export { useColumnLayout } from "./hooks/use-column-layout";
 export { useGridLayout } from "./hooks/use-grid-layout";
 export { usePortalContainer, useTestId } from "./hooks/use-grid-options";
