@@ -1573,7 +1573,13 @@ export const createFetchScheduler = <TRow>(
     groupedTotal: () => groupFetch?.totalCount(),
     matches() {
       const view = viewOf(query.rowKey());
-      return { count: knownEnd(view), sure: view.doubt === undefined };
+      let count = knownEnd(view);
+      // An estimate is never less than what is loaded: a refresh keeps an older row right behind it.
+      if (count !== undefined && ctx.capabilities().totalCount === "approximate") {
+        const last = cache.blocks().at(-1);
+        if (last) count = Math.max(count, last.start + last.rows.length);
+      }
+      return { count, sure: view.doubt === undefined };
     },
     isOutdated: () => queuedRestart !== undefined,
     expansionChanged(kind) {

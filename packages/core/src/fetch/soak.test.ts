@@ -376,6 +376,10 @@ describe("Soak", () => {
     ["flat offset, child rows, shared scheduler", 730000030],
     // The count of a group had a row that none of its cursor pages has: its place loaded for ever.
     ["deferred: grouped cursor", 730000120],
+    // The estimate left out a row that a refresh had kept right behind it.
+    ["flat offset, late patches, approximate count, too low", 530054],
+    // An apply took a loaded row away, and the page with the next one was refused: the end stayed blank.
+    ["deferred: flat offset, no count", 80000194],
   ];
   for (const [name, seed] of env.SOAK_SEEDS === undefined ? foundLast : []) {
     it(`${name}: seed ${seed} stays fixed`, async () => {
