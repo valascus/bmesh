@@ -250,6 +250,8 @@ Deviation 1: item 3 does not refuse an overlay whose `dateFormat.timeZone` diffe
 and a day filter keeps the zone of the definition. Reason: no feature may be lost (one adapter shown in two zones, a zone
 switched live), and sending the shown zone with each day filter costs 379 B gzip on a typical grid, over the 120 B set for it.
 
+Deviation 2: item 15 keeps only the tokens in `@layer bmesh`, the rules stay outside. Reason: with the rules in the layer, an app's `* { padding: 0 }`, Tailwind 3's preflight or Tailwind 4 loaded after the themes took the padding and lines of the grid, and no app may lose its looks.
+
 ## 8. Notes of the council for whoever builds it
 
 They do not change the text above. Lines are of commit c83b4f33.
