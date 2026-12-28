@@ -35,7 +35,7 @@ class LocalRows<TRow> extends InMemoryAdapter<TRow> {
       this.#refused = gridError("validation", (error as Error).message, error);
     }
     // Read again to say the error, and to end it: nothing else tells the grid.
-    if (wasRefused ?? this.#refused) for (const grid of [...this.#grids]) grid.onInvalidate?.();
+    if (wasRefused ?? this.#refused) for (const grid of this.#grids) grid.onInvalidate?.();
   }
 
   override async getRows(
